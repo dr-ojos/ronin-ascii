@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies, KINDS, despawn } from './enemies';
-import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, type EnemyAttack } from './enemy-moves';
+import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack } from './enemy-moves';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion } from './companions';
 import { burst } from './fx';
@@ -255,7 +255,7 @@ function updateFire(dt: number) {
       fires.splice(i, 1);
       continue;
     }
-    p.warning.material.opacity = Math.min(1, p.life * 4) * (0.79 + 0.11 * Math.sin(state.time * 12));
+    setWarning(p.warning, Math.min(1, p.life * 4) * (0.79 + 0.11 * Math.sin(state.time * 12)));
     p.pulse -= dt;
     if (p.pulse > 0) continue;
     p.pulse = 0.55;
@@ -626,11 +626,8 @@ export function updateEnemies(dt: number) {
       g.position.y = gy + 0.08 + Math.sin(state.time * 3 + en.seed) * 0.07;
       g.rotation.x = wind ? -0.25 : (en.state === 'recover' ? 0.15 : 0);
     }
-    // the warning ring: wide for a slam, faint for an arrow being drawn
-    if (en.attack) {
-      const progress = wind ? 1 - Math.max(0, en.t) / en.attack.windup : 1;
-      en.attack.warning.material.opacity = 0.76 + 0.24 * progress;
-    }
+    // the ground mark: shown only for the last second before the blow
+    if (en.attack) updateEnemyWarning(en.attack, dt);
     en.ring.material.opacity = wind && !en.attack ? (ranged || thunder ? 0.3 : 0.5 + 0.5 * Math.sin(state.time * 30)) : 0;
     en.ring.scale.setScalar(wind ? (slamming ? 2.9 / 1.05 : 1 + (1 - Math.max(0, en.t) / en.windup) * 0.3) : 1);
     en.flash = Math.max(0, en.flash - dt * 6);

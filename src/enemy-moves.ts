@@ -66,43 +66,135 @@ export interface EnemyAttack {
   zones: XZ[];
   length: number;
   hit: boolean;
-  warning: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /** seconds since the attack was prepared (drives the 1 s ground mark) */
+  age: number;
+  warning: WarningMesh;
 }
 
-// Project the filled warning and its brighter outline onto the ground, including slopes and bridges.
-function groundWarning(outlines: XZ[][], color: number, innerRadiusRatio = 0) {
-  const positions: number[] = [], colors: number[] = [];
-  const fill = new THREE.Color(color), edge = fill.clone().lerp(new THREE.Color(0xfff4da), 0.42);
-  const bands = innerRadiusRatio > 0 ? [0, 0.09, 0.11, 0.5, 0.88, 0.90, 1] : [0, 0.25, 0.5, 0.75, 0.88, 0.90, 1];
+type WarningMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+
+/** how long the ground mark is shown: it appears for the last second before the blow */
+export const WARN_T = 1;
+
+const WARN_VERT = /* glsl */`
+  attribute float aEdge;
+  attribute float aFar;
+  attribute float aSweep;
+  varying float vEdge;
+  varying float vFar;
+  varying float vSweep;
+  void main() {
+    vEdge = aEdge; vFar = aFar; vSweep = aSweep;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+// Thin feathered outline + faint glow inside it + a soft fill that sweeps out towards the far end,
+// where everything dissolves.
+const WARN_FRAG = /* glsl */`
+  uniform vec3 uFill;
+  uniform vec3 uEdge;
+  uniform float uAlpha;
+  uniform float uProgress;
+  varying float vEdge;
+  varying float vFar;
+  varying float vSweep;
+  void main() {
+    float line = 1.0 - smoothstep(0.0, 0.055, abs(vEdge - 0.075));
+    float glow = 1.0 - smoothstep(0.075, 0.55, vEdge);
+    float front = smoothstep(uProgress + 0.12, uProgress - 0.04, vSweep);
+    float farFade = 1.0 - smoothstep(0.35, 1.0, vFar);
+    float lineFade = 1.0 - 0.9 * smoothstep(0.45, 1.0, vFar);
+    float fill = (0.07 + 0.13 * front) * farFade;
+    float rim = (0.82 * line + 0.2 * glow) * lineFade;
+    float a = clamp(fill + rim, 0.0, 1.0) * uAlpha;
+    vec3 col = mix(uFill, uEdge, clamp(line * 0.85 + glow * 0.25, 0.0, 1.0));
+    gl_FragColor = vec4(col, a);
+  }
+`;
+
+function distToSegment(px: number, pz: number, a: XZ, b: XZ) {
+  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+  const t = l2 > 1e-9 ? THREE.MathUtils.clamp(((px - a.x) * dx + (pz - a.z) * dz) / l2, 0, 1) : 0;
+  return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
+}
+
+// Project the soft warning onto the ground, including slopes and bridges.
+// `farOf` gives 0 near the attacker and 1 at the far end, where the mark fades out;
+// `sweepOf` is how far the timing fill has to travel to reach that point.
+function groundWarning(outlines: XZ[][], color: number, innerRadiusRatio: number,
+  farOf: (x: number, z: number) => number, sweepOf: (x: number, z: number, fraction: number) => number) {
+  const positions: number[] = [], edges: number[] = [], fars: number[] = [], sweeps: number[] = [];
+  // dense rings close to the border so the outline stays thin and smooth
+  const bands = [0, 0.3, 0.55, 0.72, 0.84, 0.91, 0.95, 0.975, 0.99, 1];
   for (const outline of outlines) {
     const center = { x: 0, z: 0 };
     for (const p of outline) { center.x += p.x / outline.length; center.z += p.z / outline.length; }
+    const inner = innerRadiusRatio > 0 ? outline.map(p => ({
+      x: THREE.MathUtils.lerp(center.x, p.x, innerRadiusRatio), z: THREE.MathUtils.lerp(center.z, p.z, innerRadiusRatio)
+    })) : null;
+    const edgeDist = (x: number, z: number) => {
+      let d = Infinity;
+      for (let i = 0; i < outline.length; i++) {
+        const j = (i + 1) % outline.length;
+        d = Math.min(d, distToSegment(x, z, outline[i], outline[j]));
+        if (inner) d = Math.min(d, distToSegment(x, z, inner[i], inner[j]));
+      }
+      return d;
+    };
     const vertex = (point: XZ, fraction: number) => {
       const radial = THREE.MathUtils.lerp(innerRadiusRatio, 1, fraction);
       const x = THREE.MathUtils.lerp(center.x, point.x, radial), z = THREE.MathUtils.lerp(center.z, point.z, radial);
       positions.push(x, surfaceY(x, z) + 0.09, z);
-      const rim = fraction >= 0.90 || (innerRadiusRatio > 0 && fraction <= 0.09), tint = rim ? edge : fill;
-      colors.push(tint.r, tint.g, tint.b, rim ? 0.95 : 0.22);
+      edges.push(edgeDist(x, z));
+      fars.push(THREE.MathUtils.clamp(farOf(x, z), 0, 1));
+      sweeps.push(THREE.MathUtils.clamp(sweepOf(x, z, fraction), 0, 1));
     };
+    const ringBands = inner ? [0, 0.01, 0.025, 0.05, 0.09, 0.16, 0.3, 0.5, ...bands.slice(3)] : bands;
     for (let i = 0; i < outline.length; i++) {
       const a = outline[i], b = outline[(i + 1) % outline.length];
-      for (let j = 1; j < bands.length; j++) {
-        const inner = bands[j - 1], outer = bands[j];
-        vertex(a, inner); vertex(a, outer); vertex(b, outer);
-        vertex(a, inner); vertex(b, outer); vertex(b, inner);
+      for (let j = 1; j < ringBands.length; j++) {
+        const f0 = ringBands[j - 1], f1 = ringBands[j];
+        vertex(a, f0); vertex(a, f1); vertex(b, f1);
+        vertex(a, f0); vertex(b, f1); vertex(b, f0);
       }
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
-  const mat = tagMat(new THREE.MeshBasicMaterial({
-    vertexColors: true, transparent: true, opacity: 0.76, side: THREE.DoubleSide, fog: false, toneMapped: false,
-    depthWrite: false
+  geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edges, 1));
+  geo.setAttribute('aFar', new THREE.Float32BufferAttribute(fars, 1));
+  geo.setAttribute('aSweep', new THREE.Float32BufferAttribute(sweeps, 1));
+  const fill = new THREE.Color(color), edge = fill.clone().lerp(new THREE.Color(0xfff4da), 0.5);
+  const mat = tagMat(new THREE.ShaderMaterial({
+    uniforms: {
+      uFill: { value: fill }, uEdge: { value: edge },
+      uAlpha: { value: 0 }, uProgress: { value: 0 }
+    },
+    vertexShader: WARN_VERT, fragmentShader: WARN_FRAG,
+    transparent: true, side: THREE.DoubleSide, toneMapped: false, depthWrite: false
   }), CLS.fx);
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.visible = false;
   scene.add(markCombatFx(mesh));
   return mesh;
+}
+
+/** overall strength of a ground mark (0..1) and how far its timing fill has swept (0..1) */
+export function setWarning(warning: WarningMesh, alpha: number, progress = 1) {
+  warning.material.uniforms.uAlpha.value = alpha;
+  warning.material.uniforms.uProgress.value = progress;
+  warning.visible = alpha > 0.002;
+}
+
+/** The mark shows only during the last WARN_T seconds of the windup: quick fade in, fill sweeps out, fades away. */
+export function updateEnemyWarning(attack: EnemyAttack, dt: number) {
+  attack.age += dt;
+  const span = Math.min(WARN_T, attack.windup), t = attack.age - (attack.windup - span);
+  if (t < 0) { setWarning(attack.warning, 0, 0); return; }
+  const fadeIn = THREE.MathUtils.smoothstep(t, 0, 0.12);
+  const fadeOut = 1 - THREE.MathUtils.smoothstep(t, WARN_T - 0.12, WARN_T);
+  setWarning(attack.warning, fadeIn * fadeOut, Math.min(1, t / span));
 }
 
 function arcOutline(center: XZ, yaw: number, radius: number, angle: number) {
@@ -153,7 +245,26 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     outlines = [arcOutline(origin, yaw, move.shape === 'arc' ? move.radius : 4.5, move.angle)];
   }
   const innerRadiusRatio = move.shape === 'arc' ? (move.innerRadius ?? 0) / move.radius : 0;
-  return { move, origin, target: target.clone(), yaw, windup, zones, length, hit: false, warning: groundWarning(outlines, move.color, innerRadiusRatio) };
+  let farOf: (x: number, z: number) => number;
+  let sweepOf: (x: number, z: number, fraction: number) => number;
+  if (move.shape === 'zones') {
+    // strikes falling on a spot: no far end, the fill grows out from each centre
+    farOf = () => 0;
+    sweepOf = (_x, _z, fraction) => fraction;
+  } else if (move.shape === 'charge' || move.shape === 'wave') {
+    const reach = Math.max(0.5, length);
+    farOf = (x, z) => ((x - origin.x) * fx + (z - origin.z) * fz) / reach;
+    sweepOf = farOf;
+  } else {
+    const inner = move.shape === 'arc' ? move.innerRadius ?? 0 : 0;
+    const outer = move.shape === 'arc' ? move.radius : 4.5;
+    farOf = (x, z) => (Math.hypot(x - origin.x, z - origin.z) - inner) / Math.max(0.5, outer - inner);
+    sweepOf = farOf;
+  }
+  return {
+    move, origin, target: target.clone(), yaw, windup, zones, length, hit: false, age: 0,
+    warning: groundWarning(outlines, move.color, innerRadiusRatio, farOf, sweepOf)
+  };
 }
 
 export function removeEnemyWarning(warning: EnemyAttack['warning']) {
