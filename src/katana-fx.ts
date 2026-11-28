@@ -19,8 +19,11 @@ scene.add(samGlow, bladeLight);
 
 // Paint the moving reflections into the steel. Blade-space coordinates keep them on the bevel
 // even when the shop preview changes the length or a swing turns the katana edge-on.
+const fxTimeU = { value: 0 };
 const bladeSheen = {
   uBladeStrength: { value: 0 },
+  uBladeLightning: { value: 0 },
+  uBladeTime: fxTimeU,
   uBladeCurve: new THREE.Uniform<number>(BLADE_PROFILE.curve),
   uBladeWidth: new THREE.Uniform<number>(BLADE_PROFILE.width),
   uBladeTaper: new THREE.Uniform<number>(BLADE_PROFILE.taper),
@@ -40,12 +43,35 @@ const bladeSheen = {
     shader.fragmentShader = /* glsl */`
       varying vec2 vBlade;
       uniform float uBladeStrength;
+      uniform float uBladeLightning;
+      uniform float uBladeTime;
       uniform float uBladeCurve;
       uniform float uBladeWidth;
       uniform float uBladeTaper;
       uniform float uBladeBelly;
       uniform vec3 uBladeGlints;
       uniform vec3 uBladeColors[3];
+      float lHash(float n) { return fract(sin(n) * 43758.5453123); }
+      // Piecewise-linear 1D noise produces sharp electrical kinks like real lightning
+      float lNoise(float x) {
+        float i = floor(x), f = fract(x);
+        return mix(lHash(i), lHash(i + 1.0), f) * 2.0 - 1.0;
+      }
+      float lBolt(float t, float seed) {
+        return lNoise(t * 4.5 + seed) * 0.20
+             + lNoise(t * 10.5 + seed * 1.7) * 0.105
+             + lNoise(t * 23.0 + seed * 2.3) * 0.052
+             + lNoise(t * 47.0 + seed * 3.1) * 0.024
+             + lNoise(t * 95.0 + seed * 4.3) * 0.011;
+      }
+      float lBranch(float along, float across, float startA, float endA, float startC, float slope, float seed) {
+        if (along < startA || along > endA) return 1.0;
+        float u = (along - startA) / max(0.001, endA - startA);
+        float c = startC + slope * u + lBolt(u * 0.55 + seed * 0.1, seed) * (0.28 + 0.55 * u);
+        float d = abs(across - c);
+        // Taper the branch toward its tip
+        return d / max(0.28, 1.0 - u * 0.72);
+      }
     ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */`
       #include <emissivemap_fragment>
       if (uBladeStrength > 0.0) {
@@ -63,6 +89,36 @@ const bladeSheen = {
         float grain = 0.9 + 0.1 * sin(along * 121.0 + across * 8.0);
         totalEmissiveRadiance *= mix(0.28, 0.50, bevel);
         totalEmissiveRadiance += uBladeStrength * (tint * bevel * grain * 0.48 + glints * (0.24 + bevel * 1.55));
+        if (uBladeLightning > 0.5) {
+          // Deepen moonlit steel contrast so the neon-cyan lightning drawing reads razor-sharp
+          totalEmissiveRadiance *= 0.48;
+          // Main jagged lightning trunk curving naturally around the eclipse cutout (~along 0.67)
+          float holeDeflect = -0.22 * exp(-pow((along - 0.67) / 0.11, 2.0));
+          float trunk = 0.50 + holeDeflect + lBolt(along, 11.3) * 0.68;
+          float dMain = abs(across - trunk);
+          // Secondary erratic arc hugging the lower edge
+          float arc2 = 0.24 + lBolt(along * 1.15, 37.9) * 0.42;
+          float dArc2 = abs(across - arc2) / 0.72;
+          // Realistic forked branches shooting diagonally off the main trunk
+          float b1 = lBranch(along, across, 0.14, 0.33, 0.50 + lBolt(0.14, 11.3) * 0.68, -0.44, 21.7);
+          float b2 = lBranch(along, across, 0.28, 0.50, 0.50 + lBolt(0.28, 11.3) * 0.68,  0.46, 43.1);
+          float b3 = lBranch(along, across, 0.45, 0.64, 0.50 + lBolt(0.45, 11.3) * 0.68, -0.42, 67.5);
+          float b4 = lBranch(along, across, 0.58, 0.80, 0.50 - 0.12 + lBolt(0.58, 11.3) * 0.68, 0.52, 89.2);
+          float b5 = lBranch(along, across, 0.76, 0.94, 0.50 - 0.11 + lBolt(0.76, 11.3) * 0.68, -0.38, 113.7);
+          float dFork = min(min(b1, b2), min(b3, min(b4, b5)));
+          float dAll = min(dMain, min(dFork * 1.15, dArc2 * 1.35));
+          float env = smoothstep(0.02, 0.09, along) * (1.0 - smoothstep(0.92, 0.99, along));
+          // Electric surge running along the bolt + subtle crackle flicker
+          float surge = 0.86 + 0.26 * sin(along * 15.0 - uBladeTime * 11.0);
+          float crackle = 0.92 + 0.16 * lHash(floor(uBladeTime * 24.0) + floor(along * 12.0) * 7.3);
+          float core = exp(-dAll * 115.0);
+          float neon = exp(-dAll * 29.0);
+          float aura = exp(-dAll * 9.5);
+          vec3 boltCol = (vec3(0.92, 1.0, 1.0) * core * 1.65
+                        + vec3(0.0, 0.96, 1.0) * neon * 1.25
+                        + vec3(0.02, 0.56, 1.0) * aura * 0.42) * env * surge * crackle;
+          totalEmissiveRadiance += boltCol * (0.85 + 0.35 * uBladeStrength);
+        }
       }
     `).replace('#include <opaque_fragment>', /* glsl */`
       if (uBladeStrength > 0.0) {
@@ -72,16 +128,34 @@ const bladeSheen = {
       #include <opaque_fragment>
     `).replace(/}\s*$/, `  if (uBladeStrength > 0.0) gl_FragColor.a = ${BLADE_SHEEN_ALPHA.toFixed(2)};\n}`);
   };
-  bladeMat.customProgramCacheKey = () => cacheKey() + '|blade-sheen';
+  bladeMat.customProgramCacheKey = () => cacheKey() + '|blade-sheen-v2';
 }
 
 // ---------------------------------------------------------------- blade halo
-// a soft sleeve of light around the blade in the weapon's own colour: faint at rest, blazing in the cut
-const haloMat = tagMat(new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
-const haloCore = tagMat(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
+// a soft diffuse sleeve of light around the blade in the weapon's own colour: faint at rest, blazing in the cut
+function makeDiffuseHaloMat(color: number, power: number, key: string) {
+  const mat = tagMat(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vHaloN, vHaloV;\nvarying float vHaloZ;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHaloZ = position.z;\nvHaloN = normalize(normalMatrix * normal);')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHaloV = -mvPosition.xyz;');
+    sh.fragmentShader = 'varying vec3 vHaloN, vHaloV;\nvarying float vHaloZ;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+        {
+          float ndv = abs(dot(normalize(vHaloN), normalize(vHaloV)));
+          float softEdge = pow(clamp(ndv, 0.0, 1.0), ${power.toFixed(2)});
+          float endFade = smoothstep(1.5, 0.62, abs(vHaloZ));
+          diffuseColor.a *= softEdge * endFade;
+        }`);
+  };
+  mat.customProgramCacheKey = () => `blade-halo-${key}`;
+  return mat;
+}
+const haloMat = makeDiffuseHaloMat(0xbfe4ff, 2.6, 'outer');
+const haloCore = makeDiffuseHaloMat(0xffffff, 2.0, 'inner');
 const halo = new THREE.Group();
 {
-  const g = new THREE.CapsuleGeometry(1, 1, 4, 10).rotateX(Math.PI / 2);   // axis along z
+  const g = new THREE.CapsuleGeometry(1, 1, 8, 16).rotateX(Math.PI / 2);   // axis along z
   const outer = new THREE.Mesh(g, haloMat), inner = new THREE.Mesh(g, haloCore);
   outer.name = 'outer'; inner.name = 'inner'; halo.add(outer, inner);
 }
@@ -194,10 +268,12 @@ function setWeaponFx(w: Weapon) {
   const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel)
     ? scale * bladeSection(profile, 0.6).width / BLADE_PROFILE.width
     : scale;
+  const haloTight = w.id === 'verdugo-luna' ? 0.52 : 1;
   const rise = bladeRise(w, 1);
   for (const glow of [halo, offhandHalo]) {
     const outer = glow.getObjectByName('outer')!, inner = glow.getObjectByName('inner')!;
-    outer.scale.set(r, r * 0.55 * width, len / 3); inner.scale.set(r * 0.35, r * 0.2 * width, len / 3);
+    outer.scale.set(r * haloTight, r * 0.55 * width * haloTight, len / 3);
+    inner.scale.set(r * 0.35 * haloTight, r * 0.2 * width * haloTight, len / 3);
     glow.position.set(0, 0.004 * width + rise / 2, base + len / 2);
     glow.rotation.x = -Math.atan2(rise, len);
   }
@@ -210,6 +286,7 @@ function setWeaponFx(w: Weapon) {
     fl.position.set(0, 0.004 * width + rise / 2, base + flameLen * 0.46);
     fl.rotation.x = -Math.atan2(rise, len);
   }
+  bladeSheen.uBladeLightning.value = w.id === 'verdugo-luna' ? 1 : 0;
   bladeSheen.uBladeCurve.value = (w.form === 'spear' || w.form === 'rapier') ? 0 : profile.curve;
   bladeSheen.uBladeWidth.value = profile.width;
   bladeSheen.uBladeTaper.value = profile.taper;
@@ -241,7 +318,6 @@ edgeGeo.setAttribute('aPulse', edgePulses);
 edgeGeo.setAttribute('aSeed', edgeSeeds);
 const edgeViewport = new THREE.Vector4();
 const hiResU = { value: 0 };
-const fxTimeU = { value: 0 };
 const edgeMat = new THREE.ShaderMaterial({
   uniforms: {
     uViewportHeight: { value: 1 },
