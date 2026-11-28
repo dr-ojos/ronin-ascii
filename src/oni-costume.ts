@@ -32,31 +32,52 @@ export interface OniLook {
 const TAU = Math.PI * 2;
 type XYZ = [number, number, number];
 
-// High-resolution procedural PBR bump map: fine urushi lacquer woodgrain, hammered metal & micro-scratches
-const lacquerBump = (() => {
+// High-resolution procedural PBR maps: urushi lacquer woodgrain, Damascus steel & roughness contrast
+const [lacquerBump, lacquerRough, damascusBump] = (() => {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const ctx = c.getContext('2d')!;
+  const r = document.createElement('canvas'); r.width = 256; r.height = 256;
+  const rctx = r.getContext('2d')!;
   ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 256, 256);
+  rctx.fillStyle = '#5c5c5c'; rctx.fillRect(0, 0, 256, 256);   // glossy polished lacquer base
   for (let y = 0; y < 256; y += 2) {
     const v = 122 + Math.round(Math.sin(y * 0.27) * 8 + Math.sin(y * 0.09) * 5);
     ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.fillRect(0, y, 256, 2);
+    const rv = 88 + Math.round(Math.sin(y * 0.19) * 14);
+    rctx.fillStyle = `rgb(${rv},${rv},${rv})`; rctx.fillRect(0, y, 256, 2);
   }
-  // hammered dimples & fine battle wear
-  for (let i = 0; i < 180; i++) {
-    const x = (i * 73) % 256, y = (i * 137) % 256, r = 4 + (i % 7);
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, i % 2 ? 'rgba(205,205,205,0.22)' : 'rgba(55,55,55,0.24)');
+  // hammered dimples & fine battle wear (scratches are rougher/matte, ridges stay glossy)
+  for (let i = 0; i < 200; i++) {
+    const x = (i * 73) % 256, y = (i * 137) % 256, rad = 4 + (i % 7);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    g.addColorStop(0, i % 2 ? 'rgba(212,212,212,0.24)' : 'rgba(50,50,50,0.26)');
     g.addColorStop(1, 'rgba(128,128,128,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, TAU); ctx.fill();
+    rctx.fillStyle = i % 2 ? 'rgba(60,60,60,0.18)' : 'rgba(175,175,175,0.22)';
+    rctx.beginPath(); rctx.arc(x, y, rad * 0.85, 0, TAU); rctx.fill();
   }
-  ctx.strokeStyle = 'rgba(42,42,42,0.32)'; ctx.lineWidth = 1;
-  for (let i = 0; i < 36; i++) {
-    const x = (i * 59) % 256, y = (i * 97) % 256;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14 + (i % 18), y + ((i % 3) - 1) * 5); ctx.stroke();
+  ctx.strokeStyle = 'rgba(38,38,38,0.38)'; ctx.lineWidth = 1.1;
+  rctx.strokeStyle = 'rgba(225,225,225,0.52)'; rctx.lineWidth = 1.4;
+  for (let i = 0; i < 48; i++) {
+    const x = (i * 59) % 256, y = (i * 97) % 256, x2 = x + 14 + (i % 20), y2 = y + ((i % 3) - 1) * 6;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
+    rctx.beginPath(); rctx.moveTo(x, y); rctx.lineTo(x2, y2); rctx.stroke();
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
-  return tex;
+  // Folded Damascus steel ripples for iron & weapons
+  const d = document.createElement('canvas'); d.width = 256; d.height = 256;
+  const dctx = d.getContext('2d')!;
+  dctx.fillStyle = '#808080'; dctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 2) {
+    for (let x = 0; x < 256; x += 4) {
+      const wave = Math.sin(x * 0.08 + Math.sin(y * 0.06) * 2.4) * Math.cos(y * 0.09 + x * 0.03);
+      const v = Math.round(128 + wave * 54);
+      dctx.fillStyle = `rgb(${v},${v},${v})`; dctx.fillRect(x, y, 4, 2);
+    }
+  }
+  const bump = new THREE.CanvasTexture(c); bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.anisotropy = 4;
+  const rough = new THREE.CanvasTexture(r); rough.wrapS = rough.wrapT = THREE.RepeatWrapping; rough.anisotropy = 4;
+  const dam = new THREE.CanvasTexture(d); dam.wrapS = dam.wrapT = THREE.RepeatWrapping; dam.anisotropy = 4;
+  return [bump, rough, dam] as const;
 })();
 
 // High-resolution Japanese imperial brocade (kikko hexagonal & gold-threaded damask) for robes & capes
@@ -99,11 +120,11 @@ const [brocadeTex, brocadeBump] = (() => {
   return [color, bump] as const;
 })();
 
-const bone = new THREE.MeshStandardMaterial({ color: 0xd4c6ad, roughness: 0.52, bumpMap: lacquerBump, bumpScale: 0.006 });
-const iron = new THREE.MeshPhysicalMaterial({ color: 0x3b4048, metalness: 0.82, roughness: 0.34, clearcoat: 0.28, bumpMap: lacquerBump, bumpScale: 0.009 });
-const brass = new THREE.MeshPhysicalMaterial({ color: 0xcfa95c, metalness: 0.86, roughness: 0.26, clearcoat: 0.5, clearcoatRoughness: 0.2, bumpMap: lacquerBump, bumpScale: 0.007 });
-const cord = new THREE.MeshStandardMaterial({ color: 0x9b8768, roughness: 0.92, bumpMap: brocadeBump, bumpScale: 0.005 });
-const recess = new THREE.MeshStandardMaterial({ color: 0x100c10, roughness: 0.86 });
+const bone = new THREE.MeshStandardMaterial({ color: 0xd4c6ad, roughness: 0.48, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.008 });
+const iron = new THREE.MeshPhysicalMaterial({ color: 0x3b4048, metalness: 0.86, roughness: 0.36, roughnessMap: lacquerRough, clearcoat: 0.34, clearcoatRoughness: 0.22, bumpMap: damascusBump, bumpScale: 0.011 });
+const brass = new THREE.MeshPhysicalMaterial({ color: 0xd8b262, metalness: 0.9, roughness: 0.28, roughnessMap: lacquerRough, clearcoat: 0.56, clearcoatRoughness: 0.16, bumpMap: lacquerBump, bumpScale: 0.008 });
+const cord = new THREE.MeshStandardMaterial({ color: 0x9b8768, roughness: 0.92, bumpMap: brocadeBump, bumpScale: 0.006 });
+const recess = new THREE.MeshPhysicalMaterial({ color: 0x0d0b10, roughness: 0.58, metalness: 0.22, clearcoat: 0.25, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.005 });
 const stud = new THREE.SphereGeometry(0.009, 6, 4);
 const tessellate = new TessellateModifier(0.013, 5);
 
@@ -113,8 +134,8 @@ export function oniMask(color: number) {
   let material = masks.get(color);
   if (!material) {
     material = new THREE.MeshPhysicalMaterial({
-      color, clearcoat: 0.72, roughness: 0.36, metalness: 0.14, clearcoatRoughness: 0.18,
-      bumpMap: lacquerBump, bumpScale: 0.008
+      color, clearcoat: 0.82, roughness: 0.38, roughnessMap: lacquerRough, metalness: 0.18, clearcoatRoughness: 0.14,
+      bumpMap: lacquerBump, bumpScale: 0.011
     });
     masks.set(color, material);
   }
@@ -399,44 +420,56 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
   return g;
 }
 
-// High-resolution 512x256 Japanese ō-yoroi kozane lamellar armor (color + bump relief)
-const [scales, scalesBump] = (() => {
+// High-resolution 512x256 Japanese ō-yoroi kozane lamellar armor (color + bump + roughness maps)
+const [scales, scalesBump, scalesRough] = (() => {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
   const bump = document.createElement('canvas'); bump.width = 512; bump.height = 256;
   const bctx = bump.getContext('2d')!;
+  const rough = document.createElement('canvas'); rough.width = 512; rough.height = 256;
+  const rctx = rough.getContext('2d')!;
   bctx.fillStyle = '#555555'; bctx.fillRect(0, 0, 512, 256);
+  rctx.fillStyle = '#424242'; rctx.fillRect(0, 0, 512, 256); // glossy lacquered plates
   for (let row = 0; row < 4; row++) {
     const y = row * 64;
     const wash = ctx.createLinearGradient(0, y, 0, y + 64);
-    wash.addColorStop(0, '#ebe3d5'); wash.addColorStop(0.14, '#bdb2a2');
-    wash.addColorStop(0.72, '#5a524e'); wash.addColorStop(0.92, '#2d282c'); wash.addColorStop(1, '#1a171b');
+    wash.addColorStop(0, '#f2eadc'); wash.addColorStop(0.14, '#c2b6a4');
+    wash.addColorStop(0.72, '#5a524e'); wash.addColorStop(0.92, '#2d282c'); wash.addColorStop(1, '#181519');
     ctx.fillStyle = wash; ctx.fillRect(0, y, 512, 64);
     // beveled plate relief in bump map
     const bwash = bctx.createLinearGradient(0, y, 0, y + 64);
-    bwash.addColorStop(0, '#f0f0f0'); bwash.addColorStop(0.16, '#c8c8c8');
-    bwash.addColorStop(0.84, '#929292'); bwash.addColorStop(1, '#242424');
+    bwash.addColorStop(0, '#f6f6f6'); bwash.addColorStop(0.16, '#cccccc');
+    bwash.addColorStop(0.84, '#929292'); bwash.addColorStop(1, '#1e1e1e');
     bctx.fillStyle = bwash; bctx.fillRect(0, y, 512, 64);
-    // gilded top rim of each lamellar row
-    ctx.fillStyle = 'rgba(236,204,132,0.58)'; ctx.fillRect(0, y + 1, 512, 3);
+    // roughness gradient: glossy plate face, rougher crevice at bottom overlap
+    const rwash = rctx.createLinearGradient(0, y, 0, y + 64);
+    rwash.addColorStop(0, '#363636'); rwash.addColorStop(0.76, '#585858'); rwash.addColorStop(1, '#c8c8c8');
+    rctx.fillStyle = rwash; rctx.fillRect(0, y, 512, 64);
+    // gilded top rim of each lamellar row (ultra-glossy metal)
+    ctx.fillStyle = 'rgba(242,210,136,0.68)'; ctx.fillRect(0, y + 1, 512, 3);
+    rctx.fillStyle = '#222222'; rctx.fillRect(0, y + 1, 512, 3);
     for (let x = 0; x < 512; x += 24) {
       // deep vertical seam between kozane plates
-      ctx.fillStyle = '#241f22'; ctx.fillRect(x, y + 3, 2.5, 58);
-      bctx.fillStyle = '#1d1d1d'; bctx.fillRect(x, y + 2, 3, 60);
+      ctx.fillStyle = '#201b1e'; ctx.fillRect(x, y + 3, 2.5, 58);
+      bctx.fillStyle = '#181818'; bctx.fillRect(x, y + 2, 3, 60);
+      rctx.fillStyle = '#d8d8d8'; rctx.fillRect(x, y + 2, 3, 60);
       // subtle specular bevel next to seam
-      ctx.fillStyle = 'rgba(255,248,232,0.22)'; ctx.fillRect(x + 3, y + 4, 2, 52);
-      // braided silk odoshi lacing cords (twin vertical gold/cream bands + cross-tie)
-      ctx.fillStyle = '#dfca96'; ctx.fillRect(x + 7, y + 12, 3.6, 30); ctx.fillRect(x + 14, y + 12, 3.6, 30);
+      ctx.fillStyle = 'rgba(255,250,236,0.28)'; ctx.fillRect(x + 3, y + 4, 2, 52);
+      // braided silk odoshi lacing cords (matte woven fabric vs glossy lacquer!)
+      ctx.fillStyle = '#e4cf9a'; ctx.fillRect(x + 7, y + 12, 3.6, 30); ctx.fillRect(x + 14, y + 12, 3.6, 30);
       ctx.fillStyle = '#8b6a38'; ctx.fillRect(x + 7, y + 25, 10.6, 3);
-      bctx.fillStyle = '#ededed'; bctx.fillRect(x + 7, y + 12, 3.6, 30); bctx.fillRect(x + 14, y + 12, 3.6, 30);
-      // brass rivet at the top of each plate
-      ctx.fillStyle = '#f2d388'; ctx.beginPath(); ctx.arc(x + 12.5, y + 7, 2.3, 0, TAU); ctx.fill();
+      bctx.fillStyle = '#efefef'; bctx.fillRect(x + 7, y + 12, 3.6, 30); bctx.fillRect(x + 14, y + 12, 3.6, 30);
+      rctx.fillStyle = '#e0e0e0'; rctx.fillRect(x + 7, y + 12, 3.6, 30); rctx.fillRect(x + 14, y + 12, 3.6, 30);
+      // polished brass rivet at the top of each plate
+      ctx.fillStyle = '#f8dc92'; ctx.beginPath(); ctx.arc(x + 12.5, y + 7, 2.3, 0, TAU); ctx.fill();
       bctx.fillStyle = '#ffffff'; bctx.beginPath(); bctx.arc(x + 12.5, y + 7, 2.6, 0, TAU); bctx.fill();
+      rctx.fillStyle = '#1a1a1a'; rctx.beginPath(); rctx.arc(x + 12.5, y + 7, 2.4, 0, TAU); rctx.fill();
     }
   }
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const btex = new THREE.CanvasTexture(bump); btex.anisotropy = 4;
-  return [tex, btex] as const;
+  const rtex = new THREE.CanvasTexture(rough); rtex.anisotropy = 4;
+  return [tex, btex, rtex] as const;
 })();
 
 function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material, lames: THREE.Material, eye: THREE.Material) {
@@ -578,13 +611,13 @@ export function oniCostume(look: OniLook) {
     const cloth = coat(look);
     const bright = new THREE.MeshPhysicalMaterial({
       color: lacquer.color.clone().lerp(new THREE.Color(0xcac3af), 0.23),
-      metalness: 0.34, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.24,
-      bumpMap: lacquerBump, bumpScale: 0.007, side: THREE.DoubleSide
+      metalness: 0.38, roughness: 0.42, roughnessMap: lacquerRough, clearcoat: 0.54, clearcoatRoughness: 0.2,
+      bumpMap: lacquerBump, bumpScale: 0.009, side: THREE.DoubleSide
     });
     const lames = new THREE.MeshPhysicalMaterial({
-      map: scales, bumpMap: scalesBump, bumpScale: 0.022,
+      map: scales, bumpMap: scalesBump, bumpScale: 0.026, roughnessMap: scalesRough,
       color: bright.color, side: THREE.DoubleSide,
-      metalness: 0.34, roughness: 0.44, clearcoat: 0.38, clearcoatRoughness: 0.26
+      metalness: 0.38, roughness: 0.88, clearcoat: 0.46, clearcoatRoughness: 0.22
     });
     const eyeMat = oniEye(look.eye ?? 0xffd040);
     const { chest, belt, backDrums, backCape } = bodyArmor(look, cloth, bright, lames, eyeMat);

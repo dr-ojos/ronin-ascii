@@ -1191,7 +1191,10 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   mangaFinish(root);
   const pole = new V(), bq = new Q(), tgt = new V(), axisX = new V(), axisY = new V(), axisZ = new V();
   let windW = 0, strikeW = 0, dazeW = 0, lookSm = 0, spinAng = 0, animT = Math.random() * 10;
+  let hipDropSm = 0, hipTwistSm = 0, spineLagPitch = 0, spineLagTwist = 0, flinchW = 0, flinchDir = 1;
   let lastStyle: NonNullable<Parameters<EnemyModel['update']>[1]['style']> = 'overhead';
+  const baseBodyY = rig.body.position.y;
+  act.Walk && (act.Walk.time = Math.random() * 2);
   act.Run && (act.Run.time = Math.random() * 2);
   mixer.update(0);  // show the idle pose from the first visible frame
   const easeOut = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 3;
@@ -1199,11 +1202,17 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   function update(dt: number, s: Parameters<EnemyModel['update']>[1]) {
     animT += dt;
     const phase = s.phase ?? 1, dazed = !!s.dazed;
-    const run = dazed ? 0 : clamp(s.moving, 0, 1);
-    act.Idle?.setEffectiveWeight(1 - run);
-    act.Run?.setEffectiveWeight(run);
-    // colossal bosses take weightier, longer strides so their footsteps feel massive
-    const strideScale = look.colossal ? 5.6 : big ? 4.8 : 4.2;
+    const moveAmt = dazed ? 0 : clamp(s.moving, 0, 1);
+    // 3-way realistic locomotion blend: Idle -> Walk (menacing stride) -> Run (sprint/charge)
+    const walkGate = act.Walk ? clamp(s.speed / 3.4, 0, 1) : 1;
+    const runW = moveAmt * clamp((s.speed - 2.3) / 2.2, 0, 1);
+    const walkW = act.Walk ? moveAmt * (1 - runW) : 0;
+    const idleW = clamp(1 - walkW - runW, 0, 1);
+    act.Idle?.setEffectiveWeight(idleW);
+    act.Walk?.setEffectiveWeight(walkW);
+    act.Run?.setEffectiveWeight(act.Walk ? runW : moveAmt);
+    const strideScale = look.colossal ? 5.8 : big ? 4.9 : 4.2;
+    if (act.Walk) act.Walk.timeScale = Math.max(0.65, s.speed / (strideScale * 0.68)) * (0.7 + 0.3 * walkGate);
     if (act.Run) act.Run.timeScale = s.speed / strideScale;
     mixer.update(dt);
     root.updateMatrixWorld(true);
@@ -1212,14 +1221,27 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     if (s.style) lastStyle = s.style;
     const style = lastStyle;
     const prog = clamp(s.progress ?? 0.5, 0, 1);
-    windW = smooth(windW, want === 1 ? 1 : 0, want === 1 ? 9 : 14, dt);
-    strikeW = smooth(strikeW, want === 2 ? 1 : 0, want === 2 ? 22 : 8.5, dt);
+    windW = smooth(windW, want === 1 ? 1 : 0, want === 1 ? 9.5 : 15, dt);
+    strikeW = smooth(strikeW, want === 2 ? 1 : 0, want === 2 ? 24 : 7.5, dt);
     dazeW = smooth(dazeW, dazed ? 1 : 0, 8, dt);
-    lookSm = smooth(lookSm, clamp(s.look ?? 0, -0.7, 0.7), 7, dt);
+    flinchW = smooth(flinchW, 0, 14, dt);
+    lookSm = smooth(lookSm, clamp(s.look ?? 0, -0.75, 0.75), 7.5, dt);
 
     // full 360° fluid whirlwind spin on spin strikes
-    if (want === 2 && style === 'spin') spinAng = smooth(spinAng, TAU, 13, dt);
-    else if (spinAng > 0.01) spinAng = want === 1 && style === 'spin' ? smooth(spinAng, -0.55, 8, dt) : smooth(spinAng, 0, 10, dt);
+    if (want === 2 && style === 'spin') spinAng = smooth(spinAng, TAU, 13.5, dt);
+    else if (spinAng > 0.01 || (want === 1 && style === 'spin')) {
+      spinAng = want === 1 && style === 'spin' ? smooth(spinAng, -0.58, 8.5, dt) : smooth(spinAng, 0, 10, dt);
+    }
+
+    // Center-of-mass biomechanics: hip sink on anticipation/impact + organic idle weight shift
+    const wantHipDrop = dazed
+      ? -0.14
+      : style === 'charge'
+        ? -0.14 * windW - 0.16 * strikeW
+        : -0.075 * windW - 0.12 * strikeW;
+    hipDropSm = smooth(hipDropSm, wantHipDrop, 12, dt);
+    const weightShift = (1 - moveAmt) * (1 - Math.max(windW, strikeW)) * Math.sin(animT * 1.15);
+    rig.body.position.y = baseBodyY + hipDropSm;
 
     root.getWorldQuaternion(bq);
     axisX.set(1, 0, 0).applyQuaternion(bq);
@@ -1227,13 +1249,18 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     axisZ.set(0, 0, 1).applyQuaternion(bq);
     const sc = root.scale.x;
 
-    // 1. Living breathing & menacing posture (stronger in Phase II / III)
-    const breathFreq = phase === 3 ? 3.8 : phase === 2 ? 2.9 : 2.1;
+    // 1. Living breathing, idle weight shift & physical hit-flinch reaction
+    const breathFreq = phase === 3 ? 3.8 : phase === 2 ? 2.9 : 2.05;
     const breathAmp = (look.colossal ? 0.055 : big ? 0.04 : 0.025) * (1 + 0.25 * (phase - 1));
     const breath = Math.sin(animT * breathFreq) * breathAmp;
-    if (B.Spine) rotateBoneWorld(B.Spine, axisX, breath * (1 - run * 0.5));
-    if (B.Spine2) rotateBoneWorld(B.Spine2, axisX, -breath * 0.5);
-    if (B.Head && Math.abs(lookSm) > 0.01 && !dazed) rotateBoneWorld(B.Head, axisY, lookSm * 0.65);
+    if (B.Hips && !dazed) {
+      rotateBoneWorld(B.Hips, axisZ, weightShift * 0.055);
+    }
+    if (B.Spine) {
+      rotateBoneWorld(B.Spine, axisX, breath * (1 - moveAmt * 0.45) - flinchW * 0.22);
+      rotateBoneWorld(B.Spine, axisZ, -weightShift * 0.045 + flinchW * 0.12 * flinchDir);
+    }
+    if (B.Spine2) rotateBoneWorld(B.Spine2, axisX, -breath * 0.45 - flinchW * 0.12);
 
     // 2. Staggered / dazed hunched posture
     if (dazeW > 0.01) {
@@ -1247,8 +1274,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     // 3. Shield & bow handling
     if (look.shield) {
       tgt.set(side * 0.16, 1.13, 0.42).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
-      ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.5, 0).applyQuaternion(bq), want === 0 ? 0.85 : 0.35);
+      ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.5, 0).applyQuaternion(bq), want === 0 ? 0.85 : 0.38);
     }
+    let appliedTwist = 0;
     if (look.weapon === 'bow') {
       if (windW > 0.02 || strikeW > 0.02) {
         const w = Math.max(windW, strikeW);
@@ -1258,97 +1286,131 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
         ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, 0, -0.5).applyQuaternion(bq), w);
       }
     } else if (!dazed) {
-      // 4. Choreographed fluid attack animations (anticipation coil -> snap-through -> follow-through)
+      // 4. Choreographed kinetic-chain combat animations (Hips -> Spine -> Shoulders -> Arms)
       const coil = easeOut(prog);
       const actW = Math.max(windW, strikeW);
       let rx = -side * 0.34, ry = 1.18, rz = 0.22;
       let lx = side * 0.34, ly = 1.16, lz = 0.24, leftIK = 0;
-      let spinePitch = 0, spineTwist = 0;
+      let wantPitch = 0, wantTwist = 0, wantHipTwist = 0, shoulderLift = 0;
 
       if (style === 'sweep') {
-        // Wide samurai horizontal cleave: coil torso right -> whip across to left
-        const wX = -side * (0.64 + 0.12 * coil), wY = 1.38 + 0.16 * coil, wZ = -0.32 - 0.12 * coil;
-        const sX = side * 0.48, sY = 1.12, sZ = 0.72;
+        const wX = -side * (0.66 + 0.14 * coil), wY = 1.38 + 0.16 * coil, wZ = -0.34 - 0.14 * coil;
+        const sX = side * 0.52, sY = 1.1, sZ = 0.76;
         rx = THREE.MathUtils.lerp(wX, sX, strikeW);
         ry = THREE.MathUtils.lerp(wY, sY, strikeW);
         rz = THREE.MathUtils.lerp(wZ, sZ, strikeW);
-        spineTwist = -side * (0.58 * windW * (0.5 + 0.5 * coil) - 0.82 * strikeW);
-        spinePitch = -0.14 * windW + 0.28 * strikeW;
-        lx = side * (0.38 - 0.2 * strikeW); ly = 1.24; lz = 0.42 - 0.35 * strikeW; leftIK = actW * 0.65;
+        wantHipTwist = -side * (0.28 * windW * (0.5 + 0.5 * coil) - 0.42 * strikeW);
+        wantTwist = -side * (0.52 * windW * (0.5 + 0.5 * coil) - 0.78 * strikeW);
+        wantPitch = -0.14 * windW + 0.28 * strikeW;
+        shoulderLift = 0.18 * windW;
+        lx = side * (0.40 - 0.22 * strikeW); ly = 1.24; lz = 0.44 - 0.36 * strikeW; leftIK = actW * 0.7;
       } else if (style === 'charge') {
-        // Low predatory iai dash: crouch low with weapon drawn back -> spear/blade thrust forward
-        rx = THREE.MathUtils.lerp(-side * 0.46, -side * 0.1, strikeW);
-        ry = THREE.MathUtils.lerp(0.95, 1.26, strikeW);
-        rz = THREE.MathUtils.lerp(-0.42, 0.96, strikeW);
-        spinePitch = 0.32 * windW + 0.46 * strikeW;
-        spineTwist = -side * (0.42 * windW - 0.34 * strikeW);
-        lx = side * 0.32; ly = 1.12; lz = 0.52 * windW - 0.22 * strikeW; leftIK = actW * 0.7;
+        rx = THREE.MathUtils.lerp(-side * 0.48, -side * 0.08, strikeW);
+        ry = THREE.MathUtils.lerp(0.92, 1.26, strikeW);
+        rz = THREE.MathUtils.lerp(-0.44, 0.98, strikeW);
+        wantPitch = 0.34 * windW + 0.48 * strikeW;
+        wantHipTwist = -side * (0.22 * windW - 0.24 * strikeW);
+        wantTwist = -side * (0.38 * windW - 0.34 * strikeW);
+        lx = side * 0.34; ly = 1.12; lz = 0.54 * windW - 0.24 * strikeW; leftIK = actW * 0.75;
       } else if (style === 'spin') {
-        // 360° whirlwind: tight coil -> sweeping horizontal extension + body spin
-        rx = THREE.MathUtils.lerp(-side * 0.58, -side * 0.68, strikeW);
+        rx = THREE.MathUtils.lerp(-side * 0.60, -side * 0.70, strikeW);
         ry = THREE.MathUtils.lerp(1.32, 1.18, strikeW);
-        rz = THREE.MathUtils.lerp(-0.28, 0.58, strikeW);
-        spineTwist = spinAng;
-        spinePitch = -0.1 * windW + 0.22 * strikeW;
-        lx = side * 0.52; ly = 1.22; lz = -0.18; leftIK = actW * 0.6;
+        rz = THREE.MathUtils.lerp(-0.28, 0.60, strikeW);
+        wantTwist = spinAng;
+        wantPitch = -0.1 * windW + 0.24 * strikeW;
+        lx = side * 0.54; ly = 1.22; lz = -0.18; leftIK = actW * 0.65;
       } else if (style === 'cast') {
-        // Imperious skyward invocation: both arms raised high -> thrust forward on release
-        rx = THREE.MathUtils.lerp(-side * 0.42, -side * 0.24, strikeW);
-        ry = THREE.MathUtils.lerp(2.08 + 0.12 * coil, 1.32, strikeW);
-        rz = THREE.MathUtils.lerp(0.08, 0.84, strikeW);
-        lx = THREE.MathUtils.lerp(side * 0.44, side * 0.28, strikeW);
-        ly = THREE.MathUtils.lerp(1.96 + 0.1 * coil, 1.28, strikeW);
-        lz = THREE.MathUtils.lerp(0.14, 0.76, strikeW);
-        leftIK = actW * 0.92;
-        spinePitch = -0.34 * windW * (0.5 + 0.5 * coil) + 0.26 * strikeW;
+        rx = THREE.MathUtils.lerp(-side * 0.44, -side * 0.22, strikeW);
+        ry = THREE.MathUtils.lerp(2.1 + 0.14 * coil, 1.32, strikeW);
+        rz = THREE.MathUtils.lerp(0.08, 0.86, strikeW);
+        lx = THREE.MathUtils.lerp(side * 0.46, side * 0.26, strikeW);
+        ly = THREE.MathUtils.lerp(1.98 + 0.12 * coil, 1.28, strikeW);
+        lz = THREE.MathUtils.lerp(0.14, 0.78, strikeW);
+        leftIK = actW * 0.94;
+        shoulderLift = 0.26 * windW;
+        wantPitch = -0.36 * windW * (0.5 + 0.5 * coil) + 0.28 * strikeW;
       } else {
-        // Overhead heavy smash: deep heroic back-arch -> crushing full-body slam
-        const wY = 2.08 + 0.16 * coil, wZ = -0.18 - 0.12 * coil;
+        const wY = 2.1 + 0.18 * coil, wZ = -0.2 - 0.14 * coil;
         rx = THREE.MathUtils.lerp(-side * 0.24, -side * 0.08, strikeW);
-        ry = THREE.MathUtils.lerp(wY, 0.66, strikeW);
-        rz = THREE.MathUtils.lerp(wZ, 0.92, strikeW);
-        spinePitch = -0.32 * windW * (0.5 + 0.5 * coil) + 0.48 * strikeW;
-        spineTwist = -side * (0.24 * windW - 0.22 * strikeW);
-        lx = side * 0.28; ly = THREE.MathUtils.lerp(1.62, 1.05, strikeW); lz = THREE.MathUtils.lerp(0.28, -0.18, strikeW);
-        leftIK = actW * 0.55;
+        ry = THREE.MathUtils.lerp(wY, 0.62, strikeW);
+        rz = THREE.MathUtils.lerp(wZ, 0.94, strikeW);
+        wantPitch = -0.34 * windW * (0.5 + 0.5 * coil) + 0.50 * strikeW;
+        wantHipTwist = -side * (0.14 * windW - 0.16 * strikeW);
+        wantTwist = -side * (0.24 * windW - 0.24 * strikeW);
+        shoulderLift = 0.28 * windW;
+        lx = side * 0.28; ly = THREE.MathUtils.lerp(1.66, 1.02, strikeW); lz = THREE.MathUtils.lerp(0.30, -0.20, strikeW);
+        leftIK = actW * 0.6;
       }
 
+      // Overlapping kinetic lag: hips lead, spine follows with natural momentum
+      hipTwistSm = smooth(hipTwistSm, wantHipTwist, 16, dt);
+      spineLagPitch = smooth(spineLagPitch, wantPitch, 13, dt);
+      spineLagTwist = smooth(spineLagTwist, wantTwist, style === 'spin' ? 24 : 12.5, dt);
+      appliedTwist = hipTwistSm + spineLagTwist;
+
+      if (B.Hips && Math.abs(hipTwistSm) > 0.001) rotateBoneWorld(B.Hips, axisY, hipTwistSm);
+      if (B.Spine) {
+        if (Math.abs(spineLagPitch) > 0.001) rotateBoneWorld(B.Spine, axisX, spineLagPitch * 0.65);
+        if (Math.abs(spineLagTwist) > 0.001) rotateBoneWorld(B.Spine, axisY, spineLagTwist * 0.58);
+      }
+      if (B.Spine2) {
+        if (Math.abs(spineLagPitch) > 0.001) rotateBoneWorld(B.Spine2, axisX, spineLagPitch * 0.35);
+        if (Math.abs(spineLagTwist) > 0.001) rotateBoneWorld(B.Spine2, axisY, spineLagTwist * 0.42);
+      }
+      if (B.RightShoulder && shoulderLift > 0.005) rotateBoneWorld(B.RightShoulder, axisZ, side * shoulderLift);
+
       if (actW > 0.015) {
-        if (B.Spine) {
-          rotateBoneWorld(B.Spine, axisX, spinePitch);
-          if (Math.abs(spineTwist) > 0.001) rotateBoneWorld(B.Spine, axisY, spineTwist * 0.65);
-        }
-        if (B.Spine2 && Math.abs(spineTwist) > 0.001) rotateBoneWorld(B.Spine2, axisY, spineTwist * 0.35);
         tgt.set(rx, ry, rz).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
         ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, strikeW > 0.4 ? -0.45 : 0.1, -0.5).applyQuaternion(bq), actW);
         if (!look.shield && leftIK > 0.02) {
           tgt.set(lx, ly, lz).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
           ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.35, -0.35).applyQuaternion(bq), leftIK);
         }
+      } else if (big || look.colossal) {
+        // Living menacing samurai combat guard while idling or stalking (replaces generic idle pose)
+        const guardW = 0.72 * (1 - runW * 0.45);
+        const bob = Math.sin(animT * breathFreq) * 0.035;
+        tgt.set(-side * 0.38, 1.06 + bob, 0.34).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
+        ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, -0.45, -0.35).applyQuaternion(bq), guardW);
+        if (!look.shield) {
+          tgt.set(side * 0.32, 1.14 - bob * 0.7, 0.38).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
+          ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.45, -0.25).applyQuaternion(bq), guardW * 0.62);
+        }
       }
+    }
+
+    // Head gaze counter-stabilization: demon mask stays locked onto the player even during torso twists
+    if (B.Head && !dazed) {
+      const counterYaw = style === 'spin' && strikeW > 0.15 ? 0 : -appliedTwist * 0.52;
+      const headYaw = clamp(lookSm * 0.72 + counterYaw, -0.95, 0.95);
+      if (Math.abs(headYaw) > 0.005) rotateBoneWorld(B.Head, axisY, headYaw);
+      if (flinchW > 0.01) rotateBoneWorld(B.Head, axisX, -flinchW * 0.28);
     }
 
     // 5. Living secondary motion on colossal regalia (floating storm-drums & warlord cape)
     if (backDrums) {
       const pulse = 1 + (0.025 + 0.03 * (phase - 1) + 0.05 * windW) * Math.sin(animT * (2.6 + phase));
-      backDrums.position.y = Math.sin(animT * 2.2) * 0.028;
-      backDrums.rotation.z = Math.sin(animT * 1.4) * 0.04 + (want === 2 ? 0.08 * Math.sin(animT * 18) : 0);
+      backDrums.position.y = Math.sin(animT * 2.2) * 0.03;
+      backDrums.rotation.z = Math.sin(animT * 1.4) * 0.045 + (want === 2 ? 0.09 * Math.sin(animT * 18) : 0);
       backDrums.scale.setScalar(pulse);
     }
     if (backCape) {
-      const billow = 0.08 + run * 0.34 + strikeW * 0.28 + Math.sin(animT * (3.2 + run * 5.5)) * (0.06 + run * 0.09);
+      const billow = 0.08 + moveAmt * 0.36 + strikeW * 0.32 + Math.sin(animT * (3.2 + moveAmt * 5.5)) * (0.06 + moveAmt * 0.09);
       backCape.rotation.x = billow;
-      backCape.rotation.z = Math.sin(animT * 2.3) * 0.05;
+      backCape.rotation.z = Math.sin(animT * 2.3) * 0.055 - appliedTwist * 0.18;
     }
 
     // 6. Boss glowing weapon trail / charge flare
     if (weaponGlow) {
       const basePhaseGlow = look.colossal && phase >= 2 ? 0.16 * (phase - 1) : 0;
-      const targetOp = dazed ? 0 : Math.max(basePhaseGlow, windW * 0.42 + strikeW * 0.88);
+      const targetOp = dazed ? 0 : Math.max(basePhaseGlow, windW * 0.45 + strikeW * 0.92);
       weaponGlow.material.opacity = targetOp;
-      weaponGlow.scale.set(1 + strikeW * 1.9, 1 + strikeW * 0.35, 1);
+      weaponGlow.scale.set(1 + strikeW * 2.1, 1 + strikeW * 0.4, 1);
     }
   }
-  function setFlash(f: number) { for (const m of flashMats.values()) m.emissive.setScalar(f * 0.9); }
+  function setFlash(f: number) {
+    if (f > 0.75 && flinchW < 0.25) { flinchW = 1; flinchDir = -flinchDir; }
+    for (const m of flashMats.values()) m.emissive.setScalar(f * 0.9);
+  }
   return { root, update, setFlash, ring };
 }
