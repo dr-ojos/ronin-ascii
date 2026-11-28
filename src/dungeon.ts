@@ -25,7 +25,8 @@ import { rnd } from './utils';
 import {
   DM, addPropBox, buildBannerStand, buildBrazier, buildCastleWallSeg, buildCaveWallSeg,
   buildCobweb, buildColumn, buildCrystalSpire, buildGlowingPool, buildSarcophagus,
-  buildStoneArchway, buildWeaponRack, type ColliderSpec, type LightSpec
+  buildStoneArchway, buildWallTorch, buildWeaponRack, resetDungeonFire, updateDungeonFire,
+  type ColliderSpec, type LightSpec
 } from './dungeon-art';
 import {
   KURO_CASTLE_ARCHETYPE, KURO_CASTLE_BOSS, kuroKeepDoorPos,
@@ -566,6 +567,7 @@ const dungeonLightSpecs: LightSpec[] = [];
 const dungeonColliderSpecs: ColliderSpec[] = [];
 
 function disposeDungeonGeometry() {
+  resetDungeonFire();
   if (dungeonGroup) {
     scene.remove(dungeonGroup);
     dungeonGroup.traverse(o => {
@@ -682,6 +684,16 @@ function buildDungeonGeometry() {
       const halfX = alongZ ? WALL_T / 2 : CELL / 2;
       const halfZ = alongZ ? CELL / 2 : WALL_T / 2;
       dungeonColliderSpecs.push({ rect: [OX + wx - halfX, OX + wx + halfX, OZ + wz - halfZ, OZ + wz + halfZ] });
+
+      // Mount path-guiding fire torches along tall walls at regular intervals to light every corridor & room
+      if (!isBridge && !dir.lowForCam && ((Math.abs(gx * 3 + gz * 5) % 4) === 0)) {
+        const twx = OX + wx - dir.dx * 0.65, twz = OZ + wz - dir.dz * 0.65;
+        const tooClose = dungeonLightSpecs.some(l => Math.hypot(l.x - twx, l.z - twz) < 9.5);
+        if (!tooClose) {
+          const isArcane = room.theme === 'boss' || gz <= -55;
+          buildWallTorch(g, wx, y0, wz, -dir.dx, -dir.dz, OX, OZ, dungeonLightSpecs, isArcane);
+        }
+      }
     }
   }
 
@@ -1161,6 +1173,7 @@ export function updateDungeon(dt: number) {
   if (state.inDungeon) {
     animatePortal(entrancePortal, dt);
     animatePortal(victoryPortal, dt);
+    updateDungeonFire(state.time);
   }
 
   nearPortal = null;

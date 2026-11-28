@@ -16,9 +16,9 @@ import { surfaceY } from './structures';
 import { rnd } from './utils';
 import type { Affix, Enemy, EnemyKind } from './types';
 
-const DAZE = { boss: 3.2, elite: 2.4 };   // seconds stunned when the bar fills
+const DAZE = { boss: 3.2, elite: 2.0 };   // seconds stunned when the bar fills
 const VULNERABLE = 1.5;                    // damage taken while stunned
-const NEED = { boss: 0.32, elite: 0.4 };   // share of its life worth of stagger to fill the bar
+const NEED = { boss: 0.32, elite: 0.46 };  // share of its life worth of stagger to fill the bar
 const NEED_GROWTH = 1.35;                  // each stun makes the next one harder
 const DECAY_AFTER = 4.0;                   // seconds without stagger before the bar empties...
 const DECAY = 0.06;                        // ...by this share of the bar per second
@@ -48,15 +48,15 @@ export function affixesOf(en: Enemy): Affix[] {
   if (en.affixes) return en.affixes;
   const tier = en.camp.tier, colossal = !!KINDS[en.kind].boss?.phase3, temple = !!en.camp.templeGuard, lv = level();
   const n = rank === 'elite'
-    ? (lv >= 45 ? 2 : 1)
+    ? (lv >= 40 || en.camp.dungeonRoom ? 3 : 2)
     : colossal
       ? Math.min(4, 3 + (lv >= 80 ? 1 : 0))
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   const pool = ALL.slice(), out: Affix[] = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
-  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 1.2 : temple ? 1.15 : 1); en.dazedT = 0;
-  en.affixT = state.time + (colossal || temple ? rnd(3.2, 5.2) : rnd(4.2, 6.8)) * foeRecovery();
+  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 1.2 : temple || rank === 'elite' ? 1.15 : 1); en.dazedT = 0;
+  en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.2, 5.0) : rnd(4.2, 6.8)) * foeRecovery();
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
   return out;
 }

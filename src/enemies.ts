@@ -198,16 +198,19 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                  robe: 0x24183a, maskC: 0x9b3dff,
                  moves: ['bladeRush', 'eclipseSlash', 'quake', 'fire'],
                  boss: { aura: 0xa45eff, enraged: ['whirlwind', 'eclipseSlash', 'storm', 'bladeRush', 'quake'] } },
-  // --- the sub-bosses that guard chests (encounters.ts) ---
-  // a spear master: three lunges in a row, barely a breath between them, then a long pause (your turn)
-  kensei:   { name: 'kensei de la lanza', scale: 1.14, hp: 9, speed: [4.6, 4.6], dmg: 13, reach: 2.5, windup: 0.42, heavy: false, points: 450, glyph: 'K',
-              look: { tint: 0x101018, mask: 0xe8e0d0, eye: 0xff2040, weapon: 'spear' }, robe: 0x1a1a2a, maskC: 0xe8e0d0, elite: { aura: 0xbfe8ff } },
-  // a tengu: shoots fans of arrows and vanishes in a gust when you get too close
-  tengu:    { name: 'tengu de la niebla', scale: 1.06, hp: 7, speed: [4.0, 4.0], dmg: 10, reach: 15, windup: 0.75, heavy: false, points: 450, glyph: 'T', ranged: true,
-              look: { tint: 0x1a1a22, mask: 0xc8201a, eye: 0xfff0a0, weapon: 'bow', tengu: true }, robe: 0x6a1a14, maskC: 0xc8201a, elite: { aura: 0xff6a40 } },
-  // the thunder oni: calls lightning down where you stand (marked on the ground first) and slams
-  raijin:   { name: 'oni del trueno', scale: 1.4, hp: 12, speed: [2.4, 2.4], dmg: 18, reach: 2.2, windup: 0.8, heavy: true, points: 500, glyph: 'R',
-              look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub' }, robe: 0x1a2a5a, maskC: 0x4a6ad8, elite: { aura: 0x7fa8ff } }
+  // --- the sub-bosses that guard chests (encounters.ts / dungeon.ts): formidable mini-bosses ---
+  // a spear master: relentless lunges, ripostes and sweeping arcs
+  kensei:   { name: 'kensei de la lanza', scale: 1.24, hp: 20, speed: [4.8, 5.1], dmg: 21, reach: 2.8, windup: 0.38, heavy: true, points: 750, glyph: 'K',
+              look: { tint: 0x101018, mask: 0xe8e0d0, eye: 0xff2040, weapon: 'spear', plated: true, crest: 'crescent' }, robe: 0x1a1a2a, maskC: 0xe8e0d0,
+              moves: ['bladeRush', 'riposte', 'blade'], elite: { aura: 0xbfe8ff } },
+  // a tengu: fires sweeping arrow storms and wind gusts, blinking away if cornered
+  tengu:    { name: 'tengu de la niebla', scale: 1.18, hp: 17, speed: [4.3, 4.6], dmg: 18, reach: 15, windup: 0.62, heavy: false, points: 750, glyph: 'T', ranged: true,
+              look: { tint: 0x1a1a22, mask: 0xc8201a, eye: 0xfff0a0, weapon: 'bow', tengu: true, crest: 'feathers' }, robe: 0x6a1a14, maskC: 0xc8201a,
+              moves: ['arrowStorm', 'gust', 'arrows'], elite: { aura: 0xff6a40 } },
+  // the thunder oni: calls lightning strikes, shockwaves and crushing slams
+  raijin:   { name: 'oni del trueno', scale: 1.48, hp: 26, speed: [2.9, 3.2], dmg: 26, reach: 2.8, windup: 0.68, heavy: true, points: 850, glyph: 'R',
+              look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub', plated: true, spikes: true, crest: 'halo' }, robe: 0x1a2a5a, maskC: 0x4a6ad8,
+              moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } }
 };
 export const ELITES: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
 /** the bosses that can lead a camp or a patrol of the wilds, and how far out (tier) they start to appear */
@@ -236,15 +239,18 @@ export const enemies: Enemy[] = [];
 /** every enemy is tougher, hits harder and strikes sooner than its table numbers; bosses and temple guards even more */
 const HP_MULT = 1.5, DMG_MULT = 1.3, WINDUP_MULT = 0.88, SPEED_MULT = 1.08;
 const BOSS_HP = 1.65, BOSS_DMG = 1.38, BOSS_WINDUP = 0.92, BOSS_SPEED = 1.07;
+const GUARDIAN_HP = 1.32, GUARDIAN_DMG = 1.24, GUARDIAN_WINDUP = 0.88, GUARDIAN_SPEED = 1.08;
 const TEMPLE_HP = 1.65, TEMPLE_DMG = 1.45, TEMPLE_WINDUP = 0.82, TEMPLE_SPEED = 1.15;
 /** Regional danger, acquired gear and your level (progression.ts) scale independently. */
 function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const k = KINDS[kind], t = camp.tier, tg = !!camp.templeGuard;
-  const bh = HP_MULT * (k.boss ? BOSS_HP : 1) * (tg ? TEMPLE_HP : 1);
-  const bd = DMG_MULT * (k.boss ? BOSS_DMG : 1) * (tg ? TEMPLE_DMG : 1);
+  const cg = !k.boss && (!!k.elite || camp.chest?.kind === 'guardian');
+  const bh = HP_MULT * (k.boss ? BOSS_HP : 1) * (cg ? GUARDIAN_HP : 1) * (tg ? TEMPLE_HP : 1);
+  const bd = DMG_MULT * (k.boss ? BOSS_DMG : 1) * (cg ? GUARDIAN_DMG : 1) * (tg ? TEMPLE_DMG : 1);
   const hp = Math.round(k.hp * bh * (1 + t * 0.8) * (1 + (camp.threat?.offense ?? 0) * 0.16) * foeHp());
   const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * (1 + (camp.threat?.defense ?? 0) * 0.11) * foeDmg());
-  const bw = k.boss ? BOSS_WINDUP : 1, bs = k.boss ? BOSS_SPEED : 1;
+  const bw = (k.boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
+  const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1);
   return {
     kind, hp, maxHp: hp, dmg, reach: k.reach, windup: k.windup * WINDUP_MULT * bw * (tg ? TEMPLE_WINDUP : 1) * foeWindup(), swings: 0, strikeT: 0, cd: 0,
     big: k.heavy || !!k.elite || !!k.boss, enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeed(), camp, wander: { x, z }
