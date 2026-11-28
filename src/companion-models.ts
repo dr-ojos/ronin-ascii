@@ -108,66 +108,52 @@ function makePbrSet(
   return set;
 }
 
-/** 512px Weathered sandstone / desert limestone with deep tectonic fracture cracks (faithful to reference). */
-function getSandstoneGolemPBR(): PbrSet {
-  return makePbrSet('golem-sandstone-v1', 512, 3.6, (ac, hc, s) => {
-    // Warm sun-baked travertine / sandstone base
-    ac.fillStyle = '#c8ac7d'; ac.fillRect(0, 0, s, s);
-    hc.fillStyle = '#888888'; hc.fillRect(0, 0, s, s);
+/** 512px Clean uniform weathered natural grey stone with subtle stone fissures (no black patches). */
+function getCleanStoneGolemPBR(): PbrSet {
+  return makePbrSet('golem-clean-stone-v1', 512, 2.4, (ac, hc, s) => {
+    // Clean natural granite-stone grey base
+    ac.fillStyle = '#9ca2a8'; ac.fillRect(0, 0, s, s);
+    hc.fillStyle = '#848484'; hc.fillRect(0, 0, s, s);
 
-    // Broad warm ochre / dusty shadow mottling & stone weathering
-    for (let i = 0; i < 4200; i++) {
+    // Subtle natural stone tonal variation & mineral grain
+    for (let i = 0; i < 3800; i++) {
       const x = h2(i * 3.1) * s, y = h2(i * 7.3) * s;
-      const rx = 1.4 + h2(i * 11.7) * 10.5, ry = 1.1 + h2(i * 13.9) * 6.0;
+      const rx = 1.6 + h2(i * 11.7) * 9.5, ry = 1.2 + h2(i * 13.9) * 5.5;
       const t = h2(i * 5.9);
-      const r = Math.floor(156 + t * 76);
-      const g = Math.floor(132 + t * 68);
-      const b = Math.floor(92 + t * 52);
-      ac.fillStyle = `rgba(${r},${g},${b},0.24)`;
+      const v = Math.floor(132 + t * 56);
+      ac.fillStyle = `rgba(${v},${v + 2},${v + 4},0.22)`;
       ac.beginPath(); ac.ellipse(x, y, rx, ry, h2(i) * Math.PI, 0, Math.PI * 2); ac.fill();
-      const bv = Math.floor(72 + t * 114);
-      hc.fillStyle = `rgba(${bv},${bv},${bv},0.30)`;
+      const bv = Math.floor(86 + t * 92);
+      hc.fillStyle = `rgba(${bv},${bv},${bv},0.28)`;
       hc.beginPath(); hc.ellipse(x, y, rx, ry, h2(i) * Math.PI, 0, Math.PI * 2); hc.fill();
     }
 
-    // Fine rocky pitting & porous limestone dimples
-    for (let i = 0; i < 950; i++) {
-      const x = h2(i * 29.3) * s, y = h2(i * 37.1) * s, r = 0.8 + h2(i * 13.1) * 2.6;
-      ac.fillStyle = 'rgba(72,56,36,0.34)';
+    // Fine rocky pitting
+    for (let i = 0; i < 600; i++) {
+      const x = h2(i * 29.3) * s, y = h2(i * 37.1) * s, r = 0.8 + h2(i * 13.1) * 2.2;
+      ac.fillStyle = 'rgba(104,108,114,0.26)';
       ac.beginPath(); ac.arc(x, y, r, 0, Math.PI * 2); ac.fill();
-      hc.fillStyle = 'rgba(34,34,34,0.65)';
+      hc.fillStyle = 'rgba(64,64,64,0.45)';
       hc.beginPath(); hc.arc(x, y, r, 0, Math.PI * 2); hc.fill();
     }
 
-    // Subtle weathered grey-olive moss & mineral stains in pockets (like the reference shoulders/knees)
-    for (let m = 0; m < 26; m++) {
-      const x = h2(m * 53.3) * s, y = h2(m * 61.1) * s, r = 8 + h2(m * 17.9) * 22;
-      const g = ac.createRadialGradient(x, y, 1, x, y, r);
-      const moss = m % 3 === 0;
-      g.addColorStop(0, moss ? 'rgba(88,104,64,0.34)' : 'rgba(92,84,74,0.28)');
-      g.addColorStop(1, 'rgba(88,104,64,0)');
-      ac.fillStyle = g; ac.beginPath(); ac.arc(x, y, r, 0, Math.PI * 2); ac.fill();
-    }
-
-    // Signature deep dark tectonic fracture web crisscrossing the stone body!
-    for (let c = 0; c < 38; c++) {
+    // Fine, natural medium-grey stone cracks (never dark black blotches)
+    for (let c = 0; c < 24; c++) {
       let x = h2(c * 19.1) * s, y = h2(c * 23.7) * s;
-      const w = 1.6 + h2(c * 4.3) * 2.6;
-      // Subtle light sandstone bevel along crack lip
-      ac.strokeStyle = 'rgba(238,218,176,0.38)'; ac.lineWidth = w + 2.4;
-      ac.beginPath(); ac.moveTo(x + 1.5, y + 1.5);
+      const w = 1.0 + h2(c * 4.3) * 1.3;
       const pts: [number, number][] = [[x, y]];
-      for (let k = 0; k < 7; k++) {
-        x += (h2(c * 31 + k * 7) - 0.5) * 64;
-        y += (h2(c * 41 + k * 13) - 0.5) * 64;
+      for (let k = 0; k < 6; k++) {
+        x += (h2(c * 31 + k * 7) - 0.5) * 56;
+        y += (h2(c * 41 + k * 13) - 0.5) * 56;
         pts.push([x, y]);
-        ac.lineTo(x + 1.5, y + 1.5);
       }
+      ac.strokeStyle = 'rgba(206,212,218,0.28)'; ac.lineWidth = w + 1.4;
+      ac.beginPath(); ac.moveTo(pts[0][0] + 1, pts[0][1] + 1);
+      for (let k = 1; k < pts.length; k++) ac.lineTo(pts[k][0] + 1, pts[k][1] + 1);
       ac.stroke();
 
-      // Deep dark charcoal fissure line
-      ac.strokeStyle = 'rgba(24,19,14,0.88)'; ac.lineWidth = w;
-      hc.strokeStyle = '#080808'; hc.lineWidth = w + 1.4;
+      ac.strokeStyle = 'rgba(84,88,94,0.52)'; ac.lineWidth = w;
+      hc.strokeStyle = '#424242'; hc.lineWidth = w + 0.8;
       ac.beginPath(); hc.beginPath();
       ac.moveTo(pts[0][0], pts[0][1]); hc.moveTo(pts[0][0], pts[0][1]);
       for (let k = 1; k < pts.length; k++) {
@@ -301,7 +287,7 @@ function part(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Mate
 }
 
 function finalizeCompanionRoot(root: THREE.Group, color: number, hpBarY: number, ringScale = 0.95, inkThickness = 1.032) {
-  addMangaInkOutlines(root, inkThickness);
+  if (inkThickness > 1) addMangaInkOutlines(root, inkThickness);
   shadowTree(root);
   root.traverse(o => {
     const m = o as THREE.Mesh;
@@ -1047,18 +1033,17 @@ function buildGolem(color: number): CompanionModel {
   hips.add(waist);
   waist.add(chest);
 
-  const rock = getSandstoneGolemPBR();
-  const stoneMat = M(0xd2b889, {
-    roughness: 0.88, metalness: 0.04, vertexColors: true,
+  const rock = getCleanStoneGolemPBR();
+  const stoneMat = M(0xa8aeb4, {
+    roughness: 0.86, metalness: 0.05, vertexColors: true,
     map: rock.map, normalMap: rock.normal,
   });
-  const darkRockMat = M(0x9a825c, {
-    roughness: 0.92, metalness: 0.05,
+  const darkRockMat = M(0x969ca2, {
+    roughness: 0.88, metalness: 0.05,
     map: rock.map, normalMap: rock.normal,
   });
-  const creviceMat = M(0x3a2f22, { roughness: 0.96 });
-  const teethMat = M(0xf0e4c8, { roughness: 0.55 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfff4c2, toneMapped: false });
+  const teethMat = M(0xd6dce2, { roughness: 0.6 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfff4c8, toneMapped: false });
 
   // ---- Muscular stone pelvis & glutes
   hips.position.set(0, 0.98, 0);
@@ -1101,9 +1086,8 @@ function buildGolem(color: number): CompanionModel {
   part(head, DODECA, stoneMat, 0, 0.23, 0.22, 0.23, 0.085, 0.14);
   // Broad sculpted stone nose
   part(head, DODECA, stoneMat, 0, 0.12, 0.29, 0.075, 0.068, 0.078);
-  // Deep-set glowing white-gold eyes under the brow
+  // Glowing white-gold eyes under the stone brow (no dark blotches)
   for (const s of [-1, 1]) {
-    part(head, SPHERE, creviceMat, s * 0.085, 0.18, 0.245, 0.052, 0.030, 0.028).userData.noOutline = true;
     const eye = part(head, SPHERE, eyeMat, s * 0.085, 0.18, 0.268, 0.032, 0.017, 0.018);
     eye.rotation.z = -s * 0.22;
     eye.userData.noOutline = true;
@@ -1192,7 +1176,8 @@ function buildGolem(color: number): CompanionModel {
   const legR = makeLeg(-1);
 
   mangaFinish(root);
-  const ui = finalizeCompanionRoot(root, color, 3.05, 1.52, 1.028);
+  // inkThickness = 0 so no black BackSide shells clip through the sculpted stone muscles!
+  const ui = finalizeCompanionRoot(root, color, 3.05, 1.52, 0);
   let stompT = 0;
   let moveBlend = 0;
   let sprintBlend = 0;
@@ -1209,43 +1194,48 @@ function buildGolem(color: number): CompanionModel {
     update(dt, o) {
       moveBlend = damp(moveBlend, o.moving, 8.5, dt);
       sprintBlend = damp(sprintBlend, (o.sprinting ?? 0) * o.moving, 7.5, dt);
-      // Stride cadence scales directly with actual ground speed so feet match travel velocity!
-      const cadence = 1.65 + moveBlend * (1.35 + o.speed * 0.62);
+      // Natural bipedal run/walk cadence proportional to ground speed
+      const cadence = 1.6 + moveBlend * (1.25 + Math.min(o.speed, 11) * 0.48);
       stompT += dt * cadence;
 
       const windup = o.state === 'windup';
       const strike = o.state === 'strike';
-      const style = (o.attackStyle ?? 0) % 4; // 0=right hook, 1=left uppercut, 2=brute charge, 3=leaping earth slam
+      const style = (o.attackStyle ?? 0) % 4;
       const p = THREE.MathUtils.clamp(o.attackProg ?? 0.5, 0, 1);
 
-      // Speed-scaled stride amplitude: heavy stomp at walk -> explosive pumping brute sprint when running!
-      const strideAmp = (0.48 + sprintBlend * 0.42) * moveBlend;
-      const kneeAmp = (0.58 + sprintBlend * 0.52) * moveBlend;
+      // Clean, natural running/walking leg stride (no flailing)
+      const strideAmp = (0.46 + sprintBlend * 0.34) * moveBlend;
+      const kneeAmp = (0.52 + sprintBlend * 0.42) * moveBlend;
       const phL = stompT, phR = stompT + Math.PI;
       const walkHipL = Math.sin(phL) * strideAmp;
       const walkHipR = Math.sin(phR) * strideAmp;
-      const walkKneeL = 0.22 * (1 - moveBlend) + Math.max(0, -Math.cos(phL)) * kneeAmp;
-      const walkKneeR = 0.22 * (1 - moveBlend) + Math.max(0, -Math.cos(phR)) * kneeAmp;
-      const walkAnkleL = -walkHipL * 0.55 - walkKneeL * 0.42;
-      const walkAnkleR = -walkHipR * 0.55 - walkKneeR * 0.42;
+      const walkKneeL = 0.16 * (1 - moveBlend) + Math.max(0, -Math.cos(phL)) * kneeAmp;
+      const walkKneeR = 0.16 * (1 - moveBlend) + Math.max(0, -Math.cos(phR)) * kneeAmp;
+      const walkAnkleL = -walkHipL * 0.50 - walkKneeL * 0.42;
+      const walkAnkleR = -walkHipR * 0.50 - walkKneeR * 0.42;
 
-      // Natural hunched brute idle/walk/sprint baseline (just like the reference stance!)
-      let hipsY = 0.96 + Math.abs(Math.sin(stompT)) * (0.09 + sprintBlend * 0.11) * moveBlend + Math.sin(stompT * 1.1) * 0.018 * (1 - moveBlend);
-      let hipsX = -Math.sin(stompT) * (0.07 + sprintBlend * 0.04) * moveBlend;
-      let hipsRoll = Math.sin(stompT) * (0.08 + sprintBlend * 0.06) * moveBlend + THREE.MathUtils.clamp(-(o.turnRate ?? 0) * 0.06, -0.18, 0.18);
-      let hipsPitch = 0.10 + 0.08 * moveBlend + 0.18 * sprintBlend;
+      // Grounded natural run posture: clean forward lean, minimal side wobble, ZERO arm flapping!
+      let hipsY = 0.96 + Math.abs(Math.sin(stompT)) * (0.065 + sprintBlend * 0.065) * moveBlend + Math.sin(stompT * 1.1) * 0.015 * (1 - moveBlend);
+      let hipsX = -Math.sin(stompT) * 0.022 * moveBlend;
+      let hipsRoll = Math.sin(stompT) * 0.022 * moveBlend + THREE.MathUtils.clamp(-(o.turnRate ?? 0) * 0.035, -0.10, 0.10);
+      let hipsPitch = 0.08 + 0.06 * moveBlend + 0.14 * sprintBlend;
 
-      let waistYaw = Math.sin(stompT) * (0.14 + sprintBlend * 0.14) * moveBlend;
-      let waistPitch = 0.08 + 0.10 * sprintBlend;
-      let chestYaw = Math.sin(stompT) * (0.18 + sprintBlend * 0.16) * moveBlend;
-      let chestPitch = 0.10 + 0.12 * sprintBlend + Math.sin(stompT * 1.1) * 0.022 * (1 - moveBlend);
+      let waistYaw = Math.sin(stompT) * (0.10 + sprintBlend * 0.08) * moveBlend;
+      let waistPitch = 0.06 + 0.08 * sprintBlend;
+      let chestYaw = Math.sin(stompT) * (0.12 + sprintBlend * 0.10) * moveBlend;
+      let chestPitch = 0.08 + 0.10 * sprintBlend + Math.sin(stompT * 1.1) * 0.018 * (1 - moveBlend);
 
+      // Natural forward-back arm pump tucked neatly at the sides (armLZ/armRZ stay small & constant!)
       let clavLY = 0, clavRY = 0, clavLZ = 0, clavRZ = 0;
-      const armSwing = 0.68 + sprintBlend * 0.55;
-      let armLX = -walkHipL * armSwing - 0.14 - sprintBlend * 0.28, armLZ = 0.16 + sprintBlend * 0.08, foreLX = -0.38 - sprintBlend * 0.48 - Math.max(0, walkHipL) * 0.35, wristLX = 0;
-      let armRX = -walkHipR * armSwing - 0.14 - sprintBlend * 0.28, armRZ = -0.16 - sprintBlend * 0.08, foreRX = -0.38 - sprintBlend * 0.48 - Math.max(0, walkHipR) * 0.35, wristRX = 0;
-      let fingerCurlL = 0.42 + sprintBlend * 0.5, fingerCurlR = 0.42 + sprintBlend * 0.5;
-      let legHipL = walkHipL - 0.10 * (1 - moveBlend), legHipR = walkHipR - 0.10 * (1 - moveBlend);
+      const armPump = 0.62 + sprintBlend * 0.28;
+      let armLX = -walkHipL * armPump - 0.10 - sprintBlend * 0.18;
+      let armRX = -walkHipR * armPump - 0.10 - sprintBlend * 0.18;
+      let armLZ = 0.06, armRZ = -0.06;
+      let foreLX = -0.34 - sprintBlend * 0.58 - Math.max(0, -walkHipL) * 0.25;
+      let foreRX = -0.34 - sprintBlend * 0.58 - Math.max(0, -walkHipR) * 0.25;
+      let wristLX = 0, wristRX = 0;
+      let fingerCurlL = 0.42 + sprintBlend * 0.45, fingerCurlR = 0.42 + sprintBlend * 0.45;
+      let legHipL = walkHipL - 0.08 * (1 - moveBlend), legHipR = walkHipR - 0.08 * (1 - moveBlend);
       let legKneeL = walkKneeL, legKneeR = walkKneeR;
       let legAnkleL = walkAnkleL, legAnkleR = walkAnkleR;
       let jawOpen = 0.02;
@@ -1376,7 +1366,7 @@ function buildGolem(color: number): CompanionModel {
     },
     setHpFrac: ui.setHpFrac,
     dispose() {
-      for (const m of [stoneMat, darkRockMat, creviceMat, teethMat, eyeMat]) m.dispose();
+      for (const m of [stoneMat, darkRockMat, teethMat, eyeMat]) m.dispose();
       ui.disposeUi();
     },
   };

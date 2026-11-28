@@ -93,7 +93,7 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
   golem: {
     id: 'golem', name: 'Gólem de Piedra', short: 'Gólem', kanji: '岩', role: 'Tanque colosal',
     desc: 'Misma resistencia que tú. Atrae la atención de los onis y golpea el suelo en área.',
-    price: 15500, minLevel: 30, color: 0xe2c488,
+    price: 15500, minLevel: 30, color: 0xb4bcc4,
     hpRatio: 1.0, dmg: 2.55, speed: 5.8, reach: 3.1, windup: 0.42, attackCd: 1.55, rechargeTime: 36,
     scale: 1.14, radius: 0.86, aoeRadius: 4.0, tauntRadius: 12.0, stagger: 1.0,
   },
@@ -846,11 +846,11 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   c.pos.y = surfaceY(c.pos.x, c.pos.z) - wd * WADE_SINK;
   c.altitude = 0;
 
-  // Heavy sandstone dust puffs under the Golem's feet when sprinting!
+  // Stone dust puffs under the Golem's feet when sprinting
   if (d.id === 'golem' && moving > 0.5 && sprinting > 0.5 && wd < 0.1) {
     if ((c.dustT -= dt) <= 0) {
-      c.dustT = 0.24;
-      burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.12, c.pos.z), 0xc9ae7e, 10, 2.8, 0.13);
+      c.dustT = 0.26;
+      burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.12, c.pos.z), 0xa8aeb4, 9, 2.5, 0.12);
     }
   }
 
