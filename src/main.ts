@@ -83,12 +83,16 @@ addEventListener('resize', () => {
 // dev only: lets the browser console move the samurai around the world (__ronin.player.pos.set(x, 0, z))
 if (import.meta.env.DEV) {
   Object.assign(window, { __ronin: { state, player, scene, renderer, camera, THREE, enemies, progress: { gainXp, setLevel: devSetLevel }, triggerEvent: triggerWorldEvent, showcaseEvent: showcaseWorldEvent, activeEvent: activeWorldEvent, resetEvents: resetWorldEvents, dungeon: { enter: enterDungeon, exit: exitDungeon, spawnPortal: () => spawnOverworldPortal(false, true) }, kuroCastle: { enter: enterKuroCastle, exit: exitDungeon } } });
-  // Dev-only hotkeys (7 / 8 / 9) to summon and inspect each colossal world-event boss right in front of you
+  // Dev-only hotkeys (4–9 & 0) to summon and inspect each colossal world-event boss right in front of you
   addEventListener('keydown', e => {
     if (e.repeat || !state.playing || state.dead || state.menu) return;
-    if (e.code === 'Digit7') showcaseWorldEvent('eclipse');
+    if (e.code === 'Digit4') showcaseWorldEvent('invierno');
+    else if (e.code === 'Digit5') showcaseWorldEvent('pantano');
+    else if (e.code === 'Digit6') showcaseWorldEvent('guerra');
+    else if (e.code === 'Digit7') showcaseWorldEvent('eclipse');
     else if (e.code === 'Digit8') showcaseWorldEvent('tempestad');
     else if (e.code === 'Digit9') showcaseWorldEvent('forja');
+    else if (e.code === 'Digit0') showcaseWorldEvent('vacio');
   });
 }
 

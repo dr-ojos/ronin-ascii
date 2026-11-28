@@ -20,11 +20,13 @@ export interface OniLook {
   /** colossal event-boss regalia: layered ō-yoroi, glowing core & grand proportions */
   colossal?: boolean;
   /** mythic imperial crown for colossal calamity bosses */
-  crown?: 'eclipse' | 'solar' | 'tempest';
+  crown?: 'eclipse' | 'solar' | 'tempest' | 'glacial' | 'serpent' | 'warlord' | 'voidNeon';
   /** iconic ring of floating taiko storm-drums arched behind the shoulders */
   drums?: boolean;
   /** regal tattered warlord back banners / jimbaori strips */
   cape?: boolean;
+  /** glowing neon accent trim on pitch-black armor parts (e.g. 0x00f5ff) */
+  neonTrim?: number;
 }
 
 const TAU = Math.PI * 2;
@@ -342,6 +344,57 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
     }
     mesh(new THREE.TorusGeometry(0.24, 0.015, 7, 32), eye, g, 0, 0.20, -0.13);
   }
+  if (look.crown === 'glacial') {
+    // crystalline winter diadem: sweeping twin ice-spire horns + faceted glacial crown shards
+    for (const side of [-1, 1]) {
+      mesh(taper([[side * 0.072, 0.08, 0.01], [side * 0.19, 0.17, -0.01], [side * 0.27, 0.34, -0.03], [side * 0.22, 0.50, -0.05]], 0.038, 0.002), bright, g);
+      mesh(new THREE.OctahedronGeometry(0.044), eye, g, side * 0.23, 0.28, -0.06).scale.set(0.55, 1.8, 0.45);
+    }
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.34, h = 0.24 - Math.abs(i) * 0.03;
+      const shard = mesh(new THREE.OctahedronGeometry(0.036), i % 2 === 0 ? eye : bright, g, Math.sin(a) * 0.17, 0.14 + h * 0.55, -0.08 - Math.cos(a) * 0.05);
+      shard.scale.set(0.45, h * 7.2, 0.35);
+      shard.rotation.z = -a * 0.5;
+    }
+  }
+  if (look.crown === 'serpent') {
+    // eight-headed swamp-serpent crest: sinuous twin dragon-horns + venomous emerald halo
+    for (const side of [-1, 1]) {
+      mesh(taper([[side * 0.075, 0.07, 0.02], [side * 0.19, 0.15, -0.03], [side * 0.15, 0.29, 0.05], [side * 0.29, 0.44, -0.02], [side * 0.25, 0.56, 0.03]], 0.042, 0.003), iron, g);
+      mesh(new THREE.TorusGeometry(0.038, 0.01, 6, 14), eye, g, side * 0.17, 0.21, 0.01).rotation.y = Math.PI / 2;
+    }
+    mesh(new THREE.TorusGeometry(0.25, 0.013, 6, 32), brass, g, 0, 0.22, -0.14);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      mesh(new THREE.ConeGeometry(0.018, 0.09, 5), eye, g, Math.sin(a) * 0.27, 0.22 + Math.cos(a) * 0.27, -0.14).rotation.z = -a;
+    }
+  }
+  if (look.crown === 'warlord') {
+    // Bishamonten imperial war-god kabuto: towering gilded crescent maedate + golden sunburst fan
+    mesh(taper([[0, 0.09, 0.10], [0, 0.17, 0.12], [0, 0.26, 0.13]], 0.03, 0.016), brass, g);
+    for (const side of [-1, 1]) {
+      mesh(taper([[side * 0.03, 0.16, 0.12], [side * 0.19, 0.24, 0.13], [side * 0.31, 0.40, 0.12], [side * 0.24, 0.56, 0.10]], 0.034, 0.004), brass, g);
+      mesh(taper([[side * 0.08, 0.08, -0.03], [side * 0.22, 0.14, -0.05], [side * 0.30, 0.29, -0.06]], 0.028, 0.003), eye, g);
+    }
+    mesh(new THREE.TorusGeometry(0.26, 0.017, 7, 36), brass, g, 0, 0.22, -0.14);
+    mesh(new THREE.OctahedronGeometry(0.048), eye, g, 0, 0.21, 0.135).scale.set(0.75, 1.25, 0.35);
+  }
+  if (look.crown === 'voidNeon') {
+    // Apex pitch-black & neon-cyan sovereign crown: jagged obsidian horns with neon rings + split cyber-halo
+    for (const side of [-1, 1]) {
+      mesh(taper([[side * 0.075, 0.07, 0.01], [side * 0.23, 0.16, 0.04], [side * 0.19, 0.33, 0.02], [side * 0.35, 0.56, 0.06]], 0.05, 0.003), recess, g);
+      mesh(new THREE.TorusGeometry(0.048, 0.011, 6, 16), eye, g, side * 0.15, 0.12, 0.025).rotation.y = Math.PI / 2;
+      mesh(new THREE.TorusGeometry(0.034, 0.009, 6, 16), eye, g, side * 0.21, 0.28, 0.03).rotation.y = Math.PI / 2;
+      mesh(new THREE.OctahedronGeometry(0.038), eye, g, side * 0.33, 0.41, -0.08).scale.set(0.55, 1.65, 0.45);
+    }
+    // double concentric neon-cyan void halo + floating diamond spire
+    mesh(new THREE.TorusGeometry(0.32, 0.015, 8, 40), eye, g, 0, 0.25, -0.16);
+    mesh(new THREE.TorusGeometry(0.23, 0.012, 7, 36), recess, g, 0, 0.25, -0.15);
+    mesh(new THREE.TorusGeometry(0.18, 0.008, 6, 32), eye, g, 0, 0.25, -0.165);
+    mesh(new THREE.OctahedronGeometry(0.058), eye, g, 0, 0.25, -0.16).scale.set(0.65, 1.6, 0.4);
+    // glowing neon visor accent across the brow
+    inlay(g, eye, [[-0.086, 0.052], [0, 0.064], [0.086, 0.052], [0, 0.057]], 0.016);
+  }
   if (heavy || look.colossal) g.scale.set(1.18, 1.07, 1.15);
   return g;
 }
@@ -398,9 +451,16 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     mesh(new THREE.OctahedronGeometry(0.024), look.colossal ? eye : lacquer, chest, 0, -0.126, 0.249).scale.z = 0.35;
     if (look.colossal) {
       // ornate imperial collar guard (nodowa) & glowing core seal on the cuirass
-      mesh(openCyl(0.18, 0.235, 0.09, -1.65, 3.3, 22), brass, chest, 0, -0.03, 0.035).scale.z = 0.92;
-      mesh(new THREE.RingGeometry(0.056, 0.072, 24), brass, chest, 0, -0.18, 0.244);
+      const trimMat = look.neonTrim !== undefined ? eye : brass;
+      mesh(openCyl(0.18, 0.235, 0.09, -1.65, 3.3, 22), look.neonTrim !== undefined ? recess : brass, chest, 0, -0.03, 0.035).scale.z = 0.92;
+      mesh(new THREE.RingGeometry(0.056, 0.072, 24), trimMat, chest, 0, -0.18, 0.244);
       mesh(new THREE.OctahedronGeometry(0.044), eye, chest, 0, -0.18, 0.248).scale.set(0.85, 1.15, 0.35);
+      if (look.neonTrim !== undefined) {
+        // glowing neon-cyan energy ribs across the pitch-black chestplate
+        for (const y of [-0.075, -0.18, -0.295]) {
+          mesh(openCyl(0.242, 0.242, 0.014, -1.55, 3.1, 24), eye, chest, 0, y, 0.033).scale.z = 0.89;
+        }
+      }
     }
   } else {
     const fold = mesh(openCyl(0.149, 0.257, 0.193, -1.85, 3.7, 20), cloth, chest, 0, -0.098, 0.038);
@@ -417,13 +477,17 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     shoulder.rotation.z = side * (look.colossal ? -0.44 : -0.52);
     const count = look.colossal ? 4 : heavy ? 3 : bound ? 2 : 1;
     for (let i = 0; i < count; i++) {
-      const part = mesh(openCyl(0.122 + i * 0.016, 0.154 + i * 0.022, 0.098, -1.34, 2.68, 14), i === 0 ? lacquer : i === count - 1 && look.colossal ? brass : lames, shoulder, 0, -i * 0.062, 0.039);
+      const partMat = look.neonTrim !== undefined
+        ? (i === count - 1 ? eye : i === 0 ? recess : lames)
+        : (i === 0 ? lacquer : i === count - 1 && look.colossal ? brass : lames);
+      const part = mesh(openCyl(0.122 + i * 0.016, 0.154 + i * 0.022, 0.098, -1.34, 2.68, 14), partMat, shoulder, 0, -i * 0.062, 0.039);
       part.scale.z = 0.84;
     }
-    mesh(stud, brass, shoulder, 0, -0.009, 0.15);
+    mesh(stud, look.neonTrim !== undefined ? eye : brass, shoulder, 0, -0.009, 0.15);
     if (look.spikes) for (let i = -1; i <= 1; i++) {
       const t = i * 0.75, r = heavy ? 0.14 : 0.125;
-      const spike = mesh(new THREE.ConeGeometry(look.colossal ? 0.03 : 0.024, (look.colossal ? 0.19 : 0.14) - Math.abs(i) * 0.03, 6), look.colossal ? brass : iron, shoulder, Math.sin(t) * r * 0.4, 0.085, Math.cos(t) * r * 0.6 + 0.02);
+      const spikeMat = look.neonTrim !== undefined ? (i === 0 ? eye : recess) : (look.colossal ? brass : iron);
+      const spike = mesh(new THREE.ConeGeometry(look.colossal ? 0.03 : 0.024, (look.colossal ? 0.19 : 0.14) - Math.abs(i) * 0.03, 6), spikeMat, shoulder, Math.sin(t) * r * 0.4, 0.085, Math.cos(t) * r * 0.6 + 0.02);
       spike.rotation.x = t * 0.5;
     }
   }
@@ -431,16 +495,17 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     // iconic Raijin/war-god arch of 6 lacquered taiko drums suspended behind the shoulders (animated in rig.ts)
     backDrums = new THREE.Group();
     const archR = 0.46;
-    mesh(new THREE.TorusGeometry(archR, 0.014, 6, 36, Math.PI * 1.18), brass, backDrums, 0, 0.06, -0.24).rotation.z = -Math.PI * 0.09;
+    const drumTrim = look.neonTrim !== undefined ? eye : brass;
+    mesh(new THREE.TorusGeometry(archR, 0.014, 6, 36, Math.PI * 1.18), drumTrim, backDrums, 0, 0.06, -0.24).rotation.z = -Math.PI * 0.09;
     for (let i = 0; i < 6; i++) {
       const a = -0.14 + (i / 5) * (Math.PI + 0.28);
       const dx = Math.cos(a) * archR, dy = 0.06 + Math.sin(a) * archR;
       const dGrp = grp(backDrums, dx, dy, -0.24);
       dGrp.rotation.z = a - Math.PI / 2;
-      mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.074, 14), lacquer, dGrp).rotation.x = Math.PI / 2;
-      mesh(new THREE.CircleGeometry(0.076, 14), bone, dGrp, 0, 0, 0.039);
-      mesh(new THREE.CircleGeometry(0.076, 14), bone, dGrp, 0, 0, -0.039).rotation.y = Math.PI;
-      mesh(new THREE.TorusGeometry(0.084, 0.012, 5, 16), brass, dGrp, 0, 0, 0.035);
+      mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.074, 14), look.neonTrim !== undefined ? recess : lacquer, dGrp).rotation.x = Math.PI / 2;
+      mesh(new THREE.CircleGeometry(0.076, 14), look.neonTrim !== undefined ? iron : bone, dGrp, 0, 0, 0.039);
+      mesh(new THREE.CircleGeometry(0.076, 14), look.neonTrim !== undefined ? iron : bone, dGrp, 0, 0, -0.039).rotation.y = Math.PI;
+      mesh(new THREE.TorusGeometry(0.084, 0.012, 5, 16), drumTrim, dGrp, 0, 0, 0.035);
       mesh(new THREE.OctahedronGeometry(0.025), eye, dGrp, 0, 0, 0.043).scale.z = 0.35;
     }
   }
@@ -454,7 +519,10 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       panel.quadraticCurveTo(w * 0.65, -len * 0.55, w * 0.45, -len);
       panel.lineTo(0, -len * 0.86); panel.lineTo(-w * 0.45, -len);
       panel.quadraticCurveTo(-w * 0.65, -len * 0.55, -w * 0.5, 0);
-      const strip = mesh(new THREE.ShapeGeometry(panel), Math.abs(i) % 2 === 0 ? cloth : lacquer, backCape, i * 0.105, -0.04, -0.19 - Math.abs(i) * 0.012);
+      const panelMat = look.neonTrim !== undefined
+        ? (Math.abs(i) === 1 ? eye : recess)
+        : (Math.abs(i) % 2 === 0 ? cloth : lacquer);
+      const strip = mesh(new THREE.ShapeGeometry(panel), panelMat, backCape, i * 0.105, -0.04, -0.19 - Math.abs(i) * 0.012);
       strip.rotation.set(0.22 + Math.abs(i) * 0.03, i * 0.14, i * 0.06);
     }
   }
@@ -464,8 +532,8 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       const angle = i * TAU / 6 - 0.44;
       mesh(openCyl(0.213, 0.294, heavy ? 0.34 : 0.242, angle, 0.89, 8), lames, belt, 0, heavy ? -0.168 : -0.121, 0).scale.z = 0.74;
     }
-    mesh(new THREE.BoxGeometry(0.106, 0.062, 0.021), lacquer, belt, 0, -0.009, 0.183);
-    mesh(new THREE.RingGeometry(0.021, 0.03, 16), brass, belt, 0, -0.009, 0.196);
+    mesh(new THREE.BoxGeometry(0.106, 0.062, 0.021), look.neonTrim !== undefined ? recess : lacquer, belt, 0, -0.009, 0.183);
+    mesh(new THREE.RingGeometry(0.021, 0.03, 16), look.neonTrim !== undefined ? eye : brass, belt, 0, -0.009, 0.196);
   } else {
     for (const side of [-1, 1]) {
       const panel = new THREE.Shape();

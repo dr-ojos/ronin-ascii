@@ -1030,7 +1030,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
 
   // demon skin on the arms and chest, a tiger-skin loincloth, hakama in the oni's own colour
   const skinC = new THREE.Color(look.mask).multiplyScalar(0.92), legC = new THREE.Color(look.tint).multiplyScalar(1.8);
-  paintBody(rig.skinned.material, { kind: 'oni', skin: skinC.getHex(), hakama: legC.getHex(), trim: 0xc09a50, under: 0xd99a2b, wrap: 0x2c2422 });
+  paintBody(rig.skinned.material, look.neonTrim !== undefined
+    ? { kind: 'oni', skin: 0x0a0d14, hakama: 0x05060a, trim: look.neonTrim, under: 0x0e131e, wrap: 0x06080e }
+    : { kind: 'oni', skin: skinC.getHex(), hakama: legC.getHex(), trim: 0xc09a50, under: 0xd99a2b, wrap: 0x2c2422 });
   const { head: mask, chest, belt, backDrums, backCape } = oniCostume(look);
   const headSize = top.y - head.y;
   // the costume head (mask and helmet) is sized to the skull, not to the whole head bone span
@@ -1087,19 +1089,30 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     mesh(new THREE.CylinderGeometry(0.016, 0.016, 2.1, 6), bowMats.wood, yari, 0, 0.55, 0);
     mesh(new THREE.ConeGeometry(0.03, 0.28, 4), bowMats.steel, yari, 0, 1.74, 0);
     mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), bowMats.steel, yari, 0, 1.6, 0);
+    if (look.colossal) {
+      yari.scale.set(1.55, 1.38, 1.55);
+      mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 16), mEye, yari, 0, 1.58, 0).rotation.x = Math.PI / 2;
+      mesh(new THREE.ConeGeometry(0.038, 0.34, 4), mEye, yari, 0, 1.78, 0);
+      makeWeaponGlow(yari, 1.1, 1.42, 0);
+    }
     yari.rotation.x = Math.PI / 2;
     yari.position.set(rHand.x - side * 0.03, rHand.y, rHand.z);
     attach('RightHand', yari);
   } else if (look.weapon === 'sword') {
     const sword = new THREE.Group();
     mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.29, 8), oniMats.hair, sword).rotation.x = Math.PI / 2;
-    mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8), MAT.gold, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
-    mesh(bladeGeometry(), MAT.steel, sword);
+    mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8), look.neonTrim !== undefined ? oniMats.hair : MAT.gold, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
+    mesh(bladeGeometry(), look.neonTrim !== undefined ? oniMats.club : MAT.steel, sword);
     if (big) sword.scale.set(look.colossal ? 2.05 : 1.6, look.colossal ? 2.05 : 1.6, look.colossal ? 2.25 : 1.7);
     if (look.colossal) {
       // glowing cursed fuller & halo guard ring on the colossal odachi
       mesh(new THREE.TorusGeometry(0.092, 0.012, 6, 20), mEye, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
       mesh(new THREE.BoxGeometry(0.012, 0.016, 0.92), mEye, sword, 0, 0.012, 0.65);
+      if (look.neonTrim !== undefined) {
+        // twin blazing neon-cyan energy edges & second floating cyber ring
+        mesh(new THREE.BoxGeometry(0.028, 0.008, 0.98), mEye, sword, 0, 0.024, 0.68);
+        mesh(new THREE.TorusGeometry(0.125, 0.008, 6, 24), mEye, sword, 0, 0, 0.17).rotation.x = Math.PI / 2;
+      }
     }
     makeWeaponGlow(sword, 1.05, 0.02, 0.68, Math.PI / 2);
     sword.position.copy(rHand);
@@ -1109,6 +1122,11 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.65, 8), bowMats.wood, staff, 0, 0, 0.22).rotation.x = Math.PI / 2;
     mesh(new THREE.TorusGeometry(0.095, 0.015, 6, 16), MAT.gold, staff, 0, 0, 1.08).rotation.y = Math.PI / 2;
     mesh(new THREE.OctahedronGeometry(0.075), mEye, staff, 0, 0, 1.08);
+    if (look.colossal) {
+      staff.scale.set(1.45, 1.45, 1.45);
+      mesh(new THREE.TorusGeometry(0.145, 0.012, 6, 20), mEye, staff, 0, 0, 1.08);
+      makeWeaponGlow(staff, 0.95, 0, 1.08, Math.PI / 2);
+    }
     staff.position.copy(rHand);
     attach('RightHand', staff);
   } else if (look.weapon === 'scythe') {

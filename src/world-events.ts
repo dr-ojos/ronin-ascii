@@ -24,7 +24,7 @@ import { player, state } from './state';
 import { rnd } from './utils';
 import type { Camp, Enemy, EnemyKind } from './types';
 
-export type WorldEventId = 'eclipse' | 'tempestad' | 'forja';
+export type WorldEventId = 'eclipse' | 'tempestad' | 'forja' | 'invierno' | 'pantano' | 'guerra' | 'vacio';
 
 export interface WorldEventDef {
   id: WorldEventId;
@@ -97,6 +97,76 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     colorHex: '#ff9e3d',
     rewardPoints: 3800,
     rewardJade: 2
+  },
+  {
+    id: 'invierno',
+    name: 'Ventisca del Invierno Eterno',
+    boss: 'tsukuyomiHielo',
+    bossTitle: 'Tsukuyomi, Emperatriz del Invierno',
+    escort: ['arquero', 'hechicero', 'oni', 'ashigaru'],
+    phase2Wave: ['arquero', 'hechicero', 'espectro', 'oni', 'acechador'],
+    phase3Wave: ['arquero', 'hechicero', 'espectro', 'sombra', 'oni', 'ashigaru', 'escudero'],
+    kanji: '氷',
+    subtitle: 'La escarcha congela el viento · la emperatriz glacial desciende',
+    phase2Sub: 'La ventisca despierta espectros de hielo',
+    phase3Sub: 'Cero absoluto · la legión invernal envuelve la arena',
+    color: 0x7fe6ff,
+    colorHex: '#7fe6ff',
+    rewardPoints: 3500,
+    rewardJade: 2,
+    storm: true
+  },
+  {
+    id: 'pantano',
+    name: 'Pantano de las Ocho Serpientes',
+    boss: 'orochiVeneno',
+    bossTitle: 'Yamata-no-Orochi, Señor del Pantano',
+    escort: ['acechador', 'guadanero', 'oni', 'arana'],
+    phase2Wave: ['acechador', 'guadanero', 'arana', 'oni', 'arquero'],
+    phase3Wave: ['acechador', 'guadanero', 'arana', 'arana', 'oni', 'ashigaru', 'escudero'],
+    kanji: '毒',
+    subtitle: 'Niebla esmeralda brota del suelo · el señor serpentino emerge',
+    phase2Sub: 'El pantano maldito escupe nuevos cazadores',
+    phase3Sub: 'Veneno ancestral · el enjambre completo rodea la arena',
+    color: 0x4eff8a,
+    colorHex: '#4eff8a',
+    rewardPoints: 3600,
+    rewardJade: 2
+  },
+  {
+    id: 'guerra',
+    name: 'Marcha del Dios de la Guerra',
+    boss: 'bishamontenOro',
+    bossTitle: 'Bishamonten, Dios de la Guerra',
+    escort: ['escudero', 'ashigaru', 'arquero', 'duelista'],
+    phase2Wave: ['escudero', 'ashigaru', 'duelista', 'tambor', 'arquero'],
+    phase3Wave: ['escudero', 'escudero', 'ashigaru', 'duelista', 'tambor', 'bruto', 'arquero'],
+    kanji: '覇',
+    subtitle: 'Resuenan los tambores dorados · el dios de la guerra marcha',
+    phase2Sub: 'Su estandarte dorado convoca a la vanguardia imperial',
+    phase3Sub: 'Conquista total · el ejército dorado carga al unísono',
+    color: 0xffd24a,
+    colorHex: '#ffd24a',
+    rewardPoints: 3900,
+    rewardJade: 2
+  },
+  {
+    id: 'vacio',
+    name: 'Singularidad del Vacío Neón',
+    boss: 'kuroganeVacio',
+    bossTitle: 'Kurogane Zero, Soberano del Vacío',
+    escort: ['sombra', 'espectro', 'duelista', 'ashigaru'],
+    phase2Wave: ['sombra', 'espectro', 'duelista', 'escudero', 'hechicero'],
+    phase3Wave: ['sombra', 'sombra', 'espectro', 'duelista', 'coloso', 'acechador', 'arquero'],
+    kanji: '零',
+    subtitle: 'Una grieta negra y cian rasga la realidad · el soberano supremo aparece',
+    phase2Sub: 'Energía cian neón sobrecarga la armadura de obsidiana',
+    phase3Sub: 'Singularidad total · Kurogane Zero desata su poder absoluto',
+    color: 0x00f5ff,
+    colorHex: '#00f5ff',
+    rewardPoints: 5000,
+    rewardJade: 3,
+    storm: true
   }
 ];
 
