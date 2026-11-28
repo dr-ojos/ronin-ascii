@@ -8,6 +8,8 @@
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
 import { enemies, spawnEnemy, despawn, ELITES, WILD_BOSSES, isBoss, isElite } from './enemies';
+import { resetKi } from './ki';
+import { resetPotions } from './potion';
 import { clearEnemyHazards } from './enemy-ai';
 import { collide, isFree } from './physics';
 import { WORLD_R, PLACES, ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
@@ -288,6 +290,7 @@ export function reset() {
   Object.assign(player, { hp: baseHp(), maxHp: baseHp(), attackT: -1, combo: 0, dashT: 0, dashCd: 0, invuln: 1, snareT: 0, jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false });
   player.pos.set(0, 0, 4); state.yaw = 0; state.dead = false; state.lastHurt = -99; state.chests = 0;
   resetSpecial();
+  resetKi(); resetPotions();
   resetCompanions();
   resetBattle();
   resetScore();

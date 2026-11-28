@@ -14,6 +14,7 @@ import { sfx } from './sfx';
 import { showMsg } from './hud';
 import { addPoints } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
+import { addPotions } from './potion';
 import { grantWeapon, owns, weaponById } from './weapons';
 import { armorById, grantArmor, ownsArmor } from './armor';
 import { hasFixedArmor } from './classes';
@@ -235,6 +236,9 @@ function openChest(c: Chest) {
   saveVault();
   lines.push(`+${jade} ${jade === 1 ? 'sello' : 'sellos'} de jade`);
   if (c.kind !== 'oculto') { const h = c.kind === 'jefe' ? 50 : c.kind === 'guardian' ? 40 : 30; player.hp = Math.min(player.maxHp, player.hp + h); lines.push(`+${h} vida`); }
+  const potions = c.kind === 'jefe' ? 2 : c.kind === 'guardian' || c.kind === 'oculto' ? 1 : Math.random() < 0.5 ? 1 : 0;
+  const gotPotions = potions ? addPotions(potions) : 0;
+  if (gotPotions) lines.push(`+${gotPotions} ${gotPotions === 1 ? 'poción' : 'pociones'} de curación`);
   const chance = c.kind === 'jefe' || c.kind === 'guardian' ? 1 : c.kind === 'oculto' ? 0.75 : 0.4;
   const up = Math.random() < chance ? rollUpgrade() : null;
   if (up) { grant(up); lines.push(`${UPGRADES[up].name} ${roman(lvl(up))}`, UPGRADES[up].desc); }

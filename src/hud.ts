@@ -19,6 +19,9 @@ import { MAX_RANGED_CHARGES, ORB_INFO } from './elemental-orb';
 import { companionStatuses } from './companions';
 import { cls } from './classes';
 import { freePoints, level, MAX_LEVEL, xpFrac } from './progression';
+import { KI_BURST } from './ki';
+import { MAX_POTIONS } from './potion';
+import { KI_POWER } from './upgrades';
 
 const hud = document.getElementById('hud')!, msgEl = document.getElementById('msg')!, promptEl = document.getElementById('prompt')!;
 export const overlay = document.getElementById('overlay')!;
@@ -36,6 +39,8 @@ const ICON_ARMOR = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><pat
 type THudRefs = {
   crest: HTMLElement; name: HTMLElement; lv: HTMLElement; pts: HTMLElement; weaponTxt: HTMLElement; armorTxt: HTMLElement;
   vital: HTMLElement; hpNum: HTMLElement; hpMax: HTMLElement; hpBar: HTMLProgressElement;
+  kiRow: HTMLElement; kiBar: HTMLProgressElement; kiVal: HTMLElement;
+  potSlot: HTMLElement; potDots: HTMLElement[]; potVal: HTMLElement;
   xpBar: HTMLProgressElement; xpTxt: HTMLElement;
   score: HTMLElement; mult: HTMLElement; best: HTMLElement; mon: HTMLElement; jade: HTMLElement; gain: HTMLElement;
   slot1: HTMLElement; slot1Name: HTMLElement; slot1Bar: HTMLProgressElement; slot1Val: HTMLElement;
@@ -72,6 +77,7 @@ function mountTHud(): THudRefs {
       `<div class="th-vital" data-r="vital">` +
         `<div class="th-row-lbl"><span class="th-lbl">VIDA</span><span class="th-hp-num"><b data-r="hpNum"></b> <span data-r="hpMax"></span></span></div>` +
         `<progress class="th-bar th-hp" data-r="hpBar" max="100" value="100" aria-label="Vida"></progress>` +
+        `<div class="th-ki-row" data-r="kiRow"><kbd>Z</kbd><span class="th-lbl">KI</span><progress class="th-bar th-ki" data-r="kiBar" max="100" value="0" aria-label="Energía Ki"></progress><span class="th-ki-val" data-r="kiVal"></span></div>` +
         `<div class="th-xp-row"><progress class="th-bar th-xp" data-r="xpBar" max="100" value="0" aria-label="Experiencia"></progress><span class="th-xp-txt" data-r="xpTxt"></span></div>` +
       `</div>` +
       `<div class="th-econ">` +
@@ -86,6 +92,7 @@ function mountTHud(): THudRefs {
       `<div class="th-slot" data-r="slot2"><kbd>J</kbd><span class="th-sname" data-r="slot2Name"></span><progress class="th-bar th-tbar" data-r="slot2Bar" max="100" value="0" aria-label="Técnica J"></progress><span class="th-sval" data-r="slot2Val"></span></div>` +
       `<div class="th-slot" data-r="compSlot"><kbd>R</kbd><span class="th-sname" data-r="compName"></span><progress class="th-bar th-tbar" data-r="compBar" max="100" value="100" aria-label="Compañero 1"></progress><span class="th-sval" data-r="compVal"></span></div>` +
       `<div class="th-slot" data-r="compSlot2" hidden><kbd>R2</kbd><span class="th-sname" data-r="compName2"></span><progress class="th-bar th-tbar" data-r="compBar2" max="100" value="100" aria-label="Compañero 2"></progress><span class="th-sval" data-r="compVal2"></span></div>` +
+      `<div class="th-slot" data-r="potSlot"><kbd>X</kbd><span class="th-sname th-pot-name">Poción</span><div class="th-orbs">${Array.from({ length: MAX_POTIONS }, () => '<i class="th-orb-dot th-pot-dot"></i>').join('')}</div><span class="th-sval" data-r="potVal"></span></div>` +
       `<div class="th-slot" data-r="orbSlot"><kbd>Ñ</kbd><span class="th-sname" data-r="orbName"></span><div class="th-orbs">${Array.from({ length: MAX_RANGED_CHARGES }, () => '<i class="th-orb-dot"></i>').join('')}</div><span class="th-sval" data-r="orbVal"></span></div>` +
       `<div class="th-orb-sub" data-r="orbSub"><span>⇧Ñ cambiar elemento</span><progress class="th-bar th-tbar" data-r="orbBar" max="100" value="100" aria-label="Carga de orbe"></progress></div>` +
       `<div class="th-foot"><span class="th-dash" data-r="dash"><i></i><span data-r="dashTxt"></span></span><span class="th-flags"><span class="th-snare" data-r="snare" hidden>TELARAÑA</span><span class="th-mute" data-r="mute" hidden>SIN SONIDO</span></span></div>` +
@@ -117,13 +124,15 @@ function mountTHud(): THudRefs {
   return {
     crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'), weaponTxt: q('weaponTxt'), armorTxt: q('armorTxt'),
     vital: q('vital'), hpNum: q('hpNum'), hpMax: q('hpMax'), hpBar: q('hpBar'),
+    kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
+    potSlot: q('potSlot'), potDots: [...hud.querySelectorAll<HTMLElement>('.th-pot-dot')], potVal: q('potVal'),
     xpBar: q('xpBar'), xpTxt: q('xpTxt'),
     score: q('score'), mult: q('mult'), best: q('best'), mon: q('mon'), jade: q('jade'), gain: q('gain'),
     slot1: q('slot1'), slot1Name: q('slot1Name'), slot1Bar: q('slot1Bar'), slot1Val: q('slot1Val'),
     slot2: q('slot2'), slot2Name: q('slot2Name'), slot2Bar: q('slot2Bar'), slot2Val: q('slot2Val'),
     compSlot: q('compSlot'), compName: q('compName'), compBar: q('compBar'), compVal: q('compVal'),
     compSlot2: q('compSlot2'), compName2: q('compName2'), compBar2: q('compBar2'), compVal2: q('compVal2'),
-    orbSlot: q('orbSlot'), orbSub: q('orbSub'), orbName: q('orbName'), orbDots: [...hud.querySelectorAll<HTMLElement>('.th-orb-dot')],
+    orbSlot: q('orbSlot'), orbSub: q('orbSub'), orbName: q('orbName'), orbDots: [...hud.querySelectorAll<HTMLElement>('.th-orb-dot:not(.th-pot-dot)')],
     orbBar: q('orbBar'), orbVal: q('orbVal'),
     dash: q('dash'), dashTxt: q('dashTxt'), snare: q('snare'), mute: q('mute'),
     meta: q('meta'), ups: q('ups'),
@@ -172,6 +181,16 @@ function updateTHud() {
   r.hpBar.max = maxHp;
   r.hpBar.value = Math.min(maxHp, hp);
   r.vital.dataset.low = player.hp / maxHp < 0.3 ? '1' : '0';
+
+  // Ki: fills while you fight or focus (Z); once unleashed the bar drains over the seconds of power left
+  const kiOn = state.kiT > 0, kiFull = !kiOn && state.ki >= 1;
+  r.kiRow.dataset.state = kiOn ? 'on' : kiFull ? 'full' : state.kiCharging ? 'focus' : '';
+  r.kiBar.value = Math.floor((kiOn ? state.kiT / KI_BURST : state.ki) * 100);
+  r.kiVal.textContent = kiOn ? `×${KI_POWER} ${state.kiT.toFixed(1)}s` : kiFull ? 'LIBERAR' : `${Math.floor(state.ki * 100)}%`;
+
+  r.potSlot.dataset.ready = state.potions > 0 ? '1' : '0';
+  r.potDots.forEach((dot, i) => { dot.classList.toggle('on', i < state.potions); dot.style.setProperty('--oc', '#5cff9d'); });
+  r.potVal.textContent = `×${state.potions}`;
 
   r.xpBar.max = 100;
   r.xpBar.value = lv >= MAX_LEVEL ? 100 : Math.floor(xf * 100);
@@ -389,7 +408,12 @@ export function updateHud(dt: number) {
         : `[<span class="b">${'#'.repeat(cf)}</span>${'-'.repeat(12 - cf)}] <span class="d">${Math.floor(comp.charge * 100)} %</span>`);
     }
   }
-  const special = `${slotLine(state.technique, state.special, 'P')}\n${slotLine(state.technique2, state.special2, 'J')}${compLine}${rangedLine}`;
+  const kiOn = state.kiT > 0, kf = Math.floor((kiOn ? state.kiT / KI_BURST : state.ki) * 16);
+  const kiLine = kiOn
+    ? `KI    [<span class="y">${'#'.repeat(kf)}</span>${'-'.repeat(16 - kf)}] <span class="y">×${KI_POWER} ${state.kiT.toFixed(1)} s</span>`
+    : `KI    [<span class="b">${'#'.repeat(kf)}</span>${'-'.repeat(16 - kf)}] ` + (state.ki >= 1 ? '<span class="y">Z liberar</span>' : `<span class="d">${Math.floor(state.ki * 100)} % · Z</span>`);
+  const potLine = `\n<span class="d">X</span> <span class="jade">${'POCIÓN'.padEnd(13)}</span>${Array.from({ length: MAX_POTIONS }, (_, i) => i < state.potions ? '<span class="jade">●</span>' : '<span class="d">○</span>').join(' ')}`;
+  const special = `${slotLine(state.technique, state.special, 'P')}\n${slotLine(state.technique2, state.special2, 'J')}${compLine}${potLine}${rangedLine}`;
   const foe = findTrackedFoe();
   const ff = foe ? Math.max(0, Math.ceil(foe.hp / foe.maxHp * 16)) : 0;
   const foeBar = foe
@@ -407,6 +431,7 @@ export function updateHud(dt: number) {
     `<span class="r">${cls().kanji}</span> ${esc(look.name.toUpperCase() || cls().name.toUpperCase())}\n` +
     `<span class="lv">NIVEL ${lv}</span> ${xpBar}${pts}\n` +
     `VIDA  [<span class="${player.hp < 30 ? 'r' : 'y'}">${bar}</span>] ${Math.ceil(player.hp)}\n` +
+    `${kiLine}\n` +
     `${special}\n` +
     `PUNTOS <span class="y">${state.score}</span>${streak}   <span class="d">récord ${state.best}</span>\n` +
     `MON <span class="y">${state.mon}</span>   <span class="b">${weaponDisplayName(weapon())}</span>${state.armor !== 'kimono' ? ` · <span class="b">${armor().name}</span>` : ''}\n` +

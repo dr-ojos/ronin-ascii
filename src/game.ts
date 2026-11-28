@@ -3,6 +3,8 @@ import { cellMat } from './ascii';
 import { sam } from './avatar';
 import { updatePetals } from './world';
 import { updatePlayer } from './player';
+import { updateKi } from './ki';
+import { updatePotion } from './potion';
 import { updateCompanions } from './companions';
 import { updateEnemies } from './enemy-ai';
 import { updateBattle } from './battle';
@@ -44,6 +46,8 @@ export function update(dt: number) {
   sam.root.rotation.z = 0;
 
   updatePlayer(dt);
+  updateKi(dt);
+  updatePotion(dt);
   updateCompanions(dt);
   updateEnemies(dt);
   updateBattle(dt);

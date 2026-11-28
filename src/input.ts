@@ -8,6 +8,8 @@ import { reset } from './encounters';
 import { tryOpen } from './loot';
 import { tryUseDungeonPortal } from './dungeon';
 import { trySpecial } from './special';
+import { pressKi, releaseKi } from './ki';
+import { tryDrinkPotion } from './potion';
 import { cycleRangedElement, tryElementalOrb } from './elemental-orb';
 import { cycleCompanion, trySummonCompanion } from './companions';
 import { cycleTechnique } from './techniques';
@@ -78,6 +80,8 @@ addEventListener('keydown', e => {
     showMsg(w ? `— ${weaponDisplayName(w)} —` : `solo tienes ${weaponDisplayName(weapon())} · Masa vende más en la casa del santuario`, w ? 1.2 : 2.2);
   }
   if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryTeleportToShop();
+  if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
+  if (!e.repeat && e.code === 'KeyZ') pressKi();
   if (!e.repeat && e.code === 'KeyP') trySpecial(1);
   if (!e.repeat && e.code === 'KeyJ') trySpecial(2);
   if (!e.repeat && e.code === 'KeyR' && state.playing && !state.dead && !state.photo) {
@@ -120,7 +124,7 @@ addEventListener('keydown', e => {
   if (state.bigMap && !state.menu) { if (plus) zoomBigMap(1); if (minus) zoomBigMap(-1); }
   else { if (plus) changeDensity(-1); if (minus) changeDensity(1); }
 });
-addEventListener('keyup', e => { keys[e.code] = false; if (isMeta(e)) releaseKeys(); });
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyZ') releaseKi(); if (isMeta(e)) releaseKeys(); });
 // camera is fixed: the mouse no longer rotates the view
 addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {

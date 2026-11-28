@@ -13,6 +13,7 @@ import { gainWeaponXp, weaponCharge, weaponDaze, weaponDmg, weaponHeal, weaponRe
 import { charge } from './special';
 import { chargeRanged } from './elemental-orb';
 import { critMult, rollCrit } from './progression';
+import { kiFromHit } from './ki';
 import { hitChests, chestInReach } from './loot';
 import { burst, dashGhost, dashRing, impactRing } from './fx';
 import { sfx, panOf } from './sfx';
@@ -185,7 +186,7 @@ export function updatePlayer(dt: number) {
   player.snareT = Math.max(0, player.snareT - dt);
   player.jumpBuf = Math.max(0, player.jumpBuf - dt);
   player.landT = Math.max(0, player.landT - dt);
-  const mv = moveInput();
+  const mv = state.kiCharging ? new THREE.Vector3() : moveInput();   // focusing Ki (ki.ts) roots you
   const airborne = player.jumpY > 0.02 || player.vy > 0;
   // Shift: run (to cross the open world); attacking slows you down
   let speed = (keys.ShiftLeft || keys.ShiftRight ? 10 : 5.6) * runMult();
@@ -297,7 +298,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean) {
     if (crit) crits++;
     const dealt = strike.power * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
     en.hp -= dealt;
-    if (!blocked) { onPlayerHit(en); bossHit(en, dealt, heavy); }
+    if (!blocked) { onPlayerHit(en); bossHit(en, dealt, heavy); kiFromHit(crit); }
     en.flash = blocked ? 0.35 : 1;
     provoke(en);
     const push = heavy ? 12 : strike.power < 0.9 ? 4 : 8;

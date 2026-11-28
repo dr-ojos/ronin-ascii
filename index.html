@@ -61,6 +61,21 @@
   #hud[data-mode="t"] .th-vital[data-low="1"] progress.th-hp{--fill:linear-gradient(90deg,#a81414 0%,#ff3b30 100%);
     box-shadow:inset 0 1px 2px rgba(0,0,0,.65),0 0 12px rgba(255,70,58,.6);animation:th-low 1s ease-in-out infinite}
   #hud[data-mode="t"] .th-vital[data-low="1"] .th-hp-num{color:#ff7266}
+  #hud[data-mode="t"] .th-ki-row{display:grid;grid-template-columns:20px 18px minmax(0,1fr) 58px;align-items:center;gap:6px;margin-top:1px}
+  #hud[data-mode="t"] .th-ki-row kbd{display:grid;place-items:center;height:17px;border-radius:4px;font:700 9.5px "Courier New",monospace;
+    color:#d8e0ef;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18)}
+  #hud[data-mode="t"] .th-ki-row .th-lbl{color:#8fc8ff}
+  #hud[data-mode="t"] progress.th-ki{height:7px;--fill:linear-gradient(90deg,#2f6bff 0%,#5fb8ff 60%,#bdeeff 100%)}
+  #hud[data-mode="t"] .th-ki-val{font-size:10px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;color:#7e8aa3;letter-spacing:.04em}
+  #hud[data-mode="t"] .th-ki-row[data-state="focus"] progress.th-ki{filter:drop-shadow(0 0 5px rgba(95,184,255,.8))}
+  #hud[data-mode="t"] .th-ki-row[data-state="full"] kbd,#hud[data-mode="t"] .th-ki-row[data-state="on"] kbd{color:#080a10;background:#ffd27a;border-color:#ffe7b0}
+  #hud[data-mode="t"] .th-ki-row[data-state="full"] progress.th-ki{--fill:linear-gradient(90deg,#5fb8ff,#fff0b3);animation:kiPulse .7s ease-in-out infinite alternate}
+  #hud[data-mode="t"] .th-ki-row[data-state="full"] .th-ki-val{color:#ffd27a;text-shadow:0 0 8px rgba(255,210,122,.6)}
+  #hud[data-mode="t"] .th-ki-row[data-state="on"] .th-lbl{color:#ffb347}
+  #hud[data-mode="t"] .th-ki-row[data-state="on"] progress.th-ki{--fill:linear-gradient(90deg,#ff7a1a 0%,#ffb347 55%,#fff0b3 100%);filter:drop-shadow(0 0 6px rgba(255,160,40,.85))}
+  #hud[data-mode="t"] .th-ki-row[data-state="on"] .th-ki-val{color:#ffb347;text-shadow:0 0 8px rgba(255,160,40,.7)}
+  @keyframes kiPulse{from{filter:drop-shadow(0 0 2px rgba(255,210,122,.4))}to{filter:drop-shadow(0 0 8px rgba(255,210,122,.95))}}
+  #hud[data-mode="t"] .th-pot-name{color:#5cff9d}
   @keyframes th-low{50%{box-shadow:inset 0 1px 2px rgba(0,0,0,.65),0 0 18px rgba(255,70,58,.92)}}
   #hud[data-mode="t"] .th-xp-row{display:flex;align-items:center;gap:8px;margin-top:1px}
   #hud[data-mode="t"] progress.th-xp{height:4px;flex:1;--fill:linear-gradient(90deg,#8b68f0 0%,#d7b8ff 100%)}

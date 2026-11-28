@@ -11,11 +11,12 @@ import { hurtMult } from './upgrades';
 import { absorbHit } from './sutra-shield';
 import { levelGrace, secondWind } from './progression';
 import { skyFlash } from './special';
+import { kiFromHurt } from './ki';
 
 export function hurtPlayer(dmg: number) {
   if (player.invuln > 0 || levelGrace() || state.dead) return false;
   if (absorbHit()) return false;   // a sutra of the sōhei's shield takes the blow
-  player.hp -= dmg * hurtMult(); onPlayerHurt(); player.invuln = 0.5; state.lastHurt = state.time; breakStreak(); cellMat.uniforms.uHit.value = 1; state.shake = 0.5; sfx.hurt();
+  player.hp -= dmg * hurtMult(); kiFromHurt(dmg * hurtMult()); onPlayerHurt(); player.invuln = 0.5; state.lastHurt = state.time; breakStreak(); cellMat.uniforms.uHit.value = 1; state.shake = 0.5; sfx.hurt();
   if (player.hp <= 0 && secondWind()) {
     // Segundo aliento (level 25): the blow that should have killed you leaves you standing
     player.hp = Math.max(1, Math.round(player.maxHp * 0.3)); player.invuln = 2;
