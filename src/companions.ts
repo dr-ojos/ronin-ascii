@@ -59,22 +59,27 @@ export interface CompanionDef {
   aoeRadius?: number;
   tauntRadius?: number;
   stagger?: number;
+  /** how many bodies one summon brings (a wolf pack, a squad of skeletons); default 1 */
+  packSize?: number;
+  /** each member's damage and HP relative to a lone companion (packs share the work) */
+  packDmg?: number;
+  packHp?: number;
 }
 
 export const COMPANIONS: Record<CompanionId, CompanionDef> = {
   lobo: {
     id: 'lobo', name: 'Lobo Guardián', short: 'Lobo', kanji: '狼', role: 'Cazador ágil',
-    desc: 'Rápido y feroz. Persigue y muerde a los enemigos con recarga corta.',
+    desc: 'Una manada de 3 lobos rápidos y feroces que rodean y muerden a los enemigos.',
     price: 2500, minLevel: 3, color: 0x68d8ff,
     hpRatio: 0.48, dmg: 1.35, speed: 9.8, reach: 2.1, windup: 0.22, attackCd: 0.95, rechargeTime: 20,
-    scale: 1.0, radius: 0.55, stagger: 0.35,
+    scale: 1.0, radius: 0.55, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
   },
   esqueleto: {
     id: 'esqueleto', name: 'Guerrero Esqueleto', short: 'Esqueleto', kanji: '骸', role: 'Espadachín',
-    desc: 'Guerrero de huesos con katana y escudo. Equilibrado en vida y tajos constantes.',
+    desc: 'Dos guerreros de huesos con katana y fuego espiritual. Tajos constantes a la par.',
     price: 4800, minLevel: 8, color: 0x72f5c8,
     hpRatio: 0.58, dmg: 1.65, speed: 7.5, reach: 2.45, windup: 0.28, attackCd: 1.0, rechargeTime: 24,
-    scale: 1.0, radius: 0.55, stagger: 0.45,
+    scale: 1.0, radius: 0.55, stagger: 0.45, packSize: 2, packDmg: 0.65, packHp: 0.75,
   },
   aguila: {
     id: 'aguila', name: 'Águila Imperial', short: 'Águila', kanji: '鷲', role: 'Ataque aéreo',
@@ -108,6 +113,8 @@ type CompState = 'follow' | 'chase' | 'windup' | 'strike' | 'dive' | 'climb';
 
 interface ActiveCompanion {
   slot: 0 | 1;
+  /** index inside the slot's pack */
+  member: number;
   id: CompanionId;
   def: CompanionDef;
   model: CompanionModel;
@@ -131,7 +138,13 @@ interface ActiveCompanion {
   dustT: number;
 }
 
-const actives: [ActiveCompanion | null, ActiveCompanion | null] = [null, null];
+/** every slot holds a pack: one body for most companions, 3 wolves, 2 skeletons */
+const packs: [ActiveCompanion[], ActiveCompanion[]] = [[], []];
+const packSize = (d: CompanionDef) => d.packSize ?? 1;
+const memberMaxHp = (d: CompanionDef) => Math.max(5, Math.round(scaledMaxHp(d) * (d.packHp ?? 1)));
+/** opaque id handed to enemy-ai with each target, given back to hurtCompanion */
+const keyOf = (c: ActiveCompanion) => c.slot * 8 + c.member;
+const allActive = () => [...packs[0], ...packs[1]];
 const tmp = new THREE.Vector3();
 
 const getSlotId = (slot: 0 | 1) => (slot === 0 ? state.companion : state.companion2);
@@ -207,14 +220,14 @@ export function equipCompanion(id: CompanionId, targetSlot?: CompanionSlot) {
   // Never duplicate the same companion in both slots: swap cleanly
   if (dual && getSlotId(other) === id) {
     setSlotId(other, prev);
-    if (actives[other] && actives[other]!.id !== prev) {
+    if (packs[other].length && packs[other][0].id !== prev) {
       dismissSlot(other, false);
       setSlotCharge(other, Math.min(getSlotCharge(other), 0.5));
     }
   }
 
   setSlotId(slot, id);
-  if (actives[slot] && actives[slot]!.id !== id) {
+  if (packs[slot].length && packs[slot][0].id !== id) {
     dismissSlot(slot, false);
     setSlotCharge(slot, Math.min(getSlotCharge(slot), 0.5));
   }
@@ -255,12 +268,16 @@ export function cycleCompanion() {
   showMsg(`R · COMPAÑERO${dual ? ' 1' : ''}: ${d.kanji} ${d.name.toUpperCase()}\n${d.role}`, 1.6);
 }
 
-function clearSlot(slot: 0 | 1) {
-  const c = actives[slot];
-  if (!c) return;
+function removeMember(c: ActiveCompanion) {
   scene.remove(c.model.root);
   c.model.dispose();
-  actives[slot] = null;
+  const pack = packs[c.slot];
+  const i = pack.indexOf(c);
+  if (i >= 0) pack.splice(i, 1);
+}
+
+function clearSlot(slot: 0 | 1) {
+  for (const c of [...packs[slot]]) removeMember(c);
 }
 
 export function clearCompanion() {
@@ -305,16 +322,18 @@ export function companionStatuses(): CompanionStatus[] {
   const slots = maxCompanionSlots();
   for (let s = 0; s < slots; s++) {
     const slot = s as 0 | 1;
-    const act = actives[slot];
-    const def = companionDef(act ? act.id : getSlotId(slot));
+    const pack = packs[slot];
+    const def = companionDef(pack.length ? pack[0].id : getSlotId(slot));
     if (!def) continue;
+    // a pack shows its combined health; fallen members count as empty
+    const hp = pack.reduce((a, c) => a + Math.max(0, c.hp), 0);
     out.push({
       slot: (slot + 1) as CompanionSlot,
       id: def.id,
       def,
-      alive: !!act,
-      hp: act ? Math.max(0, Math.ceil(act.hp)) : 0,
-      maxHp: act ? act.maxHp : scaledMaxHp(def),
+      alive: pack.length > 0,
+      hp: Math.ceil(hp),
+      maxHp: memberMaxHp(def) * packSize(def),
       charge: getSlotCharge(slot),
     });
   }
@@ -322,7 +341,8 @@ export function companionStatuses(): CompanionStatus[] {
 }
 
 export interface CompanionTarget {
-  slot: 0 | 1;
+  /** opaque handle for hurtCompanion (slot and pack member) */
+  slot: number;
   pos: THREE.Vector3;
   radius: number;
   tauntRadius: number;
@@ -333,11 +353,10 @@ export interface CompanionTarget {
 /** Exposes all active companions so enemy-ai.ts can target and damage them. */
 export function getActiveCompanionTargets(): CompanionTarget[] {
   const out: CompanionTarget[] = [];
-  for (let s = 0; s < 2; s++) {
-    const c = actives[s];
-    if (!c || c.hp <= 0) continue;
+  for (const c of allActive()) {
+    if (c.hp <= 0) continue;
     out.push({
-      slot: c.slot,
+      slot: keyOf(c),
       pos: c.pos,
       radius: c.def.radius,
       tauntRadius: c.def.tauntRadius ?? 0,
@@ -349,8 +368,8 @@ export function getActiveCompanionTargets(): CompanionTarget[] {
 }
 
 /** Called by enemy-ai.ts when an enemy attack, projectile, slam, or hazard hits a companion. */
-export function hurtCompanion(slot: 0 | 1, dmg: number, fromPos?: THREE.Vector3): boolean {
-  const c = actives[slot];
+export function hurtCompanion(key: number, dmg: number, fromPos?: THREE.Vector3): boolean {
+  const c = allActive().find(m => keyOf(m) === key);
   if (!c || c.hp <= 0 || c.invuln > 0) return false;
   const reduced = Math.max(1, dmg * (c.def.id === 'golem' ? 0.8 : 1));
   c.hp -= reduced;
@@ -371,21 +390,38 @@ export function hurtCompanion(slot: 0 | 1, dmg: number, fromPos?: THREE.Vector3)
     }
   }
 
-  if (c.hp <= 0) dismissSlot(slot, true);
+  if (c.hp <= 0) {
+    if (packs[c.slot].length > 1) fallMember(c);
+    else dismissSlot(c.slot, true);
+  }
   return true;
 }
 
+/** one member of a pack falls; the rest fight on */
+function fallMember(c: ActiveCompanion) {
+  const at = new THREE.Vector3(c.pos.x, c.pos.y + 1.0, c.pos.z);
+  burst(at, 0xff4c40, 50, 6, 0.14);
+  impactRing(c.pos, 0xff4c40, 2.4);
+  sfx.death({ big: false, pan: panOf(c.pos.x, c.pos.z) });
+  removeMember(c);
+  showMsg(`${c.def.kanji} ${c.def.short} caído · quedan ${packs[c.slot].length}`, 1.4);
+}
+
 function dismissSlot(slot: 0 | 1, killed: boolean) {
-  const c = actives[slot];
-  if (!c) return;
-  const at = new THREE.Vector3(c.pos.x, c.pos.y + (c.def.flying ? 0.2 : 1.1), c.pos.z);
-  burst(at, killed ? 0xff4c40 : c.def.color, killed ? 95 : 45, killed ? 7.5 : 5, 0.16);
-  burst(at, 0xfff0d0, 26, 4.5, 0.12);
-  impactRing(c.pos, killed ? 0xff4c40 : c.def.color, 3.6);
+  const pack = packs[slot];
+  if (!pack.length) return;
+  for (const m of pack) {
+    const at = new THREE.Vector3(m.pos.x, m.pos.y + (m.def.flying ? 0.2 : 1.1), m.pos.z);
+    burst(at, killed ? 0xff4c40 : m.def.color, killed ? 95 : 45, killed ? 7.5 : 5, 0.16);
+    burst(at, 0xfff0d0, 26, 4.5, 0.12);
+    impactRing(m.pos, killed ? 0xff4c40 : m.def.color, 3.6);
+  }
+  const c = pack[0];
   if (killed) {
     sfx.death({ big: c.def.id === 'golem', pan: panOf(c.pos.x, c.pos.z) });
     setSlotCharge(slot, 0);
-    showMsg(`¡ TU ${c.def.name.toUpperCase()} HA CAÍDO !\nRecargando invocación (${c.def.rechargeTime}s)...`, 2.4);
+    const who = packSize(c.def) > 1 ? `TUS ${c.def.short.toUpperCase()}S HAN CAÍDO` : `TU ${c.def.name.toUpperCase()} HA CAÍDO`;
+    showMsg(`¡ ${who} !\nRecargando invocación (${c.def.rechargeTime}s)...`, 2.4);
   }
   clearSlot(slot);
 }
@@ -396,7 +432,7 @@ export function chargeCompanionKill() {
   for (let s = 0; s < slots; s++) {
     const slot = s as 0 | 1;
     const id = getSlotId(slot);
-    if (actives[slot] || !id || getSlotCharge(slot) >= 1) continue;
+    if (packs[slot].length || !id || getSlotCharge(slot) >= 1) continue;
     setSlotCharge(slot, Math.min(1, getSlotCharge(slot) + KILL_RECHARGE_BONUS));
     if (getSlotCharge(slot) >= 1) notifyReady(id);
   }
@@ -410,10 +446,22 @@ function notifyReady(id: CompanionId) {
 
 // ------------------------------------------------------------ Summoning (Key R)
 function spawnSlot(slot: 0 | 1, d: CompanionDef) {
+  const n = packSize(d);
+  for (let m = 0; m < n; m++) spawnMember(slot, d, m, n);
+  const lead = packs[slot][0];
+  if (d.id === 'lobo') sfx.howl(panOf(lead.pos.x, lead.pos.z));
+  else if (d.id === 'leon') sfx.growl(panOf(lead.pos.x, lead.pos.z), true);
+  else if (d.id === 'golem') sfx.taiko(0.85);
+  else sfx.chime(true);
+}
+
+function spawnMember(slot: 0 | 1, d: CompanionDef, member: number, n: number) {
   const side = slot === 0 ? 1 : -1;
-  const angle = player.face + side * 0.95;
-  const sx = player.pos.x + Math.sin(angle) * 2.4;
-  const sz = player.pos.z + Math.cos(angle) * 2.4;
+  // a pack fans out around the summoning point
+  const angle = player.face + side * 0.95 + (member - (n - 1) / 2) * 0.75;
+  const dist = 2.4 + (member % 2) * 0.6;
+  const sx = player.pos.x + Math.sin(angle) * dist;
+  const sz = player.pos.z + Math.cos(angle) * dist;
   const p = new THREE.Vector3(sx, 0, sz);
   if (!d.flying) collide(p, d.radius);
   const gy = surfaceY(p.x, p.z);
@@ -421,16 +469,18 @@ function spawnSlot(slot: 0 | 1, d: CompanionDef) {
   p.y = gy + altitude;
 
   const model = createCompanionModel(d.id, d.color);
-  model.root.scale.setScalar(d.scale);
+  // pack members differ a little in size so the group doesn't look cloned
+  model.root.scale.setScalar(d.scale * (n > 1 ? [1, 0.93, 0.97][member % 3] : 1));
   model.root.position.copy(p);
   model.root.rotation.y = player.face;
   scene.add(model.root);
 
-  const maxHp = scaledMaxHp(d);
+  const maxHp = memberMaxHp(d);
   model.setHpFrac(1);
 
-  actives[slot] = {
+  packs[slot].push({
     slot,
+    member,
     id: d.id,
     def: d,
     model,
@@ -447,12 +497,12 @@ function spawnSlot(slot: 0 | 1, d: CompanionDef) {
     lastHurt: -99,
     knock: new THREE.Vector3(),
     target: null,
-    orbitAngle: slot * Math.PI,
+    orbitAngle: slot * Math.PI + member * 2.1,
     altitude,
     hitDone: false,
-    comboStep: 0,
+    comboStep: member,
     dustT: 0,
-  };
+  });
 
   const fxPos = new THREE.Vector3(p.x, gy + 0.2, p.z);
   impactRing(fxPos, d.color, 3.8);
@@ -460,11 +510,6 @@ function spawnSlot(slot: 0 | 1, d: CompanionDef) {
   burst(new THREE.Vector3(p.x, p.y + (d.flying ? 0 : 1.0), p.z), d.color, 52, 6.2, 0.16);
   burst(new THREE.Vector3(p.x, p.y + (d.flying ? 0 : 1.1), p.z), 0xffffff, 22, 4.5, 0.12);
   flare(new THREE.Vector3(p.x, p.y + 1.4, p.z), d.color, { size: 0.95, life: 0.45 });
-
-  if (d.id === 'lobo') sfx.howl(panOf(p.x, p.z));
-  else if (d.id === 'leon') sfx.growl(panOf(p.x, p.z), true);
-  else if (d.id === 'golem') sfx.taiko(0.85);
-  else sfx.chime(true);
 }
 
 export function trySummonCompanion() {
@@ -479,7 +524,7 @@ export function trySummonCompanion() {
   for (let s = 0; s < slots; s++) {
     const slot = s as 0 | 1;
     const id = getSlotId(slot);
-    if (!id || actives[slot] || getSlotCharge(slot) < 1) continue;
+    if (!id || packs[slot].length || getSlotCharge(slot) < 1) continue;
     const d = COMPANIONS[id];
     spawnSlot(slot, d);
     summoned.push(d);
@@ -490,13 +535,16 @@ export function trySummonCompanion() {
       showMsg(`— ${summoned[0].kanji} ${summoned[0].short.toUpperCase()} Y ${summoned[1].kanji} ${summoned[1].short.toUpperCase()} INVOCADOS —`, 1.9);
     } else {
       const d = summoned[0];
-      showMsg(`— ${d.kanji} ${d.name.toUpperCase()} INVOCADO —\n${d.role} · ${scaledMaxHp(d)} vida`, 1.7);
+      const n = packSize(d);
+      showMsg(n > 1
+        ? `— ${d.kanji} ${n} ${d.short.toUpperCase()}S INVOCADOS —\n${d.role} · ${memberMaxHp(d)} vida cada uno`
+        : `— ${d.kanji} ${d.name.toUpperCase()} INVOCADO —\n${d.role} · ${scaledMaxHp(d)} vida`, 1.7);
     }
     return;
   }
 
   // No slot was ready to summon: either rally active ones or show recharge progress
-  const live = actives.filter((c): c is ActiveCompanion => !!c);
+  const live = allActive();
   if (live.length > 0) {
     let rallied = false;
     for (const c of live) {
@@ -507,7 +555,11 @@ export function trySummonCompanion() {
       }
     }
     if (rallied) sfx.chime(false);
-    const summary = live.map(c => `${c.def.kanji} ${c.def.short} ${Math.ceil(c.hp)}/${c.maxHp} HP`).join('  ·  ');
+    const summary = ([0, 1] as const).filter(s => packs[s].length).map(s => {
+      const pk = packs[s], d = pk[0].def;
+      const hp = Math.ceil(pk.reduce((a, c) => a + c.hp, 0));
+      return `${d.kanji} ${pk.length > 1 ? pk.length + ' ' : ''}${d.short} ${hp}/${memberMaxHp(d) * packSize(d)} HP`;
+    }).join('  ·  ');
     showMsg(rallied ? `Compañeros a tu lado · ${summary}` : summary, 1.4);
     return;
   }
@@ -528,7 +580,7 @@ const isAliveEnemy = (e: Enemy | null): e is Enemy => !!e && e.hp > 0 && enemies
 
 function pickEnemy(c: ActiveCompanion): Enemy | null {
   const maxR = c.def.flying ? FLY_SEEK_RANGE : SEEK_RANGE;
-  const otherTarget = actives[c.slot === 0 ? 1 : 0]?.target ?? null;
+  const taken = allActive().filter(m => m !== c).map(m => m.target);
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of enemies) {
@@ -538,7 +590,7 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
     if (dComp > maxR && dPlayer > maxR * 0.85) continue;
     const aggroBonus = e.state !== 'idle' ? -4 : 0;
     // Slightly encourage 2 companions to split targets when multiple enemies are present
-    const splitPenalty = e === otherTarget ? 2.5 : 0;
+    const splitPenalty = taken.filter(t => t === e).length * (c.def.packSize ? 1.4 : 2.5);
     const score = dComp * 0.7 + dPlayer * 0.3 + aggroBonus + splitPenalty;
     if (score < bestScore) { bestScore = score; best = e; }
   }
@@ -550,7 +602,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
   const golemStyle = d.id === 'golem' ? c.comboStep % 4 : 0;
   const isSeismicFinisher = d.id === 'golem' && golemStyle === 3;
   const isChargeRam = d.id === 'golem' && golemStyle === 2;
-  const baseDmg = d.dmg * (isSeismicFinisher ? 1.48 : isChargeRam ? 1.22 : 1) * dmgMult() * (0.65 + 0.35 * weaponDmg(weapon()));
+  const baseDmg = d.dmg * (d.packDmg ?? 1) * (isSeismicFinisher ? 1.48 : isChargeRam ? 1.22 : 1) * dmgMult() * (0.65 + 0.35 * weaponDmg(weapon()));
   const aoe = d.id === 'golem'
     ? (isSeismicFinisher ? (d.aoeRadius ?? 4.0) * 1.32 : isChargeRam ? 3.4 : 3.0)
     : (d.aoeRadius ?? 0);
@@ -794,10 +846,13 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     }
   } else {
     c.state = 'follow';
-    // Flank left or right depending on slot so 2 companions march beside the warrior cleanly
-    const flank = player.face + (c.slot === 0 ? 1.15 : -1.15);
-    const tx = player.pos.x + Math.sin(flank) * 2.6;
-    const tz = player.pos.z + Math.cos(flank) * 2.6;
+    // Flank left or right depending on slot; pack members fan out behind the lead
+    const n = packSize(d);
+    const flank = player.face + (c.slot === 0 ? 1.15 : -1.15) * (1 + (c.member > 0 ? 0.35 * Math.ceil(c.member / 2) : 0))
+      + (n > 1 ? (c.member % 2 ? 1 : -1) * Math.min(1, c.member) * 0.55 : 0);
+    const fdist = 2.6 + c.member * 0.9;
+    const tx = player.pos.x + Math.sin(flank) * fdist;
+    const tz = player.pos.z + Math.cos(flank) * fdist;
     const dx = tx - c.pos.x, dz = tz - c.pos.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 1.2) {
@@ -830,9 +885,9 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     c.pos.z += (tmp.z / pd) * (minSep - pd) * 0.5;
   }
 
-  // Soft separation from the other active ground companion
-  const other = actives[c.slot === 0 ? 1 : 0];
-  if (other && !other.def.flying) {
+  // Soft separation from every other ground companion (pack mates included)
+  for (const other of allActive()) {
+    if (other === c || other.def.flying) continue;
     const ox = c.pos.x - other.pos.x, oz = c.pos.z - other.pos.z;
     const od = Math.hypot(ox, oz);
     const minOther = d.radius + other.def.radius + 0.35;
@@ -874,8 +929,7 @@ export function updateCompanions(dt: number) {
 
   for (let s = 0; s < slots; s++) {
     const slot = s as 0 | 1;
-    const c = actives[slot];
-    if (!c) {
+    if (!packs[slot].length) {
       const id = getSlotId(slot);
       if (id && getSlotCharge(slot) < 1) {
         const def = COMPANIONS[id];
@@ -884,9 +938,14 @@ export function updateCompanions(dt: number) {
       }
       continue;
     }
+    for (const c of [...packs[slot]]) updateMember(c, slot, dt);
+  }
+}
 
+function updateMember(c: ActiveCompanion, slot: 0 | 1, dt: number) {
+  {
     // Always keep companion max HP strictly below player's max HP (e.g. if player's maxHp changes)
-    const capMax = scaledMaxHp(c.def);
+    const capMax = memberMaxHp(c.def);
     if (c.maxHp !== capMax) {
       const ratio = c.hp / Math.max(1, c.maxHp);
       c.maxHp = capMax;
@@ -899,7 +958,7 @@ export function updateCompanions(dt: number) {
 
     const distPlayer = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z);
     if (distPlayer > TELEPORT_DIST) {
-      const a = player.face + (slot === 0 ? 0.95 : -0.95);
+      const a = player.face + (slot === 0 ? 0.95 : -0.95) + c.member * 0.6;
       c.pos.set(player.pos.x + Math.sin(a) * 2.4, 0, player.pos.z + Math.cos(a) * 2.4);
       if (!c.def.flying) collide(c.pos, c.def.radius);
       c.pos.y = surfaceY(c.pos.x, c.pos.z) + (c.def.flying ? (c.def.flyHeight ?? 3.4) : 0);

@@ -31,10 +31,12 @@ export function loftMesh(rings: LoftRing[], radialSegs = 14): THREE.BufferGeomet
   // Add tiny closed pole rings at both ends so the mesh is watertight with smooth normals
   const first = rings[0];
   const last = rings[n - 1];
+  // rings may run toward +Z (bodies, skulls) or -Z (fur locks): wind the faces so they always face out
+  const dir = last.z >= first.z ? 1 : -1;
   const all: LoftRing[] = [
-    { z: first.z - 0.015, y: first.y, rx: 0.002, ryTop: 0.002, ryBot: 0.002, shadeTop: first.shadeTop, shadeSide: first.shadeSide, shadeBot: first.shadeBot },
+    { z: first.z - 0.015 * dir, y: first.y, rx: 0.002, ryTop: 0.002, ryBot: 0.002, shadeTop: first.shadeTop, shadeSide: first.shadeSide, shadeBot: first.shadeBot },
     ...rings,
-    { z: last.z + 0.015, y: last.y, rx: 0.002, ryTop: 0.002, ryBot: 0.002, shadeTop: last.shadeTop, shadeSide: last.shadeSide, shadeBot: last.shadeBot }
+    { z: last.z + 0.015 * dir, y: last.y, rx: 0.002, ryTop: 0.002, ryBot: 0.002, shadeTop: last.shadeTop, shadeSide: last.shadeSide, shadeBot: last.shadeBot }
   ];
   const rows = all.length;
   const positions = new Float32Array(rows * stride * 3);
@@ -105,7 +107,8 @@ export function loftMesh(rings: LoftRing[], radialSegs = 14): THREE.BufferGeomet
       const b = a + stride;
       const c = b + 1;
       const d = a + 1;
-      indices.push(a, d, b, b, d, c);
+      if (dir > 0) indices.push(a, b, d, b, c, d);
+      else indices.push(a, d, b, b, d, c);
     }
   }
 
@@ -395,4 +398,175 @@ export function crystalBladeGeo(
   g.dispose();
   nonIndexed.computeVertexNormals();
   return nonIndexed;
+}
+
+// ------------------------------------------------------------ Smoothed normals & shell fur
+
+/**
+ * Adds a `smoothNormal` attribute: normals averaged over vertices that share a position, so
+ * UV / colour seams don't split shells (ink outlines, fur layers) pushed out along the normal.
+ */
+export function ensureSmoothNormals(geo: THREE.BufferGeometry): THREE.BufferAttribute {
+  const have = geo.getAttribute('smoothNormal') as THREE.BufferAttribute | undefined;
+  if (have) return have;
+  if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+  const pos = geo.getAttribute('position');
+  const nor = geo.getAttribute('normal');
+  const sums = new Map<string, [number, number, number]>();
+  const keyOf = (i: number) => `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+  const keys: string[] = new Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const k = keys[i] = keyOf(i);
+    const s = sums.get(k);
+    if (s) { s[0] += nor.getX(i); s[1] += nor.getY(i); s[2] += nor.getZ(i); }
+    else sums.set(k, [nor.getX(i), nor.getY(i), nor.getZ(i)]);
+  }
+  const out = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const s = sums.get(keys[i])!;
+    const l = Math.hypot(s[0], s[1], s[2]) || 1;
+    out[i * 3] = s[0] / l; out[i * 3 + 1] = s[1] / l; out[i * 3 + 2] = s[2] / l;
+  }
+  const attr = new THREE.BufferAttribute(out, 3);
+  geo.setAttribute('smoothNormal', attr);
+  return attr;
+}
+
+const shellGeoCache = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
+
+/** `layers` stacked copies of a mesh in ONE geometry; attribute `shellT` = 1/layers .. 1 says how far out each copy sits. */
+export function furShellGeo(geo: THREE.BufferGeometry, layers: number): THREE.BufferGeometry {
+  let byN = shellGeoCache.get(geo);
+  if (!byN) { byN = new Map(); shellGeoCache.set(geo, byN); }
+  const hit = byN.get(layers);
+  if (hit) return hit;
+  ensureSmoothNormals(geo);
+  const src = geo;
+  const count = src.getAttribute('position').count;
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(src.attributes)) {
+    const a = src.getAttribute(name) as THREE.BufferAttribute;
+    const arr = new Float32Array(count * a.itemSize * layers);
+    for (let l = 0; l < layers; l++) {
+      for (let i = 0; i < count; i++) for (let c = 0; c < a.itemSize; c++) {
+        arr[(l * count + i) * a.itemSize + c] = a.getComponent(i, c);
+      }
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+  }
+  const t = new Float32Array(count * layers);
+  for (let l = 0; l < layers; l++) t.fill((l + 1) / layers, l * count, (l + 1) * count);
+  out.setAttribute('shellT', new THREE.BufferAttribute(t, 1));
+  if (src.index) {
+    const idx = src.index.array;
+    const outIdx = new Uint32Array(idx.length * layers);
+    for (let l = 0; l < layers; l++) for (let i = 0; i < idx.length; i++) outIdx[l * idx.length + i] = idx[i] + l * count;
+    out.setIndex(new THREE.BufferAttribute(outIdx, 1));
+  }
+  out.boundingSphere = geo.boundingSphere?.clone() ?? null;
+  if (!out.boundingSphere) { geo.computeBoundingSphere(); out.boundingSphere = geo.boundingSphere!.clone(); }
+  out.boundingSphere.radius += 0.08;
+  byN.set(layers, out);
+  return out;
+}
+
+let strandTex: THREE.CanvasTexture | null = null;
+/** Grey-scale strand heights: each soft dot is a hair whose brightness = how long it is (tapers to its tip). */
+function getStrandTex(): THREE.CanvasTexture {
+  if (strandTex) return strandTex;
+  const s = 256, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, s, s);
+  const rnd = seededRand(4242);
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * s, y = rnd() * s, r = 1.4 + rnd() * 2.2, h = 0.45 + rnd() * 0.55;
+    for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+      const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      const v = Math.round(h * 255);
+      g.addColorStop(0, `rgba(${v},${v},${v},1)`);
+      g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+    }
+  }
+  strandTex = new THREE.CanvasTexture(c);
+  strandTex.wrapS = strandTex.wrapT = THREE.RepeatWrapping;
+  return strandTex;
+}
+
+export interface FurShellOpts {
+  /** how far the outermost layer sits from the skin (world units) */
+  length: number;
+  layers?: number;
+  /** strand texture repeats per UV unit */
+  density?: number;
+  /** how much the hair tips sag downward (fraction of length) */
+  droop?: number;
+}
+
+const shellMatCache = new WeakMap<THREE.Material, Map<string, THREE.MeshStandardMaterial>>();
+
+/** A lit fur-shell copy of a coat material: the shells discard everything but the hairs and darken toward the roots. */
+export function furShellMaterial(base: THREE.MeshStandardMaterial, o: FurShellOpts): THREE.MeshStandardMaterial {
+  const key = `${o.length}|${o.density ?? 9}|${o.droop ?? 0.35}`;
+  let byKey = shellMatCache.get(base);
+  if (!byKey) { byKey = new Map(); shellMatCache.set(base, byKey); }
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const mat = new THREE.MeshStandardMaterial({
+    color: base.color.clone(), map: base.map, vertexColors: base.vertexColors,
+    roughness: 1, metalness: 0,
+  });
+  mat.userData.furShell = true;
+  const strands = getStrandTex();
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uFurLen = { value: o.length };
+    sh.uniforms.uFurDroop = { value: o.droop ?? 0.35 };
+    sh.uniforms.uStrands = { value: strands };
+    sh.uniforms.uStrandRep = { value: o.density ?? 9 };
+    sh.vertexShader = 'attribute float shellT;\nattribute vec3 smoothNormal;\nvarying float vShellT;\nvarying vec2 vFurUv;\nuniform float uFurLen;\nuniform float uFurDroop;\n'
+      + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+vShellT = shellT;
+vFurUv = uv;
+transformed += normalize(smoothNormal) * shellT * uFurLen;
+transformed.y -= shellT * shellT * uFurLen * uFurDroop;`);
+    sh.fragmentShader = 'varying float vShellT;\nvarying vec2 vFurUv;\nuniform sampler2D uStrands;\nuniform float uStrandRep;\n'
+      + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+{
+  float hair = texture2D(uStrands, vFurUv * uStrandRep).r;
+  if (hair < vShellT * 0.92 + 0.06) discard;
+  diffuseColor.rgb *= mix(0.55, 1.12, vShellT);
+}`);
+  };
+  mat.customProgramCacheKey = () => 'furShell';
+  byKey.set(key, mat);
+  return mat;
+}
+
+/**
+ * Grows shell fur on every mesh under `root` whose material is one of `coats` and whose mesh is big enough.
+ * Returns the shell materials (so callers can flash / dispose them).
+ */
+export function addFurShells(root: THREE.Object3D, coats: THREE.MeshStandardMaterial[], o: FurShellOpts & { minRadius?: number }): THREE.MeshStandardMaterial[] {
+  const targets: THREE.Mesh[] = [];
+  root.traverse(obj => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh || m.userData.furShell || !coats.includes(m.material as THREE.MeshStandardMaterial)) return;
+    if (!m.geometry.getAttribute('uv')) return;
+    m.geometry.computeBoundingSphere();
+    if (m.geometry.boundingSphere!.radius * Math.max(m.scale.x, m.scale.y, m.scale.z) < (o.minRadius ?? 0.1)) return;
+    if (Math.abs(m.scale.x - m.scale.y) > 0.02 || Math.abs(m.scale.x - m.scale.z) > 0.02) return;
+    targets.push(m);
+  });
+  const used = new Set<THREE.MeshStandardMaterial>();
+  for (const m of targets) {
+    const mat = furShellMaterial(m.material as THREE.MeshStandardMaterial, o);
+    used.add(mat);
+    const shell = new THREE.Mesh(furShellGeo(m.geometry, o.layers ?? 8), mat);
+    shell.userData.furShell = true;
+    shell.userData.noOutline = true;
+    m.add(shell);
+  }
+  return [...used];
 }

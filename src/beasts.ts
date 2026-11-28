@@ -5,7 +5,11 @@ import { crystalBladeGeo, crystalLoft, crystalShardGeo, earGeo, furLockGeo, getF
 import type { EnemyModel } from './types';
 
 type Species = 'wolf' | 'bear' | 'boar' | 'spider' | 'scorpion';
-export interface BeastLook { species: Species; coat: number; trim: number; eye: number; alpha?: boolean }
+export interface BeastLook {
+  species: Species; coat: number; trim: number; eye: number; alpha?: boolean;
+  /** wolves: colour of the dark back saddle (mane top, hackles, tail tip); defaults to a darkened coat */
+  saddle?: number;
+}
 
 function withWhiteColors(g: THREE.BufferGeometry) {
   const c = new Float32Array(g.attributes.position.count * 3).fill(1);
@@ -333,7 +337,7 @@ export function createBeast(look: BeastLook): EnemyModel {
     ...(fur ? { map: fur.map, bumpMap: fur.bump, bumpScale: bumpScale * 0.85 } : {})
   });
   // Rich dark accent derived from coat for dorsal crest, stockings, muzzle mask, and inner ears
-  const darkTint = new THREE.Color(look.coat).multiplyScalar(0.38);
+  const darkTint = look.saddle !== undefined ? new THREE.Color(look.saddle) : new THREE.Color(look.coat).multiplyScalar(0.38);
   const dark = M(darkTint, { roughness: 0.86, ...(fur ? { map: fur.map } : {}) });
   const leather = M(0x1b171b, { roughness: 0.56, metalness: 0.08 });
   const mouth = M(0x2a1014, { roughness: 0.72 });
@@ -777,7 +781,7 @@ export function createBeast(look: BeastLook): EnemyModel {
       const sx = Math.sin(a), cy = Math.cos(a);
       const isTop = cy > 0.25;
       const isChest = cy < -0.35;
-      const mat = isTop ? (alpha ? trim : dark) : isChest ? trim : coat;
+      const mat = isTop ? (alpha && look.saddle === undefined ? trim : dark) : isChest ? trim : coat;
       const m = addMesh(
         body, maneGeo, mat,
         sx * (alpha ? 0.20 : 0.175),
@@ -791,7 +795,7 @@ export function createBeast(look: BeastLook): EnemyModel {
     }
     // Dorsal hackles along the withers
     for (let i = 0; i < (alpha ? 4 : 3); i++) {
-      const h = addMesh(body, wolfGeo.hackle, alpha ? trim : dark, 0, 1.07 - i * 0.035, 0.42 - i * 0.16, -0.18 - i * 0.08, 0, 0);
+      const h = addMesh(body, wolfGeo.hackle, alpha && look.saddle === undefined ? trim : dark, 0, 1.07 - i * 0.035, 0.42 - i * 0.16, -0.18 - i * 0.08, 0, 0);
       if (alpha) h.scale.setScalar(1.24);
     }
 
@@ -848,8 +852,9 @@ export function createBeast(look: BeastLook): EnemyModel {
         rig.joint.add(lower);
         rig.lower = lower;
 
-        addMesh(lower, isFront ? wolfGeo.lowerFront : wolfGeo.lowerBack, trim, 0, -0.19, 0);
-        addMesh(lower, wolfGeo.paw, dark, 0, -0.395, 0.035);
+        // same pelt as the thigh: a colour change at the knee made the legs read as jointed toy parts
+        addMesh(lower, isFront ? wolfGeo.lowerFront : wolfGeo.lowerBack, coat, 0, -0.19, 0);
+        addMesh(lower, wolfGeo.paw, trim, 0, -0.395, 0.035);
         for (let c = 0; c < 3; c++) {
           addMesh(lower, wolfGeo.claw, leather, (c - 1) * 0.028, -0.39, 0.135);
         }
@@ -859,9 +864,12 @@ export function createBeast(look: BeastLook): EnemyModel {
     // Sweeping bushy wolf tail
     tail.position.set(0, 0.84, -0.65);
     addMesh(tail, wolfGeo.tail, coat);
-    const tip = part(tail, SPHERE, alpha ? trim : dark, 0, -0.20, -0.73, 0.055, 0.055, 0.10);
+    const tip = part(tail, SPHERE, alpha && look.saddle === undefined ? trim : dark, 0, -0.20, -0.73, 0.055, 0.055, 0.10);
     tip.rotation.x = 0.45;
   }
+
+  // companions decorate the beast (markings, tufts): give them the rig
+  root.userData.rig = { body, head, tail, jaw, legs: legs.map(l => ({ joint: l.joint, lower: l.lower, front: l.front, side: l.side })) };
 
   // Apply the same manga rim light, form shading, and ASCII surface glyphs as the samurai & oni
   mangaFinish(root);

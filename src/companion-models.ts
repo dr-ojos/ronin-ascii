@@ -9,13 +9,14 @@
 import * as THREE from 'three';
 import { ACTOR_LAYER } from './ascii';
 import { createBeast } from './beasts';
-import { earGeo, furLockGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
+import { addFurShells, earGeo, ensureSmoothNormals, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
 import {
-  braidedSilkPBR, buildTassetPanel, forgedMetalPBR, heightToNormalTex, urushiLacquerPBR
+  buildTassetPanel, forgedMetalPBR, heightToNormalTex
 } from './class-armor';
 import { mangaFinish } from './manga-art';
 import { CLS, M, markCombatFx, shadowTree, tagMat, tagTree } from './materials';
 import { mandalaTex } from './vfx-art';
+import { chainGeo, featherGeo, getFeatherTex, getLamellarTex, ribbonLock, soulFire, stonePlate, tatteredCloth } from './companion-art';
 
 export type CompanionKind = 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
 
@@ -52,25 +53,48 @@ function withWhiteColors(g: THREE.BufferGeometry) {
 }
 
 // ============================================================ Shared Manga Ink Outline Material
-const INK_OUTLINE_MAT = tagMat(new THREE.MeshBasicMaterial({
-  color: 0x090b12,
-  side: THREE.BackSide,
-  depthWrite: true,
-}), CLS.actor);
+// The contour is a back-face shell pushed out along the (seam-smoothed) normal by a fixed width
+// in view space. (Scaling a copy of the mesh around its pivot instead slid the shell off any part
+// built away from its origin, e.g. the wolf's torso and skull, and buried them in black.)
+const inkMats = new Map<number, THREE.MeshBasicMaterial>();
+function inkOutlineMat(width: number): THREE.MeshBasicMaterial {
+  const w = Math.round(width * 2000) / 2000;
+  const hit = inkMats.get(w);
+  if (hit) return hit;
+  const mat = new THREE.MeshBasicMaterial({ color: 0x14110f, side: THREE.BackSide });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uInkWidth = { value: w };
+    sh.vertexShader = 'attribute vec3 smoothNormal;\nuniform float uInkWidth;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+vec3 inkN = normalize(normalMatrix * smoothNormal);
+mvPosition.xyz += inkN * uInkWidth * clamp(-mvPosition.z / 7.0, 0.7, 2.2);
+gl_Position = projectionMatrix * mvPosition;`);
+  };
+  mat.customProgramCacheKey = () => 'inkOutline';
+  tagMat(mat, CLS.actor);
+  inkMats.set(w, mat);
+  return mat;
+}
 
-/** Adds crisp Japanese manga sumi-e ink contour shells to sculpted meshes (skipping tiny FX/eyes). */
+/** Adds thin sumi-e ink contour shells to sculpted meshes (skipping FX, eyes and fur shells). */
 function addMangaInkOutlines(root: THREE.Object3D, thickness = 1.032) {
+  const base = (thickness - 1) * 0.32;
   const targets: THREE.Mesh[] = [];
   root.traverse(o => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || m.userData.noOutline) return;
     const mat = m.material as THREE.Material;
-    if (!mat || (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial) return;
+    if (!mat || (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial || mat.transparent) return;
     targets.push(m);
   });
+  const ws = new THREE.Vector3();
   for (const m of targets) {
-    const shell = new THREE.Mesh(m.geometry, INK_OUTLINE_MAT);
-    shell.scale.setScalar(thickness);
+    ensureSmoothNormals(m.geometry);
+    m.geometry.computeBoundingSphere();
+    m.getWorldScale(ws);
+    // small pieces (claws, nose, rivets) get a finer line so they don't turn into ink blobs
+    const size = m.geometry.boundingSphere!.radius * Math.max(ws.x, ws.y, ws.z);
+    const shell = new THREE.Mesh(m.geometry, inkOutlineMat(base * THREE.MathUtils.clamp(size / 0.18, 0.3, 1)));
     shell.castShadow = false;
     shell.receiveShadow = false;
     shell.userData.noOutline = true;
@@ -213,58 +237,9 @@ function getMangaBonePBR(): PbrSet {
   });
 }
 
-/** 512px Sumi-e illustrated raptor plumage (overlapping bronze-chestnut scalloped feathers). */
-function getMangaFeatherPBR(): PbrSet {
-  return makePbrSet('manga-feather', 512, 2.8, (ac, hc, s) => {
-    ac.fillStyle = '#482a16'; ac.fillRect(0, 0, s, s);
-    hc.fillStyle = '#686868'; hc.fillRect(0, 0, s, s);
-    const cols = 8, rows = 10, cw = s / cols, rh = s / rows;
-    for (let r = -1; r <= rows; r++) {
-      for (let c = -1; c <= cols; c++) {
-        const cx = (c + (r % 2 === 0 ? 0 : 0.5)) * cw;
-        const cy = r * rh;
-        const jit = (h2(r * 19 + c * 7) - 0.5) * 18;
-        const g = ac.createLinearGradient(cx, cy - rh, cx, cy + rh * 0.92);
-        g.addColorStop(0, `rgb(${44 + jit},${24 + jit * 0.5},${14 + jit * 0.3})`);
-        g.addColorStop(0.65, `rgb(${98 + jit},${58 + jit * 0.6},${28 + jit * 0.4})`);
-        g.addColorStop(0.92, `rgb(${188 + jit},${138 + jit * 0.6},${76 + jit * 0.4})`);
-        g.addColorStop(1, '#120b06');
-        ac.fillStyle = g;
-        ac.beginPath(); ac.ellipse(cx, cy, cw * 0.58, rh * 0.90, 0, 0, Math.PI * 2); ac.fill();
-        // Bold manga ink outline on each feather scallop
-        ac.strokeStyle = 'rgba(14,8,4,0.75)'; ac.lineWidth = 2.0; ac.stroke();
-        // Golden central rachis quill line
-        ac.strokeStyle = 'rgba(235,194,126,0.42)'; ac.lineWidth = 1.6;
-        ac.beginPath(); ac.moveTo(cx, cy - rh * 0.72); ac.lineTo(cx, cy + rh * 0.78); ac.stroke();
-
-        const bg = hc.createLinearGradient(cx, cy - rh, cx, cy + rh * 0.9);
-        bg.addColorStop(0, '#444444'); bg.addColorStop(0.65, '#c4c4c4'); bg.addColorStop(1, '#f0f0f0');
-        hc.fillStyle = bg;
-        hc.beginPath(); hc.ellipse(cx, cy, cw * 0.55, rh * 0.86, 0, 0, Math.PI * 2); hc.fill();
-        hc.strokeStyle = '#242424'; hc.lineWidth = 2.0; hc.stroke();
-      }
-    }
-  });
-}
-
-/** Extruded zigzag Japanese paper shide talisman geometry. */
-function makeShideGeo(): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(-0.025, 0); s.lineTo(0.025, 0); s.lineTo(0.032, -0.07);
-  s.lineTo(-0.008, -0.07); s.lineTo(0.026, -0.14); s.lineTo(-0.024, -0.14);
-  s.lineTo(0.012, -0.22); s.lineTo(-0.038, -0.22); s.lineTo(-0.012, -0.13);
-  s.lineTo(-0.036, -0.13); s.lineTo(-0.014, -0.06); s.lineTo(-0.025, 0);
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: false });
-  g.computeVertexNormals();
-  return g;
-}
-const SHIDE_GEO = makeShideGeo();
-
 // ============================================================ Shared Primitives & Finalizer
 const SPHERE = withWhiteColors(new THREE.SphereGeometry(1, 16, 12));
 const CONE = withWhiteColors(new THREE.ConeGeometry(1, 1, 8));
-const OCTA = withWhiteColors(new THREE.OctahedronGeometry(1, 0));
-const DODECA = withWhiteColors(new THREE.DodecahedronGeometry(1, 1));
 const SEAL_GEO = new THREE.PlaneGeometry(2, 2);
 const HP_BG_GEO = new THREE.PlaneGeometry(1.22, 0.13);
 const HP_FILL_GEO = new THREE.PlaneGeometry(1.14, 0.08);
@@ -335,63 +310,79 @@ function finalizeCompanionRoot(root: THREE.Group, color: number, hpBarY: number,
 }
 
 // ============================================================ 1. LOBO GUARDIÁN (ŌKAMI ESPÍRITU)
-const wolfSpiritFlameGeo = taperTube(
-  [[0, 0, 0], [0.05, 0.08, -0.14], [0.02, 0.14, -0.34], [-0.02, 0.09, -0.52]],
-  0.045, 0.006, 7, 10
-);
+interface BeastRig {
+  body: THREE.Group; head: THREE.Group; tail: THREE.Group; jaw: THREE.Group | null;
+  legs: { joint: THREE.Group; lower?: THREE.Group; front: boolean; side: number }[];
+}
+
+// Shaggy spirit-wolf locks: pointed chest ruff hanging down, cheek flares, bushy tail plumes
+const wolfRuffLock = ribbonLock([[0, 0, 0], [0, -0.1, 0.05], [0, -0.22, 0.04], [0, -0.32, -0.02]], 0.11, 0.05, [0, 0, 1], 10, 7);
+const wolfNapeLock = ribbonLock([[0, 0, 0], [0, 0.07, -0.1], [0, 0.09, -0.24]], 0.1, 0.045, [0, 1, 0], 8, 6);
+const wolfTailPlume = ribbonLock([[0, 0, 0], [0, -0.06, -0.14], [0, -0.1, -0.3]], 0.13, 0.07, [0, 1, 0], 10, 7);
+const wolfBrowMark = taperTube([[0, 0, 0], [0.02, 0.03, -0.06], [0.03, 0.04, -0.15], [0.02, 0.03, -0.22]], 0.011, 0.002, 5, 10);
+const wolfCheekMark = taperTube([[0, 0, 0], [0.025, -0.03, -0.05], [0.04, -0.07, -0.1]], 0.009, 0.002, 5, 8);
 
 function buildWolf(color: number): CompanionModel {
-  const beast = createBeast({ species: 'wolf', coat: 0xe6effa, trim: 0x5c82b8, eye: 0x6ef4ff, alpha: true });
+  // Midnight-blue spirit wolf: near-black navy pelt, steel-blue chest and legs, glowing cyan eyes & markings
+  const beast = createBeast({ species: 'wolf', coat: 0x1b2847, trim: 0x2a426f, saddle: 0x131d36, eye: 0x7ff6ff, alpha: true });
   const root = new THREE.Group();
   root.add(beast.root);
   beast.ring.visible = false;
+  const rig = beast.root.userData.rig as BeastRig;
 
-  const silk = braidedSilkPBR();
-  const crimsonMat = M(0xb82428, { roughness: 0.65, normalMap: silk.normal, roughnessMap: silk.rough });
-  const paperMat = M(0xf8f4e8, { roughness: 0.85, side: THREE.DoubleSide });
-  const spiritMat = tagMat(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, toneMapped: false }), CLS.fx);
+  const furMap = getFurTextures('wolf').map;
+  const furMats: THREE.MeshStandardMaterial[] = [];
+  beast.root.traverse(o => {
+    const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (mm?.isMeshStandardMaterial && mm.map === furMap && !furMats.includes(mm)) furMats.push(mm);
+  });
+  for (const mm of furMats) { mm.roughness = 1; mm.metalness = 0; }
+  const [coatMat, trimMat] = furMats;
 
-  // Sacred Japanese Shimenawa braided collar + 3 hanging zigzag Shide paper talismans
-  const collarGroup = new THREE.Group();
-  collarGroup.position.set(0, 0.95, 0.54);
-  beast.root.add(collarGroup);
-
-  const ropeGeo = new THREE.TorusGeometry(0.205, 0.044, 9, 24);
-  const rope = new THREE.Mesh(ropeGeo, crimsonMat);
-  rope.rotation.x = Math.PI / 2 - 0.34;
-  collarGroup.add(rope);
-
-  const spiritTrimGeo = new THREE.TorusGeometry(0.212, 0.014, 6, 24);
-  const spiritTrim = new THREE.Mesh(spiritTrimGeo, spiritMat);
-  spiritTrim.rotation.x = Math.PI / 2 - 0.34;
-  spiritTrim.position.z = 0.025;
-  spiritTrim.userData.noOutline = true;
-  markCombatFx(spiritTrim);
-  collarGroup.add(spiritTrim);
-
-  const shides: THREE.Group[] = [];
-  for (const [ax, az, ry] of [[0, 0.19, 0], [-0.15, 0.12, -0.6], [0.15, 0.12, 0.6]] as const) {
-    const piv = new THREE.Group();
-    piv.position.set(ax, -0.14, az);
-    piv.rotation.y = ry;
-    collarGroup.add(piv);
-    const m = new THREE.Mesh(SHIDE_GEO, paperMat);
-    m.userData.noOutline = true;
-    piv.add(m);
-    shides.push(piv);
+  // Shaggy pointed chest ruff (two staggered rows) and swept cheek flares
+  for (let i = 0; i < 9; i++) {
+    const u = (i / 8) * 2 - 1;
+    const l = addMesh(rig.body, wolfRuffLock, i % 2 ? trimMat : coatMat, u * 0.15, 0.86 - Math.abs(u) * 0.04, 0.64 - Math.abs(u) * 0.08, 0.15, u * 0.5, u * 0.3);
+    l.scale.setScalar(1.05 - Math.abs(u) * 0.2);
+  }
+  for (let i = 0; i < 6; i++) {
+    const u = (i / 5) * 2 - 1;
+    addMesh(rig.body, wolfRuffLock, coatMat, u * 0.13, 0.78, 0.56, 0.35, u * 0.4, u * 0.2).scale.setScalar(0.8);
+  }
+  // Spiky fur along the back of the neck and the withers
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    const l = addMesh(rig.body, wolfNapeLock, i % 2 ? coatMat : trimMat, (i % 2 - 0.5) * 0.06, 1.1 - t * 0.12, 0.6 - t * 0.42, 0, (i % 2 - 0.5) * 0.4, 0);
+    l.scale.setScalar(1.1 - t * 0.3);
+  }
+  // Bushy tail: plumes fanning off the tail
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    const a = (i % 3 - 1) * 0.6;
+    const pl = addMesh(rig.tail, wolfTailPlume, coatMat, Math.sin(a) * 0.04, -0.06 - t * 0.17, -0.1 - t * 0.5, -0.25 - t * 0.2, a * 0.6, a);
+    pl.scale.setScalar(1.05 - t * 0.25);
   }
 
-  // Twin sweeping Okami spirit-flame ribbons streaming from the wolf's shoulders!
-  const flames: THREE.Mesh[] = [];
-  for (const s of [-1, 1]) {
-    const fl = addMesh(beast.root, wolfSpiritFlameGeo, spiritMat, s * 0.22, 0.96, 0.36, 0.1, s * 0.25, 0);
-    fl.scale.x = s;
-    fl.userData.noOutline = true;
-    markCombatFx(fl);
-    flames.push(fl);
-  }
+  const shellMats = addFurShells(beast.root, furMats, { length: 0.065, layers: 10, density: 6, droop: 0.55, minRadius: 0.08 });
 
-  const ui = finalizeCompanionRoot(root, color, 1.72, 1.0, 1.028);
+  // Glowing cyan spirit markings: brow sweeps and cheek slashes
+  const glowMat = tagMat(new THREE.MeshBasicMaterial({ color: 0x5ff0ff, toneMapped: false }), CLS.fx);
+  for (const sd of [-1, 1]) {
+    const b = addMesh(rig.head, wolfBrowMark, glowMat, sd * 0.07, 0.125, 0.2, 0, 0, 0);
+    b.scale.set(sd, 1, 1);
+    const c = addMesh(rig.head, wolfCheekMark, glowMat, sd * 0.125, 0.06, 0.15, 0, 0, 0);
+    c.scale.set(sd, 1, 1);
+  }
+  // glowing slit eyes, larger than the beast's own
+  for (const sd of [-1, 1]) {
+    const e = part(rig.head, SPHERE, glowMat, sd * 0.112, 0.082, 0.185, 0.034, 0.013, 0.02);
+    e.rotation.set(0, sd * 0.35, -sd * 0.3);
+  }
+  root.traverse(o => { if ((o as THREE.Mesh).material === glowMat) o.userData.noOutline = true; });
+
+  mangaFinish(root);
+  const ui = finalizeCompanionRoot(root, color, 1.72, 1.0, 1.03);
+  root.traverse(o => { if (o.userData.furShell) o.castShadow = false; });
   let t = 0;
 
   return {
@@ -401,24 +392,21 @@ function buildWolf(color: number): CompanionModel {
     hpFill: ui.hpFill,
     hpBarY: 1.72,
     update(dt, o) {
-      t += dt * (o.moving > 0.1 ? 8.5 : 3.2);
+      t += dt;
       beast.update(dt, { moving: o.moving, speed: o.speed, state: o.state === 'dive' ? 'strike' : o.state });
-      const swingX = o.moving * 0.52 + Math.sin(t) * (0.12 + o.moving * 0.22);
-      const swingZ = THREE.MathUtils.clamp((o.turnRate ?? 0) * 0.16, -0.48, 0.48);
-      for (let i = 0; i < shides.length; i++) {
-        shides[i].rotation.x = damp(shides[i].rotation.x, swingX + Math.sin(t + i) * 0.08, 12, dt);
-        shides[i].rotation.z = damp(shides[i].rotation.z, swingZ, 10, dt);
-      }
-      for (let i = 0; i < flames.length; i++) {
-        flames[i].rotation.x = damp(flames[i].rotation.x, 0.12 + Math.sin(t * 1.4 + i) * 0.16, 10, dt);
-      }
+      // the markings breathe
+      const pulse = 0.78 + Math.sin(t * 2.6) * 0.22 + (o.state === 'strike' ? 0.4 : 0);
+      glowMat.color.setRGB(0.37 * pulse, 0.94 * pulse, 1.0 * pulse);
     },
-    setFlash(v) { beast.setFlash(v); crimsonMat.emissive.setScalar(v); },
+    setFlash(v) {
+      beast.setFlash(v);
+      for (const m of shellMats) m.emissive.setScalar(v * 0.82);
+    },
     setHpFrac: ui.setHpFrac,
     dispose() {
       beast.dispose?.();
-      crimsonMat.dispose(); paperMat.dispose(); spiritMat.dispose();
-      ropeGeo.dispose(); spiritTrimGeo.dispose();
+      glowMat.dispose();
+      for (const m of shellMats) m.dispose();
       ui.disposeUi();
     },
   };
@@ -447,9 +435,12 @@ const lionGeo = {
   ], 10),
   ear: earGeo(0.15, 0.135, 0.055, true),
   // Dramatic manga flame-swept curved mane tendrils (Komainu style!)
-  flameCurlOuter: taperTube([[0, 0, 0], [0, 0.16, -0.12], [0, 0.34, -0.34], [0, 0.44, -0.58]], 0.115, 0.012, 8, 12),
-  flameCurlMid: taperTube([[0, 0, 0], [0, 0.14, -0.06], [0, 0.26, -0.22], [0, 0.30, -0.40]], 0.095, 0.010, 7, 10),
-  flameTuft: taperTube([[0, 0, 0], [0, 0.06, -0.14], [0, 0.14, -0.32]], 0.055, 0.008, 6, 8),
+  // full layered mane: long dark locks behind, shorter tawny ones framing the face
+  // long flame-like locks: rise off the face, stream back and fall, tips flicking up
+  maneLong: ribbonLock([[0, 0, 0], [0, 0.1, -0.16], [0, 0.12, -0.4], [0, 0.02, -0.64], [0, 0.06, -0.82]], 0.2, 0.07, [0, 1, 0], 16, 8),
+  maneMid: ribbonLock([[0, 0, 0], [0, 0.09, -0.12], [0, 0.08, -0.32], [0, 0.0, -0.48]], 0.17, 0.06, [0, 1, 0], 12, 8),
+  maneFace: ribbonLock([[0, 0, 0], [0, 0.07, -0.04], [0, 0.13, -0.14], [0, 0.12, -0.24]], 0.13, 0.05, [0, 1, 0], 10, 7),
+  tailTuft: ribbonLock([[0, 0, 0], [0, 0.04, -0.08], [0, 0.0, -0.18]], 0.08, 0.04, [0, 1, 0], 8, 6),
   upperFront: limbGeo(0.46, 0.142, 0.112, 0.084, 0.16),
   lowerFront: limbGeo(0.43, 0.080, 0.066, 0.058, 0.06),
   upperBack: limbGeo(0.48, 0.165, 0.118, 0.086, 0.22),
@@ -460,9 +451,10 @@ const lionGeo = {
     { z:  0.16, y: 0.030, rx: 0.074, ryTop: 0.032, ryBot: 0.028 }
   ], 10),
   claw: taperTube([[0, 0, 0], [0, -0.004, 0.036], [0, -0.026, 0.060]], 0.012, 0.002, 5, 5),
+  // long tail sweeping low and curling up into a spiral at the end
   tail: taperTube(
-    [[0, 0, 0], [0, 0.06, -0.22], [0, 0.22, -0.46], [0, 0.42, -0.66], [0, 0.56, -0.82]],
-    0.042, 0.024, 8, 14
+    [[0, 0, 0], [0, -0.16, -0.24], [0, -0.38, -0.46], [0, -0.42, -0.72], [0, -0.3, -0.9], [0, -0.14, -0.92], [0, -0.1, -0.8], [0, -0.18, -0.74]],
+    0.045, 0.02, 8, 32
   ),
 };
 
@@ -478,50 +470,62 @@ function buildLion(color: number): CompanionModel {
   neck.add(head);
 
   const fur = getFurTextures('wolf');
-  const silk = braidedSilkPBR();
   const bronze = getMangaBronzePBR();
 
-  const coatMat = M(0xe8ac46, { roughness: 0.80, vertexColors: true, map: fur.map, bumpMap: fur.bump, bumpScale: 0.022 });
-  const maneGoldMat = M(0xd8761c, { roughness: 0.84, map: fur.map, bumpMap: fur.bump, bumpScale: 0.026 });
-  const maneCrimsonMat = M(0x8c2414, { roughness: 0.86, map: fur.map, bumpMap: fur.bump, bumpScale: 0.028 });
-  const ropeMat = M(0xb81e24, { roughness: 0.66, normalMap: silk.normal, roughnessMap: silk.rough });
+  // pale cream-gold body, a blazing golden mane lit from within
+  const coatMat = M(0xf4cf88, { roughness: 1, metalness: 0, vertexColors: true, map: fur.map, bumpMap: fur.bump, bumpScale: 0.018, emissive: 0x2e1c02 });
+  const maneGoldMat = M(0xf2b44a, { roughness: 0.9, metalness: 0, vertexColors: true, map: fur.map, emissive: 0x3a2200 });
+  const maneCrimsonMat = M(0xc27a2a, { roughness: 0.95, metalness: 0, vertexColors: true, map: fur.map, emissive: 0x2a1200 });
+  const maneLightMat = M(0xffe39a, { roughness: 0.85, metalness: 0, vertexColors: true, map: fur.map, emissive: 0x4a3410 });
   const goldMat = M(0xffcf54, { roughness: 0.28, metalness: 0.82, normalMap: bronze.normal });
   const noseMat = M(0x20100e, { roughness: 0.48 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe860, toneMapped: false });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb030, toneMapped: false });
   const ivoryMat = M(0xf8f0dc, { roughness: 0.28 });
 
   addMesh(body, lionGeo.torso, coatMat);
-
-  // Sacred Komainu braided crimson neck rope + swinging antique brass temple bell!
-  const ropeGeo = new THREE.TorusGeometry(0.27, 0.046, 9, 24);
-  const neckRope = new THREE.Mesh(ropeGeo, ropeMat);
-  neckRope.position.set(0, 0.96, 0.52);
-  neckRope.rotation.x = Math.PI / 2 - 0.35;
-  body.add(neckRope);
-
-  const bellPivot = new THREE.Group();
-  bellPivot.position.set(0, 0.72, 0.66);
+  const bellPivot = new THREE.Group();   // kept for the sway code; the bell is gone
   body.add(bellPivot);
-  part(bellPivot, SPHERE, goldMat, 0, -0.08, 0, 0.085, 0.085, 0.085);
+  void goldMat;
 
   // Sweeping manga flame-mane (2 concentric whorls of curved Komainu locks)
-  neck.position.set(0, 1.04, 0.58);
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const mat = i % 2 === 0 ? maneCrimsonMat : maneGoldMat;
-    const lock = addMesh(neck, lionGeo.flameCurlOuter, mat, Math.sin(a) * 0.22, Math.cos(a) * 0.22, -0.02, 0, 0, -a);
-    lock.rotation.x = -0.18;
+  neck.position.set(0, 1.14, 0.6);
+  // Big flowing mane: long amber locks streaming back over the shoulders (longest on top and
+  // down the chest), a golden middle layer, pale-gold locks framing the face, flame crest on top
+  const maneLocks: THREE.Mesh[] = [];
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + h2(i) * 0.1;
+    const top = Math.max(0, Math.cos(a)), bottom = Math.max(0, -Math.cos(a));
+    const lock = addMesh(neck, lionGeo.maneLong, i % 3 === 0 ? maneGoldMat : maneCrimsonMat, Math.sin(a) * 0.3, Math.cos(a) * 0.3, 0.06, 0, 0, -a);
+    lock.scale.set(1, 1, 0.8 + top * 0.45 + bottom * 0.25 + h2(i * 3.7) * 0.15);
+    maneLocks.push(lock);
   }
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.16;
-    addMesh(neck, lionGeo.flameCurlMid, maneGoldMat, Math.sin(a) * 0.16, Math.cos(a) * 0.16, 0.12, -0.08, 0, -a);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + 0.17;
+    const lock = addMesh(neck, lionGeo.maneMid, i % 2 ? maneGoldMat : maneLightMat, Math.sin(a) * 0.29, Math.cos(a) * 0.29, 0.17, 0, 0, -a);
+    lock.scale.setScalar(0.95 + h2(i * 5.1) * 0.2);
+    maneLocks.push(lock);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + 0.1;
+    maneLocks.push(addMesh(neck, lionGeo.maneFace, maneLightMat, Math.sin(a) * 0.26, Math.cos(a) * 0.26, 0.27, 0, 0, -a));
+  }
+  // windswept locks over the crown, streaming back
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * 0.08;
+    const c = addMesh(neck, lionGeo.maneMid, i % 2 ? maneLightMat : maneGoldMat, x, 0.3, 0.2, 0.25, x, 0);
+    c.scale.set(1, 1, 1.3);
+    maneLocks.push(c);
+  }
+  // mane flowing back along the neck and withers
+  for (let i = 0; i < 6; i++) {
+    const c = addMesh(body, lionGeo.maneLong, i % 2 ? maneGoldMat : maneCrimsonMat, (i % 2 - 0.5) * 0.12, 1.2 - i * 0.02, 0.42 - i * 0.12, 0.1, 0, (i % 2 - 0.5) * 0.6);
+    c.scale.setScalar(0.85 - i * 0.06);
+    maneLocks.push(c);
   }
 
-  head.position.set(0, 0.08, 0.19);
+  head.position.set(0, 0.08, 0.17);
+  head.scale.set(1.08, 1.04, 0.86);
   addMesh(head, lionGeo.skull, coatMat);
-  // Sculpted imperial brow crest
-  const crownGeo = taperTube([[-0.14, 0.15, 0.14], [0, 0.21, 0.18], [0.14, 0.15, 0.14]], 0.026, 0.026, 7, 10);
-  addMesh(head, crownGeo, goldMat);
   jaw.position.set(0, -0.032, 0.08);
   addMesh(jaw, lionGeo.jaw, coatMat);
   head.add(jaw);
@@ -529,19 +533,34 @@ function buildLion(color: number): CompanionModel {
   for (const s of [-1, 1]) {
     addMesh(head, lionGeo.ear, coatMat, s * 0.16, 0.18, -0.02, 0.1, s * 0.25, -s * 0.35);
     // Fierce angled anime slit eyes
-    const eye = part(head, SPHERE, eyeMat, s * 0.10, 0.098, 0.19, 0.036, 0.018, 0.022);
+    const eye = part(head, SPHERE, eyeMat, s * 0.10, 0.1, 0.2, 0.04, 0.016, 0.022);
     eye.rotation.z = -s * 0.28;
     eye.userData.noOutline = true;
     part(head, CONE, ivoryMat, s * 0.06, -0.024, 0.30, 0.016, 0.068, 0.016).rotation.x = Math.PI;
   }
 
   // Upward-curling Komainu tail with flame-scroll plume!
-  tail.position.set(0, 0.88, -0.75);
+  tail.position.set(0, 0.92, -0.72);
   addMesh(tail, lionGeo.tail, coatMat);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    addMesh(tail, lionGeo.flameTuft, i % 2 === 0 ? maneCrimsonMat : maneGoldMat,
-      Math.sin(a) * 0.05, 0.56 + Math.cos(a) * 0.04, -0.82, 0.3, a, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    addMesh(tail, lionGeo.tailTuft, i % 2 ? maneGoldMat : maneLightMat, Math.sin(a) * 0.02, -0.18 + Math.cos(a) * 0.02, -0.74, 0.6, 0, -a);
+  }
+  // soft flowing mane: no hard ink contour on every lock
+  for (const l of maneLocks) l.userData.noOutline = true;
+  // golden light arcs orbiting the lion
+  const arcMat = tagMat(new THREE.MeshBasicMaterial({ color: 0xffc85a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), CLS.fx);
+  const arcGeo = new THREE.TorusGeometry(1.05, 0.005, 4, 64, Math.PI * 0.9);
+  const arcs: THREE.Mesh[] = [];
+  for (let k = 0; k < 2; k++) {
+    const arc = new THREE.Mesh(arcGeo, arcMat);
+    arc.position.set(0, 0.9 + k * 0.25, 0);
+    arc.rotation.set(Math.PI / 2 + (k ? 0.3 : -0.25), 0, k * 2);
+    arc.scale.set(1, 0.8 + k * 0.15, 1);
+    arc.userData.noOutline = true;
+    markCombatFx(arc);
+    root.add(arc);
+    arcs.push(arc);
   }
 
   const legs: { joint: THREE.Group; lower: THREE.Group; phase: number; front: boolean; side: number }[] = [];
@@ -555,20 +574,21 @@ function buildLion(color: number): CompanionModel {
     const joint = new THREE.Group();
     joint.position.set(x, y, z);
     body.add(joint);
-    addMesh(joint, front ? lionGeo.upperFront : lionGeo.upperBack, coatMat);
-    // Swept Komainu flame tuft on each elbow/hock
-    addMesh(joint, lionGeo.flameTuft, maneGoldMat, side * 0.06, -0.34, -0.06, -0.15, side * 0.2, 0).scale.setScalar(0.75);
+    // each segment hangs from its joint so thigh, shin and paw meet (they used to float apart)
+    addMesh(joint, front ? lionGeo.upperFront : lionGeo.upperBack, coatMat, 0, -0.2, 0);
     const lower = new THREE.Group();
     lower.position.set(0, front ? -0.43 : -0.45, 0);
     joint.add(lower);
-    addMesh(lower, front ? lionGeo.lowerFront : lionGeo.lowerBack, coatMat);
-    const paw = addMesh(lower, lionGeo.paw, coatMat, 0, front ? -0.43 : -0.45, 0.02);
+    addMesh(lower, front ? lionGeo.lowerFront : lionGeo.lowerBack, coatMat, 0, -0.2, 0);
+    const paw = addMesh(lower, lionGeo.paw, coatMat, 0, front ? -0.41 : -0.43, 0.02);
     for (let c = -1; c <= 1; c++) addMesh(paw, lionGeo.claw, ivoryMat, c * 0.032, 0.024, 0.12);
     legs.push({ joint, lower, phase, front, side });
   }
 
+  const shellMats = addFurShells(root, [coatMat], { length: 0.04, layers: 8, density: 7, droop: 0.4, minRadius: 0.1 });
   mangaFinish(root);
   const ui = finalizeCompanionRoot(root, color, 1.96, 1.15, 1.03);
+  root.traverse(o => { if (o.userData.furShell) o.castShadow = false; });
   let phaseT = 0;
 
   return {
@@ -598,41 +618,60 @@ function buildLion(color: number): CompanionModel {
       neck.rotation.y = damp(neck.rotation.y, THREE.MathUtils.clamp((o.turnRate ?? 0) * 0.14, -0.35, 0.35), 10, dt);
       jaw.rotation.x = damp(jaw.rotation.x, windup || strike ? 0.62 : 0.06 + Math.sin(phaseT * 0.7) * 0.025, 14, dt);
       tail.rotation.y = damp(tail.rotation.y, Math.sin(phaseT * 0.9) * 0.36 - (o.turnRate ?? 0) * 0.16, 8, dt);
-      bellPivot.rotation.x = damp(bellPivot.rotation.x, o.moving * 0.45 + Math.sin(phaseT * 2) * 0.22, 12, dt);
+      bellPivot.rotation.x = 0;
+      arcs.forEach((a, k) => { a.rotation.z += dt * (k ? -0.9 : 0.7); });
+      arcMat.opacity = 0.55 + Math.sin(phaseT * 1.7) * 0.2;
+      neck.scale.y = 1 + Math.sin(phaseT * 0.9) * 0.012;
     },
     setFlash(v) {
-      for (const m of [coatMat, maneGoldMat, maneCrimsonMat, ropeMat]) m.emissive.setScalar(v);
+      // flash on top of each material's own golden glow
+      for (const m of [coatMat, maneGoldMat, maneCrimsonMat, maneLightMat, ...shellMats]) {
+        const base = (m.userData.baseEmissive ??= m.emissive.clone()) as THREE.Color;
+        m.emissive.copy(base).addScalar(v);
+      }
     },
     setHpFrac: ui.setHpFrac,
     dispose() {
-      for (const m of [coatMat, maneGoldMat, maneCrimsonMat, ropeMat, goldMat, noseMat, eyeMat, ivoryMat]) m.dispose();
-      ropeGeo.dispose(); crownGeo.dispose();
+      for (const m of [coatMat, maneGoldMat, maneCrimsonMat, maneLightMat, goldMat, noseMat, eyeMat, ivoryMat, arcMat, ...shellMats]) m.dispose();
+      arcGeo.dispose();
       ui.disposeUi();
     },
   };
 }
 
-// ============================================================ 3. ÁGUILA IMPERIAL (TENGU-WASHI MANGA)
+// ============================================================ 3. ÁGUILA IMPERIAL (BALD EAGLE)
 const eagleGeo = {
   body: loftMesh([
-    { z: -0.58, y: 0.00, rx: 0.075, ryTop: 0.055, ryBot: 0.052, shadeTop: 0.84, shadeSide: 0.94, shadeBot: 0.82 },
-    { z: -0.24, y: 0.02, rx: 0.195, ryTop: 0.155, ryBot: 0.15, shadeTop: 0.86, shadeSide: 1.00, shadeBot: 0.86 },
-    { z:  0.14, y: 0.06, rx: 0.23, ryTop: 0.185, ryBot: 0.195, botPinch: 0.32, shadeTop: 0.86, shadeSide: 1.00, shadeBot: 0.92 },
-    { z:  0.42, y: 0.10, rx: 0.15, ryTop: 0.138, ryBot: 0.128, shadeTop: 0.92, shadeSide: 1.00, shadeBot: 0.94 },
-    { z:  0.58, y: 0.14, rx: 0.10, ryTop: 0.10, ryBot: 0.09, shadeTop: 0.96, shadeSide: 1.00, shadeBot: 0.96 }
+    { z: -0.5, y: 0.0, rx: 0.08, ryTop: 0.06, ryBot: 0.06 },
+    { z: -0.24, y: 0.02, rx: 0.19, ryTop: 0.15, ryBot: 0.16 },
+    { z:  0.1, y: 0.05, rx: 0.22, ryTop: 0.18, ryBot: 0.2, botPinch: 0.3 },
+    { z:  0.36, y: 0.11, rx: 0.15, ryTop: 0.14, ryBot: 0.14 },
+    { z:  0.5, y: 0.15, rx: 0.11, ryTop: 0.11, ryBot: 0.1 },
   ], 16),
-  // Sculpted aerodynamic cambered wing airfoil (ZERO flat boxes!)
-  wingInnerL: loftMesh([
-    { z: -0.18, y: 0.00, rx: 0.38, ryTop: 0.028, ryBot: 0.012 },
-    { z:  0.00, y: 0.01, rx: 0.42, ryTop: 0.048, ryBot: 0.022 },
-    { z:  0.16, y: 0.00, rx: 0.36, ryTop: 0.032, ryBot: 0.016 },
-  ], 10),
-  beak: taperTube([[0, 0, 0], [0, 0.005, 0.12], [0, -0.095, 0.22]], 0.060, 0.005, 8, 10),
-  crestPlume: taperTube([[0, 0, 0], [0, 0.09, -0.14], [0, 0.12, -0.32]], 0.045, 0.006, 6, 8),
-  feather: furLockGeo(0.64, 0.15, 0.028, 0.12),
-  primary: furLockGeo(0.90, 0.13, 0.024, 0.20),
-  tailFeather: furLockGeo(0.68, 0.14, 0.024, 0.06),
-  talon: taperTube([[0, 0, 0], [0, -0.04, 0.05], [0, -0.11, 0.04]], 0.016, 0.003, 5, 6),
+  head: loftMesh([
+    { z: -0.12, y: -0.02, rx: 0.1, ryTop: 0.1, ryBot: 0.1 },
+    { z:  0.0, y: 0.02, rx: 0.12, ryTop: 0.12, ryBot: 0.1 },
+    { z:  0.1, y: 0.03, rx: 0.1, ryTop: 0.1, ryBot: 0.08, topPinch: -0.3 },
+    { z:  0.17, y: 0.02, rx: 0.065, ryTop: 0.06, ryBot: 0.05 },
+  ], 14),
+  brow: loftMesh([
+    { z: 0.0, y: 0, rx: 0.03, ryTop: 0.015, ryBot: 0.01 },
+    { z: 0.07, y: 0.005, rx: 0.034, ryTop: 0.016, ryBot: 0.01 },
+    { z: 0.12, y: -0.01, rx: 0.02, ryTop: 0.01, ryBot: 0.008 },
+  ], 8),
+  beak: taperTube([[0, 0, 0], [0, 0.01, 0.07], [0, -0.01, 0.13], [0, -0.07, 0.16]], 0.05, 0.006, 8, 12),
+  // the leading edge of the wing (gives the arm some thickness under the feathers)
+  arm: loftMesh([
+    { z: -0.02, y: 0, rx: 0.07, ryTop: 0.04, ryBot: 0.03 },
+    { z: 0.0, y: 0, rx: 0.07, ryTop: 0.045, ryBot: 0.03 },
+  ], 8),
+  covert: featherGeo(0.3, 0.17, 0.06),
+  secondary: featherGeo(0.56, 0.2, 0.08),
+  primary: featherGeo(0.66, 0.17, 0.12, 0.5),
+  tailFeather: featherGeo(0.5, 0.16, 0.04),
+  breast: featherGeo(0.16, 0.09, 0.2),
+  toe: taperTube([[0, 0, 0], [0, -0.01, 0.05], [0, -0.03, 0.08]], 0.014, 0.011, 6, 6),
+  claw: taperTube([[0, 0, 0], [0, -0.02, 0.02], [0, -0.05, 0.015]], 0.01, 0.002, 5, 6),
 };
 
 function buildEagle(color: number): CompanionModel {
@@ -640,91 +679,113 @@ function buildEagle(color: number): CompanionModel {
   const body = new THREE.Group();
   root.add(body);
 
-  const fPbr = getMangaFeatherPBR();
-  const bronze = getMangaBronzePBR();
-  const brownMat = M(0x6e4426, { roughness: 0.78, vertexColors: true, map: fPbr.map, normalMap: fPbr.normal });
-  const tipMat = M(0x281910, { roughness: 0.84, vertexColors: true, map: fPbr.map, normalMap: fPbr.normal });
-  const headMat = M(0xf8f4ec, { roughness: 0.72, vertexColors: true, normalMap: fPbr.normal });
-  const goldMat = M(0xf8c238, { roughness: 0.26, metalness: 0.45, normalMap: bronze.normal });
-  const crimsonMat = M(0xb82226, { roughness: 0.65 });
-  const obsidianMat = M(0x16181e, { roughness: 0.35, metalness: 0.5 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe858, toneMapped: false });
+  const fTex = getFeatherTex();
+  const fur = getFurTextures('wolf');
+  const bodyMat = M(0x5a361c, { roughness: 1, metalness: 0, vertexColors: true, map: fur.map });
+  const covertMat = M(0x8a5530, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const flightMat = M(0x5c3519, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const tipMat = M(0x3a2312, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const whiteMat = M(0xf6f3ec, { roughness: 1, metalness: 0, vertexColors: true, map: fur.map, side: THREE.DoubleSide });
+  const tailMat = M(0xf4f1ea, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const beakMat = M(0xf5b82a, { roughness: 0.4, metalness: 0.05 });
+  const clawMat = M(0x16120e, { roughness: 0.35 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0a0806 });
 
-  addMesh(body, eagleGeo.body, brownMat);
+  addMesh(body, eagleGeo.body, bodyMat);
+  // layered breast feathers
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 0.08;
+    const f = addMesh(body, eagleGeo.breast, covertMat, x * (1 - r * 0.1), -0.11 - r * 0.035, 0.36 - r * 0.16, 0.42, 0, 0);
+    f.scale.setScalar(1.1);
+  }
 
-  // Fierce Japanese Manga Raptor Head with swept white-gold crest plumes
+  // ---- White head with heavy brow, hooked yellow beak and fierce golden eyes
   const head = new THREE.Group();
-  head.position.set(0, 0.16, 0.54);
+  head.position.set(0, 0.17, 0.5);
   body.add(head);
-  part(head, SPHERE, headMat, 0, 0.02, 0.04, 0.145, 0.13, 0.17);
-  for (let i = -1; i <= 1; i++) {
-    const pl = addMesh(head, eagleGeo.crestPlume, i === 0 ? goldMat : headMat, i * 0.065, 0.09, -0.04, 0.05, i * 0.28, 0);
-    pl.scale.setScalar(i === 0 ? 1.15 : 0.9);
+  addMesh(head, eagleGeo.head, whiteMat);
+  // white neck ruff blending into the brown body
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    addMesh(head, eagleGeo.breast, whiteMat, Math.sin(a) * 0.09, Math.cos(a) * 0.08 - 0.02, -0.1, -Math.PI + 0.25, 0, -a).scale.setScalar(1.2);
   }
-  addMesh(head, eagleGeo.beak, goldMat, 0, -0.01, 0.16);
-  for (const s of [-1, 1]) {
-    const eye = part(head, SPHERE, eyeMat, s * 0.092, 0.048, 0.11, 0.032, 0.018, 0.022);
-    eye.rotation.z = -s * 0.25;
+  addMesh(head, eagleGeo.beak, beakMat, 0, 0.01, 0.15);
+  for (const sd of [-1, 1]) {
+    addMesh(head, eagleGeo.brow, whiteMat, sd * 0.06, 0.085, 0.02, 0.1, sd * 0.25, -sd * 0.2);
+    const eye = part(head, SPHERE, eyeMat, sd * 0.07, 0.06, 0.09, 0.022, 0.018, 0.016);
     eye.userData.noOutline = true;
+    part(head, SPHERE, pupilMat, sd * 0.08, 0.06, 0.1, 0.01, 0.01, 0.008).userData.noOutline = true;
   }
 
-  // Curved scimitar 3-stage articulated wings (airfoil body + overlapping scalloped feathers)
+  // ---- Broad wings: leading edge, three ranks of overlapping feathers, fingered primaries
   const buildWing = (side: number) => {
     const inner = new THREE.Group();
-    inner.position.set(side * 0.16, 0.12, 0.12);
+    inner.position.set(side * 0.14, 0.12, 0.12);
     body.add(inner);
-
-    const camber = addMesh(inner, eagleGeo.wingInnerL, brownMat, side * 0.36, 0, 0.02, 0, -side * 0.10, 0);
-    camber.scale.set(1.0, 1.0, 1.0);
-    for (let i = 0; i < 6; i++) {
-      const f = addMesh(inner, eagleGeo.feather, i < 3 ? brownMat : tipMat, side * (0.12 + i * 0.125), -0.01, -0.14, 0, side * 0.08, 0);
-      f.rotation.x = Math.PI * 0.5;
-      f.rotation.z = side * (0.06 + i * 0.04);
+    const arm = addMesh(inner, eagleGeo.arm, covertMat, side * 0.34, 0, 0.02, 0, Math.PI / 2, 0);
+    arm.scale.set(1, 1, 0.34 / 0.02);
+    for (let i = 0; i < 8; i++) {            // secondaries
+      const x = side * (0.04 + i * 0.085);
+      addMesh(inner, eagleGeo.secondary, flightMat, x, -0.01, 0.0, 0, -side * 0.06, 0);
+    }
+    for (let i = 0; i < 9; i++) {            // greater coverts
+      const x = side * (0.02 + i * 0.08);
+      addMesh(inner, eagleGeo.covert, covertMat, x, 0.012, 0.03, 0.05, -side * 0.08, 0).scale.set(1, 1, 1.25);
+    }
+    for (let i = 0; i < 9; i++) {            // lesser coverts on the arm
+      const x = side * (0.02 + i * 0.08);
+      addMesh(inner, eagleGeo.covert, covertMat, x, 0.024, 0.05, 0.1, -side * 0.1, 0).scale.setScalar(0.75);
     }
 
     const outer = new THREE.Group();
-    outer.position.set(side * 0.72, 0, -0.04);
+    outer.position.set(side * 0.72, 0, 0.02);
     inner.add(outer);
-    const outerCamber = addMesh(outer, eagleGeo.wingInnerL, tipMat, side * 0.28, 0, -0.04, 0, -side * 0.20, 0);
-    outerCamber.scale.set(0.78, 0.72, 0.74);
-    for (let i = 0; i < 7; i++) {
-      const p = addMesh(outer, eagleGeo.primary, i % 2 === 0 ? tipMat : brownMat, side * (0.06 + i * 0.115), 0, -0.05 - i * 0.02, 0, 0, 0);
-      p.rotation.x = Math.PI * 0.5;
-      p.rotation.z = -side * (0.28 + i * 0.16);
+    const hand = addMesh(outer, eagleGeo.arm, covertMat, side * 0.18, 0, 0.0, 0, Math.PI / 2, 0);
+    hand.scale.set(0.8, 0.8, 0.2 / 0.02);
+    for (let i = 0; i < 7; i++) {            // primaries fan out toward the wingtip
+      const t = i / 6;
+      const f = addMesh(outer, eagleGeo.primary, i > 3 ? tipMat : flightMat, side * (0.02 + t * 0.32), -0.01 + t * 0.008, 0.02 - t * 0.02, 0, -side * (0.12 + t * 1.05), 0);
+      f.scale.setScalar(0.95 + t * 0.2);
+    }
+    for (let i = 0; i < 5; i++) {
+      addMesh(outer, eagleGeo.covert, covertMat, side * (0.02 + i * 0.07), 0.014, 0.03, 0.05, -side * (0.15 + i * 0.12), 0).scale.setScalar(0.9);
     }
     return { inner, outer };
   };
   const wingL = buildWing(-1);
   const wingR = buildWing(1);
 
-  // Layered spreading tail fan
+  // ---- White fanned tail
   const tail = new THREE.Group();
-  tail.position.set(0, 0.01, -0.52);
+  tail.position.set(0, 0.02, -0.46);
   body.add(tail);
   const tailFeathers: { m: THREE.Mesh; idx: number }[] = [];
-  for (let i = -2; i <= 2; i++) {
-    const tf = addMesh(tail, eagleGeo.tailFeather, Math.abs(i) === 2 ? tipMat : headMat, i * 0.058, 0, -0.04, Math.PI * 0.52, i * 0.20, 0);
-    tf.scale.setScalar(0.92);
+  for (let i = -3; i <= 3; i++) {
+    const tf = addMesh(tail, eagleGeo.tailFeather, tailMat, i * 0.03, Math.abs(i) * -0.004, 0, 0, i * 0.19, 0);
     tailFeathers.push({ m: tf, idx: i });
   }
 
-  // Feathered legs, crimson shimenawa leg rings & curved obsidian talons
+  // ---- Feathered brown thighs, bright yellow feet and black talons
   const talons = new THREE.Group();
-  talons.position.set(0, -0.14, 0.08);
+  talons.position.set(0, -0.14, 0.06);
   body.add(talons);
-  const legRingGeo = new THREE.TorusGeometry(0.036, 0.012, 6, 12);
-  for (const s of [-1, 1]) {
-    part(talons, SPHERE, brownMat, s * 0.088, -0.02, 0, 0.068, 0.084, 0.068);
-    const lr = new THREE.Mesh(legRingGeo, crimsonMat);
-    lr.position.set(s * 0.088, -0.09, 0); lr.rotation.x = Math.PI / 2;
-    talons.add(lr);
+  for (const sd of [-1, 1]) {
+    part(talons, SPHERE, bodyMat, sd * 0.085, 0.0, 0, 0.07, 0.09, 0.07);
+    const shank = part(talons, SPHERE, beakMat, sd * 0.085, -0.1, 0.0, 0.026, 0.06, 0.026);
+    void shank;
     for (let c = -1; c <= 1; c++) {
-      addMesh(talons, eagleGeo.talon, obsidianMat, s * 0.088 + c * 0.028, -0.12, 0.02, 0, c * 0.25, 0);
+      const toe = addMesh(talons, eagleGeo.toe, beakMat, sd * 0.085 + c * 0.02, -0.15, 0.0, 0, c * 0.4, 0);
+      addMesh(toe, eagleGeo.claw, clawMat, 0, -0.03, 0.08);
     }
+    const back = addMesh(talons, eagleGeo.toe, beakMat, sd * 0.085, -0.15, 0.0, 0, Math.PI, 0);
+    addMesh(back, eagleGeo.claw, clawMat, 0, -0.03, 0.08);
   }
 
+  const shellMats = addFurShells(body, [bodyMat], { length: 0.03, layers: 7, density: 8, droop: 0.2, minRadius: 0.12 });
   mangaFinish(root);
-  const ui = finalizeCompanionRoot(root, color, 0.92, 0.90, 1.028);
+  const ui = finalizeCompanionRoot(root, color, 0.92, 0.9, 1.022);
+  root.traverse(o => { if (o.userData.furShell) o.castShadow = false; });
   let flapT = 0;
 
   return {
@@ -736,11 +797,13 @@ function buildEagle(color: number): CompanionModel {
     update(dt, o) {
       const diving = o.state === 'dive' || o.state === 'strike';
       const climbing = o.state === 'windup';
-      flapT += dt * (climbing ? 15.5 : diving ? 12 : 7.2);
+      flapT += dt * (climbing ? 13 : diving ? 10 : 5.2);
 
-      const targetInnerZ = diving ? -0.44 + Math.sin(flapT) * 0.14 : climbing ? Math.sin(flapT) * 0.80 : Math.sin(flapT) * 0.52;
-      const targetInnerY = diving ? 0.52 : 0;
-      const targetOuterZ = diving ? -0.26 : Math.sin(flapT - 0.75) * (climbing ? 0.58 : 0.42);
+      // soaring: slow deep beats with a glide between, the hand lags behind the arm
+      const beat = Math.sin(flapT) * 0.5 + Math.sin(flapT * 2) * 0.08;
+      const targetInnerZ = diving ? -0.5 + Math.sin(flapT) * 0.1 : climbing ? Math.sin(flapT) * 0.8 : 0.08 + beat;
+      const targetInnerY = diving ? 0.55 : 0;
+      const targetOuterZ = diving ? -0.3 : Math.sin(flapT - 0.8) * (climbing ? 0.55 : 0.38);
 
       wingL.inner.rotation.z = damp(wingL.inner.rotation.z, -targetInnerZ, 12, dt);
       wingR.inner.rotation.z = damp(wingR.inner.rotation.z, targetInnerZ, 12, dt);
@@ -752,39 +815,58 @@ function buildEagle(color: number): CompanionModel {
       const targetRoll = THREE.MathUtils.clamp(-(o.turnRate ?? 0) * 0.24, -0.64, 0.64);
       body.rotation.x = damp(body.rotation.x, diving ? 0.54 : climbing ? -0.35 : 0.04, 10, dt);
       body.rotation.z = damp(body.rotation.z, targetRoll, 8, dt);
-      body.position.y = damp(body.position.y, Math.sin(flapT) * (diving ? 0.03 : 0.10), 10, dt);
+      body.position.y = damp(body.position.y, -Math.sin(flapT) * (diving ? 0.03 : 0.08), 10, dt);
       head.rotation.x = damp(head.rotation.x, -body.rotation.x * 0.55, 10, dt);
-      talons.rotation.x = damp(talons.rotation.x, diving ? -0.98 : 0.28, 12, dt);
-      tail.rotation.x = damp(tail.rotation.x, diving ? -0.28 : 0.08 + Math.sin(flapT * 0.5) * 0.05, 9, dt);
-      const spread = diving ? 0.32 : 0.19;
+      talons.rotation.x = damp(talons.rotation.x, diving ? -0.98 : 0.5, 12, dt);
+      tail.rotation.x = damp(tail.rotation.x, diving ? -0.28 : 0.05 + Math.sin(flapT * 0.5) * 0.04, 9, dt);
+      const spread = diving ? 0.26 : 0.17;
       for (const tf of tailFeathers) tf.m.rotation.y = damp(tf.m.rotation.y, tf.idx * spread, 9, dt);
     },
     setFlash(v) {
-      for (const m of [brownMat, tipMat, headMat, goldMat]) m.emissive.setScalar(v);
+      for (const m of [bodyMat, covertMat, flightMat, tipMat, whiteMat, tailMat, ...shellMats]) m.emissive.setScalar(v);
     },
     setHpFrac: ui.setHpFrac,
     dispose() {
-      for (const m of [brownMat, tipMat, headMat, goldMat, crimsonMat, obsidianMat, eyeMat]) m.dispose();
-      legRingGeo.dispose();
+      for (const m of [bodyMat, covertMat, flightMat, tipMat, whiteMat, tailMat, beakMat, clawMat, eyeMat, pupilMat, ...shellMats]) m.dispose();
       ui.disposeUi();
     },
   };
 }
 
-// ============================================================ 4. GUERRERO ESQUELETO (RONIN NO-MUERTO MANGA)
+// ============================================================ 4. GUERRERO ESQUELETO (RONIN NO-MUERTO)
+// Bare skull, exposed ribcage, dark-blue lamellar sode & kusazuri, a long torn hakama,
+// blue soul fire burning in both hands and a katana in the right.
 const skelGeo = {
   cranium: loftMesh([
-    { z: -0.15, y: 0.08, rx: 0.125, ryTop: 0.135, ryBot: 0.095 },
-    { z: -0.02, y: 0.09, rx: 0.158, ryTop: 0.155, ryBot: 0.105 },
-    { z:  0.10, y: 0.07, rx: 0.142, ryTop: 0.132, ryBot: 0.090, square: 0.24 }, // cheekbones
-    { z:  0.17, y: 0.04, rx: 0.095, ryTop: 0.085, ryBot: 0.068, square: 0.22 }, // maxilla
-  ], 14),
-  ribL: taperTube([[0, 0, -0.04], [0.14, 0.02, -0.01], [0.17, 0.0, 0.08], [0.06, -0.02, 0.14]], 0.018, 0.012, 6, 10),
-  ribR: taperTube([[0, 0, -0.04], [-0.14, 0.02, -0.01], [-0.17, 0.0, 0.08], [-0.06, -0.02, 0.14]], 0.018, 0.012, 6, 10),
-  hornL: taperTube([[0, 0, 0], [0.12, 0.10, 0.04], [0.22, 0.28, 0.02], [0.18, 0.42, -0.02]], 0.028, 0.005, 6, 10),
-  hornR: taperTube([[0, 0, 0], [-0.12, 0.10, 0.04], [-0.22, 0.28, 0.02], [-0.18, 0.42, -0.02]], 0.028, 0.005, 6, 10),
-  boneLimb: limbGeo(0.38, 0.042, 0.028, 0.038, 0.08),
-  katanaBlade: taperTube([[0, 0, 0], [0, 0.34, 0.015], [0, 0.72, 0.055], [0, 1.06, 0.115]], 0.026, 0.004, 5, 10),
+    { z: -0.13, y: 0.10, rx: 0.10, ryTop: 0.10, ryBot: 0.08 },
+    { z: -0.06, y: 0.11, rx: 0.13, ryTop: 0.135, ryBot: 0.10 },
+    { z:  0.04, y: 0.10, rx: 0.135, ryTop: 0.135, ryBot: 0.10 },
+    { z:  0.11, y: 0.07, rx: 0.12, ryTop: 0.11, ryBot: 0.085, square: 0.2 },
+    { z:  0.15, y: 0.03, rx: 0.085, ryTop: 0.075, ryBot: 0.06, square: 0.2 },
+  ], 16),
+  jawBone: loftMesh([
+    { z: -0.04, y: 0.0, rx: 0.085, ryTop: 0.025, ryBot: 0.03, square: 0.2 },
+    { z:  0.06, y: -0.01, rx: 0.075, ryTop: 0.022, ryBot: 0.032, square: 0.3 },
+    { z:  0.12, y: -0.015, rx: 0.05, ryTop: 0.02, ryBot: 0.028, square: 0.3 },
+  ], 10),
+  ribL: taperTube([[0, 0, -0.06], [0.12, -0.01, -0.04], [0.16, -0.04, 0.05], [0.07, -0.07, 0.13]], 0.016, 0.011, 6, 12),
+  ribR: taperTube([[0, 0, -0.06], [-0.12, -0.01, -0.04], [-0.16, -0.04, 0.05], [-0.07, -0.07, 0.13]], 0.016, 0.011, 6, 12),
+  vertebra: new THREE.CylinderGeometry(0.03, 0.034, 0.05, 8),
+  ilium: loftMesh([
+    { z: -0.05, y: 0, rx: 0.02, ryTop: 0.08, ryBot: 0.06 },
+    { z:  0.0, y: 0, rx: 0.03, ryTop: 0.1, ryBot: 0.07 },
+    { z:  0.06, y: 0, rx: 0.02, ryTop: 0.08, ryBot: 0.05 },
+  ], 10),
+  // long bone: thin shaft with knobbly joint ends
+  humerus: limbGeo(0.36, 0.034, 0.02, 0.03, 0.02),
+  forearm: limbGeo(0.32, 0.026, 0.017, 0.026, 0.02),
+  femur: limbGeo(0.44, 0.04, 0.025, 0.036, 0.02),
+  tibia: limbGeo(0.42, 0.034, 0.02, 0.028, 0.02),
+  finger: taperTube([[0, 0, 0], [0, -0.04, 0.015], [0, -0.075, 0.035]], 0.009, 0.006, 5, 6),
+  toe: taperTube([[0, 0, 0], [0, -0.01, 0.05], [0, -0.02, 0.09]], 0.012, 0.008, 5, 6),
+  katanaBlade: taperTube([[0, 0, 0], [0, 0.34, 0.012], [0, 0.72, 0.045], [0, 1.0, 0.1]], 0.02, 0.003, 5, 12),
+  hakamaBack: tatteredCloth(0.7, 0.9, 0.26, 3, 0.24),
+  hakamaSide: tatteredCloth(0.32, 0.86, 0.0, 7, 0.3),
 };
 
 function buildSkeleton(color: number): CompanionModel {
@@ -796,154 +878,189 @@ function buildSkeleton(color: number): CompanionModel {
 
   const bPbr = getMangaBonePBR();
   const metal = forgedMetalPBR();
-  const lac = urushiLacquerPBR();
-  const silk = braidedSilkPBR();
+  const lam = getLamellarTex();
+  const fireCol = 0x3fb8ff;
 
-  const boneMat = M(0xeee5d4, { roughness: 0.58, map: bPbr.map, normalMap: bPbr.normal });
-  const darkBoneMat = M(0x9e927f, { roughness: 0.72, map: bPbr.map, normalMap: bPbr.normal });
-  const lacquerMat = M(0x1b2232, { roughness: 0.30, metalness: 0.62, normalMap: lac.normal, roughnessMap: lac.rough });
-  const steelMat = M(0x465264, { roughness: 0.36, metalness: 0.82, normalMap: metal.normal, roughnessMap: metal.rough });
-  const clothMat = M(0x152c3e, { roughness: 0.86, side: THREE.DoubleSide, normalMap: silk.normal, roughnessMap: silk.rough });
-  const goldMat = M(0xffcf5c, { roughness: 0.26, metalness: 0.86, normalMap: metal.normal });
-  const bladeMat = M(0xe6fcff, { roughness: 0.12, metalness: 0.92, emissive: color, emissiveIntensity: 0.72 });
-  const soulMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, toneMapped: false });
-  const recessMat = M(0x090a0e, { roughness: 0.95 });
+  const boneMat = M(0xf1ead9, { roughness: 0.6, map: bPbr.map, normalMap: bPbr.normal });
+  const darkBoneMat = M(0xc9bea8, { roughness: 0.7, map: bPbr.map, normalMap: bPbr.normal });
+  const lamMap = lam.map.clone(); lamMap.repeat.set(0.55, 0.5); lamMap.needsUpdate = true;
+  const lamNrm = lam.normal.clone(); lamNrm.repeat.set(0.55, 0.5); lamNrm.needsUpdate = true;
+  const lamellarMat = M(0xffffff, { roughness: 0.45, metalness: 0.35, map: lamMap, normalMap: lamNrm, side: THREE.DoubleSide });
+  const clothMat = M(0x22386b, { roughness: 0.92, side: THREE.DoubleSide });
+  const sashMat = M(0x0f1830, { roughness: 0.85, side: THREE.DoubleSide });
+  const steelMat = M(0x3a4458, { roughness: 0.35, metalness: 0.85, normalMap: metal.normal, roughnessMap: metal.rough });
+  const bladeMat = M(0xdff4ff, { roughness: 0.1, metalness: 0.95, emissive: fireCol, emissiveIntensity: 0.25 });
+  const recessMat = M(0x07080c, { roughness: 1 });
+  const soulMat = new THREE.MeshBasicMaterial({ color: fireCol, transparent: true, opacity: 0.85, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lamGeos: THREE.BufferGeometry[] = [];
+  const lamPanel = (rTop: number, rBot: number, h: number, th0: number, span: number, drop: number, mat: THREE.Material = lamellarMat) => {
+    const m = buildTassetPanel(rTop, rBot, h, th0, span, drop, mat);
+    lamGeos.push(m.geometry);
+    return m;
+  };
 
-  // ---- Pelvis & curved samurai kusazuri tassets + tattered ronin sash
+  // ---- Pelvis: sacrum + two iliac wings, lamellar belt, kusazuri and the long torn hakama
   hips.position.set(0, 0.92, 0);
-  part(hips, DODECA, darkBoneMat, 0, 0, 0, 0.19, 0.09, 0.13);
+  part(hips, SPHERE, darkBoneMat, 0, 0.0, -0.04, 0.07, 0.07, 0.05);
+  for (const sd of [-1, 1]) addMesh(hips, skelGeo.ilium, boneMat, sd * 0.1, 0.02, 0, 0, sd * 0.5, sd * 0.25);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.21, 0.09, 20, 1, true), sashMat);
+  belt.position.y = 0.07;
+  hips.add(belt);
   const tassets: THREE.Mesh[] = [];
   for (let i = 0; i < 4; i++) {
-    const th0 = i * (Math.PI / 2) - Math.PI / 4;
-    const panel = buildTassetPanel(0.22, 0.28, 0.34, th0, Math.PI * 0.42, 0.06, i % 2 === 0 ? lacquerMat : clothMat);
-    panel.position.y = -0.16;
+    const th0 = i * (Math.PI / 2) - Math.PI / 4 + 0.08;
+    const panel = lamPanel(0.215, 0.26, 0.2, th0, Math.PI * 0.45, 0.03);
+    panel.position.y = -0.05;
     hips.add(panel);
     tassets.push(panel);
   }
+  const hakama = new THREE.Group();
+  hakama.position.set(0, 0.02, 0);
+  hips.add(hakama);
+  const hBack = addMesh(hakama, skelGeo.hakamaBack, clothMat, 0, 0, -0.0, 0, Math.PI, 0);
+  const sideL = new THREE.Group(); sideL.position.set(0.2, 0, 0.02); sideL.rotation.y = Math.PI / 2 + 0.25; hakama.add(sideL);
+  const sideR = new THREE.Group(); sideR.position.set(-0.2, 0, 0.02); sideR.rotation.y = -Math.PI / 2 - 0.25; hakama.add(sideR);
+  addMesh(sideL, skelGeo.hakamaSide, clothMat);
+  addMesh(sideR, skelGeo.hakamaSide, clothMat);
+  for (const sd of [-1, 1]) {
+    const fr = addMesh(hakama, skelGeo.hakamaSide, clothMat, sd * 0.13, 0, 0.17, 0, sd * 0.35, 0);
+    fr.scale.set(0.7, 0.95, 1);
+  }
+  void hBack;
 
-  // ---- Sculpted curved ribcage + vertebral spine + blazing soul flame core!
-  torso.position.set(0, 0.06, 0);
-  for (let v = 0; v < 5; v++) {
-    part(torso, SPHERE, darkBoneMat, 0, 0.08 + v * 0.105, -0.05, 0.044, 0.048, 0.048);
+  // ---- Spine, sternum, ribcage, collarbones, soul ember inside the ribs
+  torso.position.set(0, 0.08, 0);
+  for (let v = 0; v < 8; v++) addMesh(torso, skelGeo.vertebra, darkBoneMat, 0, 0.02 + v * 0.065, -0.07);
+  for (let r = 0; r < 6; r++) {
+    const ry = 0.52 - r * 0.068;
+    const sc = [0.74, 0.92, 1.02, 1.06, 1.02, 0.92][r];
+    addMesh(torso, skelGeo.ribL, boneMat, 0, ry, -0.03, 0.32, 0, 0).scale.setScalar(sc);
+    addMesh(torso, skelGeo.ribR, boneMat, 0, ry, -0.03, 0.32, 0, 0).scale.setScalar(sc);
   }
-  for (let r = 0; r < 5; r++) {
-    const ry = 0.14 + r * 0.088;
-    const sc = r === 0 ? 0.80 : r === 4 ? 0.88 : 1.0 + (r === 2 ? 0.08 : 0);
-    addMesh(torso, skelGeo.ribL, boneMat, 0, ry, 0).scale.setScalar(sc);
-    addMesh(torso, skelGeo.ribR, boneMat, 0, ry, 0).scale.setScalar(sc);
+  part(torso, SPHERE, boneMat, 0, 0.36, 0.1, 0.022, 0.13, 0.014);           // sternum
+  for (const sd of [-1, 1]) {
+    const cl = addMesh(torso, skelGeo.humerus, boneMat, sd * 0.12, 0.55, 0.02, 0, 0, sd * Math.PI / 2);
+    cl.scale.set(0.8, 0.62, 0.8);
   }
-  // Soul-fire core burning inside the ribcage!
-  const soulCore = part(torso, OCTA, soulMat, 0, 0.34, 0.03, 0.09, 0.15, 0.08);
+  const soulCore = part(torso, SPHERE, soulMat, 0, 0.36, 0.0, 0.07, 0.09, 0.06);
   soulCore.userData.noOutline = true;
-  // Tattered ronin back cape
-  const cape = buildTassetPanel(0.24, 0.36, 0.68, Math.PI * 0.62, Math.PI * 0.76, 0.14, clothMat);
-  cape.position.set(0, 0.20, -0.04);
-  torso.add(cape);
+  // lamellar collar guard over the shoulders (the ribcage stays exposed in front)
+  const collar = lamPanel(0.17, 0.22, 0.12, Math.PI * 0.55, Math.PI * 0.9, 0.0);
+  collar.position.set(0, 0.56, -0.02);
+  torso.add(collar);
 
-  // ---- Anatomical Sculpted Skull + Samurai Kabuto Helmet + Sweeping Kuwagata Horns
+  // ---- Bare skull: cranium, cheekbones, dark sockets & nose, teeth, hinged jaw
   const head = new THREE.Group();
-  head.position.set(0, 0.66, 0.02);
+  head.position.set(0, 0.68, 0.0);
   torso.add(head);
+  addMesh(torso, skelGeo.vertebra, darkBoneMat, 0, 0.62, -0.03).scale.set(0.8, 1.6, 0.8);
   addMesh(head, skelGeo.cranium, boneMat);
-  const jaw = new THREE.Group();
-  jaw.position.set(0, -0.02, 0.05);
-  head.add(jaw);
-  part(jaw, DODECA, boneMat, 0, -0.03, 0.04, 0.095, 0.058, 0.095);
-  // Deep recessed eye sockets with fierce glowing anime slit eyes
-  for (const s of [-1, 1]) {
-    part(head, SPHERE, recessMat, s * 0.058, 0.058, 0.128, 0.038, 0.032, 0.026).userData.noOutline = true;
-    const eye = part(head, SPHERE, soulMat, s * 0.058, 0.058, 0.148, 0.028, 0.014, 0.016);
-    eye.rotation.z = -s * 0.25;
-    eye.userData.noOutline = true;
+  for (const sd of [-1, 1]) {
+    const sock = part(head, SPHERE, recessMat, sd * 0.05, 0.09, 0.148, 0.036, 0.033, 0.022);
+    sock.userData.noOutline = true;
+    part(head, SPHERE, boneMat, sd * 0.085, 0.045, 0.125, 0.035, 0.022, 0.04);  // cheekbone
+    const ember = part(head, SPHERE, soulMat, sd * 0.05, 0.088, 0.162, 0.011, 0.011, 0.006);
+    ember.userData.noOutline = true;
   }
-  const kabutoGeo = new THREE.SphereGeometry(0.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
-  const kabuto = new THREE.Mesh(kabutoGeo, lacquerMat);
-  kabuto.position.y = 0.11;
-  head.add(kabuto);
-  const shikoro = buildTassetPanel(0.19, 0.27, 0.14, Math.PI * 0.35, Math.PI * 1.3, 0.02, lacquerMat);
-  shikoro.position.y = 0.06;
-  head.add(shikoro);
-  // Sweeping golden Kuwagata samurai horns!
-  addMesh(head, skelGeo.hornL, goldMat, 0.02, 0.18, 0.16);
-  addMesh(head, skelGeo.hornR, goldMat, -0.02, 0.18, 0.16);
+  const nose = part(head, CONE, recessMat, 0, 0.042, 0.168, 0.018, 0.04, 0.01);
+  nose.rotation.x = Math.PI; nose.userData.noOutline = true;
+  const teethGeo = new THREE.BoxGeometry(0.016, 0.022, 0.012);
+  for (let i = 0; i < 7; i++) {
+    const a = (i - 3) * 0.2;
+    addMesh(head, teethGeo, boneMat, Math.sin(a) * 0.06, -0.005, 0.128 + Math.cos(a) * 0.035, 0, a, 0).userData.noOutline = true;
+  }
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.025, 0.02);
+  head.add(jaw);
+  addMesh(jaw, skelGeo.jawBone, boneMat);
+  for (let i = 0; i < 7; i++) {
+    const a = (i - 3) * 0.2;
+    addMesh(jaw, teethGeo, boneMat, Math.sin(a) * 0.055, 0.012, 0.106 + Math.cos(a) * 0.032, 0, a, 0).userData.noOutline = true;
+  }
 
-  // ---- Right Arm: Layered curved sode pauldron + anatomical bones + curved manga katana
-  const armR = new THREE.Group();
-  armR.position.set(-0.28, 0.52, 0);
-  torso.add(armR);
-  const sodeR = buildTassetPanel(0.13, 0.18, 0.28, -Math.PI * 0.85, Math.PI * 0.72, 0.03, lacquerMat);
-  sodeR.position.set(-0.04, -0.02, 0);
-  armR.add(sodeR);
-  addMesh(armR, skelGeo.boneLimb, boneMat, 0, 0, 0);
-  const foreR = new THREE.Group();
-  foreR.position.set(0, -0.36, 0);
-  armR.add(foreR);
-  part(foreR, SPHERE, darkBoneMat, 0, 0, 0, 0.046, 0.046, 0.046);
-  addMesh(foreR, skelGeo.boneLimb, boneMat, 0, 0, 0, -0.28, 0, 0).scale.setScalar(0.88);
+  // ---- Arms: layered lamellar sode, bones, bony hands wreathed in soul fire
+  const fires: ReturnType<typeof soulFire>[] = [];
+  const makeArm = (sx: number) => {
+    const arm = new THREE.Group();
+    arm.position.set(sx * 0.25, 0.53, -0.01);
+    torso.add(arm);
+    for (let k = 0; k < 2; k++) {
+      const sode = lamPanel(0.11 + k * 0.02, 0.15 + k * 0.02, 0.24 - k * 0.04, sx > 0 ? -Math.PI * 0.1 : Math.PI * 0.8, Math.PI * 0.75, 0.02);
+      sode.position.set(sx * (0.03 + k * 0.01), 0.0 - k * 0.07, 0);
+      sode.rotation.z = sx * (0.06 + k * 0.06);
+      arm.add(sode);
+    }
+    part(arm, SPHERE, boneMat, 0, 0, 0, 0.042, 0.042, 0.042);
+    addMesh(arm, skelGeo.humerus, boneMat, 0, -0.18, 0);
+    const fore = new THREE.Group();
+    fore.position.set(0, -0.36, 0);
+    arm.add(fore);
+    part(fore, SPHERE, darkBoneMat, 0, 0, 0, 0.034, 0.034, 0.034);
+    addMesh(fore, skelGeo.forearm, boneMat, -0.012, -0.16, 0);
+    addMesh(fore, skelGeo.forearm, darkBoneMat, 0.014, -0.16, 0.0).scale.set(0.8, 1, 0.8);
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.33, 0);
+    fore.add(hand);
+    part(hand, SPHERE, boneMat, 0, -0.02, 0, 0.034, 0.03, 0.02);
+    for (let f = 0; f < 4; f++) addMesh(hand, skelGeo.finger, boneMat, (f - 1.5) * 0.017, -0.04, 0.0, 0, 0, (f - 1.5) * 0.1);
+    addMesh(hand, skelGeo.finger, boneMat, sx * -0.03, -0.02, 0.02, 0.5, 0, sx * 0.7).scale.setScalar(0.8);
+    const fire = soulFire(fireCol, 0.26);
+    fire.group.position.set(0, -0.05, 0.03);
+    hand.add(fire.group);
+    fires.push(fire);
+    return { arm, fore, hand };
+  };
+  const R = makeArm(-1);
+  const L = makeArm(1);
+  const armR = R.arm, foreR = R.fore, armL = L.arm, foreL = L.fore;
+
+  // katana gripped in the right hand
   const sword = new THREE.Group();
-  sword.position.set(0, -0.30, 0.12);
-  sword.rotation.x = Math.PI * 0.34;
-  foreR.add(sword);
-  const tsukaGeo = new THREE.CylinderGeometry(0.020, 0.024, 0.26, 8);
-  addMesh(sword, tsukaGeo, clothMat, 0, -0.13, 0);
-  const tsubaGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.022, 14);
-  addMesh(sword, tsubaGeo, goldMat, 0, 0.01, 0);
-  const blade = addMesh(sword, skelGeo.katanaBlade, bladeMat, 0, 0.02, 0);
-  blade.scale.set(0.45, 1.0, 1.45);
+  sword.position.set(0, -0.06, 0.02);
+  sword.rotation.x = Math.PI * 0.7;
+  R.hand.add(sword);
+  const tsukaGeo = new THREE.CylinderGeometry(0.017, 0.019, 0.24, 8);
+  addMesh(sword, tsukaGeo, sashMat, 0, -0.08, 0);
+  const tsubaGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.014, 12);
+  addMesh(sword, tsubaGeo, steelMat, 0, 0.045, 0);
+  const blade = addMesh(sword, skelGeo.katanaBlade, bladeMat, 0, 0.05, 0);
+  blade.scale.set(0.42, 1.0, 1.3);
 
-  // ---- Left Arm: Layered sode + hexagonal samurai buckler with embossed mon crest
-  const armL = new THREE.Group();
-  armL.position.set(0.28, 0.52, 0);
-  torso.add(armL);
-  const sodeL = buildTassetPanel(0.13, 0.18, 0.28, Math.PI * 0.13, Math.PI * 0.72, 0.03, lacquerMat);
-  sodeL.position.set(0.04, -0.02, 0);
-  armL.add(sodeL);
-  addMesh(armL, skelGeo.boneLimb, boneMat, 0, 0, 0);
-  const foreL = new THREE.Group();
-  foreL.position.set(0, -0.36, 0);
-  armL.add(foreL);
-  addMesh(foreL, skelGeo.boneLimb, boneMat, 0, 0, 0, -0.45, 0, 0).scale.setScalar(0.88);
-  const shield = new THREE.Group();
-  shield.position.set(0.09, -0.22, 0.18);
-  shield.rotation.y = 0.44;
-  foreL.add(shield);
-  const shieldGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.055, 6);
-  const shieldDisc = addMesh(shield, shieldGeo, steelMat, 0, 0, 0, Math.PI / 2, 0, 0);
-  const rimGeo = new THREE.TorusGeometry(0.31, 0.026, 7, 6);
-  addMesh(shield, rimGeo, goldMat);
-  part(shield, OCTA, soulMat, 0, 0, 0.04, 0.08, 0.08, 0.04).userData.noOutline = true;
-
-  // ---- Articulated 2-segment legs with armored shin greaves
+  // ---- Legs: femur, kneecap, shin, bony feet
   const makeLeg = (sx: number) => {
     const hip = new THREE.Group();
-    hip.position.set(sx * 0.13, -0.04, 0);
+    hip.position.set(sx * 0.1, -0.04, 0);
     hips.add(hip);
-    addMesh(hip, skelGeo.boneLimb, boneMat, 0, 0, 0).scale.set(1.05, 1.12, 1.05);
+    part(hip, SPHERE, boneMat, 0, 0, 0, 0.045, 0.045, 0.045);
+    addMesh(hip, skelGeo.femur, boneMat, 0, -0.21, 0);
     const knee = new THREE.Group();
     knee.position.set(0, -0.42, 0);
     hip.add(knee);
-    part(knee, SPHERE, steelMat, 0, 0, 0.03, 0.068, 0.065, 0.065);
-    addMesh(knee, skelGeo.boneLimb, boneMat, 0, 0, 0).scale.set(0.95, 1.08, 0.95);
-    const greave = buildTassetPanel(0.072, 0.058, 0.30, -Math.PI * 0.42, Math.PI * 0.84, 0.02, lacquerMat);
-    greave.position.y = -0.22;
-    knee.add(greave);
-    part(knee, DODECA, darkBoneMat, 0, -0.42, 0.06, 0.07, 0.045, 0.12);
+    part(knee, SPHERE, darkBoneMat, 0, 0, 0.03, 0.04, 0.04, 0.03);
+    addMesh(knee, skelGeo.tibia, boneMat, 0, -0.2, 0);
+    addMesh(knee, skelGeo.tibia, darkBoneMat, 0.03 * sx, -0.2, -0.015).scale.set(0.6, 1, 0.6);
+    part(knee, SPHERE, boneMat, 0, -0.42, 0.0, 0.035, 0.03, 0.04);
+    for (let t = 0; t < 4; t++) addMesh(knee, skelGeo.toe, boneMat, (t - 1.5) * 0.022, -0.43, 0.02);
     return { hip, knee };
   };
   const legL = makeLeg(1);
   const legR = makeLeg(-1);
 
+  // the back cape is the hakama now; keep a handle for its sway
+  const cape = hakama;
+
   mangaFinish(root);
-  const ui = finalizeCompanionRoot(root, color, 2.38, 0.95, 1.032);
-  let walkT = 0;
+  const ui = finalizeCompanionRoot(root, color, 2.2, 0.95, 1.028);
+  let walkT = 0, time = 0;
 
   return {
     root,
     ring: ui.ring,
     hpBarGroup: ui.hpBarGroup,
     hpFill: ui.hpFill,
-    hpBarY: 2.38,
+    hpBarY: 2.2,
     update(dt, o) {
+      time += dt;
       walkT += dt * (o.moving > 0.1 ? 3.9 + o.speed * 1.1 : 2.1);
       const sw = Math.sin(walkT) * o.moving * 0.68;
       const windup = o.state === 'windup';
@@ -958,28 +1075,33 @@ function buildSkeleton(color: number): CompanionModel {
       torso.rotation.y = damp(torso.rotation.y, windup ? -0.62 : strike ? 0.72 : sw * 0.24, 15, dt);
       torso.rotation.x = damp(torso.rotation.x, windup ? -0.14 : strike ? 0.24 : o.moving * 0.14, 13, dt);
 
-      armR.rotation.x = damp(armR.rotation.x, windup ? -2.35 : strike ? 0.72 : -0.45 - sw * 0.55, 16, dt);
-      armR.rotation.z = damp(armR.rotation.z, windup ? -0.44 : strike ? 0.55 : -0.08, 15, dt);
-      foreR.rotation.x = damp(foreR.rotation.x, windup ? -0.58 : strike ? 0.26 : -0.22, 15, dt);
+      armR.rotation.x = damp(armR.rotation.x, windup ? -2.35 : strike ? 0.72 : -0.25 - sw * 0.55, 16, dt);
+      armR.rotation.z = damp(armR.rotation.z, windup ? -0.44 : strike ? 0.55 : -0.16, 15, dt);
+      foreR.rotation.x = damp(foreR.rotation.x, windup ? -0.58 : strike ? 0.26 : -0.3, 15, dt);
 
-      armL.rotation.x = damp(armL.rotation.x, windup ? -0.68 : strike ? -0.98 : -0.38 + sw * 0.35, 13, dt);
-      armL.rotation.y = damp(armL.rotation.y, strike ? -0.38 : 0, 12, dt);
+      armL.rotation.x = damp(armL.rotation.x, windup ? -0.68 : strike ? -0.98 : -0.1 + sw * 0.35, 13, dt);
+      armL.rotation.z = damp(armL.rotation.z, 0.2, 12, dt);
+      foreL.rotation.x = damp(foreL.rotation.x, windup ? -0.9 : -0.35, 13, dt);
 
       head.rotation.y = damp(head.rotation.y, -torso.rotation.y * 0.65 + Math.sin(walkT * 0.4) * 0.08, 12, dt);
-      jaw.rotation.x = damp(jaw.rotation.x, windup || strike ? 0.32 : 0.04, 12, dt);
-      cape.rotation.x = damp(cape.rotation.x, o.moving * 0.38 + (strike ? 0.28 : 0) + Math.sin(walkT * 1.6) * 0.08, 9, dt);
-      soulCore.rotation.y += dt * 2.8;
-      const pulse = 1 + Math.sin(walkT * 2.5) * 0.12;
-      soulCore.scale.set(0.09 * pulse, 0.15 * pulse, 0.08 * pulse);
-      void shieldDisc; void tassets;
+      jaw.rotation.x = damp(jaw.rotation.x, windup || strike ? 0.32 : 0.04 + Math.max(0, Math.sin(time * 1.3)) * 0.05, 12, dt);
+      cape.rotation.x = damp(cape.rotation.x, -o.moving * 0.25 - (strike ? 0.15 : 0) + Math.sin(walkT * 1.6) * 0.04, 9, dt);
+      sideL.rotation.z = damp(sideL.rotation.z, Math.max(0, sw) * 0.5, 9, dt);
+      sideR.rotation.z = damp(sideR.rotation.z, Math.max(0, -sw) * -0.5, 9, dt);
+      for (const f of fires) f.update(time, windup || strike ? 1.35 : 1);
+      soulCore.scale.setScalar(0.07 * (1 + Math.sin(time * 4) * 0.12));
+      void tassets;
     },
     setFlash(v) {
-      for (const m of [boneMat, darkBoneMat, lacquerMat, steelMat, clothMat]) m.emissive.setScalar(v);
+      for (const m of [boneMat, darkBoneMat, lamellarMat, clothMat]) m.emissive.setScalar(v);
     },
     setHpFrac: ui.setHpFrac,
     dispose() {
-      for (const m of [boneMat, darkBoneMat, lacquerMat, steelMat, clothMat, goldMat, bladeMat, soulMat, recessMat]) m.dispose();
-      kabutoGeo.dispose(); tsukaGeo.dispose(); tsubaGeo.dispose(); shieldGeo.dispose(); rimGeo.dispose();
+      for (const m of [boneMat, darkBoneMat, lamellarMat, clothMat, sashMat, steelMat, bladeMat, soulMat, recessMat]) m.dispose();
+      lamMap.dispose(); lamNrm.dispose();
+      for (const f of fires) f.dispose();
+      for (const g of lamGeos) g.dispose();
+      belt.geometry.dispose(); teethGeo.dispose(); tsukaGeo.dispose(); tsubaGeo.dispose();
       ui.disposeUi();
     },
   };
@@ -1029,155 +1151,175 @@ function buildGolem(color: number): CompanionModel {
   const hips = new THREE.Group();
   const waist = new THREE.Group();
   const chest = new THREE.Group();
-  root.add(hips);
+  // longer legs than the old brute: lift the whole body and let the legs fill the gap
+  const lift = new THREE.Group();
+  lift.position.y = 0.22;
+  root.add(lift);
+  lift.add(hips);
   hips.add(waist);
   waist.add(chest);
 
   const rock = getCleanStoneGolemPBR();
-  const stoneMat = M(0xa8aeb4, {
-    roughness: 0.86, metalness: 0.05, vertexColors: true,
-    map: rock.map, normalMap: rock.normal,
-  });
-  const darkRockMat = M(0x969ca2, {
-    roughness: 0.88, metalness: 0.05,
-    map: rock.map, normalMap: rock.normal,
-  });
-  const teethMat = M(0xd6dce2, { roughness: 0.6 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfff4c8, toneMapped: false });
+  // grey hewn-stone armour plates over a dark body, gold chains and a torn dark loincloth
+  const stoneMat = M(0xd9dee3, { roughness: 0.9, metalness: 0.02, vertexColors: true, flatShading: true, map: rock.map, normalMap: rock.normal });
+  const darkRockMat = M(0x2e3238, { roughness: 0.95, metalness: 0.0, map: rock.map });
+  const rivetMat = M(0x5d666f, { roughness: 0.6, metalness: 0.3 });
+  const goldMat = M(0xc9a04a, { roughness: 0.38, metalness: 0.85 });
+  const clothMat = M(0x40362e, { roughness: 1, side: THREE.DoubleSide });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffc46a, toneMapped: false });
+  const geos: THREE.BufferGeometry[] = [];
+  let seed = 1;
+  const plate = (parent: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number,
+    rx = 0, ry = 0, rz = 0, o: Parameters<typeof stonePlate>[3] = {}) => {
+    const g = stonePlate(w, h, d, { seed: seed++, ...o });
+    geos.push(g);
+    return addMesh(parent, g, stoneMat, x, y, z, rx, ry, rz);
+  };
+  const chain = (parent: THREE.Object3D, pts: [number, number, number][], link = 0.11, thick = 0.017, closed = false) => {
+    const g = chainGeo(pts, link, thick, closed);
+    geos.push(g);
+    const m = addMesh(parent, g, goldMat);
+    m.userData.noOutline = true;
+    return m;
+  };
+  const rivets = (parent: THREE.Object3D, pts: [number, number, number][]) => {
+    for (const [x, y, z] of pts) part(parent, SPHERE, rivetMat, x, y, z, 0.026, 0.026, 0.018).userData.noOutline = true;
+  };
 
-  // ---- Muscular stone pelvis & glutes
+  // ---- Pelvis: dark core, hip plates, gold chain belt with a draped loop, torn loincloth
   hips.position.set(0, 0.98, 0);
-  addMesh(hips, golemGeo.waist, stoneMat, 0, -0.06, 0).scale.set(1.16, 1.25, 1.15);
-  part(hips, DODECA, darkRockMat, 0, -0.16, 0.10, 0.24, 0.22, 0.24); // groin/pelvic stone mass
+  part(hips, SPHERE, darkRockMat, 0, -0.04, 0, 0.46, 0.26, 0.32);
+  for (const s of [-1, 1]) plate(hips, 0.34, 0.3, 0.42, s * 0.36, -0.08, 0, 0, 0, s * 0.18, { taperTop: 1.1 });
+  plate(hips, 0.5, 0.22, 0.3, 0, -0.02, -0.18);
+  chain(hips, [[0.52, 0.1, 0], [0.36, 0.1, 0.33], [0, 0.1, 0.4], [-0.36, 0.1, 0.33], [-0.52, 0.1, 0], [-0.36, 0.1, -0.33], [0, 0.1, -0.4], [0.36, 0.1, -0.33]], 0.12, 0.02, true);
+  chain(hips, [[-0.42, 0.06, 0.3], [-0.2, -0.16, 0.44], [0.05, -0.22, 0.45], [0.3, -0.1, 0.4], [0.46, 0.06, 0.28]], 0.12, 0.02);
+  chain(hips, [[-0.1, 0.08, 0.42], [-0.12, -0.15, 0.44], [-0.12, -0.42, 0.44]], 0.11, 0.018);
+  chain(hips, [[0.14, 0.06, 0.42], [0.15, -0.2, 0.45], [0.14, -0.34, 0.45]], 0.11, 0.018);
+  const loinGeo = tatteredCloth(0.46, 0.9, 0, 5, 0.32);
+  const loinBackGeo = tatteredCloth(0.56, 0.7, 0, 9, 0.3);
+  geos.push(loinGeo, loinBackGeo);
+  const loin = addMesh(hips, loinGeo, clothMat, 0, 0.06, 0.4);
+  const loinBack = addMesh(hips, loinBackGeo, clothMat, 0, 0.06, -0.36, 0, Math.PI, 0);
 
-  // ---- Thick lower waist & sculpted abdominal rock slabs
+  // ---- Waist: stacked abdominal slabs over the dark core
   waist.position.set(0, 0.16, 0);
-  addMesh(waist, golemGeo.waist, stoneMat, 0, 0, 0).scale.set(1.06, 1.15, 1.05);
-  for (let row = 0; row < 2; row++) {
-    for (const s of [-1, 1]) {
-      part(waist, DODECA, stoneMat, s * 0.16, 0.06 + row * 0.18, 0.28, 0.17, 0.12, 0.14);
-    }
+  part(waist, SPHERE, darkRockMat, 0, 0.08, 0, 0.44, 0.24, 0.3);
+  for (const s of [-1, 1]) {
+    plate(waist, 0.3, 0.2, 0.18, s * 0.17, 0.02, 0.26, 0.1, -s * 0.1, 0);
+    plate(waist, 0.32, 0.2, 0.18, s * 0.17, 0.2, 0.28, 0.06, -s * 0.1, 0);
+    plate(waist, 0.22, 0.34, 0.4, s * 0.42, 0.1, 0.0, 0, 0, s * 0.08);
   }
 
-  // ---- Massive hunched brute chest, high trapezius ridge & pectoral rock slabs
+  // ---- Chest: massive breastplate pair, collar slab, side and back plates, dark scarf at the neck
   chest.position.set(0, 0.26, 0);
-  addMesh(chest, golemGeo.chest, stoneMat);
-  // Towering hunched trapezius boulders flanking the head (signature Hulk/Golem silhouette!)
+  part(chest, SPHERE, darkRockMat, 0, 0.55, 0, 0.66, 0.5, 0.42);
   for (const s of [-1, 1]) {
-    part(chest, DODECA, stoneMat, s * 0.44, 0.94, -0.06, 0.44, 0.34, 0.42);
-    // Thick bulging pectoral slabs
-    const pec = part(chest, DODECA, stoneMat, s * 0.36, 0.54, 0.38, 0.36, 0.26, 0.24);
-    pec.rotation.y = -s * 0.20;
-    // Lat flanks
-    part(chest, DODECA, darkRockMat, s * 0.58, 0.38, -0.02, 0.28, 0.34, 0.32);
+    plate(chest, 0.58, 0.52, 0.24, s * 0.3, 0.58, 0.34, -0.08, -s * 0.22, -s * 0.04, { taperTop: 1.12, bulge: 0.25 });
+    rivets(chest, [[s * 0.18, 0.76, 0.48], [s * 0.42, 0.72, 0.42], [s * 0.3, 0.42, 0.46]]);
+    plate(chest, 0.34, 0.6, 0.6, s * 0.62, 0.48, -0.02, 0, 0, s * 0.12, { taperTop: 1.15 });
   }
-  part(chest, DODECA, stoneMat, 0, 0.98, -0.22, 0.50, 0.30, 0.38); // hunched upper back crown
+  plate(chest, 0.9, 0.62, 0.3, 0, 0.62, -0.3, 0.12, 0, 0, { taperTop: 1.2 });
+  plate(chest, 0.62, 0.2, 0.34, 0, 0.94, 0.16, -0.2, 0, 0);
+  const scarf = part(chest, SPHERE, clothMat, 0, 0.92, 0.26, 0.24, 0.12, 0.16);
+  void scarf;
 
-  // ---- Low-set, forward-thrust bald stone head (grimacing mouth + glowing white-gold eyes)
+  // ---- Head: tall bucket helm with a visor slit, nose ridge, glowing eyes and a gold chain band
   const neck = new THREE.Group();
-  neck.position.set(0, 0.78, 0.30);
+  neck.position.set(0, 0.86, 0.26);
   chest.add(neck);
-
   const head = new THREE.Group();
-  head.position.set(0, 0.08, 0.12);
+  head.position.set(0, 0.06, 0.06);
+  head.scale.setScalar(1.18);
   neck.add(head);
-  addMesh(head, golemGeo.head, stoneMat);
-  // Heavy furrowed overhanging brow ridge
-  part(head, DODECA, stoneMat, 0, 0.23, 0.22, 0.23, 0.085, 0.14);
-  // Broad sculpted stone nose
-  part(head, DODECA, stoneMat, 0, 0.12, 0.29, 0.075, 0.068, 0.078);
-  // Glowing white-gold eyes under the stone brow (no dark blotches)
+  plate(head, 0.36, 0.42, 0.4, 0, 0.24, 0, 0, 0, 0, { bevel: 0.4, taperTop: 0.86, taperDepth: 0.9, chip: 0.06 });
+  plate(head, 0.06, 0.3, 0.06, 0, 0.2, 0.2, 0, 0, 0, { bevel: 0.3, chip: 0.02 });
+  const slit = part(head, SPHERE, darkRockMat, 0, 0.27, 0.19, 0.15, 0.022, 0.03);
+  slit.userData.noOutline = true;
   for (const s of [-1, 1]) {
-    const eye = part(head, SPHERE, eyeMat, s * 0.085, 0.18, 0.268, 0.032, 0.017, 0.018);
-    eye.rotation.z = -s * 0.22;
+    const eye = part(head, SPHERE, eyeMat, s * 0.08, 0.27, 0.205, 0.035, 0.011, 0.01);
     eye.userData.noOutline = true;
   }
-  // Articulated heavy square stone jaw + clenched gritted teeth grimace!
+  chain(head, [[0.2, 0.37, 0], [0.14, 0.37, 0.16], [0, 0.37, 0.2], [-0.14, 0.37, 0.16], [-0.2, 0.37, 0], [-0.14, 0.37, -0.16], [0, 0.37, -0.2], [0.14, 0.37, -0.16]], 0.075, 0.013, true);
   const jaw = new THREE.Group();
-  jaw.position.set(0, 0.04, 0.08);
+  jaw.position.set(0, 0.04, 0.02);
   head.add(jaw);
-  part(jaw, DODECA, stoneMat, 0, -0.04, 0.12, 0.22, 0.10, 0.17);
-  // Grimacing clenched teeth strip recessed between lips
-  const teeth = part(jaw, DODECA, teethMat, 0, 0.015, 0.235, 0.135, 0.028, 0.04);
-  teeth.userData.noOutline = true;
+  plate(jaw, 0.34, 0.12, 0.36, 0, -0.02, 0.02, 0, 0, 0, { bevel: 0.3 });
 
-  // ---- Massive Gorilla-Proportioned Arms (huge boulder deltoids + long forearms + giant curled rocky hands)
+  // ---- Arms: two-tier pauldrons, plated upper arm, flared gauntlet, blocky fist
   const makeArm = (sx: number) => {
     const clavicle = new THREE.Group();
     clavicle.position.set(sx * 0.88, 0.74, 0.02);
     chest.add(clavicle);
-
-    // Huge segmented rounded rock deltoid
-    part(clavicle, DODECA, stoneMat, sx * 0.08, 0.08, 0, 0.46, 0.42, 0.44);
-    part(clavicle, DODECA, darkRockMat, sx * 0.18, -0.14, 0.04, 0.34, 0.28, 0.34);
+    plate(clavicle, 0.66, 0.46, 0.66, sx * 0.12, 0.16, 0, 0, 0, -sx * 0.32, { bevel: 0.35, taperTop: 0.8, bulge: 0.15 });
+    plate(clavicle, 0.56, 0.3, 0.6, sx * 0.24, -0.1, 0.02, 0, 0, -sx * 0.5, { bevel: 0.3 });
+    rivets(clavicle, [[sx * 0.05, 0.4, 0.2], [sx * 0.25, 0.3, 0.26], [sx * 0.2, 0.36, -0.2]]);
 
     const upper = new THREE.Group();
-    upper.position.set(sx * 0.20, -0.12, 0);
+    upper.position.set(sx * 0.2, -0.12, 0);
     clavicle.add(upper);
-    addMesh(upper, golemGeo.bicep, stoneMat);
-    part(upper, DODECA, darkRockMat, sx * 0.06, -0.32, 0.04, 0.28, 0.26, 0.28);
+    addMesh(upper, golemGeo.bicep, darkRockMat).scale.setScalar(0.8);
+    plate(upper, 0.42, 0.36, 0.42, 0, -0.18, 0.02, 0, 0, 0, { bevel: 0.3 });
+    plate(upper, 0.46, 0.22, 0.46, 0, -0.42, 0.02, 0, 0, 0, { bevel: 0.3 });
 
     const fore = new THREE.Group();
     fore.position.set(0, -0.54, 0);
     upper.add(fore);
-    addMesh(fore, golemGeo.forearm, stoneMat);
-    part(fore, DODECA, stoneMat, sx * 0.06, -0.26, 0.04, 0.32, 0.30, 0.32);
+    addMesh(fore, golemGeo.forearm, darkRockMat).scale.setScalar(0.8);
+    plate(fore, 0.5, 0.26, 0.5, 0, -0.06, 0.02, 0, 0, 0, { bevel: 0.3 });
+    plate(fore, 0.56, 0.36, 0.56, 0, -0.34, 0.03, 0, 0, 0, { bevel: 0.25, taperTop: 0.88 });
+    rivets(fore, [[0, -0.28, 0.32], [sx * 0.24, -0.3, 0.2]]);
 
     const wrist = new THREE.Group();
     wrist.position.set(0, -0.58, 0.04);
     fore.add(wrist);
-    // Colossal rocky palm / back of hand
-    part(wrist, DODECA, stoneMat, 0, -0.12, 0.04, 0.30, 0.25, 0.24);
-
-    // 4 thick curled stone fingers + opposing thumb (just like reference!)
+    plate(wrist, 0.44, 0.3, 0.42, 0, -0.14, 0.04, 0, 0, 0, { bevel: 0.3 });
     const fingers = new THREE.Group();
-    fingers.position.set(0, -0.24, 0.08);
+    fingers.position.set(0, -0.26, 0.12);
     wrist.add(fingers);
     for (let k = 0; k < 4; k++) {
-      const f = addMesh(fingers, golemGeo.finger, stoneMat, (k - 1.5) * 0.115, 0, 0, 0, 0, (k - 1.5) * 0.06);
-      f.scale.setScalar(k === 1 || k === 2 ? 1.06 : 0.94);
+      plate(fingers, 0.1, 0.2, 0.13, (k - 1.5) * 0.105, -0.06, 0, 0, 0, 0, { bevel: 0.35, chip: 0.05 });
+      plate(fingers, 0.095, 0.12, 0.12, (k - 1.5) * 0.105, -0.2, 0.03, 0.4, 0, 0, { bevel: 0.35, chip: 0.05 });
     }
-    const thumb = addMesh(wrist, golemGeo.thumb, stoneMat, -sx * 0.22, -0.16, 0.14, 0.18, sx * 0.35, sx * 0.55);
-    thumb.scale.setScalar(1.08);
-
+    plate(wrist, 0.12, 0.2, 0.14, -sx * 0.22, -0.2, 0.14, 0.2, 0, sx * 0.5, { bevel: 0.35 });
+    if (sx < 0) chain(wrist, [[0.05, -0.2, 0.2], [0.08, -0.45, 0.24], [0.06, -0.72, 0.22], [0.02, -0.9, 0.2]], 0.1, 0.017);
     return { clavicle, upper, fore, wrist, fingers };
   };
   const armL = makeArm(1);
   const armR = makeArm(-1);
 
-  // ---- Thick Muscular Bent-Knee Rock Legs & Wide 5-Toed Bare Stone Feet
+  // ---- Legs: thigh plates, knee cop, heavy greaves, clawed stone feet
   const makeLeg = (sx: number) => {
     const hip = new THREE.Group();
-    hip.position.set(sx * 0.40, -0.06, 0);
+    hip.position.set(sx * 0.4, -0.06, 0);
     hips.add(hip);
-    addMesh(hip, golemGeo.thigh, stoneMat);
-    part(hip, DODECA, stoneMat, sx * 0.04, -0.24, 0.08, 0.32, 0.28, 0.30); // bulky quad slab
-    part(hip, DODECA, darkRockMat, 0, -0.48, 0.14, 0.24, 0.20, 0.20);      // craggy kneecap
+    addMesh(hip, golemGeo.thigh, darkRockMat).scale.setScalar(0.85);
+    addMesh(hip, golemGeo.thigh, darkRockMat, 0, -0.14, 0).scale.setScalar(0.8);
+    plate(hip, 0.5, 0.56, 0.48, 0, -0.27, 0.02, 0, 0, 0, { bevel: 0.3, taperTop: 1.1 });
+    plate(hip, 0.32, 0.26, 0.22, 0, -0.6, 0.2, -0.2, 0, 0, { bevel: 0.35 });
 
     const shin = new THREE.Group();
-    shin.position.set(0, -0.52, 0);
+    shin.position.set(0, -0.63, 0);
     hip.add(shin);
-    addMesh(shin, golemGeo.calf, stoneMat);
-    part(shin, DODECA, darkRockMat, 0, -0.24, -0.08, 0.26, 0.26, 0.24);    // bulky calf rock
+    addMesh(shin, golemGeo.calf, darkRockMat).scale.setScalar(0.85);
+    addMesh(shin, golemGeo.calf, darkRockMat, 0, -0.14, 0).scale.setScalar(0.8);
+    plate(shin, 0.5, 0.6, 0.5, 0, -0.25, 0.02, 0, 0, 0, { bevel: 0.28, taperTop: 1.12 });
+    rivets(shin, [[sx * 0.12, -0.08, 0.3], [-sx * 0.12, -0.08, 0.3]]);
 
     const ankle = new THREE.Group();
-    ankle.position.set(0, -0.44, 0.04);
+    ankle.position.set(0, -0.55, 0.04);
     shin.add(ankle);
-    addMesh(ankle, golemGeo.foot, stoneMat);
-    // 5 individual sculpted stone toes!
-    for (let t = 0; t < 5; t++) {
-      const tx = (t - 2) * 0.092;
-      const toe = addMesh(ankle, golemGeo.toe, stoneMat, tx, -0.03, 0.22);
-      toe.scale.setScalar(t === 0 || t === 4 ? 0.88 : 1.05);
+    plate(ankle, 0.5, 0.18, 0.5, 0, 0.02, 0.08, 0, 0, 0, { bevel: 0.3, taperTop: 0.85 });
+    for (let t = 0; t < 3; t++) {
+      plate(ankle, 0.14, 0.12, 0.26, (t - 1) * 0.16, -0.01, 0.38, 0.12, (t - 1) * 0.25, 0, { taperTop: 0.6, taperDepth: 0.7, bevel: 0.3 });
     }
+    plate(ankle, 0.16, 0.12, 0.18, 0, -0.01, -0.22, 0, 0, 0, { taperTop: 0.6 });
     return { hip, shin, ankle };
   };
   const legL = makeLeg(1);
   const legR = makeLeg(-1);
 
   mangaFinish(root);
-  // inkThickness = 0 so no black BackSide shells clip through the sculpted stone muscles!
-  const ui = finalizeCompanionRoot(root, color, 3.05, 1.52, 0);
+  const ui = finalizeCompanionRoot(root, color, 3.3, 1.52, 1.03);
   let stompT = 0;
   let moveBlend = 0;
   let sprintBlend = 0;
@@ -1190,7 +1332,7 @@ function buildGolem(color: number): CompanionModel {
     ring: ui.ring,
     hpBarGroup: ui.hpBarGroup,
     hpFill: ui.hpFill,
-    hpBarY: 3.05,
+    hpBarY: 3.3,
     update(dt, o) {
       moveBlend = damp(moveBlend, o.moving, 8.5, dt);
       sprintBlend = damp(sprintBlend, (o.sprinting ?? 0) * o.moving, 7.5, dt);
@@ -1359,14 +1501,18 @@ function buildGolem(color: number): CompanionModel {
       neck.rotation.y = damp(neck.rotation.y, -totalTwist * 0.45, 13, dt);
       head.rotation.y = damp(head.rotation.y, -totalTwist * 0.35 + Math.sin(stompT * 0.35) * 0.05 * (1 - moveBlend), 13, dt);
       head.rotation.x = damp(head.rotation.x, -totalPitch * 0.72, 12, dt);
-      jaw.rotation.x = damp(jaw.rotation.x, jawOpen, 14, dt);
+      jaw.rotation.x = damp(jaw.rotation.x, jawOpen * 0.4, 14, dt);
+      // the loincloth trails the stride
+      loin.rotation.x = damp(loin.rotation.x, -Math.max(legHipL, legHipR) * 0.6 - moveBlend * 0.15, 9, dt);
+      loinBack.rotation.x = damp(loinBack.rotation.x, Math.min(legHipL, legHipR) * 0.5 + moveBlend * 0.2, 9, dt);
     },
     setFlash(v) {
-      for (const m of [stoneMat, darkRockMat]) m.emissive.setScalar(v);
+      for (const m of [stoneMat, darkRockMat, clothMat]) m.emissive.setScalar(v);
     },
     setHpFrac: ui.setHpFrac,
     dispose() {
-      for (const m of [stoneMat, darkRockMat, teethMat, eyeMat]) m.dispose();
+      for (const m of [stoneMat, darkRockMat, rivetMat, goldMat, clothMat, eyeMat]) m.dispose();
+      for (const g of geos) g.dispose();
       ui.disposeUi();
     },
   };
