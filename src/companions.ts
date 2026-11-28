@@ -904,7 +904,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   // Stone dust puffs under the Golem's feet when sprinting
   if (d.id === 'golem' && moving > 0.5 && sprinting > 0.5 && wd < 0.1) {
     if ((c.dustT -= dt) <= 0) {
-      c.dustT = 0.26;
+      c.dustT = 0.18;
       burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.12, c.pos.z), 0xa8aeb4, 9, 2.5, 0.12);
     }
   }

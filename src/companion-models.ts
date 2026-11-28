@@ -103,6 +103,99 @@ function addMangaInkOutlines(root: THREE.Object3D, thickness = 1.032) {
   }
 }
 
+// ============================================================ Diffuse Neon Outline Material
+// Dual-layer BackSide additive Fresnel-feathered shells pushed along smoothNormal:
+// brightest where the contour hugs the silhouette, dissolving softly to 0 at the outer rim.
+const neonOutlineMats = new Map<string, THREE.ShaderMaterial>();
+function neonOutlineMat(width: number, colorHex: number, opacity: number, falloff: number): THREE.ShaderMaterial {
+  const w = Math.round(width * 2000) / 2000;
+  const key = `${w}|${colorHex}|${opacity}|${falloff}`;
+  const hit = neonOutlineMats.get(key);
+  if (hit) return hit;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uWidth: { value: w },
+      uColor: { value: new THREE.Color(colorHex) },
+      uCoreColor: { value: new THREE.Color(0xc8ffff) },
+      uOpacity: { value: opacity },
+      uFalloff: { value: falloff },
+    },
+    vertexShader: /* glsl */`
+      attribute vec3 smoothNormal;
+      uniform float uWidth;
+      varying vec3 vViewNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vec3 n = normalize(normalMatrix * smoothNormal);
+        mvPosition.xyz += n * uWidth * clamp(-mvPosition.z / 7.0, 0.75, 2.3);
+        vViewNormal = n;
+        vViewDir = normalize(-mvPosition.xyz);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor;
+      uniform vec3 uCoreColor;
+      uniform float uOpacity;
+      uniform float uFalloff;
+      varying vec3 vViewNormal;
+      varying vec3 vViewDir;
+      void main() {
+        float ndv = clamp(dot(-normalize(vViewNormal), normalize(vViewDir)), 0.0, 1.0);
+        float glow = pow(smoothstep(0.0, 0.72, ndv), uFalloff);
+        vec3 col = mix(uColor, uCoreColor, pow(glow, 1.8) * 0.55);
+        gl_FragColor = vec4(col, glow * uOpacity);
+      }
+    `,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  tagMat(mat, CLS.fx);
+  neonOutlineMats.set(key, mat);
+  return mat;
+}
+
+/** Replaces harsh black ink contours with a two-pass diffused neon aura hugging every sculpted piece. */
+function addNeonDiffuseOutlines(root: THREE.Object3D, colorHex = 0x1cf2ff, thickness = 1.045) {
+  const base = (thickness - 1) * 0.34;
+  const targets: THREE.Mesh[] = [];
+  root.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.userData.noOutline) return;
+    const mat = m.material as THREE.Material;
+    if (!mat || (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial || mat.transparent) return;
+    targets.push(m);
+  });
+  const ws = new THREE.Vector3();
+  for (const m of targets) {
+    ensureSmoothNormals(m.geometry);
+    m.geometry.computeBoundingSphere();
+    m.getWorldScale(ws);
+    const size = m.geometry.boundingSphere!.radius * Math.max(ws.x, ws.y, ws.z);
+    const w = base * THREE.MathUtils.clamp(size / 0.18, 0.35, 1.05);
+
+    const inner = new THREE.Mesh(m.geometry, neonOutlineMat(w * 1.15, colorHex, 0.76, 1.35));
+    inner.castShadow = false;
+    inner.receiveShadow = false;
+    inner.renderOrder = 2;
+    inner.userData.noOutline = true;
+    inner.layers.enable(ACTOR_LAYER);
+    m.add(inner);
+
+    const outer = new THREE.Mesh(m.geometry, neonOutlineMat(w * 2.55, 0x00b4ff, 0.34, 1.85));
+    outer.castShadow = false;
+    outer.receiveShadow = false;
+    outer.renderOrder = 1;
+    outer.userData.noOutline = true;
+    outer.layers.enable(ACTOR_LAYER);
+    m.add(outer);
+  }
+}
+
 // ============================================================ High-Res Procedural PBR Texture Cache
 interface PbrSet { map: THREE.CanvasTexture; normal: THREE.CanvasTexture }
 const pbrCache = new Map<string, PbrSet>();
@@ -1319,8 +1412,10 @@ function buildGolem(color: number): CompanionModel {
   const legR = makeLeg(-1);
 
   mangaFinish(root);
-  const ui = finalizeCompanionRoot(root, color, 3.3, 1.52, 1.03);
+  const ui = finalizeCompanionRoot(root, color, 3.3, 1.52, 0);
+  addNeonDiffuseOutlines(root, 0x1cf2ff, 1.045);
   let stompT = 0;
+  let idleT = 0;
   let moveBlend = 0;
   let sprintBlend = 0;
 
@@ -1334,56 +1429,98 @@ function buildGolem(color: number): CompanionModel {
     hpFill: ui.hpFill,
     hpBarY: 3.3,
     update(dt, o) {
-      moveBlend = damp(moveBlend, o.moving, 8.5, dt);
-      sprintBlend = damp(sprintBlend, (o.sprinting ?? 0) * o.moving, 7.5, dt);
-      // Natural bipedal run/walk cadence proportional to ground speed
-      const cadence = 1.6 + moveBlend * (1.25 + Math.min(o.speed, 11) * 0.48);
+      moveBlend = damp(moveBlend, o.moving, 9.5, dt);
+      sprintBlend = damp(sprintBlend, (o.sprinting ?? 0) * o.moving, 8.5, dt);
+      const speedNorm = THREE.MathUtils.clamp(o.speed / 8.5, 0, 1.45);
+      const runBlend = THREE.MathUtils.clamp(sprintBlend + Math.max(0, speedNorm - 0.55) * 0.65 * moveBlend, 0, 1);
+
+      // Fast, athletic bipedal leg turnover when running; independent calm breath clock when idle
+      const cadence = (6.4 + speedNorm * 4.4 + runBlend * 3.8) * moveBlend;
       stompT += dt * cadence;
+      idleT += dt * 1.9;
+      const breath = Math.sin(idleT);
 
       const windup = o.state === 'windup';
       const strike = o.state === 'strike';
       const style = (o.attackStyle ?? 0) % 4;
       const p = THREE.MathUtils.clamp(o.attackProg ?? 0.5, 0, 1);
 
-      // Clean, natural running/walking leg stride (no flailing)
-      const strideAmp = (0.46 + sprintBlend * 0.34) * moveBlend;
-      const kneeAmp = (0.52 + sprintBlend * 0.42) * moveBlend;
+      // ---- Professional bipedal run/walk leg kinematics (contact -> recoil -> push-off -> high-knee swing)
       const phL = stompT, phR = stompT + Math.PI;
-      const walkHipL = Math.sin(phL) * strideAmp;
-      const walkHipR = Math.sin(phR) * strideAmp;
-      const walkKneeL = 0.16 * (1 - moveBlend) + Math.max(0, -Math.cos(phL)) * kneeAmp;
-      const walkKneeR = 0.16 * (1 - moveBlend) + Math.max(0, -Math.cos(phR)) * kneeAmp;
-      const walkAnkleL = -walkHipL * 0.50 - walkKneeL * 0.42;
-      const walkAnkleR = -walkHipR * 0.50 - walkKneeR * 0.42;
+      const strideAmp = (0.56 + runBlend * 0.36) * moveBlend;
+      const evalLeg = (ph: number, sx: number) => {
+        const s = Math.sin(ph), s2 = Math.sin(2 * ph);
+        // Asymmetric stride: snappy forward whip + grounded powerful push-off
+        const hipX = (s - 0.16 * s2) * strideAmp - 0.08 * runBlend * moveBlend;
+        // High-knee recovery tuck during swing + muscular knee cushion on impact
+        const swingTuck = Math.pow(Math.max(0, -Math.cos(ph - 0.22)), 1.35) * (0.72 + runBlend * 0.56);
+        const stanceRecoil = Math.pow(Math.max(0, Math.cos(ph + 0.35)), 2.0) * (0.20 + runBlend * 0.18);
+        const kneeX = 0.14 * (1 - moveBlend) + (0.08 + swingTuck + stanceRecoil) * moveBlend;
+        // Ankle plantarflexes on toe-off and dorsiflexes to clear the ground during forward swing
+        const toeOff = Math.pow(Math.max(0, s), 1.6) * (0.26 + runBlend * 0.18);
+        const dorsiflex = Math.max(0, -s) * 0.16;
+        const ankleX = (-hipX * 0.42 - kneeX * 0.32 + toeOff - dorsiflex) * moveBlend;
+        // Subtle natural hip abduction so armoured thighs clear the pelvis cleanly
+        const hipZ = sx * (0.045 + Math.max(0, -s) * (0.045 + runBlend * 0.035) * moveBlend);
+        return { hipX, hipZ, kneeX, ankleX };
+      };
+      const lLeg = evalLeg(phL, 1);
+      const rLeg = evalLeg(phR, -1);
 
-      // Grounded natural run posture: clean forward lean, minimal side wobble, ZERO arm flapping!
-      let hipsY = 0.96 + Math.abs(Math.sin(stompT)) * (0.065 + sprintBlend * 0.065) * moveBlend + Math.sin(stompT * 1.1) * 0.015 * (1 - moveBlend);
-      let hipsX = -Math.sin(stompT) * 0.022 * moveBlend;
-      let hipsRoll = Math.sin(stompT) * 0.022 * moveBlend + THREE.MathUtils.clamp(-(o.turnRate ?? 0) * 0.035, -0.10, 0.10);
-      let hipsPitch = 0.08 + 0.06 * moveBlend + 0.14 * sprintBlend;
+      // ---- Core weight, double-frequency stride bounce, contrapposto spine torsion & turn banking
+      const bounce = -Math.cos(2 * stompT - 0.28);
+      const bank = THREE.MathUtils.clamp(-(o.turnRate ?? 0) * 0.055, -0.18, 0.18);
+      let hipsY = 0.96 + (bounce * (0.068 + runBlend * 0.055) - 0.035 * runBlend) * moveBlend + breath * 0.022 * (1 - moveBlend);
+      let hipsX = -Math.sin(stompT) * (0.032 + runBlend * 0.018) * moveBlend;
+      let hipsYaw = -Math.sin(stompT) * (0.11 + runBlend * 0.07) * moveBlend;
+      let hipsRoll = Math.sin(stompT) * (0.042 + runBlend * 0.028) * moveBlend + bank * 0.65;
+      let hipsPitch = 0.06 + (0.08 + 0.14 * runBlend) * moveBlend;
 
-      let waistYaw = Math.sin(stompT) * (0.10 + sprintBlend * 0.08) * moveBlend;
-      let waistPitch = 0.06 + 0.08 * sprintBlend;
-      let chestYaw = Math.sin(stompT) * (0.12 + sprintBlend * 0.10) * moveBlend;
-      let chestPitch = 0.08 + 0.10 * sprintBlend + Math.sin(stompT * 1.1) * 0.018 * (1 - moveBlend);
+      let waistYaw = Math.sin(stompT - 0.14) * (0.14 + runBlend * 0.10) * moveBlend;
+      let waistPitch = 0.04 + (0.06 + 0.09 * runBlend) * moveBlend;
+      let chestYaw = Math.sin(stompT - 0.24) * (0.18 + runBlend * 0.14) * moveBlend;
+      let chestPitch = 0.05 + (0.07 + 0.11 * runBlend) * moveBlend + bounce * 0.028 * moveBlend + breath * 0.026 * (1 - moveBlend);
+      let chestRoll = -Math.sin(stompT - 0.16) * (0.035 + runBlend * 0.022) * moveBlend + bank * 0.45;
 
-      // Natural forward-back arm pump tucked neatly at the sides (armLZ/armRZ stay small & constant!)
-      let clavLY = 0, clavRY = 0, clavLZ = 0, clavRZ = 0;
-      const armPump = 0.62 + sprintBlend * 0.28;
-      let armLX = -walkHipL * armPump - 0.10 - sprintBlend * 0.18;
-      let armRX = -walkHipR * armPump - 0.10 - sprintBlend * 0.18;
-      let armLZ = 0.06, armRZ = -0.06;
-      let foreLX = -0.34 - sprintBlend * 0.58 - Math.max(0, -walkHipL) * 0.25;
-      let foreRX = -0.34 - sprintBlend * 0.58 - Math.max(0, -walkHipR) * 0.25;
-      let wristLX = 0, wristRX = 0;
-      let fingerCurlL = 0.42 + sprintBlend * 0.45, fingerCurlR = 0.42 + sprintBlend * 0.45;
-      let legHipL = walkHipL - 0.08 * (1 - moveBlend), legHipR = walkHipR - 0.08 * (1 - moveBlend);
-      let legKneeL = walkKneeL, legKneeR = walkKneeR;
-      let legAnkleL = walkAnkleL, legAnkleR = walkAnkleR;
-      let jawOpen = 0.02;
+      // ---- Athletic arm drive with shoulder-girdle follow-through, cross-body arc & elbow lag
+      const armDriveL = -Math.sin(phL - 0.12) - 0.14 * Math.sin(2 * (phL - 0.12));
+      const armDriveR = -Math.sin(phR - 0.12) - 0.14 * Math.sin(2 * (phR - 0.12));
+      const fwdL = Math.max(0, -armDriveL), backL = Math.max(0, armDriveL);
+      const fwdR = Math.max(0, -armDriveR), backR = Math.max(0, armDriveR);
+      const armAmp = (0.68 + runBlend * 0.44) * moveBlend;
+
+      let clavLY = fwdL * (0.045 + runBlend * 0.035) * moveBlend + breath * 0.022 * (1 - moveBlend);
+      let clavRY = fwdR * (0.045 + runBlend * 0.035) * moveBlend + breath * 0.022 * (1 - moveBlend);
+      let clavLZ = (0.035 + fwdL * 0.075 - backL * 0.045) * moveBlend + breath * 0.02 * (1 - moveBlend);
+      let clavRZ = -(0.035 + fwdR * 0.075 - backR * 0.045) * moveBlend - breath * 0.02 * (1 - moveBlend);
+      let clavLYaw = -armDriveL * (0.10 + runBlend * 0.07) * moveBlend;
+      let clavRYaw = armDriveR * (0.10 + runBlend * 0.07) * moveBlend;
+
+      let armLX = armDriveL * armAmp - (0.10 + runBlend * 0.22) * moveBlend - 0.06 * (1 - moveBlend);
+      let armRX = armDriveR * armAmp - (0.10 + runBlend * 0.22) * moveBlend - 0.06 * (1 - moveBlend);
+      let armLY = -(0.12 + fwdL * (0.22 + runBlend * 0.10)) * moveBlend - 0.06 * (1 - moveBlend);
+      let armRY = (0.12 + fwdR * (0.22 + runBlend * 0.10)) * moveBlend + 0.06 * (1 - moveBlend);
+      let armLZ = (0.09 + backL * 0.055 - fwdL * 0.03) * moveBlend + 0.08 * (1 - moveBlend);
+      let armRZ = -(0.09 + backR * 0.055 - fwdR * 0.03) * moveBlend - 0.08 * (1 - moveBlend);
+
+      // Forearm bends tightly on forward drive and opens with delayed momentum on backswing
+      const foreLagL = Math.sin(phL - 0.36);
+      const foreLagR = Math.sin(phR - 0.36);
+      let foreLX = -0.32 * (1 - moveBlend) + (-0.52 - runBlend * 0.62 - Math.max(0, foreLagL) * (0.36 + runBlend * 0.22) + Math.max(0, -foreLagL) * 0.16) * moveBlend;
+      let foreRX = -0.32 * (1 - moveBlend) + (-0.52 - runBlend * 0.62 - Math.max(0, foreLagR) * (0.36 + runBlend * 0.22) + Math.max(0, -foreLagR) * 0.16) * moveBlend;
+      let wristLX = Math.sin(phL - 0.55) * (0.12 + runBlend * 0.08) * moveBlend;
+      let wristRX = Math.sin(phR - 0.55) * (0.12 + runBlend * 0.08) * moveBlend;
+      let fingerCurlL = 0.45 + runBlend * 0.55, fingerCurlR = 0.45 + runBlend * 0.55;
+
+      let legHipL = lLeg.hipX - 0.06 * (1 - moveBlend), legHipR = rLeg.hipX - 0.06 * (1 - moveBlend);
+      let legHipZL = lLeg.hipZ, legHipZR = rLeg.hipZ;
+      let legKneeL = lLeg.kneeX, legKneeR = rLeg.kneeX;
+      let legAnkleL = lLeg.ankleX, legAnkleR = rLeg.ankleX;
+      let jawOpen = 0.02 + Math.max(0, breath) * 0.015 * (1 - moveBlend);
 
       if (windup) {
         const e = easeOutCubic(p);
+        hipsYaw = 0; chestRoll = 0; clavLYaw = 0; clavRYaw = 0; armLY = 0; armRY = 0; legHipZL = 0.05; legHipZR = -0.05;
         fingerCurlL = 1.25; fingerCurlR = 1.25; jawOpen = 0.24 * e;
         if (style === 0) {
           // Move 0: Right Heavy Haymaker coil
@@ -1423,6 +1560,7 @@ function buildGolem(color: number): CompanionModel {
         }
       } else if (strike) {
         const snap = p < 0.36 ? easeOutCubic(p / 0.36) : 1 - 0.20 * easeInOutSine((p - 0.36) / 0.64);
+        hipsYaw = 0; chestRoll = 0; clavLYaw = 0; clavRYaw = 0; armLY = 0; armRY = 0; legHipZL = 0.05; legHipZR = -0.05;
         fingerCurlL = 1.32; fingerCurlR = 1.32; jawOpen = 0.32 * (1 - p * 0.6);
         if (style === 0) {
           hipsY = 0.96 - 0.08 * snap; hipsRoll = 0.20 * snap; hipsPitch = 0.18 * snap;
@@ -1457,11 +1595,13 @@ function buildGolem(color: number): CompanionModel {
         }
       }
 
-      const kBody = strike ? 24 : windup ? 16 : 11;
-      const kArm = strike ? 28 : windup ? 17 : 12;
+      const kBody = strike ? 24 : windup ? 16 : (12 + moveBlend * (6 + runBlend * 5));
+      const kArm = strike ? 28 : windup ? 17 : (13 + moveBlend * (7 + runBlend * 6));
+      const kLeg = strike ? 24 : windup ? 16 : (13 + moveBlend * (8 + runBlend * 7));
 
       hips.position.y = damp(hips.position.y, hipsY, kBody, dt);
-      hips.position.x = damp(hips.position.x, hipsX, 11, dt);
+      hips.position.x = damp(hips.position.x, hipsX, kBody, dt);
+      hips.rotation.y = damp(hips.rotation.y, hipsYaw, kBody, dt);
       hips.rotation.z = damp(hips.rotation.z, hipsRoll, kBody, dt);
       hips.rotation.x = damp(hips.rotation.x, hipsPitch, kBody, dt);
 
@@ -1469,42 +1609,52 @@ function buildGolem(color: number): CompanionModel {
       waist.rotation.x = damp(waist.rotation.x, waistPitch, kBody, dt);
       chest.rotation.y = damp(chest.rotation.y, chestYaw, kBody, dt);
       chest.rotation.x = damp(chest.rotation.x, chestPitch, kBody, dt);
+      chest.rotation.z = damp(chest.rotation.z, chestRoll, kBody, dt);
 
       armL.clavicle.position.y = damp(armL.clavicle.position.y, 0.74 + clavLY, kArm, dt);
       armR.clavicle.position.y = damp(armR.clavicle.position.y, 0.74 + clavRY, kArm, dt);
       armL.clavicle.rotation.z = damp(armL.clavicle.rotation.z, clavLZ, kArm, dt);
       armR.clavicle.rotation.z = damp(armR.clavicle.rotation.z, clavRZ, kArm, dt);
+      armL.clavicle.rotation.y = damp(armL.clavicle.rotation.y, clavLYaw, kArm, dt);
+      armR.clavicle.rotation.y = damp(armR.clavicle.rotation.y, clavRYaw, kArm, dt);
 
       armL.upper.rotation.x = damp(armL.upper.rotation.x, armLX, kArm, dt);
+      armL.upper.rotation.y = damp(armL.upper.rotation.y, armLY, kArm, dt);
       armL.upper.rotation.z = damp(armL.upper.rotation.z, armLZ, kArm, dt);
       armL.fore.rotation.x = damp(armL.fore.rotation.x, foreLX, kArm, dt);
       armL.wrist.rotation.x = damp(armL.wrist.rotation.x, wristLX, kArm, dt);
-      armL.fingers.rotation.x = damp(armL.fingers.rotation.x, -fingerCurlL, 14, dt);
+      armL.fingers.rotation.x = damp(armL.fingers.rotation.x, -fingerCurlL, 15, dt);
 
       armR.upper.rotation.x = damp(armR.upper.rotation.x, armRX, kArm, dt);
+      armR.upper.rotation.y = damp(armR.upper.rotation.y, armRY, kArm, dt);
       armR.upper.rotation.z = damp(armR.upper.rotation.z, armRZ, kArm, dt);
       armR.fore.rotation.x = damp(armR.fore.rotation.x, foreRX, kArm, dt);
       armR.wrist.rotation.x = damp(armR.wrist.rotation.x, wristRX, kArm, dt);
-      armR.fingers.rotation.x = damp(armR.fingers.rotation.x, -fingerCurlR, 14, dt);
+      armR.fingers.rotation.x = damp(armR.fingers.rotation.x, -fingerCurlR, 15, dt);
 
-      legL.hip.rotation.x = damp(legL.hip.rotation.x, legHipL, kBody, dt);
-      legL.shin.rotation.x = damp(legL.shin.rotation.x, legKneeL, kBody, dt);
-      legL.ankle.rotation.x = damp(legL.ankle.rotation.x, legAnkleL, kBody, dt);
+      legL.hip.rotation.x = damp(legL.hip.rotation.x, legHipL, kLeg, dt);
+      legL.hip.rotation.z = damp(legL.hip.rotation.z, legHipZL, kLeg, dt);
+      legL.shin.rotation.x = damp(legL.shin.rotation.x, legKneeL, kLeg, dt);
+      legL.ankle.rotation.x = damp(legL.ankle.rotation.x, legAnkleL, kLeg, dt);
 
-      legR.hip.rotation.x = damp(legR.hip.rotation.x, legHipR, kBody, dt);
-      legR.shin.rotation.x = damp(legR.shin.rotation.x, legKneeR, kBody, dt);
-      legR.ankle.rotation.x = damp(legR.ankle.rotation.x, legAnkleR, kBody, dt);
+      legR.hip.rotation.x = damp(legR.hip.rotation.x, legHipR, kLeg, dt);
+      legR.hip.rotation.z = damp(legR.hip.rotation.z, legHipZR, kLeg, dt);
+      legR.shin.rotation.x = damp(legR.shin.rotation.x, legKneeR, kLeg, dt);
+      legR.ankle.rotation.x = damp(legR.ankle.rotation.x, legAnkleR, kLeg, dt);
 
-      // Head counters hunched torso pitch & swing twist to glare straight ahead!
-      const totalTwist = waist.rotation.y + chest.rotation.y;
+      // Head counters hunched torso pitch & swing twist and looks into turns!
+      const totalTwist = hips.rotation.y + waist.rotation.y + chest.rotation.y;
       const totalPitch = hips.rotation.x + waist.rotation.x + chest.rotation.x;
-      neck.rotation.y = damp(neck.rotation.y, -totalTwist * 0.45, 13, dt);
-      head.rotation.y = damp(head.rotation.y, -totalTwist * 0.35 + Math.sin(stompT * 0.35) * 0.05 * (1 - moveBlend), 13, dt);
-      head.rotation.x = damp(head.rotation.x, -totalPitch * 0.72, 12, dt);
+      const turnLook = THREE.MathUtils.clamp((o.turnRate ?? 0) * 0.08, -0.28, 0.28);
+      neck.rotation.y = damp(neck.rotation.y, -totalTwist * 0.48 + turnLook * 0.45, 14, dt);
+      head.rotation.y = damp(head.rotation.y, -totalTwist * 0.40 + turnLook * 0.55 + Math.sin(idleT * 0.45) * 0.09 * (1 - moveBlend), 14, dt);
+      head.rotation.x = damp(head.rotation.x, -totalPitch * 0.76 + bounce * 0.025 * moveBlend, 13, dt);
       jaw.rotation.x = damp(jaw.rotation.x, jawOpen * 0.4, 14, dt);
-      // the loincloth trails the stride
-      loin.rotation.x = damp(loin.rotation.x, -Math.max(legHipL, legHipR) * 0.6 - moveBlend * 0.15, 9, dt);
-      loinBack.rotation.x = damp(loinBack.rotation.x, Math.min(legHipL, legHipR) * 0.5 + moveBlend * 0.2, 9, dt);
+      // Loincloth trails the stride with dynamic kick and lateral sway
+      loin.rotation.x = damp(loin.rotation.x, -Math.max(legHipL, legHipR) * 0.65 - moveBlend * (0.18 + runBlend * 0.16), 11, dt);
+      loin.rotation.z = damp(loin.rotation.z, -hips.rotation.y * 0.55, 10, dt);
+      loinBack.rotation.x = damp(loinBack.rotation.x, Math.min(legHipL, legHipR) * 0.55 + moveBlend * (0.22 + runBlend * 0.20), 11, dt);
+      loinBack.rotation.z = damp(loinBack.rotation.z, hips.rotation.y * 0.55, 10, dt);
     },
     setFlash(v) {
       for (const m of [stoneMat, darkRockMat, clothMat]) m.emissive.setScalar(v);
