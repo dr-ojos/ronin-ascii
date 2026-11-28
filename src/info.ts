@@ -23,7 +23,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Orbe elemental a distancia (3 cargas)', 'Ñ'],
     ['Cambiar elemento (fuego/rayo/agua/viento)', '⇧Ñ'],
     ['Beber poción de curación', 'X'],
-    ['Concentrar Ki (mantener) · liberarlo: poder ×3 durante 6 s', 'Z'],
+    ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
     ['Invocar o llamar a tu(s) compañero(s) (2 en nv. 50)', 'R'],
     ['Cambiar de compañero', '⇧R']
   ]],

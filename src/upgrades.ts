@@ -18,7 +18,7 @@ export const lvl = (id: UpgradeId) => state.upgrades[id] || 0;
 export const roman = (n: number) => ['', 'I', 'II', 'III', 'IV'][n] || String(n);
 
 /** Ki unleashed (ki.ts): every attack hits this many times harder */
-export const KI_POWER = 3;
+export const KI_POWER = 2;
 export const dmgMult = () => (1 + 0.4 * lvl('filo')) * statDmg() * (state.kiT > 0 ? KI_POWER : 1);
 export const hurtMult = () => (1 - 0.15 * lvl('ofuda')) * armorGuard() * (1 - cls().guard) * statHurt();
 export const dashCdMult = () => Math.pow(0.8, lvl('viento')) * armorDash() * statDash() * (cls().dash ?? 1);

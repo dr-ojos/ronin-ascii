@@ -49,7 +49,7 @@ export const state = {
   // companion / summon system (R to summon, SHIFT+R to cycle owned companions; 2nd slot unlocks at level 50)
   companion: null as CompanionId | null, companion2: null as CompanionId | null,
   ownedCompanions: [] as CompanionId[], companionCharge: 1, companionCharge2: 1,
-  // healing potions (X, potion.ts) and Ki (Z, ki.ts): ki 0..1 fills in combat or by focusing; kiT = seconds of power ×3 left
+  // healing potions (X, potion.ts) and Ki (Z, ki.ts): ki 0..1 fills in combat or by focusing; kiT = seconds of power ×2 left
   potions: 3, ki: 0, kiT: 0, kiCharging: false,
   // feel
   shake: 0, hitStop: 0, time: 0,
