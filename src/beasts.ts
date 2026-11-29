@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { M } from './materials';
 import { mangaFinish } from './manga-art';
-import { crystalBladeGeo, crystalLoft, crystalShardGeo, earGeo, furLockGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
+import { createCrystalMaterial, crystalBladeGeo, crystalLoft, crystalShardGeo, crystalTimeUniform, earGeo, furLockGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
 import type { EnemyModel } from './types';
 
 type Species = 'wolf' | 'bear' | 'boar' | 'spider' | 'scorpion';
@@ -159,55 +159,72 @@ const boarGeo = {
 };
 
 const scorpionGeo = {
-  // Low, broad, hexagonal jewel-cut cephalothorax + segmented mesosoma
+  // Broad, low, menacing hexagonal prosoma + tapered mesosoma under-carapace
   carapace: crystalLoft([
-    { z: -0.64, y: 0.44, rx: 0.14, ryTop: 0.11, ryBot: 0.08, topPinch: 0.25, shadeTop: 0.92, shadeSide: 1.05, shadeBot: 0.78 },
-    { z: -0.38, y: 0.45, rx: 0.28, ryTop: 0.17, ryBot: 0.11, topPinch: 0.22, square: 0.18, shadeTop: 1.00, shadeSide: 1.10, shadeBot: 0.80 },
-    { z: -0.06, y: 0.46, rx: 0.36, ryTop: 0.20, ryBot: 0.13, topPinch: 0.20, square: 0.24, shadeTop: 1.05, shadeSide: 1.12, shadeBot: 0.82 },
-    { z:  0.26, y: 0.45, rx: 0.34, ryTop: 0.18, ryBot: 0.12, topPinch: 0.28, square: 0.22, shadeTop: 1.02, shadeSide: 1.10, shadeBot: 0.82 },
-    { z:  0.50, y: 0.42, rx: 0.20, ryTop: 0.11, ryBot: 0.08, shadeTop: 1.08, shadeSide: 1.12, shadeBot: 0.86 }
+    { z: -0.74, y: 0.40, rx: 0.14, ryTop: 0.11, ryBot: 0.08, topPinch: 0.25, shadeTop: 0.85, shadeSide: 0.96, shadeBot: 0.72 },
+    { z: -0.46, y: 0.42, rx: 0.30, ryTop: 0.17, ryBot: 0.11, topPinch: 0.22, square: 0.20, shadeTop: 0.94, shadeSide: 1.04, shadeBot: 0.76 },
+    { z: -0.10, y: 0.44, rx: 0.41, ryTop: 0.21, ryBot: 0.13, topPinch: 0.18, square: 0.28, shadeTop: 1.00, shadeSide: 1.08, shadeBot: 0.78 },
+    { z:  0.26, y: 0.43, rx: 0.39, ryTop: 0.19, ryBot: 0.12, topPinch: 0.26, square: 0.26, shadeTop: 1.02, shadeSide: 1.08, shadeBot: 0.80 },
+    { z:  0.52, y: 0.39, rx: 0.24, ryTop: 0.12, ryBot: 0.08, topPinch: 0.32, shadeTop: 1.06, shadeSide: 1.10, shadeBot: 0.84 }
+  ], 8),
+  // Inner bioluminescent crystal energy core peeking between dorsal armor plates
+  energyCore: crystalLoft([
+    { z: -0.58, y: 0.48, rx: 0.12, ryTop: 0.09, ryBot: 0.04 },
+    { z: -0.12, y: 0.54, rx: 0.25, ryTop: 0.14, ryBot: 0.06 },
+    { z:  0.34, y: 0.51, rx: 0.20, ryTop: 0.11, ryBot: 0.05 }
   ], 6),
-  // Overlapping translucent dorsal crystal armor plates
+  // Sculpted overlapping beveled dorsal tergite armor plates
   plate: crystalLoft([
-    { z: -0.10, y: 0.00, rx: 0.26, ryTop: 0.085, ryBot: 0.02, topPinch: 0.40 },
-    { z:  0.00, y: 0.02, rx: 0.32, ryTop: 0.095, ryBot: 0.02, topPinch: 0.35 },
-    { z:  0.10, y: 0.00, rx: 0.24, ryTop: 0.060, ryBot: 0.015, topPinch: 0.30 }
+    { z: -0.09, y: 0.00, rx: 0.30, ryTop: 0.095, ryBot: 0.02, topPinch: 0.42, square: 0.22 },
+    { z:  0.00, y: 0.025, rx: 0.38, ryTop: 0.11, ryBot: 0.02, topPinch: 0.36, square: 0.25 },
+    { z:  0.09, y: 0.00, rx: 0.28, ryTop: 0.065, ryBot: 0.015, topPinch: 0.32 }
+  ], 8),
+  // Front ocular brow shield & articulated chelicerae mandibles
+  brow: crystalLoft([
+    { z: 0.00, y: 0.00, rx: 0.18, ryTop: 0.075, ryBot: 0.02, topPinch: 0.35 },
+    { z: 0.12, y: -0.01, rx: 0.14, ryTop: 0.055, ryBot: 0.015, topPinch: 0.40 }
   ], 6),
-  dorsalSpike: crystalShardGeo(0.26, 0.052, 5),
-  sideSpike: crystalShardGeo(0.18, 0.036, 5),
-  // Articulated tail segment (extends from z=0 to z=-0.25)
+  chelicera: crystalBladeGeo([[0, 0, 0], [0.02, -0.02, 0.09], [-0.02, -0.04, 0.16]], 0.036, 0.006, 5, 6),
+  dorsalSpike: crystalShardGeo(0.32, 0.056, 6),
+  sideSpike: crystalShardGeo(0.22, 0.040, 5),
+  // 6-segment armored metasoma (tail) segment with beveled dorsal keel
   tailSeg: crystalLoft([
-    { z:  0.02, y: 0, rx: 0.082, ryTop: 0.072, ryBot: 0.065, topPinch: 0.30 },
-    { z: -0.12, y: 0, rx: 0.096, ryTop: 0.084, ryBot: 0.072, topPinch: 0.35 },
-    { z: -0.25, y: 0, rx: 0.072, ryTop: 0.064, ryBot: 0.056, topPinch: 0.25 }
+    { z:  0.03, y: 0, rx: 0.092, ryTop: 0.082, ryBot: 0.070, topPinch: 0.35, square: 0.18 },
+    { z: -0.11, y: 0.01, rx: 0.108, ryTop: 0.095, ryBot: 0.078, topPinch: 0.42, square: 0.22 },
+    { z: -0.25, y: 0, rx: 0.080, ryTop: 0.070, ryBot: 0.060, topPinch: 0.30 }
   ], 6),
-  tailSpike: crystalShardGeo(0.15, 0.028, 5),
-  // Venom bulb (telson) & curved crystal stinger (aculeus)
+  tailSpike: crystalShardGeo(0.18, 0.032, 5),
+  // Faceted teardrop Venom Bulb (telson) & wicked long curved crystal stinger (aculeus)
   telson: crystalLoft([
-    { z:  0.02, y: 0, rx: 0.068, ryTop: 0.064, ryBot: 0.060 },
-    { z: -0.10, y: 0.01, rx: 0.118, ryTop: 0.108, ryBot: 0.092, topPinch: 0.20 },
-    { z: -0.22, y: -0.01, rx: 0.052, ryTop: 0.048, ryBot: 0.042 }
-  ], 6),
-  stinger: crystalBladeGeo([[0, 0, 0], [0, 0.04, -0.12], [0, 0.15, -0.22], [0, 0.29, -0.24]], 0.042, 0.004, 5, 10),
-  // Pedipalp (pincer arm + huge faceted crusher palm + outer/inner serrated crystal blades)
+    { z:  0.02, y: 0, rx: 0.078, ryTop: 0.074, ryBot: 0.066 },
+    { z: -0.11, y: 0.015, rx: 0.138, ryTop: 0.126, ryBot: 0.102, topPinch: 0.22 },
+    { z: -0.25, y: -0.01, rx: 0.062, ryTop: 0.056, ryBot: 0.048 }
+  ], 8),
+  stinger: crystalBladeGeo([[0, 0, 0], [0, 0.05, -0.15], [0, 0.20, -0.29], [0, 0.39, -0.31], [0, 0.48, -0.22]], 0.052, 0.004, 6, 12),
+  // Massive 3-jointed crusher pedipalps (muscular arm + huge beveled manus + serrated crystal claws)
   armSeg: crystalLoft([
-    { z: 0.00, y: 0, rx: 0.070, ryTop: 0.065, ryBot: 0.060 },
-    { z: 0.16, y: 0, rx: 0.090, ryTop: 0.082, ryBot: 0.072 },
-    { z: 0.32, y: 0, rx: 0.072, ryTop: 0.066, ryBot: 0.058 }
+    { z: 0.00, y: 0, rx: 0.082, ryTop: 0.074, ryBot: 0.066, square: 0.18 },
+    { z: 0.17, y: 0, rx: 0.106, ryTop: 0.092, ryBot: 0.080, square: 0.24 },
+    { z: 0.34, y: 0, rx: 0.082, ryTop: 0.074, ryBot: 0.064 }
   ], 6),
   pincerPalm: crystalLoft([
-    { z: 0.00, y: 0, rx: 0.095, ryTop: 0.085, ryBot: 0.075 },
-    { z: 0.15, y: 0, rx: 0.165, ryTop: 0.125, ryBot: 0.105, square: 0.25 },
-    { z: 0.30, y: 0, rx: 0.125, ryTop: 0.095, ryBot: 0.080 }
-  ], 6),
-  clawOuterL: crystalBladeGeo([[0, 0, 0], [0.06, 0.01, 0.14], [0.04, 0.01, 0.29], [-0.06, 0.0, 0.40]], 0.058, 0.006, 5, 9),
-  clawOuterR: crystalBladeGeo([[0, 0, 0], [-0.06, 0.01, 0.14], [-0.04, 0.01, 0.29], [0.06, 0.0, 0.40]], 0.058, 0.006, 5, 9),
-  clawInnerL: crystalBladeGeo([[0, 0, 0], [-0.03, 0.0, 0.12], [-0.01, 0.0, 0.25], [0.07, 0.0, 0.34]], 0.044, 0.005, 5, 8),
-  clawInnerR: crystalBladeGeo([[0, 0, 0], [0.03, 0.0, 0.12], [0.01, 0.0, 0.25], [-0.07, 0.0, 0.34]], 0.044, 0.005, 5, 8),
-  // Faceted arachnid crystal leg segments
-  legFemur: crystalShardGeo(0.38, 0.046, 5),
-  legKnee: withWhiteColors(new THREE.OctahedronGeometry(0.045, 0)),
-  legTibia: crystalShardGeo(0.72, 0.040, 5)
+    { z: 0.00, y: 0, rx: 0.115, ryTop: 0.098, ryBot: 0.085, square: 0.22 },
+    { z: 0.16, y: 0.01, rx: 0.205, ryTop: 0.145, ryBot: 0.118, square: 0.32, topPinch: 0.22 },
+    { z: 0.34, y: 0, rx: 0.148, ryTop: 0.108, ryBot: 0.090 }
+  ], 8),
+  clawOuterL: crystalBladeGeo([[0, 0, 0], [0.08, 0.01, 0.16], [0.06, 0.01, 0.34], [-0.07, 0.0, 0.48]], 0.070, 0.007, 6, 10),
+  clawOuterR: crystalBladeGeo([[0, 0, 0], [-0.08, 0.01, 0.16], [-0.06, 0.01, 0.34], [0.07, 0.0, 0.48]], 0.070, 0.007, 6, 10),
+  clawInnerL: crystalBladeGeo([[0, 0, 0], [-0.04, 0.0, 0.14], [-0.01, 0.0, 0.29], [0.09, 0.0, 0.40]], 0.052, 0.006, 6, 9),
+  clawInnerR: crystalBladeGeo([[0, 0, 0], [0.04, 0.0, 0.14], [0.01, 0.0, 0.29], [-0.09, 0.0, 0.40]], 0.052, 0.006, 6, 9),
+  clawTooth: crystalShardGeo(0.085, 0.020, 4),
+  // Pro 3-segment sculpted arachnid crystal legs (femur -> knee+tibia -> tarsus claw foot)
+  legFemurR: crystalBladeGeo([[0, 0, 0], [0.16, 0.14, 0], [0.34, 0.24, 0], [0.46, 0.24, 0]], 0.064, 0.042, 6, 7),
+  legFemurL: crystalBladeGeo([[0, 0, 0], [-0.16, 0.14, 0], [-0.34, 0.24, 0], [-0.46, 0.24, 0]], 0.064, 0.042, 6, 7),
+  legKnee: withWhiteColors(new THREE.OctahedronGeometry(0.058, 0)),
+  legTibiaR: crystalBladeGeo([[0, 0, 0], [0.10, -0.14, 0], [0.18, -0.34, 0], [0.22, -0.46, 0]], 0.046, 0.028, 6, 7),
+  legTibiaL: crystalBladeGeo([[0, 0, 0], [-0.10, -0.14, 0], [-0.18, -0.34, 0], [-0.22, -0.46, 0]], 0.046, 0.028, 6, 7),
+  legTarsusR: crystalBladeGeo([[0, 0, 0], [0.07, -0.11, 0], [0.14, -0.22, 0]], 0.028, 0.006, 5, 5),
+  legTarsusL: crystalBladeGeo([[0, 0, 0], [-0.07, -0.11, 0], [-0.14, -0.22, 0]], 0.028, 0.006, 5, 5)
 };
 
 // Sculpted Jorogumo / Tsuchigumo giant silk spider geometry
@@ -266,6 +283,7 @@ const spiderGeo = {
 interface LegRig {
   joint: THREE.Group;
   lower?: THREE.Group;
+  foot?: THREE.Group;
   side: number;
   front: boolean;
   phase: number;
@@ -349,11 +367,12 @@ export function createBeast(look: BeastLook): EnemyModel {
   const extraMats: THREE.Material[] = [];
   const flashMats: THREE.MeshStandardMaterial[] = [coat, trim, dark];
   const tailSegs: THREE.Group[] = [];
-  const pincers: { arm: THREE.Group; finger: THREE.Group; side: number }[] = [];
+  const pincers: { arm: THREE.Group; forearm: THREE.Group; finger: THREE.Group; side: number }[] = [];
   const spiderFangs: { g: THREE.Group; side: number }[] = [];
   const spiderPalps: { g: THREE.Group; side: number }[] = [];
   let spiderGlowMat: THREE.MeshStandardMaterial | null = null;
   let crystalGlowMat: THREE.MeshPhysicalMaterial | null = null;
+  let stingerHalo: THREE.Mesh | null = null;
   let crystalBaseEmissive: THREE.Color | null = null;
 
   const ring = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -373,135 +392,171 @@ export function createBeast(look: BeastLook): EnemyModel {
   };
 
   if (scorpion) {
-    // ======================== CRYSTAL SCORPION (Escorpión de Cristal) ========================
+    // ======================== PRO CRYSTAL SCORPION (Escorpión de Cristal) ========================
     const crystalBase = new THREE.Color(look.coat);
-    const crystalCore = new THREE.MeshPhysicalMaterial({
-      color: crystalBase.clone().multiplyScalar(0.72),
-      emissive: crystalBase.clone().multiplyScalar(0.32),
+    // 3-tier prismatic crystal palette: deep obsidian-sapphire armor, iridescent quartz facets, radiant venom core
+    const crystalCore = createCrystalMaterial({
+      color: new THREE.Color(0x0d2038).lerp(crystalBase, 0.35),
+      emissive: crystalBase.clone().multiplyScalar(0.24),
+      rimColor: 0x72f6ff,
+      iridColor: 0xa66eff,
+      emissiveIntensity: 0.45,
       roughness: 0.14,
-      metalness: 0.24,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      flatShading: true,
-      vertexColors: true
+      metalness: 0.34,
+      fresnelPower: 2.2,
+      fresnelGain: 1.05
     });
-    const crystalFacet = new THREE.MeshPhysicalMaterial({
+    const crystalFacet = createCrystalMaterial({
       color: look.trim,
-      emissive: crystalBase.clone().multiplyScalar(0.45),
-      roughness: 0.06,
-      metalness: 0.14,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      emissive: crystalBase.clone().multiplyScalar(0.42),
+      rimColor: 0xd8ffff,
+      iridColor: 0xc280ff,
+      emissiveIntensity: 0.65,
+      roughness: 0.05,
+      metalness: 0.16,
       transparent: true,
-      opacity: 0.78,
-      flatShading: true,
-      vertexColors: true
+      opacity: 0.82,
+      fresnelPower: 2.0,
+      fresnelGain: 1.35
     });
     crystalFacet.userData.noGlyphs = true;
 
-    crystalGlowMat = new THREE.MeshPhysicalMaterial({
-      color: 0xeaffff,
+    crystalGlowMat = createCrystalMaterial({
+      color: 0xf0ffff,
       emissive: crystalBase.clone(),
-      emissiveIntensity: 0.92,
-      roughness: 0.04,
-      metalness: 0.10,
-      clearcoat: 1.0,
-      flatShading: true,
-      vertexColors: true
+      rimColor: 0xffffff,
+      iridColor: 0x62f2ff,
+      emissiveIntensity: 1.25,
+      roughness: 0.03,
+      metalness: 0.12,
+      fresnelPower: 1.8,
+      fresnelGain: 1.5
     });
     crystalGlowMat.userData.noGlyphs = true;
     crystalBaseEmissive = crystalBase.clone();
-    extraMats.push(crystalCore, crystalFacet, crystalGlowMat);
+
+    const stingerHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x7ef8ff, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    stingerHaloMat.userData.noGlyphs = true;
+    extraMats.push(crystalCore, crystalFacet, crystalGlowMat, stingerHaloMat);
     flashMats.push(crystalCore, crystalFacet);
 
-    // Armored faceted crystal body
+    // Armored dark-sapphire obsidian carapace + glowing inner crystal energy core
     addMesh(body, scorpionGeo.carapace, crystalCore);
+    addMesh(body, scorpionGeo.energyCore, crystalGlowMat);
+    addMesh(body, scorpionGeo.brow, crystalFacet, 0, 0.54, 0.36, 0.18, 0, 0);
 
-    // 4 overlapping translucent crystal dorsal armor plates + erupting crystal spine shards
-    for (let i = 0; i < 4; i++) {
-      const t = i / 3;
-      const z = 0.28 - t * 0.72;
-      const s = 1.0 - Math.abs(t - 0.35) * 0.32;
-      const plate = addMesh(body, scorpionGeo.plate, crystalFacet, 0, 0.56 - t * 0.03, z, -0.08, 0, 0);
-      plate.scale.set(s, s, 1.0);
-      const spike = addMesh(body, scorpionGeo.dorsalSpike, i % 2 === 0 ? crystalFacet : crystalGlowMat, 0, 0.61 - t * 0.03, z - 0.02, -0.82 - t * 0.18, 0, 0);
-      spike.scale.setScalar(0.95 - t * 0.18);
+    // 6 overlapping beveled prismatic crystal tergite plates + twin-row dorsal crystal ridge
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const z = 0.34 - t * 0.90;
+      const s = 1.06 - Math.abs(t - 0.38) * 0.42;
+      const plate = addMesh(body, scorpionGeo.plate, i % 2 === 0 ? crystalFacet : crystalCore, 0, 0.56 - t * 0.04, z, -0.09, 0, 0);
+      plate.scale.set(s, s, 0.92);
+      const spike = addMesh(body, scorpionGeo.dorsalSpike, i % 2 === 0 ? crystalGlowMat : crystalFacet, 0, 0.62 - t * 0.04, z - 0.02, -0.78 - t * 0.20, 0, 0);
+      spike.scale.setScalar(1.02 - t * 0.22);
     }
 
-    // Glowing arachnid eye clusters on the front carapace
     for (const side of [-1, 1]) {
-      part(body, SPHERE, eyes, side * 0.055, 0.555, 0.39, 0.026, 0.024, 0.024);
-      part(body, SPHERE, eyes, side * 0.145, 0.505, 0.44, 0.020, 0.018, 0.018);
-      part(body, SPHERE, eyes, side * 0.185, 0.485, 0.40, 0.016, 0.015, 0.015);
-      // Side crystal ridges along the carapace flanks
-      addMesh(body, scorpionGeo.sideSpike, crystalFacet, side * 0.31, 0.50,  0.10, -0.45, side * 0.95, 0);
-      addMesh(body, scorpionGeo.sideSpike, crystalFacet, side * 0.30, 0.49, -0.18, -0.50, side * 1.05, 0);
+      // Median ocular tubercle eyes + 3 lateral jewel eyes
+      part(body, SPHERE, eyes, side * 0.048, 0.575, 0.40, 0.028, 0.026, 0.026);
+      part(body, SPHERE, eyes, side * 0.150, 0.515, 0.46, 0.022, 0.020, 0.020);
+      part(body, SPHERE, eyes, side * 0.195, 0.495, 0.42, 0.018, 0.017, 0.017);
+      // Articulated front crystal chelicerae mandibles
+      addMesh(body, scorpionGeo.chelicera, crystalGlowMat, side * 0.065, 0.43, 0.48, 0.1, side * 0.15, 0);
+      // Side crystal ridges along carapace flanks
+      addMesh(body, scorpionGeo.sideSpike, crystalFacet, side * 0.37, 0.50,  0.14, -0.42, side * 0.98, 0);
+      addMesh(body, scorpionGeo.sideSpike, crystalGlowMat, side * 0.38, 0.49, -0.14, -0.48, side * 1.05, 0);
+      addMesh(body, scorpionGeo.sideSpike, crystalFacet, side * 0.31, 0.47, -0.40, -0.54, side * 1.12, 0);
 
-      // Massive articulated crystal pedipalps (pincers)
+      // Massive 3-jointed articulated crystal crusher pedipalps (pincers)
       const arm = new THREE.Group();
-      arm.position.set(side * 0.22, 0.44, 0.42);
-      arm.rotation.y = side * 0.36;
+      arm.position.set(side * 0.26, 0.44, 0.44);
+      arm.rotation.y = side * 0.42;
       body.add(arm);
-      addMesh(arm, scorpionGeo.armSeg, crystalCore, 0, 0, 0, 0, side * 0.22, 0);
+      addMesh(arm, scorpionGeo.armSeg, crystalCore, 0, 0, 0, 0, side * 0.20, 0);
+      addMesh(arm, scorpionGeo.sideSpike, crystalFacet, side * 0.08, 0.05, 0.16, -0.3, side * 0.9, 0).scale.setScalar(0.75);
 
       const forearm = new THREE.Group();
-      forearm.position.set(side * 0.07, 0.01, 0.30);
-      forearm.rotation.y = -side * 0.56;
+      forearm.position.set(side * 0.08, 0.01, 0.32);
+      forearm.rotation.y = -side * 0.60;
       arm.add(forearm);
       addMesh(forearm, scorpionGeo.armSeg, crystalCore, 0, 0, 0);
-      addMesh(forearm, scorpionGeo.pincerPalm, crystalFacet, 0, 0.01, 0.26);
-      // Outer fixed crystal crusher blade
-      addMesh(forearm, side > 0 ? scorpionGeo.clawOuterL : scorpionGeo.clawOuterR, crystalFacet, side * 0.07, 0.01, 0.52);
+      addMesh(forearm, scorpionGeo.pincerPalm, crystalFacet, 0, 0.01, 0.28);
+      addMesh(forearm, scorpionGeo.dorsalSpike, crystalGlowMat, 0, 0.11, 0.40, -0.65, 0, 0).scale.setScalar(0.68);
+      // Outer fixed crystal crusher blade + serrated inner teeth
+      addMesh(forearm, side > 0 ? scorpionGeo.clawOuterL : scorpionGeo.clawOuterR, crystalFacet, side * 0.08, 0.01, 0.56);
+      addMesh(forearm, scorpionGeo.clawTooth, crystalGlowMat, side * 0.04, 0.01, 0.72, 0, -side * 1.3, 0);
       // Articulated inner movable crystal blade
       const finger = new THREE.Group();
-      finger.position.set(-side * 0.05, 0.01, 0.52);
+      finger.position.set(-side * 0.06, 0.01, 0.56);
       forearm.add(finger);
       addMesh(finger, side > 0 ? scorpionGeo.clawInnerL : scorpionGeo.clawInnerR, crystalGlowMat);
-      pincers.push({ arm, finger, side });
+      addMesh(finger, scorpionGeo.clawTooth, crystalFacet, -side * 0.02, 0.01, 0.18, 0, side * 1.3, 0);
+      pincers.push({ arm, forearm, finger, side });
 
-      // 4 pairs of splayed faceted crystal arachnid legs with articulated knees landing cleanly on y = 0
+      // 4 pairs of pro 3-segment sculpted crystal arachnid legs (femur -> knee/tibia -> tarsus claw)
+      const legLayout: [number, number, number][] = [
+        [ 0.30,  0.52, 0.94],  // pair 1 (front, angled forward)
+        [ 0.10,  0.16, 1.02],  // pair 2 (mid-front)
+        [-0.12, -0.20, 1.08],  // pair 3 (mid-rear)
+        [-0.36, -0.56, 1.15]   // pair 4 (hind, longest bracing leg)
+      ];
       for (let i = 0; i < 4; i++) {
-        const zLeg = 0.28 - i * 0.20;
-        const baseY = -side * (1.5 - i) * 0.32;
-        const rig = addLeg(side * 0.24, 0.44, zLeg, side, i < 2, i * 1.55 + (side > 0 ? 0 : Math.PI), 0, 0, baseY);
-        // Upper crystal femur angling up & out to knee at (side*0.31, +0.20, 0)
-        const femur = addMesh(rig.joint, scorpionGeo.legFemur, crystalCore, 0, 0, 0);
-        femur.rotation.set(0, side * Math.PI / 2, 0);
-        femur.rotateX(-0.56);
-        // Articulated knee group (patella + tapered translucent crystal tibia spear)
+        const [zLeg, yawBase, legScale] = legLayout[i];
+        const baseY = side * yawBase;
+        const rig = addLeg(side * 0.28, 0.43, zLeg, side, i < 2, i * 1.57 + (side > 0 ? 0 : Math.PI), 0, 0, baseY);
+        rig.joint.scale.setScalar(legScale);
+
+        // Segment 1: Beveled arched femur rising up & out to (side*0.46, +0.24, 0)
+        addMesh(rig.joint, side > 0 ? scorpionGeo.legFemurR : scorpionGeo.legFemurL, crystalCore);
+
+        // Segment 2: Articulated patella knee jewel + tapered translucent tibia descending to (side*0.22, -0.46, 0)
         const lower = new THREE.Group();
-        lower.position.set(side * 0.31, 0.20, 0);
+        lower.position.set(side * 0.46, 0.24, 0);
         rig.joint.add(lower);
         rig.lower = lower;
-        addMesh(lower, scorpionGeo.legKnee, crystalFacet, 0, 0, 0, 0.3, 0.4, 0.2);
-        const tibia = addMesh(lower, scorpionGeo.legTibia, crystalFacet, 0, 0, 0);
-        tibia.rotation.set(0, side * Math.PI / 2, 0);
-        tibia.rotateX(1.06);
+        addMesh(lower, scorpionGeo.legKnee, crystalGlowMat, 0, 0, 0, 0.3, 0.4, 0.2);
+        addMesh(lower, side > 0 ? scorpionGeo.legTibiaR : scorpionGeo.legTibiaL, crystalFacet);
+
+        // Segment 3: Articulated tarsus ankle & razor crystal claw foot planting cleanly on ground
+        const foot = new THREE.Group();
+        foot.position.set(side * 0.22, -0.46, 0);
+        lower.add(foot);
+        rig.foot = foot;
+        addMesh(foot, side > 0 ? scorpionGeo.legTarsusR : scorpionGeo.legTarsusL, crystalGlowMat);
       }
     }
 
-    // 5-segment articulated overhead crystal tail + glowing venom bulb & curved stinger
-    tail.position.set(0, 0.48, -0.60);
+    // 6-segment articulated overhead crystal metasoma (tail) + glowing venom telson & long curved stinger
+    tail.position.set(0, 0.46, -0.68);
     let parentSeg: THREE.Object3D = tail;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       const seg = new THREE.Group();
       if (i > 0) seg.position.set(0, 0, -0.23);
-      seg.rotation.x = i === 0 ? 0.68 : 0.46;
+      seg.rotation.x = i === 0 ? 0.58 : 0.42;
       parentSeg.add(seg);
-      const s = 1.0 - i * 0.07;
+      const s = 1.06 - i * 0.075;
       const m = addMesh(seg, scorpionGeo.tailSeg, i % 2 === 0 ? crystalCore : crystalFacet);
       m.scale.setScalar(s);
-      const sp = addMesh(seg, scorpionGeo.tailSpike, crystalGlowMat, 0, 0.065 * s, -0.10, 0.85, 0, 0);
+      // Glowing dorsal crystal spine on every tail segment
+      const sp = addMesh(seg, scorpionGeo.tailSpike, crystalGlowMat, 0, 0.075 * s, -0.10, 0.82, 0, 0);
       sp.scale.setScalar(s);
       tailSegs.push(seg);
       parentSeg = seg;
     }
     const telsonGroup = new THREE.Group();
     telsonGroup.position.set(0, 0, -0.22);
-    telsonGroup.rotation.x = 0.25;
+    telsonGroup.rotation.x = 0.22;
     parentSeg.add(telsonGroup);
     addMesh(telsonGroup, scorpionGeo.telson, crystalFacet);
-    addMesh(telsonGroup, scorpionGeo.stinger, crystalGlowMat, 0, 0, -0.19);
+    addMesh(telsonGroup, scorpionGeo.stinger, crystalGlowMat, 0, 0, -0.20);
+    // Glowing stinger charge halo (flares dramatically during stinger windup & whip-strike!)
+    stingerHalo = new THREE.Mesh(SPHERE, stingerHaloMat);
+    stingerHalo.position.set(0, 0.34, -0.44);
+    stingerHalo.scale.setScalar(0.16);
+    telsonGroup.add(stingerHalo);
     tailSegs.push(telsonGroup);
   } else if (spider) {
     // ======================== GIANT SILK SPIDER (Araña de Seda / Jorōgumo) ========================
@@ -890,26 +945,37 @@ export function createBeast(look: BeastLook): EnemyModel {
       const bounce = Math.abs(Math.sin(stride)) * smoothMove * (bear ? 0.06 : spider || scorpion ? 0.028 : 0.075);
 
       if (scorpion) {
-        body.position.y = breathe * 0.7 + bounce - Math.max(0, pose) * 0.04;
-        body.rotation.x = pose * -0.12;
-        body.rotation.z = Math.sin(stride) * 0.045 * smoothMove;
-        // Articulated 5-segment overhead tail coils high on windup and whips forward on strike
-        const sway = Math.sin(time * 2.8) * 0.035;
+        crystalTimeUniform.value = time;
+        const coil = Math.max(0, pose);    // 0..1 windup coil back
+        const whip = Math.max(0, -pose);   // 0..1 forward stinger whip-strike!
+        body.position.y = breathe * 0.7 + bounce - coil * 0.06 + whip * 0.05;
+        body.rotation.x = -coil * 0.14 + whip * 0.22;
+        body.rotation.z = Math.sin(stride) * 0.048 * smoothMove;
+        // Dramatic 6-segment overhead stinger whip-strike: coils HIGH & BACK on windup, WHIPS OVER HEAD on strike!
+        const sway = Math.sin(time * 2.8) * 0.032;
         tailSegs.forEach((seg, i) => {
-          const base = i === 0 ? 0.68 : i === 5 ? 0.25 : 0.46;
-          seg.rotation.x = base - pose * (i === 0 ? 0.14 : 0.18) + sway;
+          const isTelson = i === tailSegs.length - 1;
+          const base = i === 0 ? 0.58 : isTelson ? 0.22 : 0.42;
+          const coilBack = coil * (i === 0 ? 0.30 : isTelson ? 0.35 : 0.24);
+          const whipFwd = whip * (i === 0 ? 0.42 : isTelson ? 0.58 : 0.38);
+          seg.rotation.x = base - coilBack + whipFwd + sway * (1 + i * 0.15);
         });
-        tail.rotation.y = Math.sin(time * (2.2 + smoothMove * 2.5)) * 0.14;
-        // Pincers spread & open wide on windup, snap shut forward on strike
+        tail.rotation.y = Math.sin(time * (2.2 + smoothMove * 2.5)) * (0.14 * (1 - whip));
+        // Crusher pincers spread wide & brace on windup, snap aggressively on strike
         for (const p of pincers) {
-          p.arm.rotation.y = p.side * (0.36 + pose * 0.34);
-          p.arm.rotation.x = -Math.max(0, pose) * 0.22;
-          p.finger.rotation.y = p.side * (0.14 + Math.max(0, pose) * 0.38 - Math.max(0, -pose) * 0.16);
+          p.arm.rotation.y = p.side * (0.42 + coil * 0.36 - whip * 0.22 + Math.sin(time * 2.1 + p.side) * 0.04);
+          p.arm.rotation.x = -coil * 0.24 + whip * 0.18;
+          p.forearm.rotation.y = -p.side * (0.60 - coil * 0.18 + whip * 0.15);
+          p.finger.rotation.y = p.side * (0.14 + coil * 0.44 - whip * 0.22 + Math.sin(time * 5.2) * 0.04);
         }
-        // Subtle pulsing crystalline glow in the stinger & core
+        // Pulsing crystalline glow in the stinger & venom bulb (flares intensely on stinger charge/strike!)
         if (crystalGlowMat && crystalBaseEmissive) {
-          const pulse = 0.85 + Math.sin(time * 4.2) * 0.18 + Math.max(0, pose) * 0.45;
-          crystalGlowMat.emissiveIntensity = pulse;
+          crystalGlowMat.emissiveIntensity = 1.1 + Math.sin(time * 4.2) * 0.22 + coil * 1.15 + whip * 1.4;
+        }
+        if (stingerHalo) {
+          const hScale = 0.14 + coil * 0.26 + whip * 0.34 + Math.sin(time * 8) * 0.03;
+          stingerHalo.scale.setScalar(hScale);
+          (stingerHalo.material as THREE.MeshBasicMaterial).opacity = 0.25 + coil * 0.45 + whip * 0.55;
         }
       } else if (bear) {
         // Bear rears up powerfully on windup, slams down on strike
@@ -975,14 +1041,19 @@ export function createBeast(look: BeastLook): EnemyModel {
             leg.lower.rotation.z = -leg.side * (arcLift * 0.48 - s * 0.12 + rearLift * 0.55);
           }
         } else if (scorpion) {
-          // Fluid scuttling scorpion wave-gait: horizontal leg sweep + smooth lift + articulated knee flex
-          const arcLift = Math.pow(Math.max(0, Math.cos(phi)), 1.35) * smoothMove;
-          const idleShift = Math.sin(time * 2.6 + leg.phase) * 0.03 * (1 - smoothMove);
-          const brace = Math.max(0, pose) * 0.14;
-          leg.joint.rotation.y = leg.baseY + leg.side * (-s * 0.28 + idleShift);
-          leg.joint.rotation.z = leg.side * (arcLift * 0.32 - brace + idleShift * 0.6);
+          // Pro 3-segment arachnid wave-gait: smooth horizontal sweep + parabolic arch lift + knee flex + ankle plant
+          const arcLift = Math.pow(Math.max(0, Math.cos(phi)), 1.4) * smoothMove;
+          const idleShift = Math.sin(time * 2.4 + leg.phase) * 0.032 * (1 - smoothMove);
+          const brace = Math.max(0, pose) * 0.15;
+          const lungeLean = Math.max(0, -pose) * (leg.front ? -0.14 : 0.12);
+          leg.joint.rotation.y = leg.baseY + leg.side * (-s * 0.32 + idleShift);
+          leg.joint.rotation.z = leg.side * (arcLift * 0.36 - brace + lungeLean + idleShift * 0.65);
           if (leg.lower) {
-            leg.lower.rotation.z = -leg.side * (arcLift * 0.42 - s * 0.10 - brace * 0.5);
+            leg.lower.rotation.z = -leg.side * (arcLift * 0.46 - s * 0.12 - brace * 0.45);
+          }
+          if (leg.foot) {
+            // Ankle counter-rotates so the crystal claw stays gracefully aligned with the ground
+            leg.foot.rotation.z = leg.side * (arcLift * 0.28 + s * 0.08);
           }
         } else if (bear) {
           const swipe = leg.front ? (Math.max(0, pose) * 0.85 - Math.max(0, -pose) * 0.55) : -Math.max(0, pose) * 0.42;

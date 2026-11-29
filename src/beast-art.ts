@@ -400,6 +400,67 @@ export function crystalBladeGeo(
   return nonIndexed;
 }
 
+/** Shared animation clock for prismatic crystal internal caustics & Fresnel shimmer. */
+export const crystalTimeUniform = { value: 0 };
+
+/**
+ * Pro prismatic crystal material with Fresnel iridescence (cyan -> ice-white -> violet grazing edge)
+ * and subtle internal caustic facet shimmer.
+ */
+export function createCrystalMaterial(opts: {
+  color: number | THREE.Color;
+  emissive: number | THREE.Color;
+  rimColor?: number;
+  iridColor?: number;
+  emissiveIntensity?: number;
+  roughness?: number;
+  metalness?: number;
+  transparent?: boolean;
+  opacity?: number;
+  fresnelPower?: number;
+  fresnelGain?: number;
+}): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: opts.color,
+    emissive: opts.emissive,
+    emissiveIntensity: opts.emissiveIntensity ?? 0.55,
+    roughness: opts.roughness ?? 0.08,
+    metalness: opts.metalness ?? 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    transparent: opts.transparent ?? false,
+    opacity: opts.opacity ?? 1.0,
+    flatShading: true,
+    vertexColors: true
+  });
+  const rimC = new THREE.Color(opts.rimColor ?? 0x9ef8ff);
+  const iridC = new THREE.Color(opts.iridColor ?? 0xb874ff);
+  const fPow = opts.fresnelPower ?? 2.4;
+  const fGain = opts.fresnelGain ?? 1.15;
+
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uCrysTime = crystalTimeUniform;
+    sh.uniforms.uRimC = { value: rimC };
+    sh.uniforms.uIridC = { value: iridC };
+    sh.vertexShader = 'varying vec3 vCrysWorld;\n' + sh.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvCrysWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+    );
+    sh.fragmentShader = 'uniform float uCrysTime; uniform vec3 uRimC; uniform vec3 uIridC; varying vec3 vCrysWorld;\n' +
+      sh.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        vec3 cView = normalize(vViewPosition);
+        float cF = pow(1.0 - abs(dot(normalize(normal), cView)), ${fPow.toFixed(2)});
+        float cShimmer = 0.5 + 0.5 * sin(vCrysWorld.x * 9.0 + vCrysWorld.y * 13.0 - vCrysWorld.z * 7.0 + uCrysTime * 3.2);
+        vec3 cPrism = mix(uRimC, uIridC, cShimmer * 0.48 + cF * 0.35);
+        totalEmissiveRadiance += cPrism * (cF * ${fGain.toFixed(2)} + cShimmer * 0.14);`
+      );
+  };
+  mat.customProgramCacheKey = () => `crystal-prism-${fPow}-${fGain}-${opts.transparent ? 't' : 'o'}`;
+  return mat;
+}
+
 // ------------------------------------------------------------ Smoothed normals & shell fur
 
 /**

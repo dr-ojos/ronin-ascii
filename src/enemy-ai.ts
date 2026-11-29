@@ -100,14 +100,20 @@ const UP = new THREE.Vector3(0, 1, 0);
 const lastMove = new THREE.Vector3(), prevPos = new THREE.Vector3();
 function castCrescent(attack: EnemyAttack, width: number, dmg: number, crystal = false) {
   if (attack.length <= 0) return;
-  const v = new THREE.Vector3(Math.sin(attack.yaw), 0, Math.cos(attack.yaw)).multiplyScalar(10.5);
+  const v = new THREE.Vector3(Math.sin(attack.yaw), 0, Math.cos(attack.yaw)).multiplyScalar(crystal ? 13.5 : 10.5);
   const m = new THREE.Mesh(CRESCENT, crescentMat);
-  m.position.copy(attack.origin); m.position.y += 0.55;
+  m.position.copy(attack.origin); m.position.y += crystal ? 1.25 : 0.55;
   m.rotation.y = attack.yaw; m.scale.x = width / 1.32; scene.add(markCombatFx(m));
   projectiles.push({ m, v, life: attack.length / v.length(), dmg, waveWidth: width });
   const pan = panOf(m.position.x, m.position.z);
-  if (crystal) sfx.crystalShard(pan);
-  else sfx.swing({ power: 0.9, pan });
+  if (crystal) {
+    // Launch burst right at the elevated overhead scorpion stinger tip!
+    const tip = attack.origin.clone().add(new THREE.Vector3(Math.sin(attack.yaw) * 0.9, 1.35, Math.cos(attack.yaw) * 0.9));
+    burst(tip, 0x7ef8ff, 34, 6.5, 0.14);
+    sfx.crystalShard(pan);
+  } else {
+    sfx.swing({ power: 0.9, pan });
+  }
 }
 
 function updateProjectiles(dt: number) {
@@ -329,8 +335,13 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
         hurtCompanion(comp.slot, dmg, origin);
       }
     }
-    const edge = origin.clone().add(new THREE.Vector3(Math.sin(yaw), 0.24, Math.cos(yaw)).multiplyScalar(move.angle < Math.PI ? move.radius * 0.55 : 1));
+    const edge = origin.clone().add(new THREE.Vector3(Math.sin(yaw), en.kind === 'escorpion' ? 0.95 : 0.24, Math.cos(yaw)).multiplyScalar(move.angle < Math.PI ? move.radius * 0.55 : 1));
     burst(edge, move.color, 80, 8, 0.16);
+    if (en.kind === 'escorpion') {
+      // Overhead stinger slash trail bursting forward from the crystal tail tip
+      const tip = origin.clone().add(new THREE.Vector3(Math.sin(yaw) * 1.4, 1.32, Math.cos(yaw) * 1.4));
+      burst(tip, 0xd8ffff, 42, 7.5, 0.15);
+    }
     state.shake = Math.max(state.shake, move.angle === Math.PI ? 0.6 : 0.3);
     const p = panOf(origin.x, origin.z);
     if (en.kind === 'arana') sfx.spiderBite(p);
