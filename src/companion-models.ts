@@ -15,7 +15,7 @@ import {
 } from './class-armor';
 import { mangaFinish } from './manga-art';
 import { CLS, M, markCombatFx, shadowTree, tagMat, tagTree } from './materials';
-import { mandalaTex } from './vfx-art';
+import { mandalaTex, softGlowTex } from './vfx-art';
 import { chainGeo, featherGeo, getFeatherTex, getLamellarTex, ribbonLock, soulFire, stonePlate, tatteredCloth } from './companion-art';
 
 export type CompanionKind = 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
@@ -732,195 +732,490 @@ function buildLion(color: number): CompanionModel {
   };
 }
 
-// ============================================================ 3. ÁGUILA IMPERIAL (BALD EAGLE)
+// ============================================================ 3. ÁGUILA IMPERIAL (DARK NIGHT-RAPTOR + NEON CYAN HALO WAKE)
 const eagleGeo = {
   body: loftMesh([
-    { z: -0.5, y: 0.0, rx: 0.08, ryTop: 0.06, ryBot: 0.06 },
-    { z: -0.24, y: 0.02, rx: 0.19, ryTop: 0.15, ryBot: 0.16 },
-    { z:  0.1, y: 0.05, rx: 0.22, ryTop: 0.18, ryBot: 0.2, botPinch: 0.3 },
-    { z:  0.36, y: 0.11, rx: 0.15, ryTop: 0.14, ryBot: 0.14 },
-    { z:  0.5, y: 0.15, rx: 0.11, ryTop: 0.11, ryBot: 0.1 },
+    { z: -0.54, y: -0.01, rx: 0.07, ryTop: 0.055, ryBot: 0.055 },
+    { z: -0.26, y: 0.02, rx: 0.18, ryTop: 0.14, ryBot: 0.15 },
+    { z:  0.10, y: 0.06, rx: 0.23, ryTop: 0.18, ryBot: 0.21, botPinch: 0.34 },
+    { z:  0.38, y: 0.12, rx: 0.15, ryTop: 0.14, ryBot: 0.14 },
+    { z:  0.54, y: 0.16, rx: 0.105, ryTop: 0.105, ryBot: 0.095 },
   ], 16),
   head: loftMesh([
-    { z: -0.12, y: -0.02, rx: 0.1, ryTop: 0.1, ryBot: 0.1 },
-    { z:  0.0, y: 0.02, rx: 0.12, ryTop: 0.12, ryBot: 0.1 },
-    { z:  0.1, y: 0.03, rx: 0.1, ryTop: 0.1, ryBot: 0.08, topPinch: -0.3 },
-    { z:  0.17, y: 0.02, rx: 0.065, ryTop: 0.06, ryBot: 0.05 },
+    { z: -0.14, y: -0.02, rx: 0.095, ryTop: 0.095, ryBot: 0.095 },
+    { z:  0.00, y: 0.022, rx: 0.115, ryTop: 0.115, ryBot: 0.095 },
+    { z:  0.11, y: 0.032, rx: 0.095, ryTop: 0.092, ryBot: 0.075, topPinch: -0.34 },
+    { z:  0.19, y: 0.020, rx: 0.058, ryTop: 0.052, ryBot: 0.045 },
   ], 14),
   brow: loftMesh([
-    { z: 0.0, y: 0, rx: 0.03, ryTop: 0.015, ryBot: 0.01 },
-    { z: 0.07, y: 0.005, rx: 0.034, ryTop: 0.016, ryBot: 0.01 },
-    { z: 0.12, y: -0.01, rx: 0.02, ryTop: 0.01, ryBot: 0.008 },
+    { z: 0.0, y: 0, rx: 0.032, ryTop: 0.016, ryBot: 0.01 },
+    { z: 0.08, y: 0.006, rx: 0.036, ryTop: 0.018, ryBot: 0.01 },
+    { z: 0.14, y: -0.012, rx: 0.022, ryTop: 0.011, ryBot: 0.008 },
   ], 8),
-  beak: taperTube([[0, 0, 0], [0, 0.01, 0.07], [0, -0.01, 0.13], [0, -0.07, 0.16]], 0.05, 0.006, 8, 12),
-  // the leading edge of the wing (gives the arm some thickness under the feathers)
+  beak: taperTube([[0, 0, 0], [0, 0.012, 0.08], [0, -0.012, 0.145], [0, -0.085, 0.175]], 0.052, 0.005, 8, 12),
+  // leading edge of the wing (sleek sculpted camber under the coverts)
   arm: loftMesh([
-    { z: -0.02, y: 0, rx: 0.07, ryTop: 0.04, ryBot: 0.03 },
-    { z: 0.0, y: 0, rx: 0.07, ryTop: 0.045, ryBot: 0.03 },
+    { z: -0.02, y: 0, rx: 0.072, ryTop: 0.042, ryBot: 0.028 },
+    { z: 0.0, y: 0, rx: 0.072, ryTop: 0.046, ryBot: 0.028 },
   ], 8),
-  covert: featherGeo(0.3, 0.17, 0.06),
-  secondary: featherGeo(0.56, 0.2, 0.08),
-  primary: featherGeo(0.66, 0.17, 0.12, 0.5),
-  tailFeather: featherGeo(0.5, 0.16, 0.04),
-  breast: featherGeo(0.16, 0.09, 0.2),
-  toe: taperTube([[0, 0, 0], [0, -0.01, 0.05], [0, -0.03, 0.08]], 0.014, 0.011, 6, 6),
-  claw: taperTube([[0, 0, 0], [0, -0.02, 0.02], [0, -0.05, 0.015]], 0.01, 0.002, 5, 6),
+  crest: featherGeo(0.24, 0.068, 0.10),
+  alula: featherGeo(0.22, 0.082, 0.04),
+  covert: featherGeo(0.32, 0.175, 0.06),
+  secondary: featherGeo(0.60, 0.21, 0.085),
+  primary: featherGeo(0.74, 0.175, 0.13, 0.52),
+  tailFeather: featherGeo(0.56, 0.165, 0.045),
+  breast: featherGeo(0.17, 0.095, 0.20),
+  toe: taperTube([[0, 0, 0], [0, -0.01, 0.052], [0, -0.032, 0.085]], 0.014, 0.011, 6, 6),
+  claw: taperTube([[0, 0, 0], [0, -0.022, 0.022], [0, -0.056, 0.015]], 0.010, 0.002, 5, 6),
 };
 
-function buildEagle(color: number): CompanionModel {
+interface NeonRibbonTrail {
+  mesh: THREE.Mesh;
+  geo: THREE.BufferGeometry;
+  mat: THREE.ShaderMaterial;
+  nodes: { pos: THREE.Vector3; axis: THREE.Vector3 }[];
+  initialized: boolean;
+  sampleAcc: number;
+  width: number;
+}
+
+function createNeonRibbonTrail(segments: number, width: number, opacity: number, coreHex = 0xa8ffff, edgeHex = 0x00d4ff): NeonRibbonTrail {
+  const posArr = new Float32Array(segments * 2 * 3);
+  const uvArr = new Float32Array(segments * 2 * 2);
+  const idx: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const u = i / (segments - 1);
+    uvArr[i * 4 + 0] = u; uvArr[i * 4 + 1] = 0;
+    uvArr[i * 4 + 2] = u; uvArr[i * 4 + 3] = 1;
+    if (i < segments - 1) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  geo.setIndex(idx);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uBoost: { value: 1 },
+      uOpacity: { value: opacity },
+      uCore: { value: new THREE.Color(coreHex) },
+      uEdge: { value: new THREE.Color(edgeHex) },
+    },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform float uTime;
+      uniform float uBoost;
+      uniform float uOpacity;
+      uniform vec3 uCore;
+      uniform vec3 uEdge;
+      varying vec2 vUv;
+      void main() {
+        float across = 1.0 - abs(vUv.y * 2.0 - 1.0);
+        float softEdge = pow(clamp(across, 0.0, 1.0), 1.65);
+        float tailFade = pow(1.0 - vUv.x, 1.45) * smoothstep(0.0, 0.055, vUv.x);
+        float flow = 0.80 + 0.20 * sin(vUv.x * 22.0 - uTime * 11.5 + vUv.y * 4.5);
+        float alpha = softEdge * tailFade * flow * uOpacity * uBoost;
+        vec3 col = mix(uEdge, uCore, pow(softEdge, 2.2) * (1.0 - vUv.x * 0.65));
+        gl_FragColor = vec4(col * (1.15 + 0.35 * uBoost), clamp(alpha, 0.0, 1.0));
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  tagMat(mat, CLS.fx);
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.renderOrder = 3;
+  mesh.userData.noOutline = true;
+  mesh.layers.enable(ACTOR_LAYER);
+
+  const nodes = Array.from({ length: segments }, () => ({
+    pos: new THREE.Vector3(),
+    axis: new THREE.Vector3(1, 0, 0),
+  }));
+  return { mesh, geo, mat, nodes, initialized: false, sampleAcc: 0, width };
+}
+
+function buildEagle(_color: number): CompanionModel {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
   const fTex = getFeatherTex();
   const fur = getFurTextures('wolf');
-  const bodyMat = M(0x5a361c, { roughness: 1, metalness: 0, vertexColors: true, map: fur.map });
-  const covertMat = M(0x8a5530, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
-  const flightMat = M(0x5c3519, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
-  const tipMat = M(0x3a2312, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
-  const whiteMat = M(0xf6f3ec, { roughness: 1, metalness: 0, vertexColors: true, map: fur.map, side: THREE.DoubleSide });
-  const tailMat = M(0xf4f1ea, { roughness: 0.95, metalness: 0, vertexColors: true, map: fTex, side: THREE.DoubleSide });
-  const beakMat = M(0xf5b82a, { roughness: 0.4, metalness: 0.05 });
-  const clawMat = M(0x16120e, { roughness: 0.35 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0a0806 });
+  // Dark obsidian / midnight-slate raptor plumage for high contrast against the neon cyan halo & wake
+  const bodyMat = M(0x161922, { roughness: 0.88, metalness: 0.08, vertexColors: true, map: fur.map });
+  const covertMat = M(0x212734, { roughness: 0.84, metalness: 0.12, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const flightMat = M(0x121620, { roughness: 0.86, metalness: 0.10, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const tipMat = M(0x090c12, { roughness: 0.78, metalness: 0.18, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const headMat = M(0x28303e, { roughness: 0.88, metalness: 0.08, vertexColors: true, map: fur.map, side: THREE.DoubleSide });
+  const tailMat = M(0x1a202c, { roughness: 0.85, metalness: 0.12, vertexColors: true, map: fTex, side: THREE.DoubleSide });
+  const beakMat = M(0x6e5d3b, { roughness: 0.34, metalness: 0.48 });
+  const clawMat = M(0x0d0f14, { roughness: 0.28, metalness: 0.25 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x3ef8ff, toneMapped: false });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050910 });
 
   addMesh(body, eagleGeo.body, bodyMat);
-  // layered breast feathers
+  // Layered dark breast plumage & sculpted mantle/shoulder feathers bridging body to wings
   for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * 0.08;
-    const f = addMesh(body, eagleGeo.breast, covertMat, x * (1 - r * 0.1), -0.11 - r * 0.035, 0.36 - r * 0.16, 0.42, 0, 0);
-    f.scale.setScalar(1.1);
+    const x = (i - 1.5) * 0.082;
+    const f = addMesh(body, eagleGeo.breast, covertMat, x * (1 - r * 0.1), -0.115 - r * 0.036, 0.38 - r * 0.16, 0.44, 0, 0);
+    f.scale.setScalar(1.12);
   }
-
-  // ---- White head with heavy brow, hooked yellow beak and fierce golden eyes
-  const head = new THREE.Group();
-  head.position.set(0, 0.17, 0.5);
-  body.add(head);
-  addMesh(head, eagleGeo.head, whiteMat);
-  // white neck ruff blending into the brown body
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    addMesh(head, eagleGeo.breast, whiteMat, Math.sin(a) * 0.09, Math.cos(a) * 0.08 - 0.02, -0.1, -Math.PI + 0.25, 0, -a).scale.setScalar(1.2);
-  }
-  addMesh(head, eagleGeo.beak, beakMat, 0, 0.01, 0.15);
   for (const sd of [-1, 1]) {
-    addMesh(head, eagleGeo.brow, whiteMat, sd * 0.06, 0.085, 0.02, 0.1, sd * 0.25, -sd * 0.2);
-    const eye = part(head, SPHERE, eyeMat, sd * 0.07, 0.06, 0.09, 0.022, 0.018, 0.016);
-    eye.userData.noOutline = true;
-    part(head, SPHERE, pupilMat, sd * 0.08, 0.06, 0.1, 0.01, 0.01, 0.008).userData.noOutline = true;
+    for (let i = 0; i < 3; i++) {
+      const m = addMesh(body, eagleGeo.covert, covertMat, sd * (0.10 + i * 0.045), 0.155 - i * 0.015, 0.18 - i * 0.11, 0.14, -sd * (0.14 + i * 0.06), -sd * 0.18);
+      m.scale.setScalar(0.88 - i * 0.08);
+    }
   }
 
-  // ---- Broad wings: leading edge, three ranks of overlapping feathers, fingered primaries
+  // ---- Sculpted dark head with swept imperial crest, heavy brow, hooked beak and neon cyan eyes
+  const head = new THREE.Group();
+  head.position.set(0, 0.18, 0.52);
+  body.add(head);
+  addMesh(head, eagleGeo.head, headMat);
+  // Dark ruffled neck hackles
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    addMesh(head, eagleGeo.breast, headMat, Math.sin(a) * 0.09, Math.cos(a) * 0.082 - 0.02, -0.11, -Math.PI + 0.24, 0, -a).scale.setScalar(1.22);
+  }
+  // Swept-back imperial crest plumes
+  for (let i = -2; i <= 2; i++) {
+    const cr = addMesh(head, eagleGeo.crest, i === 0 ? tipMat : headMat, i * 0.026, 0.105 - Math.abs(i) * 0.012, -0.02 - Math.abs(i) * 0.015, 0.26 - Math.abs(i) * 0.04, i * 0.14, 0);
+    cr.scale.setScalar(1.0 - Math.abs(i) * 0.12);
+  }
+  addMesh(head, eagleGeo.beak, beakMat, 0, 0.008, 0.165);
+  for (const sd of [-1, 1]) {
+    addMesh(head, eagleGeo.brow, headMat, sd * 0.062, 0.086, 0.025, 0.12, sd * 0.26, -sd * 0.22);
+    const eye = part(head, SPHERE, eyeMat, sd * 0.07, 0.06, 0.095, 0.023, 0.018, 0.016);
+    eye.userData.noOutline = true;
+    part(head, SPHERE, pupilMat, sd * 0.081, 0.06, 0.105, 0.009, 0.011, 0.008).userData.noOutline = true;
+  }
+
+  // ---- Broad scimitar wings: leading edge, alula, three ranks of coverts, flexing slotted primaries
   const buildWing = (side: number) => {
     const inner = new THREE.Group();
-    inner.position.set(side * 0.14, 0.12, 0.12);
+    inner.position.set(side * 0.14, 0.13, 0.13);
     body.add(inner);
-    const arm = addMesh(inner, eagleGeo.arm, covertMat, side * 0.34, 0, 0.02, 0, Math.PI / 2, 0);
-    arm.scale.set(1, 1, 0.34 / 0.02);
-    for (let i = 0; i < 8; i++) {            // secondaries
-      const x = side * (0.04 + i * 0.085);
-      addMesh(inner, eagleGeo.secondary, flightMat, x, -0.01, 0.0, 0, -side * 0.06, 0);
+    const arm = addMesh(inner, eagleGeo.arm, covertMat, side * 0.36, 0, 0.02, 0, Math.PI / 2, 0);
+    arm.scale.set(1, 1, 0.36 / 0.02);
+    for (let i = 0; i < 9; i++) {            // deep overlapping secondaries
+      const x = side * (0.04 + i * 0.084);
+      addMesh(inner, eagleGeo.secondary, flightMat, x, -0.012, 0.0, 0, -side * 0.07, 0);
     }
     for (let i = 0; i < 9; i++) {            // greater coverts
-      const x = side * (0.02 + i * 0.08);
-      addMesh(inner, eagleGeo.covert, covertMat, x, 0.012, 0.03, 0.05, -side * 0.08, 0).scale.set(1, 1, 1.25);
+      const x = side * (0.02 + i * 0.082);
+      addMesh(inner, eagleGeo.covert, covertMat, x, 0.012, 0.032, 0.05, -side * 0.09, 0).scale.set(1, 1, 1.28);
     }
-    for (let i = 0; i < 9; i++) {            // lesser coverts on the arm
-      const x = side * (0.02 + i * 0.08);
-      addMesh(inner, eagleGeo.covert, covertMat, x, 0.024, 0.05, 0.1, -side * 0.1, 0).scale.setScalar(0.75);
+    for (let i = 0; i < 9; i++) {            // lesser coverts on the leading arm
+      const x = side * (0.02 + i * 0.082);
+      addMesh(inner, eagleGeo.covert, tipMat, x, 0.025, 0.052, 0.1, -side * 0.11, 0).scale.setScalar(0.76);
     }
 
     const outer = new THREE.Group();
-    outer.position.set(side * 0.72, 0, 0.02);
+    outer.position.set(side * 0.75, 0, 0.02);
     inner.add(outer);
-    const hand = addMesh(outer, eagleGeo.arm, covertMat, side * 0.18, 0, 0.0, 0, Math.PI / 2, 0);
-    hand.scale.set(0.8, 0.8, 0.2 / 0.02);
-    for (let i = 0; i < 7; i++) {            // primaries fan out toward the wingtip
-      const t = i / 6;
-      const f = addMesh(outer, eagleGeo.primary, i > 3 ? tipMat : flightMat, side * (0.02 + t * 0.32), -0.01 + t * 0.008, 0.02 - t * 0.02, 0, -side * (0.12 + t * 1.05), 0);
-      f.scale.setScalar(0.95 + t * 0.2);
+    const hand = addMesh(outer, eagleGeo.arm, covertMat, side * 0.20, 0, 0.0, 0, Math.PI / 2, 0);
+    hand.scale.set(0.82, 0.82, 0.22 / 0.02);
+    // Sleek alula winglet at the wrist leading edge
+    addMesh(outer, eagleGeo.alula, tipMat, side * 0.06, 0.028, 0.075, 0.08, -side * 0.38, side * 0.08);
+    const primaries: { m: THREE.Mesh; t: number; baseY: number }[] = [];
+    for (let i = 0; i < 8; i++) {            // long fingered scimitar primaries
+      const t = i / 7;
+      const baseY = -side * (0.14 + t * 1.12);
+      const f = addMesh(outer, eagleGeo.primary, i > 3 ? tipMat : flightMat, side * (0.02 + t * 0.36), -0.01 + t * 0.01, 0.02 - t * 0.025, 0, baseY, 0);
+      f.scale.setScalar(0.96 + t * 0.24);
+      primaries.push({ m: f, t, baseY });
     }
     for (let i = 0; i < 5; i++) {
-      addMesh(outer, eagleGeo.covert, covertMat, side * (0.02 + i * 0.07), 0.014, 0.03, 0.05, -side * (0.15 + i * 0.12), 0).scale.setScalar(0.9);
+      addMesh(outer, eagleGeo.covert, covertMat, side * (0.02 + i * 0.075), 0.015, 0.032, 0.05, -side * (0.16 + i * 0.13), 0).scale.setScalar(0.92);
     }
-    return { inner, outer };
+    const tipAnchor = new THREE.Object3D();
+    tipAnchor.position.set(side * 0.86, 0.02, -0.34);
+    outer.add(tipAnchor);
+    return { inner, outer, primaries, tipAnchor };
   };
   const wingL = buildWing(-1);
   const wingR = buildWing(1);
 
-  // ---- White fanned tail
+  // ---- Sculpted dark fanned tail (9 feathers + upper tail coverts)
   const tail = new THREE.Group();
-  tail.position.set(0, 0.02, -0.46);
+  tail.position.set(0, 0.02, -0.50);
   body.add(tail);
   const tailFeathers: { m: THREE.Mesh; idx: number }[] = [];
-  for (let i = -3; i <= 3; i++) {
-    const tf = addMesh(tail, eagleGeo.tailFeather, tailMat, i * 0.03, Math.abs(i) * -0.004, 0, 0, i * 0.19, 0);
+  for (let i = -4; i <= 4; i++) {
+    const tf = addMesh(tail, eagleGeo.tailFeather, Math.abs(i) >= 3 ? tipMat : tailMat, i * 0.026, Math.abs(i) * -0.004, 0, 0, i * 0.16, 0);
+    tf.scale.setScalar(1.04 - Math.abs(i) * 0.03);
     tailFeathers.push({ m: tf, idx: i });
   }
+  for (let i = -2; i <= 2; i++) {
+    addMesh(tail, eagleGeo.covert, covertMat, i * 0.032, 0.025, 0.02, 0.06, i * 0.12, 0).scale.setScalar(0.75);
+  }
 
-  // ---- Feathered brown thighs, bright yellow feet and black talons
+  // ---- Feathered dark thighs, gunmetal shanks and razor obsidian talons
   const talons = new THREE.Group();
   talons.position.set(0, -0.14, 0.06);
   body.add(talons);
   for (const sd of [-1, 1]) {
-    part(talons, SPHERE, bodyMat, sd * 0.085, 0.0, 0, 0.07, 0.09, 0.07);
-    const shank = part(talons, SPHERE, beakMat, sd * 0.085, -0.1, 0.0, 0.026, 0.06, 0.026);
-    void shank;
+    part(talons, SPHERE, bodyMat, sd * 0.088, 0.0, 0, 0.076, 0.098, 0.076);
+    part(talons, SPHERE, beakMat, sd * 0.088, -0.105, 0.0, 0.026, 0.064, 0.026);
     for (let c = -1; c <= 1; c++) {
-      const toe = addMesh(talons, eagleGeo.toe, beakMat, sd * 0.085 + c * 0.02, -0.15, 0.0, 0, c * 0.4, 0);
-      addMesh(toe, eagleGeo.claw, clawMat, 0, -0.03, 0.08);
+      const toe = addMesh(talons, eagleGeo.toe, beakMat, sd * 0.088 + c * 0.02, -0.155, 0.0, 0, c * 0.42, 0);
+      addMesh(toe, eagleGeo.claw, clawMat, 0, -0.032, 0.085);
     }
-    const back = addMesh(talons, eagleGeo.toe, beakMat, sd * 0.085, -0.15, 0.0, 0, Math.PI, 0);
-    addMesh(back, eagleGeo.claw, clawMat, 0, -0.03, 0.08);
+    const back = addMesh(talons, eagleGeo.toe, beakMat, sd * 0.088, -0.155, 0.0, 0, Math.PI, 0);
+    addMesh(back, eagleGeo.claw, clawMat, 0, -0.032, 0.085);
   }
 
-  const shellMats = addFurShells(body, [bodyMat], { length: 0.03, layers: 7, density: 8, droop: 0.2, minRadius: 0.12 });
+  // ---- Neon Cyan Imperial Halo (mounted behind shoulders) + World-Space Wake Trails
+  const haloGroup = new THREE.Group();
+  haloGroup.position.set(0, 0.24, -0.22);
+  haloGroup.rotation.x = 0.20;
+  body.add(haloGroup);
+
+  const haloCoreGeo = new THREE.TorusGeometry(0.46, 0.022, 10, 40);
+  const haloBloomGeo = new THREE.TorusGeometry(0.46, 0.078, 10, 40);
+  const haloArcGeo = new THREE.TorusGeometry(0.56, 0.015, 8, 24, Math.PI * 0.60);
+  const haloDiscGeo = new THREE.PlaneGeometry(1.38, 1.38);
+
+  const haloCoreMat = tagMat(new THREE.MeshBasicMaterial({
+    color: 0x86fcff, transparent: true, opacity: 0.92,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  }), CLS.fx);
+  const haloBloomMat = tagMat(new THREE.MeshBasicMaterial({
+    color: 0x00d8ff, transparent: true, opacity: 0.36,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  }), CLS.fx);
+  const haloArcMat = tagMat(new THREE.MeshBasicMaterial({
+    color: 0x3ef4ff, transparent: true, opacity: 0.68,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  }), CLS.fx);
+  const haloDiscMat = tagMat(new THREE.MeshBasicMaterial({
+    map: softGlowTex, color: 0x16e8ff, transparent: true, opacity: 0.30,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  }), CLS.fx);
+
+  const haloCore = new THREE.Mesh(haloCoreGeo, haloCoreMat);
+  const haloBloom = new THREE.Mesh(haloBloomGeo, haloBloomMat);
+  const haloDisc = new THREE.Mesh(haloDiscGeo, haloDiscMat);
+  const haloArcs: THREE.Mesh[] = [];
+  for (let k = 0; k < 2; k++) {
+    const a = new THREE.Mesh(haloArcGeo, haloArcMat);
+    a.rotation.z = k * Math.PI;
+    a.userData.noOutline = true;
+    a.castShadow = false;
+    a.receiveShadow = false;
+    a.renderOrder = 3;
+    a.layers.enable(ACTOR_LAYER);
+    haloGroup.add(a);
+    haloArcs.push(a);
+  }
+  for (const m of [haloCore, haloBloom, haloDisc]) {
+    m.userData.noOutline = true;
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.renderOrder = 3;
+    m.layers.enable(ACTOR_LAYER);
+    haloGroup.add(m);
+  }
+
+  const shellMats = addFurShells(body, [bodyMat], { length: 0.028, layers: 6, density: 8, droop: 0.2, minRadius: 0.12 });
   mangaFinish(root);
-  const ui = finalizeCompanionRoot(root, color, 0.92, 0.9, 1.022);
+  const ui = finalizeCompanionRoot(root, 0x22e8ff, 0.96, 0.92, 0);
+  addNeonDiffuseOutlines(root, 0x18e8ff, 1.028);
   root.traverse(o => { if (o.userData.furShell) o.castShadow = false; });
+
+  // Attach world-space-sampled neon cyan wake ribbons directly to root
+  const haloWakeH = createNeonRibbonTrail(28, 0.86, 0.56, 0xb8ffff, 0x00ccff);
+  const haloWakeV = createNeonRibbonTrail(28, 0.64, 0.44, 0x98fbff, 0x00b8ff);
+  const tipWakeL = createNeonRibbonTrail(22, 0.15, 0.48, 0x9efdff, 0x00d8ff);
+  const tipWakeR = createNeonRibbonTrail(22, 0.15, 0.48, 0x9efdff, 0x00d8ff);
+  const trails = [haloWakeH, haloWakeV, tipWakeL, tipWakeR];
+  for (const tr of trails) root.add(tr.mesh);
+
+  const invRoot = new THREE.Matrix4();
+  const tmpPos = new THREE.Vector3();
+  const tmpBack = new THREE.Vector3();
+  const tmpRight = new THREE.Vector3();
+  const tmpUp = new THREE.Vector3();
+  const tmpLoc = new THREE.Vector3();
+  const tmpLocOff = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+
+  const updateTrail = (tr: NeonRibbonTrail, headWorld: THREE.Vector3, axisWorld: THREE.Vector3, backWorld: THREE.Vector3, dt: number, driftSpeed: number, boost: number, time: number) => {
+    const n = tr.nodes.length;
+    if (!tr.initialized || headWorld.distanceTo(tr.nodes[0].pos) > 5.0) {
+      for (let i = 0; i < n; i++) {
+        tr.nodes[i].pos.copy(headWorld).addScaledVector(backWorld, i * 0.075);
+        tr.nodes[i].axis.copy(axisWorld);
+      }
+      tr.initialized = true;
+      tr.sampleAcc = 0;
+    } else {
+      tr.sampleAcc += dt;
+      const stepSec = 0.022;
+      while (tr.sampleAcc >= stepSec) {
+        tr.sampleAcc -= stepSec;
+        for (let i = n - 1; i > 0; i--) {
+          tr.nodes[i].pos.copy(tr.nodes[i - 1].pos);
+          tr.nodes[i].axis.copy(tr.nodes[i - 1].axis);
+        }
+      }
+      tr.nodes[0].pos.copy(headWorld);
+      tr.nodes[0].axis.copy(axisWorld);
+      // Gentle backward wind drift so the neon halo wake stays alive even while hovering/previewing
+      const drift = driftSpeed * dt;
+      for (let i = 1; i < n; i++) {
+        tr.nodes[i].pos.addScaledVector(backWorld, drift * (0.45 + 0.55 * (i / (n - 1))));
+      }
+    }
+
+    const posAttr = tr.geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < n; i++) {
+      const frac = i / (n - 1);
+      const halfW = tr.width * 0.5 * (1.0 - frac * 0.82);
+      const nd = tr.nodes[i];
+      tmpLoc.copy(nd.pos).addScaledVector(nd.axis, -halfW).applyMatrix4(invRoot);
+      tmpLocOff.copy(nd.pos).addScaledVector(nd.axis, halfW).applyMatrix4(invRoot);
+      posAttr.setXYZ(i * 2, tmpLoc.x, tmpLoc.y, tmpLoc.z);
+      posAttr.setXYZ(i * 2 + 1, tmpLocOff.x, tmpLocOff.y, tmpLocOff.z);
+    }
+    posAttr.needsUpdate = true;
+    tr.mat.uniforms.uTime.value = time;
+    tr.mat.uniforms.uBoost.value = boost;
+  };
+
   let flapT = 0;
+  let glideT = 0;
+  let elapsed = 0;
 
   return {
     root,
     ring: ui.ring,
     hpBarGroup: ui.hpBarGroup,
     hpFill: ui.hpFill,
-    hpBarY: 0.92,
+    hpBarY: 0.96,
     update(dt, o) {
+      elapsed += dt;
       const diving = o.state === 'dive' || o.state === 'strike';
       const climbing = o.state === 'windup';
-      flapT += dt * (climbing ? 13 : diving ? 10 : 5.2);
+      const rate = climbing ? 11.8 : diving ? 9.5 : 6.4;
+      flapT += dt * rate;
+      glideT += dt * 1.15;
 
-      // soaring: slow deep beats with a glide between, the hand lags behind the arm
-      const beat = Math.sin(flapT) * 0.5 + Math.sin(flapT * 2) * 0.08;
-      const targetInnerZ = diving ? -0.5 + Math.sin(flapT) * 0.1 : climbing ? Math.sin(flapT) * 0.8 : 0.08 + beat;
-      const targetInnerY = diving ? 0.55 : 0;
-      const targetOuterZ = diving ? -0.3 : Math.sin(flapT - 0.8) * (climbing ? 0.55 : 0.38);
+      // Natural raptor flight rhythm: powerful deep strokes with brief soaring glide modulation
+      const glideWave = 0.5 + 0.5 * Math.sin(glideT);
+      const flapAmp = climbing ? 1.12 : diving ? 0.18 : 0.56 + 0.44 * THREE.MathUtils.smoothstep(glideWave, 0.14, 0.62);
+      const stroke = (Math.sin(flapT) + 0.16 * Math.sin(2 * flapT - 0.35)) * flapAmp;
+      const down = Math.max(0, -Math.cos(flapT - 0.22));
+      const up = Math.max(0, Math.cos(flapT - 0.12));
 
-      wingL.inner.rotation.z = damp(wingL.inner.rotation.z, -targetInnerZ, 12, dt);
-      wingR.inner.rotation.z = damp(wingR.inner.rotation.z, targetInnerZ, 12, dt);
-      wingL.inner.rotation.y = damp(wingL.inner.rotation.y, -targetInnerY, 10, dt);
-      wingR.inner.rotation.y = damp(wingR.inner.rotation.y, targetInnerY, 10, dt);
-      wingL.outer.rotation.z = damp(wingL.outer.rotation.z, -targetOuterZ, 12, dt);
-      wingR.outer.rotation.z = damp(wingR.outer.rotation.z, targetOuterZ, 12, dt);
+      // Shoulder (inner wing): dihedral stroke + figure-8 forward/back sweep + aerodynamic pronation
+      const targetInnerZ = diving ? -0.34 + Math.sin(flapT) * 0.05 : climbing ? 0.10 + stroke * 0.78 : 0.14 + stroke * 0.64;
+      const targetInnerY = diving ? 0.72 : climbing ? -Math.cos(flapT) * 0.24 : 0.08 - Math.cos(flapT) * 0.18 * flapAmp;
+      const targetInnerX = diving ? 0.10 : -Math.cos(flapT) * (climbing ? 0.30 : 0.22 * flapAmp);
 
-      const targetRoll = THREE.MathUtils.clamp(-(o.turnRate ?? 0) * 0.24, -0.64, 0.64);
-      body.rotation.x = damp(body.rotation.x, diving ? 0.54 : climbing ? -0.35 : 0.04, 10, dt);
-      body.rotation.z = damp(body.rotation.z, targetRoll, 8, dt);
-      body.position.y = damp(body.position.y, -Math.sin(flapT) * (diving ? 0.03 : 0.08), 10, dt);
-      head.rotation.x = damp(head.rotation.x, -body.rotation.x * 0.55, 10, dt);
-      talons.rotation.x = damp(talons.rotation.x, diving ? -0.98 : 0.5, 12, dt);
-      tail.rotation.x = damp(tail.rotation.x, diving ? -0.28 : 0.05 + Math.sin(flapT * 0.5) * 0.04, 9, dt);
-      const spread = diving ? 0.26 : 0.17;
-      for (const tf of tailFeathers) tf.m.rotation.y = damp(tf.m.rotation.y, tf.idx * spread, 9, dt);
+      // Wrist/hand (outer wing): phase-lagged snap extension on downstroke, crisp fold on recovery upstroke
+      const targetOuterZ = diving ? -0.44 : (Math.sin(flapT - 0.82) * (climbing ? 0.58 : 0.46 * flapAmp) - up * (climbing ? 0.26 : 0.20 * flapAmp));
+      const targetOuterY = diving ? 0.34 : (up * 0.22 - down * 0.10) * (climbing ? 1.12 : flapAmp);
+      const targetOuterX = diving ? 0.08 : -Math.cos(flapT - 0.55) * 0.14 * flapAmp;
+
+      const kWing = diving ? 16 : climbing ? 15 : 13;
+      wingL.inner.rotation.z = damp(wingL.inner.rotation.z, -targetInnerZ, kWing, dt);
+      wingR.inner.rotation.z = damp(wingR.inner.rotation.z, targetInnerZ, kWing, dt);
+      wingL.inner.rotation.y = damp(wingL.inner.rotation.y, -targetInnerY, 12, dt);
+      wingR.inner.rotation.y = damp(wingR.inner.rotation.y, targetInnerY, 12, dt);
+      wingL.inner.rotation.x = damp(wingL.inner.rotation.x, targetInnerX, 12, dt);
+      wingR.inner.rotation.x = damp(wingR.inner.rotation.x, targetInnerX, 12, dt);
+
+      wingL.outer.rotation.z = damp(wingL.outer.rotation.z, -targetOuterZ, kWing, dt);
+      wingR.outer.rotation.z = damp(wingR.outer.rotation.z, targetOuterZ, kWing, dt);
+      wingL.outer.rotation.y = damp(wingL.outer.rotation.y, -targetOuterY, 12, dt);
+      wingR.outer.rotation.y = damp(wingR.outer.rotation.y, targetOuterY, 12, dt);
+      wingL.outer.rotation.x = damp(wingL.outer.rotation.x, targetOuterX, 12, dt);
+      wingR.outer.rotation.x = damp(wingR.outer.rotation.x, targetOuterX, 12, dt);
+
+      // Slotted primary feathers flex upward under downstroke air load and fan dynamically
+      const tipLoad = diving ? 0.04 : down * 0.22 * flapAmp;
+      for (const p of wingL.primaries) {
+        p.m.rotation.z = damp(p.m.rotation.z, -tipLoad * (0.4 + p.t * 0.9), 14, dt);
+        p.m.rotation.y = damp(p.m.rotation.y, p.baseY - (diving ? -0.18 * p.t : down * 0.08 * p.t), 12, dt);
+      }
+      for (const p of wingR.primaries) {
+        p.m.rotation.z = damp(p.m.rotation.z, tipLoad * (0.4 + p.t * 0.9), 14, dt);
+        p.m.rotation.y = damp(p.m.rotation.y, p.baseY + (diving ? -0.18 * p.t : down * 0.08 * p.t), 12, dt);
+      }
+
+      // Aerodynamic lift bob, banking roll, and avian head horizon-stabilization
+      const turnRate = o.turnRate ?? 0;
+      const targetRoll = THREE.MathUtils.clamp(-turnRate * 0.28, -0.72, 0.72);
+      const strokePitch = diving ? 0.58 : climbing ? -0.36 : 0.03 + Math.sin(flapT - 0.5) * 0.065 * flapAmp;
+      body.rotation.x = damp(body.rotation.x, strokePitch, 11, dt);
+      body.rotation.z = damp(body.rotation.z, targetRoll, 9, dt);
+      body.position.y = damp(body.position.y, -Math.sin(flapT - 0.42) * (diving ? 0.025 : 0.11 * flapAmp), 11, dt);
+
+      head.rotation.x = damp(head.rotation.x, -body.rotation.x * 0.68, 12, dt);
+      head.rotation.z = damp(head.rotation.z, -body.rotation.z * 0.55, 12, dt);
+      head.rotation.y = damp(head.rotation.y, THREE.MathUtils.clamp(turnRate * 0.16, -0.38, 0.38), 11, dt);
+
+      talons.rotation.x = damp(talons.rotation.x, diving ? -1.04 : 0.58, 13, dt);
+      tail.rotation.x = damp(tail.rotation.x, diving ? -0.26 : 0.04 + Math.sin(flapT - 0.7) * 0.08 * flapAmp, 10, dt);
+      tail.rotation.z = damp(tail.rotation.z, -targetRoll * 0.35, 9, dt);
+      const spread = diving ? 0.11 : climbing ? 0.24 : 0.17 + down * 0.045 * flapAmp;
+      for (const tf of tailFeathers) tf.m.rotation.y = damp(tf.m.rotation.y, tf.idx * spread, 10, dt);
+
+      // Animate neon cyan halo pulse & counter-rotating energy arcs
+      const pulse = 0.85 + Math.sin(elapsed * 4.2) * 0.15 + (diving ? 0.35 : down * 0.18);
+      haloGroup.scale.setScalar(0.96 + (diving ? 0.12 : down * 0.05));
+      haloCoreMat.opacity = Math.min(1, 0.82 * pulse);
+      haloBloomMat.opacity = Math.min(0.65, 0.34 * pulse);
+      haloDiscMat.opacity = Math.min(0.55, 0.26 * pulse);
+      haloArcs[0].rotation.z += dt * (diving ? 3.8 : 1.6);
+      haloArcs[1].rotation.z -= dt * (diving ? 3.2 : 1.25);
+
+      // Update world-space neon cyan halo wake & wingtip ribbons
+      root.updateMatrixWorld(true);
+      invRoot.copy(root.matrixWorld).invert();
+      body.getWorldQuaternion(tmpQuat);
+      tmpBack.set(0, 0, -1).applyQuaternion(tmpQuat).normalize();
+      tmpRight.set(1, 0, 0).applyQuaternion(tmpQuat).normalize();
+      tmpUp.set(0, 1, 0).applyQuaternion(tmpQuat).normalize();
+
+      const boost = diving ? 1.48 : climbing ? 1.18 : 0.96 + down * 0.16;
+      const driftSpd = diving ? 4.2 : 2.1;
+      haloGroup.getWorldPosition(tmpPos);
+      updateTrail(haloWakeH, tmpPos, tmpRight, tmpBack, dt, driftSpd, boost, elapsed);
+      updateTrail(haloWakeV, tmpPos, tmpUp, tmpBack, dt, driftSpd, boost, elapsed);
+
+      wingL.tipAnchor.getWorldPosition(tmpPos);
+      updateTrail(tipWakeL, tmpPos, tmpUp, tmpBack, dt, driftSpd * 0.85, boost * 0.92, elapsed);
+      wingR.tipAnchor.getWorldPosition(tmpPos);
+      updateTrail(tipWakeR, tmpPos, tmpUp, tmpBack, dt, driftSpd * 0.85, boost * 0.92, elapsed);
     },
     setFlash(v) {
-      for (const m of [bodyMat, covertMat, flightMat, tipMat, whiteMat, tailMat, ...shellMats]) m.emissive.setScalar(v);
+      for (const m of [bodyMat, covertMat, flightMat, tipMat, headMat, tailMat, ...shellMats]) m.emissive.setScalar(v);
     },
     setHpFrac: ui.setHpFrac,
     dispose() {
-      for (const m of [bodyMat, covertMat, flightMat, tipMat, whiteMat, tailMat, beakMat, clawMat, eyeMat, pupilMat, ...shellMats]) m.dispose();
+      for (const m of [bodyMat, covertMat, flightMat, tipMat, headMat, tailMat, beakMat, clawMat, eyeMat, pupilMat, haloCoreMat, haloBloomMat, haloArcMat, haloDiscMat, ...shellMats]) m.dispose();
+      for (const g of [haloCoreGeo, haloBloomGeo, haloArcGeo, haloDiscGeo]) g.dispose();
+      for (const tr of trails) { tr.geo.dispose(); tr.mat.dispose(); }
       ui.disposeUi();
     },
   };
