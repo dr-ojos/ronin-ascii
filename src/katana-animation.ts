@@ -39,8 +39,12 @@ export class KatanaAnimation {
     if (!attack) this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
     this.dash = THREE.MathUtils.lerp(this.dash, Number(input.dash), 1 - Math.exp(-Math.max(0, dt) * 24));
     const grounded = !input.dash && !input.showWeapon && (input.jumpY ?? 0) < 0.02 && (input.vy ?? 0) <= 0;
+    const pivot = attack?.combo === 2
+      ? THREE.MathUtils.smoothstep(p, 0.18, 0.30) * (1 - THREE.MathUtils.smoothstep(p, 0.78, 0.94)) : 0;
+    const iaiLunge = attack?.combo === 3
+      ? THREE.MathUtils.smoothstep(p, 0.26, 0.32) * (1 - THREE.MathUtils.smoothstep(p, 0.46, 0.58)) : 0;
     const weight = attack && grounded
-      ? THREE.MathUtils.smoothstep(p, 0, 0.16) * (1 - THREE.MathUtils.smoothstep(p, 0.78, 1)) : 0;
+      ? THREE.MathUtils.smoothstep(p, 0, 0.16) * (1 - THREE.MathUtils.smoothstep(p, 0.78, 1)) * (1 - pivot) * (1 - iaiLunge) : 0;
     this.brace = THREE.MathUtils.lerp(this.brace, weight, blend);
     this.hipsYaw = this.twist * 0.28;
     this.settle = -0.045 * this.brace;

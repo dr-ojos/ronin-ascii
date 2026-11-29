@@ -727,11 +727,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     // Release the planted stance for the spinning cut, jumps and dodges. The
     // mocap keeps supplying the gait underneath, ready for the cross-fade out.
     const p = s.attack?.p ?? 0;
-    const pivot = s.attack?.combo === 2
-      ? smooth(clamp((p - 0.18) / 0.12, 0, 1)) * (1 - smooth(clamp((p - 0.78) / 0.16, 0, 1))) : 0;
-    const iaiLunge = s.attack?.combo === 3
-      ? THREE.MathUtils.smoothstep(p, 0.26, 0.32) * (1 - THREE.MathUtils.smoothstep(p, 0.46, 0.58)) : 0;
-    const weight = katanaAnimation.brace * (1 - pivot) * (1 - iaiLunge) * (1 - s.moving * 0.65);
+    const weight = katanaAnimation.brace * (1 - s.moving * 0.65);
     if (s.weaponForm !== 'katana' || weight < 0.001 || footRoot.distanceToSquared(root.position) > 4) {
       for (const foot of footwork) foot.engaged = false;
       footRoot.copy(root.position);
