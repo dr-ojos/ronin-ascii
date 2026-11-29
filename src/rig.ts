@@ -1293,6 +1293,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   let hipDropSm = 0, hipTwistSm = 0, spineLagPitch = 0, spineLagTwist = 0, flinchW = 0, flinchDir = 1;
   let lastStyle: NonNullable<Parameters<EnemyModel['update']>[1]['style']> = 'overhead';
   const baseBodyY = rig.body.position.y;
+  const hitFootR = new V(), hitFootL = new V(), hitFootQR = new Q(), hitFootQL = new Q(), hitFootParent = new Q();
   act.Walk && (act.Walk.time = Math.random() * 2);
   act.Run && (act.Run.time = Math.random() * 2);
   mixer.update(0);  // show the idle pose from the first visible frame
@@ -1301,7 +1302,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   function update(dt: number, s: Parameters<EnemyModel['update']>[1]) {
     animT += dt;
     const phase = s.phase ?? 1, dazed = !!s.dazed;
-    const moveAmt = dazed ? 0 : clamp(s.moving, 0, 1);
+    const moveAmt = dazed ? 0 : clamp(s.moving, 0, 1) * (1 - Math.min(0.7, (s.hit?.weight ?? 0) * 0.65));
     // 3-way realistic locomotion blend: Idle -> Walk (menacing stride) -> Run (sprint/charge)
     const walkGate = act.Walk ? clamp(s.speed / 3.4, 0, 1) : 1;
     const runW = moveAmt * clamp((s.speed - 2.3) / 2.2, 0, 1);
@@ -1314,6 +1315,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     if (act.Walk) act.Walk.timeScale = Math.max(0.65, s.speed / (strideScale * 0.68)) * (0.7 + 0.3 * walkGate);
     if (act.Run) act.Run.timeScale = s.speed / strideScale;
     mixer.update(dt);
+    rig.body.position.x = 0;
     root.updateMatrixWorld(true);
 
     const want = dazed ? 0 : (s.state === 'windup' ? 1 : (s.state === 'strike' ? 2 : 0));
@@ -1352,14 +1354,15 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     const breathFreq = phase === 3 ? 3.8 : phase === 2 ? 2.9 : 2.05;
     const breathAmp = (look.colossal ? 0.055 : big ? 0.04 : 0.025) * (1 + 0.25 * (phase - 1));
     const breath = Math.sin(animT * breathFreq) * breathAmp;
+    const legacyFlinch = s.hit ? 0 : flinchW;
     if (B.Hips && !dazed) {
       rotateBoneWorld(B.Hips, axisZ, weightShift * 0.055);
     }
     if (B.Spine) {
-      rotateBoneWorld(B.Spine, axisX, breath * (1 - moveAmt * 0.45) - flinchW * 0.22);
-      rotateBoneWorld(B.Spine, axisZ, -weightShift * 0.045 + flinchW * 0.12 * flinchDir);
+      rotateBoneWorld(B.Spine, axisX, breath * (1 - moveAmt * 0.45) - legacyFlinch * 0.22);
+      rotateBoneWorld(B.Spine, axisZ, -weightShift * 0.045 + legacyFlinch * 0.12 * flinchDir);
     }
-    if (B.Spine2) rotateBoneWorld(B.Spine2, axisX, -breath * 0.45 - flinchW * 0.12);
+    if (B.Spine2) rotateBoneWorld(B.Spine2, axisX, -breath * 0.45 - legacyFlinch * 0.12);
 
     // 2. Staggered / dazed hunched posture
     if (dazeW > 0.01) {
@@ -1483,7 +1486,31 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
       const counterYaw = style === 'spin' && strikeW > 0.15 ? 0 : -appliedTwist * 0.52;
       const headYaw = clamp(lookSm * 0.72 + counterYaw, -0.95, 0.95);
       if (Math.abs(headYaw) > 0.005) rotateBoneWorld(B.Head, axisY, headYaw);
-      if (flinchW > 0.01) rotateBoneWorld(B.Head, axisX, -flinchW * 0.28);
+      if (legacyFlinch > 0.01) rotateBoneWorld(B.Head, axisX, -legacyFlinch * 0.28);
+    }
+
+    if (s.hit) {
+      const hit = s.hit;
+      // Keep the feet from the underlying gait while the hips absorb the hit.
+      root.updateMatrixWorld(true);
+      B.RightFoot.getWorldPosition(hitFootR); B.LeftFoot.getWorldPosition(hitFootL);
+      B.RightFoot.getWorldQuaternion(hitFootQR); B.LeftFoot.getWorldQuaternion(hitFootQL);
+      rig.body.position.x = hit.x * hit.weight * 0.035;
+      rig.body.position.y -= hit.balance * 0.04;
+      rotateBoneWorld(B.Hips, axisZ, -hit.x * hit.balance * 0.06);
+      rotateBoneWorld(B.Spine, axisX, hit.z * hit.weight * 0.34);
+      rotateBoneWorld(B.Spine, axisZ, -hit.x * hit.weight * 0.30);
+      rotateBoneWorld(B.Spine2, axisX, hit.z * hit.weight * 0.16);
+      rotateBoneWorld(B.Spine2, axisY, hit.x * hit.weight * 0.14);
+      rotateBoneWorld(B.Neck, axisX, -hit.z * hit.weight * 0.12);
+      rotateBoneWorld(B.RightArm, axisZ, -hit.weight * 0.10);
+      rotateBoneWorld(B.LeftArm, axisZ, hit.weight * 0.10);
+      ik2(B.RightUpLeg, B.RightLeg, B.RightFoot, hitFootR, pole.copy(axisZ), 1);
+      ik2(B.LeftUpLeg, B.LeftLeg, B.LeftFoot, hitFootL, pole.copy(axisZ), 1);
+      B.RightFoot.parent!.getWorldQuaternion(hitFootParent).invert();
+      B.RightFoot.quaternion.copy(hitFootParent.multiply(hitFootQR));
+      B.LeftFoot.parent!.getWorldQuaternion(hitFootParent).invert();
+      B.LeftFoot.quaternion.copy(hitFootParent.multiply(hitFootQL));
     }
 
     // 5. Living secondary motion on colossal regalia (floating storm-drums & warlord cape)

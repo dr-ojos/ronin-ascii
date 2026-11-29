@@ -23,6 +23,7 @@ import { ripple, splash, wader, WADE_SINK } from './water';
 import { rimLight } from './world';
 import { player, state, keys } from './state';
 import { angDiff } from './utils';
+import { reactToOniHit } from './enemy-reactions';
 
 import type { WeaponForm } from './types';
 
@@ -303,6 +304,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean) {
     provoke(en);
     const push = heavy ? 12 : strike.power < 0.9 ? 4 : 8;
     en.knock.copy(tmp.normalize()).multiplyScalar(push / (en.big || blocked ? 3 : 1));
+    if (!blocked) reactToOniHit(en, en.knock, heavy ? 1.25 : crit ? 1.05 : 0.75);
     if (guarding && heavy) {
       staggerEnemy(en, 0.9);
       showMsg('¡ GUARDIA ROTA !', 0.9);

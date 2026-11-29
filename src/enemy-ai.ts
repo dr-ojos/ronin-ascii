@@ -28,6 +28,7 @@ import { gainWeaponXp } from './weapon-upgrades';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { player, state } from './state';
 import { angDiff, rnd } from './utils';
+import { beginOniFall, clearOniFalls, oniHitPose, updateOniFalls } from './enemy-reactions';
 import type { Camp, Enemy, EnemyAnimStyle, Wildlife } from './types';
 
 const nav = { x: 0, z: 0 };
@@ -161,6 +162,7 @@ function updateProjectiles(dt: number) {
   }
 }
 export function clearEnemyHazards() {
+  clearOniFalls();
   for (const a of projectiles) scene.remove(a.m); projectiles.length = 0;
   for (const k of marks) { scene.remove(k.m); k.m.material.dispose(); }
   marks.length = 0;
@@ -430,6 +432,7 @@ function detour(en: Enemy, d: number, shootRange: number, goal: THREE.Vector3) {
 }
 
 export function updateEnemies(dt: number) {
+  updateOniFalls(dt);
   updateProjectiles(dt);
   updateMarks(dt);
   updateFire(dt);
@@ -604,6 +607,7 @@ export function updateEnemies(dt: number) {
     if (fighting) heading = en.attack ? en.attack.yaw : Math.atan2(tmp.x, tmp.z);
     if (heading !== null) g.rotation.y += angDiff(heading, g.rotation.y) * Math.min(1, dt * (fighting ? 14 : 5));
     const wind = en.state === 'windup';
+    const hit = oniHitPose(en, dt, player.pos);
     if (en.model) {
       en.move += ((walk > 0 ? 1 : 0) - en.move) * Math.min(1, dt * 8);
       const strike = def.moves ? en.strikeT > 0 || en.state === 'charge' : en.state === 'recover' && en.t > 0.45;
@@ -631,11 +635,14 @@ export function updateEnemies(dt: number) {
         style,
         phase: en.phase ?? (en.enraged ? 2 : 1),
         dazed: (en.dazedT ?? 0) > 0,
-        look: lookYaw
+        look: lookYaw,
+        hit
       });
     } else {
       g.position.y = gy + 0.08 + Math.sin(state.time * 3 + en.seed) * 0.07;
       g.rotation.x = wind ? -0.25 : (en.state === 'recover' ? 0.15 : 0);
+      g.rotation.z = 0;
+      if (hit) { g.rotation.x += hit.z * hit.weight * 0.28; g.rotation.z -= hit.x * hit.weight * 0.32; }
     }
     // the ground mark: shown only for the last second before the blow
     if (en.attack) updateEnemyWarning(en.attack, dt);
@@ -656,7 +663,8 @@ function kill(en: Enemy, i: number, gy: number) {
   const c = new THREE.Vector3(g.position.x, gy + (def.beast ? 0.7 : 1.2) * en.scale, g.position.z);
   burst(c, 0xff3a2a, en.big ? 160 : 70, en.big ? 10 : 7);
   burst(c, 0xffe0c0, 30, 4, 0.1);
-  despawn(en); enemies.splice(i, 1); state.kills++; onKill(en);
+  const falling = beginOniFall(en, gy, player.pos);
+  despawn(en, falling); enemies.splice(i, 1); state.kills++; onKill(en);
   const pan = panOf(g.position.x, g.position.z);
   if (def.beast?.species === 'scorpion') sfx.crystalShatter(pan);
   else if (def.beast?.species === 'spider') { sfx.spiderHiss(pan); sfx.hit({ heavy: false, pan }); }

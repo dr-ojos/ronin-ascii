@@ -75,6 +75,12 @@ export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invoca
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
 
 export type EnemyAnimStyle = 'overhead' | 'sweep' | 'charge' | 'spin' | 'cast';
+export interface EnemyHitPose {
+  x: number;
+  z: number;
+  weight: number;
+  balance: number;
+}
 export interface EnemyModel {
   root: THREE.Object3D;
   ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -87,6 +93,7 @@ export interface EnemyModel {
     phase?: number;
     dazed?: boolean;
     look?: number;
+    hit?: EnemyHitPose;
   }): void;
   setFlash(v: number): void;
   dispose?(): void;

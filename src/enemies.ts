@@ -350,7 +350,11 @@ function glow(en: Enemy) {
   });
 }
 /** take an oni out of the world (killed, or its camp left behind) */
-export function despawn(en: Enemy) { clearEnemyAttack(en); scene.remove(en.g); removeLights(en); en.model?.dispose?.(); }
+export function despawn(en: Enemy, keepFallingBody = false) {
+  clearEnemyAttack(en);
+  removeLights(en);
+  if (!keepFallingBody) { scene.remove(en.g); en.model?.dispose?.(); }
+}
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
   const { root: g, ring } = model, k = KINDS[kind].scale * rnd(0.97, 1.03);
