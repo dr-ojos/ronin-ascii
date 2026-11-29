@@ -17,6 +17,7 @@ import { headAsset } from './assets';
 import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
 import { CLS, tagMat } from './materials';
+import { KatanaAnimation } from './katana-animation';
 
 export type { OniLook } from './oni-costume';
 
@@ -713,6 +714,63 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   const ease = (rate: number, dt: number) => 1 - Math.exp(-dt * rate);
   const AX_X = new V(1, 0, 0), axis = new V(), swQ = new Q(), stepAxis = new V();
   const shoulderLine = new V(), shoulderTarget = new V(), neckFacing = new Q(), parentFacing = new Q();
+  const katanaAnimation = new KatanaAnimation();
+  const footwork = (['Right', 'Left'] as const).map(name => ({
+    upper: B[`${name}UpLeg`], lower: B[`${name}Leg`], foot: B[`${name}Foot`],
+    rest: P(`${name}Foot`), rotation: B[`${name}Foot`].getWorldQuaternion(new Q()),
+    anchor: new V(), entry: new V(), target: new V(), engaged: false, landed: false
+  }));
+  const footTarget = new V(), kneePole = new V(), footRotation = new Q(), footParent = new Q();
+  const footSpace = new THREE.Matrix4(), footRoot = new V();
+
+  function plantKatanaFeet(s: AvatarInput) {
+    // Release the planted stance for the spinning cut, jumps and dodges. The
+    // mocap keeps supplying the gait underneath, ready for the cross-fade out.
+    const p = s.attack?.p ?? 0;
+    const pivot = s.attack?.combo === 2
+      ? smooth(clamp((p - 0.18) / 0.12, 0, 1)) * (1 - smooth(clamp((p - 0.78) / 0.16, 0, 1))) : 0;
+    const iaiLunge = s.attack?.combo === 3
+      ? THREE.MathUtils.smoothstep(p, 0.26, 0.32) * (1 - THREE.MathUtils.smoothstep(p, 0.46, 0.58)) : 0;
+    const weight = katanaAnimation.brace * (1 - pivot) * (1 - iaiLunge) * (1 - s.moving * 0.65);
+    if (s.weaponForm !== 'katana' || weight < 0.001 || footRoot.distanceToSquared(root.position) > 4) {
+      for (const foot of footwork) foot.engaged = false;
+      footRoot.copy(root.position);
+      return;
+    }
+    footRoot.copy(root.position);
+    footSpace.copy(rig.holder.matrixWorld).invert();
+    kneePole.set(0, 0, 1).transformDirection(root.matrixWorld).transformDirection(footSpace);
+    for (const [i, foot] of footwork.entries()) {
+      if (katanaAnimation.started || !foot.engaged) {
+        foot.foot.getWorldPosition(foot.anchor);
+        foot.anchor.y = root.position.y + foot.rest.y;
+        foot.entry.copy(foot.anchor);
+        root.worldToLocal(foot.entry);
+        foot.engaged = true;
+        foot.landed = false;
+      }
+      const stepping = s.attack?.combo === 1 ? i === 1 : i === 0;
+      const stepFrom = stepping ? 0.08 : 0.38;
+      const stepTo = stepping ? (s.attack?.combo === 3 ? 0.45 : 0.38) : 0.72;
+      const step = THREE.MathUtils.smoothstep(p, stepFrom, stepTo);
+      foot.target.copy(foot.anchor);
+      if (!foot.landed && s.attack) {
+        footTarget.copy(foot.entry);
+        footTarget.x += i === 0 ? -0.035 : 0.035;
+        footTarget.z += stepping ? 0.16 : 0.04;
+        root.localToWorld(footTarget);
+        foot.target.lerp(footTarget, step);
+        foot.target.y += Math.sin(step * Math.PI) * (stepping ? 0.055 : 0.035);
+        if (step >= 1) { foot.anchor.copy(footTarget); foot.landed = true; }
+      }
+      footTarget.copy(foot.target).applyMatrix4(footSpace);
+      ik2(foot.upper, foot.lower, foot.foot, footTarget, kneePole, weight, rig.holder);
+      root.getWorldQuaternion(footRotation).multiply(foot.rotation);
+      foot.foot.parent!.getWorldQuaternion(footParent).invert();
+      foot.foot.quaternion.slerp(footParent.multiply(footRotation), weight);
+      foot.foot.updateMatrixWorld(true);
+    }
+  }
 
   function locomotion(dt: number, atk: AvatarInput['attack'], spinning: boolean) {
     const dts = Math.max(dt, 1e-4);
@@ -869,17 +927,19 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     }
     // the move's body choreography: spins, leaps and leaning into the blow
     const move = atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined;
+    katanaAnimation.update(dt, s, move, katana);
     const spinning = !!move?.spin;
     const L = locomotion(dt, atk, spinning);
     mixer.update(dt);
-    const spin = move?.spin ? sampleScalar(move.spin, p) : 0;
+    const spin = form === 'katana' ? katanaAnimation.spin : move?.spin ? sampleScalar(move.spin, p) : 0;
     const rise = move?.rise ? sampleScalar(move.rise, p) : 0;
-    const lean = move?.lean ? sampleScalar(move.lean, p) : 0;
+    const lean = form === 'katana' ? katanaAnimation.lean : move?.lean ? sampleScalar(move.lean, p) : 0;
     const jumpY = s.jumpY ?? 0, vy = s.vy ?? 0, land = s.land ?? 0;
     const air = clamp(jumpY / 0.45, 0, 1);
     const climb = clamp(vy / 8, -0.5, 1);
     const squash = land > 0 ? Math.sin(land * Math.PI) : 0;
     body.rotation.set(0, spin - loco.lag, loco.bank);
+    body.position.x = form === 'katana' ? katanaAnimation.shift : 0;
     body.position.y = rise - 0.08 * squash;
     // keep contact shadow pinned to the ground beneath the jumper
     blob.position.y = 0.03 - jumpY;
@@ -912,12 +972,14 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       rotateBoneWorld(B.LeftUpLeg, leftAxis, -0.28 * squash); rotateBoneWorld(B.LeftLeg, leftAxis, 0.56 * squash);
     }
 
-    const twist = move ? sampleScalar(move.twist, p) : 0;
+    const hipsYaw = form === 'katana' ? katanaAnimation.hipsYaw : 0;
+    rotateBoneWorld(B.Hips, UP, hipsYaw);
+    const twist = (form === 'katana' ? katanaAnimation.twist : move ? sampleScalar(move.twist, p) : 0) - hipsYaw;
     // upper body: attack twist + chest and head leading into the turn
     const lead = clamp(loco.lag * 0.5 + loco.turn * 0.03, -0.35, 0.35);
     rotateBoneWorld(B.Spine, UP, twist * 0.6 + lead * 0.35);
     rotateBoneWorld(B.Spine1, UP, twist * 0.4 + lead * 0.25);
-    rotateBoneWorld(B.Spine, leftAxis, loco.lean + (s.dash ? 0.35 : 0) + lean * 0.6 + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12);
+    rotateBoneWorld(B.Spine, leftAxis, loco.lean + (form === 'katana' ? katanaAnimation.dash * 0.35 : s.dash ? 0.35 : 0) + lean * 0.6 + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12);
     rotateBoneWorld(B.Spine1, leftAxis, lean * 0.4);
     look += ((clamp((s.look ?? 0) + lead * 0.8, -0.9, 0.9) - twist * 0.5) - look) * (1 - Math.exp(-dt * 6));
     rotateBoneWorld(B.Neck, UP, look);
@@ -933,8 +995,11 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       rotateBoneWorld(B.Spine1, UP, -Math.sin(ph) * 0.08 * w);
       rotateBoneWorld(B.Spine2, fwd, -roll * 0.6);
       rotateBoneWorld(B.Neck, fwd, -roll * 0.5);
-      body.position.y = rise - 0.08 * squash - 0.022 * w * Math.pow(0.5 + 0.5 * Math.cos(2 * ph), 4);   // the drop onto each foot
+      body.position.y = rise - 0.08 * squash - 0.022 * w * Math.pow(0.5 + 0.5 * Math.cos(2 * ph), 4)
+        + (form === 'katana' ? katanaAnimation.settle : 0);
     }
+    root.updateMatrixWorld(true);
+    plantKatanaFeet(s);
 
     const gait = -Math.cos(TAU * loco.phase);
     if (grip) sampleGrip(grip, s, gait, tPos, tQ);
@@ -952,7 +1017,8 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       tQ.premultiply(swQ);
     }
     tPos.y *= ky;
-    const k = showingWeapon ? 1 : 1 - Math.exp(-dt * (atk ? 32 : 18));
+    katanaAnimation.blendWeapon(tPos, tQ, s, LOW, ky);
+    const k = showingWeapon || (form === 'katana' && atk) ? 1 : 1 - Math.exp(-dt * (atk ? 32 : 18));
     if (form === 'dual') {
       if (previousForm !== 'dual') rightGrip.copy(tPos);
       katana.position.copy(rightGrip.lerp(tPos, k));

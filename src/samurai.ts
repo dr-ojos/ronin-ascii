@@ -1,7 +1,8 @@
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
-import { key, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
+import { key, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
+import { KatanaAnimation } from './katana-animation';
 
 // soft contact shadow: dark in the centre, fading to nothing at the rim (no hard circle edge)
 let _blobTex: THREE.CanvasTexture | null = null;
@@ -250,9 +251,9 @@ function kesa(m: boolean): Attack {
   const M = key(f([-0.02, 1.27, 0.42]), f([0.35, 0.2, 0.9]), f([0.75, -0.5, 0.4]));
   const E = key(f([0.1, 0.98, 0.3]), f([0.75, -0.5, 0.4]), f([0.6, -0.8, -0.3]));
   return {
-    keys: [[0, W], [0.2, W], [0.45, M], [0.72, E], [1, E]],
-    twist: [[0, -0.45], [0.2, -0.5], [0.45, 0.05], [0.72, 0.45], [1, 0.4]].map(([t, v]): [number, number] => [t, m ? -v : v]),
-    lean: [[0, -0.04], [0.2, -0.08], [0.45, 0.2], [0.72, 0.24], [1, 0.08]]
+    keys: [[0, IDLE], [0.2, W], [0.45, M], [0.64, E], [0.78, E], [1, IDLE]],
+    twist: [[0, 0], [0.2, -0.5], [0.45, 0.05], [0.64, 0.5], [0.78, 0.36], [1, 0]].map(([t, v]): [number, number] => [t, m ? -v : v]),
+    lean: [[0, 0], [0.2, -0.08], [0.45, 0.2], [0.64, 0.24], [0.78, 0.12], [1, 0]]
   };
 }
 // K2 kiriage: the blade comes back up from the left hip and rises through the right shoulder
@@ -261,9 +262,9 @@ function kiriage(): Attack {
   const M = key([0.0, 1.24, 0.47], [-0.05, 0.12, 1], [-0.62, 0.78, 0]);
   const E = key([-0.24, 1.6, 0.2], [-0.5, 0.8, -0.2], [-0.3, 0.3, -0.9]);
   return {
-    keys: [[0, W], [0.18, W], [0.42, M], [0.64, E], [1, E]],
-    twist: [[0, 0.45], [0.18, 0.52], [0.42, -0.05], [0.64, -0.5], [1, -0.35]],
-    lean: [[0, 0.16], [0.18, 0.22], [0.42, 0.08], [0.64, -0.14], [1, -0.04]]
+    keys: [[0, IDLE], [0.18, W], [0.43, M], [0.64, E], [0.78, E], [1, IDLE]],
+    twist: [[0, 0], [0.18, 0.52], [0.43, -0.05], [0.64, -0.5], [0.78, -0.30], [1, 0]],
+    lean: [[0, 0], [0.18, 0.22], [0.43, 0.08], [0.64, -0.14], [0.78, -0.06], [1, 0]]
   };
 }
 // K3 the full turn: the ronin spins once with the blade flat, cutting all around
@@ -272,8 +273,8 @@ function spinCut(): Attack {
   const M = key([0, 1.2, 0.42], [0, 0.05, 1], [1, 0, 0]);
   const E = key([0.28, 1.2, 0.22], [0.85, 0.1, 0.5], [0.6, 0, -0.8]);
   return {
-    keys: [[0, W], [0.2, W], [0.35, M], [0.8, M], [1, E]],
-    twist: [[0, -0.5], [0.2, -0.55], [0.35, 0], [0.8, 0], [1, 0.45]],
+    keys: [[0, IDLE], [0.2, W], [0.35, M], [0.72, M], [0.84, E], [1, IDLE]],
+    twist: [[0, 0], [0.2, -0.55], [0.35, 0], [0.72, 0], [0.84, 0.3], [1, 0]],
     spin: [[0, 0], [0.25, 0], [0.8, TAU], [1, TAU]],
     lean: [[0, 0], [0.25, 0.12], [0.8, 0.1], [1, 0]]
   };
@@ -286,17 +287,12 @@ function iai(): Attack {
   const E = key([-0.5, 1.34, 0.36], [-0.92, 0.14, 0.36], [-0.3, 0, -1]);
   const C = key([-0.34, 1.02, 0.36], [-0.42, -0.55, 0.72], [-0.6, -0.8, 0]);
   return {
-    keys: [[0, D], [0.3, D], [0.44, M], [0.56, E], [0.76, E], [0.88, C], [1, C]],
-    twist: [[0, 0.55], [0.3, 0.62], [0.44, 0], [0.56, -0.62], [0.76, -0.58], [0.88, -0.3], [1, -0.1]],
-    lean: [[0, 0.18], [0.3, 0.34], [0.46, 0.28], [0.76, 0.14], [1, 0.02]]
+    keys: [[0, IDLE], [0.2, D], [0.3, D], [0.45, M], [0.56, E], [0.76, E], [0.88, C], [1, IDLE]],
+    twist: [[0, 0], [0.2, 0.55], [0.3, 0.62], [0.45, 0], [0.56, -0.62], [0.76, -0.58], [0.88, -0.3], [1, 0]],
+    lean: [[0, 0], [0.2, 0.18], [0.3, 0.34], [0.46, 0.28], [0.76, 0.14], [1, 0]]
   };
 }
 const ATTACKS: Attack[] = [kesa(false), kiriage(), spinCut(), iai()];
-function sampleScalar(keys: [number, number][], p: number) {
-  let i = 0; while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
-  const [t0, a] = keys[i], [t1, b] = keys[i + 1];
-  return lerp(a, b, smooth(clamp((p - t0) / Math.max(1e-4, t1 - t0), 0, 1)));
-}
 
 // ------------------------------------------------------------ build
 export function createSamurai(): Avatar {
@@ -535,6 +531,14 @@ export function createSamurai(): Avatar {
   }
 
   const rightGrip = new V(), leftGrip = new V();
+  const katanaAnimation = new KatanaAnimation();
+  function stanceLeg(z: number, y: number) {
+    const thighLength = 0.45, shinLength = 0.38;
+    const distance = clamp(Math.hypot(y, z), 0.1, thighLength + shinLength - 0.003);
+    const knee = Math.PI - Math.acos(clamp((thighLength ** 2 + shinLength ** 2 - distance ** 2) / (2 * thighLength * shinLength), -1, 1));
+    const thigh = Math.atan2(-z, -y) - Math.acos(clamp((thighLength ** 2 + distance ** 2 - shinLength ** 2) / (2 * thighLength * distance), -1, 1));
+    return { thigh, knee };
+  }
   let look = 0, previousForm: AvatarInput['weaponForm'] = 'katana';
   function update(dt: number, s: AvatarInput) {
     const t = s.time, m = s.moving;
@@ -546,14 +550,16 @@ export function createSamurai(): Avatar {
 
     // the move's body choreography: spins, leaps and leaning into the blow
     const move = atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined;
+    katanaAnimation.update(dt, s, move, katana);
     const rise = move?.rise ? sampleScalar(move.rise, p) : 0;
-    const lean = move?.lean ? sampleScalar(move.lean, p) : 0;
+    const lean = form === 'katana' ? katanaAnimation.lean : move?.lean ? sampleScalar(move.lean, p) : 0;
     const jumpY = s.jumpY ?? 0, vy = s.vy ?? 0, land = s.land ?? 0;
     const air = clamp(jumpY / 0.45, 0, 1);
     const climb = clamp(vy / 8, -0.5, 1);
     const squash = land > 0 ? Math.sin(land * Math.PI) : 0;
-    body.rotation.y = move?.spin ? sampleScalar(move.spin, p) : 0;
-    body.position.y = rise - 0.08 * squash;
+    body.rotation.y = form === 'katana' ? katanaAnimation.spin : move?.spin ? sampleScalar(move.spin, p) : 0;
+    body.position.x = form === 'katana' ? katanaAnimation.shift : 0;
+    body.position.y = rise - 0.08 * squash + (form === 'katana' ? katanaAnimation.settle : 0);
     // keep contact shadow pinned to the ground beneath the jumper
     blob.position.y = 0.03 - jumpY;
     const bs = Math.max(0.45, 1 - (jumpY + rise) * 0.16);
@@ -565,8 +571,20 @@ export function createSamurai(): Avatar {
     let thR = lerp(-0.28, -sw * 0.6, m), thL = lerp(0.14, sw * 0.6, m);
     let knR = lerp(0.32, 0.1 + Math.max(0, Math.cos(ph)) * 1.05, m), knL = lerp(0.42, 0.1 + Math.max(0, -Math.cos(ph)) * 1.05, m);
     let hipY = lerp(0.865, 0.885 + (1 - Math.abs(sw)) * 0.03, m);
-    if (atk) { thR -= 0.35 * env; knR += 0.25 * env; thL += 0.3 * env; knL += 0.15 * env; hipY -= 0.05 * env; }
-    if (s.dash) { thR = -0.7; knR = 0.6; thL = 0.5; knL = 0.5; hipY = 0.8; }
+    if (atk && form !== 'katana') { thR -= 0.35 * env; knR += 0.25 * env; thL += 0.3 * env; knL += 0.15 * env; hipY -= 0.05 * env; }
+    if (form === 'katana') {
+      const brace = katanaAnimation.brace;
+      const step = atk ? smooth(clamp((p - 0.08) / 0.30, 0, 1)) : 0;
+      const frontRight = atk?.combo !== 1;
+      const ankleY = 0.07 - hipY - body.position.y + 0.03;
+      const right = stanceLeg(0.12 + (frontRight ? step * 0.16 : 0), ankleY);
+      const left = stanceLeg(-0.12 + (!frontRight ? step * 0.16 : 0), ankleY);
+      thR = lerp(thR, right.thigh, brace); knR = lerp(knR, right.knee, brace);
+      thL = lerp(thL, left.thigh, brace); knL = lerp(knL, left.knee, brace);
+      const dash = katanaAnimation.dash;
+      thR = lerp(thR, -0.7, dash); knR = lerp(knR, 0.6, dash);
+      thL = lerp(thL, 0.5, dash); knL = lerp(knL, 0.5, dash); hipY = lerp(hipY, 0.8, dash);
+    } else if (s.dash) { thR = -0.7; knR = 0.6; thL = 0.5; knL = 0.5; hipY = 0.8; }
     const tuck = Math.max(rise > 0 ? clamp(rise / 0.5, 0, 1) : 0, air * (0.55 + 0.35 * Math.max(0, climb)));
     if (tuck > 0) { thR -= 0.95 * tuck; knR += 1.45 * tuck; thL -= 0.65 * tuck; knL += 1.2 * tuck; }
     else if (squash > 0) { thR -= 0.32 * squash; knR += 0.64 * squash; thL -= 0.28 * squash; knL += 0.56 * squash; hipY -= 0.04 * squash; }
@@ -574,7 +592,8 @@ export function createSamurai(): Avatar {
     legL.thigh.rotation.x = thL; legL.knee.rotation.x = knL; legL.foot.rotation.x = -(thL + knL) * 0.85;
     legR.thigh.rotation.z = -0.04; legL.thigh.rotation.z = 0.04;
     hips.position.y = hipY;
-    hips.rotation.y = sw * 0.12 * m + (atk ? 0 : -0.12 * (1 - m));
+    hips.rotation.y = sw * 0.12 * m * (1 - katanaAnimation.brace) + (atk ? 0 : -0.12 * (1 - m))
+      + (form === 'katana' ? katanaAnimation.hipsYaw : 0);
     for (const k of kusa) {
       const front = Math.cos(k.th), side = Math.sin(k.th);
       const lift = Math.min(0, side < 0 ? thR : thL) * Math.max(0, front);
@@ -582,9 +601,11 @@ export function createSamurai(): Avatar {
     }
 
     // spine / chest
-    const twist = move ? sampleScalar(move.twist, p) : 0;
+    const twist = form === 'katana' ? katanaAnimation.twist : move ? sampleScalar(move.twist, p) : 0;
     spine.rotation.y = lerp(spine.rotation.y, twist - hips.rotation.y * 0.8, 1 - Math.exp(-dt * 25));
-    spine.rotation.x = (s.dash ? 0.45 : (atk ? 0.04 + env * 0.06 + lean : 0.05 + 0.08 * m)) + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12;
+    const torsoPitch = atk ? 0.04 + env * 0.06 + lean : 0.05 + 0.08 * m;
+    spine.rotation.x = (form === 'katana' ? lerp(torsoPitch, 0.45, katanaAnimation.dash) : s.dash ? 0.45 : torsoPitch)
+      + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12;
     chest.position.y = 0.24 + Math.sin(t * 1.9) * 0.004;
     chest.scale.set(1 + Math.sin(t * 1.9) * 0.008, 1, 1 + Math.sin(t * 1.9) * 0.01);
     look = lerp(look, clamp(s.look ?? 0, -0.9, 0.9) - spine.rotation.y * 0.5, 1 - Math.exp(-dt * 6));
@@ -598,7 +619,8 @@ export function createSamurai(): Avatar {
     else { tPos.lerpVectors(IDLE.pos, RUN.pos, m); tQ.slerpQuaternions(IDLE.q, RUN.q, m); tPos.y += Math.sin(t * 1.9) * 0.006 + Math.abs(Math.cos(ph)) * 0.02 * m; }
     // the katana is posed in body space but should follow the hips' height and the spine twist
     tPos.y += hipY - 0.865;
-    const k = s.showWeapon ? 1 : 1 - Math.exp(-dt * (atk ? 32 : 12));
+    katanaAnimation.blendWeapon(tPos, tQ, s, IDLE);
+    const k = s.showWeapon || (form === 'katana' && atk) ? 1 : 1 - Math.exp(-dt * (atk ? 32 : 12));
     if (form === 'dual') {
       if (previousForm !== 'dual') rightGrip.copy(tPos);
       katana.position.copy(rightGrip.lerp(tPos, k));

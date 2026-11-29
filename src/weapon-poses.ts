@@ -18,6 +18,14 @@ export function sampleKeys(keys: Attack['keys'], p: number, outPos: THREE.Vector
   outQ.slerpQuaternions(a.q, b.q, t);
 }
 
+export function sampleScalar(keys: [number, number][], p: number) {
+  let i = 0;
+  while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
+  const [t0, a] = keys[i], [t1, b] = keys[i + 1];
+  const t = THREE.MathUtils.clamp((p - t0) / Math.max(1e-4, t1 - t0), 0, 1);
+  return THREE.MathUtils.lerp(a, b, t * t * (3 - 2 * t));
+}
+
 interface Grip {
   idle: Pose;
   run: Pose;
