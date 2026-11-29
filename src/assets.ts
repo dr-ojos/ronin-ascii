@@ -9,13 +9,14 @@ let gltf: GLTF | null = null;
 // the realistic head: a 3D scan by Lee Perry-Smith (CC BY 3.0), see real-head.ts
 let head: { geo: THREE.BufferGeometry; map: THREE.Texture; normal: THREE.Texture } | null = null;
 const tex = new THREE.TextureLoader();
-const [soldier, scan] = await Promise.allSettled([
+const [soldier, scan, jin] = await Promise.allSettled([
   new GLTFLoader().loadAsync('./models/Soldier.glb'),
   Promise.all([
     new GLTFLoader().loadAsync('./models/head/LeePerrySmith.glb'),
     tex.loadAsync('./models/head/Map-COL.jpg'),
     tex.loadAsync('./models/head/Infinite-Level_02_Tangent_SmoothUV.jpg')
-  ])
+  ]),
+  new GLTFLoader().loadAsync('./models/head/JinAdult.glb')
 ]);
 if (soldier.status === 'fulfilled') gltf = soldier.value;
 else console.warn('No se pudo cargar el modelo realista, uso el procedural', soldier.reason);
@@ -30,3 +31,5 @@ go.textContent = '▶ INICIAR JUEGO'; go.disabled = false;
 export const rigGltf = gltf;
 /** the scanned head (real-head.ts), or null if it failed to load */
 export const headAsset = head;
+/** Jin's head and hair, adapted from the CC0 VRoid sample. */
+export const jinHeadAsset = jin.status === 'fulfilled' ? jin.value.scene : null;

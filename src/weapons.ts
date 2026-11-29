@@ -23,6 +23,7 @@ export interface Weapon {
   /** a sword from across the sea in the katana's slot (blade-looks.ts), a bespoke Japanese manga broadsword
    *  (manga-swords.ts), and the class it was forged for (classes.ts canWield) */
   look?: BladeLook; mangaModel?: MangaBlade; cls?: ClassId;
+  jinBlade?: boolean;
   /** the level Masa asks before he sells it (folded into progression.ts LEVEL_REQ below) */
   lv?: number;
   /** damage multiplier, extra reach (m), attack duration multiplier (<1 = faster) */
@@ -161,8 +162,10 @@ export const WEAPONS: Weapon[] = [
   { id: 'fudo', name: 'Kurikara de Fudō', desc: 'la llama inmóvil del rey de la sabiduría: el bastón de la leyenda', form: 'staff', price: 32000, tier: 3, dmg: 3.5, reach: 0.8, speed: 0.92, len: 1.05, glow: 0xff4a2a, steel: 0x2a1a1a, heal: 3, charge: 0.03, daze: 1.8,
     fx: { glow: 0xff5a30, hot: 0xffe0a0, cool: 0xd01a3a, gravity: -1, halo: 2.4, trail: 2.8, sparks: [0xff5a30, 0xffb040, 0xff3a8a], extra: 'blood' } },
   // ---- signature starting weapons for Monarca (Shadow Hunter) & Vagabundo (Musashi-style Samurai)
-  { id: 'dagas-kasaka', name: 'Colmillos de Kasaka', desc: 'dagas gemelas de sombra y veneno abisal: rapidísimas, con estela azul-violeta', form: 'dual', cls: 'monarca', price: 0, tier: 0.5, dmg: 1.18, reach: -0.35, speed: 0.78, len: 0.54, width: 0.86, glow: 0x3e98ff, steel: 0x101830,
-    fx: { glow: 0x4caeff, hot: 0xdcf4ff, cool: 0x6b2eff, gravity: 1.2, halo: 1.5, trail: 1.9, sparks: [0x4cc8ff, 0x8e4aff, 0xd8f4ff], extra: 'bolts' } },
+  { id: 'dagas-kasaka', name: 'Colmillos de Kasaka', desc: 'dagas gemelas curvas, de acero carmesí con guardas de latón', form: 'dual', jinBlade: true, cls: 'monarca', price: 0, tier: 0.5, dmg: 1.18, reach: -0.35, speed: 0.78, len: 0.54, width: 0.86, glow: 0xff7052, steel: 0x3f1f28,
+    fx: { glow: 0xff7052, hot: 0xffe4b3, cool: 0x992640, gravity: 2.5, halo: 0.76, trail: 1.55, sparks: [0xff8c65, 0xffdb87, 0xbb3048] } },
+  { id: 'filo-carmesi-jin', name: 'Filo carmesí de Jin', desc: 'hoja curva de acero oscuro, con filo cobrizo y guarda de latón', form: 'katana', jinBlade: true, cls: 'monarca', price: 0, tier: 0.5, dmg: 1.18, reach: 0, speed: 0.94, len: 0.83, glow: 0xff7052, steel: 0x3f1f28,
+    fx: { glow: 0xff7052, hot: 0xffe4b3, cool: 0x992640, gravity: 2.5, halo: 0.76, trail: 1.55, sparks: [0xff8c65, 0xffdb87, 0xbb3048] } },
   { id: 'katana-vagabundo', name: 'Katana de Musashi', desc: 'hoja templada en cien duelos: acero desnudo de corte limpio, rápido y letal', cls: 'vagabundo', price: 0, tier: 0.5, dmg: 1.16, reach: 0.1, speed: 0.93, len: 1.04, glow: 0xdce6f2, steel: 0xeaf0f6,
     fx: { glow: 0xe6eef8, hot: 0xfff8e4, cool: 0x7f95b0, gravity: 7.5, halo: 1.2, trail: 1.45, sparks: [0xfff2d2, 0xc9d8ec, 0xffa852] } },
   // ---- boss-exclusive relics (dropped by major bosses in loot.ts, not sold by Masa)
@@ -239,8 +242,9 @@ export function cycleWeapon() {
 }
 /** a new run (or another class): the weapon your class starts with and every blade already won (vault.ts) */
 export function resetWeapons() {
-  const id = cls().weapon, v = readVault();
-  state.owned = [id, ...v.weapons.filter(w => w !== id && byId.has(w) && canWield(byId.get(w)!))];
+  const { weapon: id, spareWeapon } = cls(), v = readVault();
+  const starter = spareWeapon ? [id, spareWeapon] : [id];
+  state.owned = [...starter, ...v.weapons.filter(w => !starter.includes(w) && byId.has(w) && canWield(byId.get(w)!))];
   state.weapon = v.weapon && state.owned.includes(v.weapon) ? v.weapon : id;
   state.weaponLevels = { ...(v.weaponLevels ?? {}) };
   state.weaponXp = { ...(v.weaponXp ?? {}) };
@@ -255,7 +259,7 @@ export const displayedWeapon = () => displayed;
 export const tipZ = (w: Weapon) => (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
 export function applyWeapon(w = weapon()) {
   displayed = w;
-  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel);
+  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade);
   bladeMat.color.set(w.steel); bladeMat.emissive.set(w.glow);
 }
 applyWeapon();

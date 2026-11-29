@@ -403,118 +403,6 @@ function tsukaItoTex() {
   return cachedTsukaItoTex;
 }
 
-// ============================================================ 1. MONARCA HEAD (SOLO LEVELING)
-/**
- * Builds Sung Jinwoo-inspired head inside rig.ts's head group (`hg`):
- * realistic 3D head scan + pale sharp complexion + glowing electric cyan-blue eyes + subtle eye glint +
- * 36 individually sculpted 3D beveled jet-black anime hair locks (parted swept bangs, crown volume, side locks & nape).
- */
-export function buildMonarcaHead(): THREE.Group {
-  const { group } = realHead({
-    tint: 0xf4ece8,
-    hair: 0x0b0c14,
-    eyeStyle: 'monarch',
-    topknot: false
-  });
-  group.userData.part = 'head-monarca';
-
-  const hTex = hairStrandMaps();
-  const hairMat = new THREE.MeshPhysicalMaterial({
-    color: 0x161a28,
-    map: hTex.map,
-    normalMap: hTex.normal,
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    roughness: 0.48,
-    metalness: 0.04,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.42,
-    sheen: 0.25,
-    sheenColor: new THREE.Color(0x284080),
-    sheenRoughness: 0.65,
-    side: THREE.DoubleSide
-  });
-
-  // Fitted inner hair skull cap so there are zero scalp gaps between sculpted locks
-  const capGeo = new THREE.SphereGeometry(2.04, 28, 18, 0, TAU, 0, Math.PI * 0.60);
-  const cap = new THREE.Mesh(capGeo, hairMat);
-  cap.scale.set(0.96, 1.01, 1.11);
-  cap.position.set(0, 2.02, -0.22);
-  cap.rotation.x = -0.18;
-  group.add(cap);
-
-  // Sharp sculpted dark anime eyebrows angled subtly inward for intensity
-  const browMat = new THREE.MeshStandardMaterial({ color: 0x090b12, roughness: 0.75 });
-  for (const s of [-1, 1]) {
-    const brow = new THREE.Mesh(
-      buildHairLockGeo([
-        new V(s * 0.24, 2.04, 2.02),
-        new V(s * 0.62, 2.15, 1.98),
-        new V(s * 1.06, 2.12, 1.66)
-      ], 0.09, 0.03, 0.035, 5),
-      browMat
-    );
-    group.add(brow);
-  }
-
-  // ---- Sculpted multi-layered anime hair locks (parted cleanly above the glowing blue eyes!)
-  const addLock = (pts: [number, number, number][], rootW: number, tipW: number, thick: number, segs = 10) => {
-    const m = new THREE.Mesh(buildHairLockGeo(pts.map(([x, y, z]) => new V(x, y, z)), rootW, tipW, thick, segs), hairMat);
-    group.add(m);
-  };
-
-  // Front parted bangs sweeping cleanly to the sides of the forehead (leaving his piercing glowing blue eyes 100% visible!)
-  const bangs: [number, number, number][][] = [
-    [[0.18, 3.85, 0.85], [-0.22, 3.45, 1.82], [-0.72, 2.86, 2.12], [-1.14, 2.34, 1.98]],
-    [[0.36, 3.84, 0.82], [0.58, 3.42, 1.84], [0.96, 2.82, 2.08], [1.26, 2.26, 1.92]],
-    [[-0.25, 3.82, 0.78], [-0.78, 3.36, 1.68], [-1.28, 2.74, 1.92], [-1.52, 2.12, 1.78]],
-    [[0.62, 3.76, 0.68], [1.06, 3.28, 1.64], [1.46, 2.66, 1.86], [1.62, 2.04, 1.72]],
-    [[-0.68, 3.68, 0.55], [-1.22, 3.16, 1.48], [-1.60, 2.48, 1.66], [-1.72, 1.78, 1.50]],
-    [[0.82, 3.66, 0.52], [1.34, 3.10, 1.44], [1.66, 2.42, 1.60], [1.74, 1.74, 1.46]],
-    // Delicate sharp center strand ending right above the bridge of the nose
-    [[0.08, 3.78, 1.06], [0.02, 3.24, 1.98], [-0.08, 2.68, 2.22], [-0.14, 2.32, 2.14]],
-  ];
-  for (const b of bangs) addLock(b, 0.42, 0.05, 0.14, 10);
-
-  // Crown & upper layered sleek swept locks
-  for (let i = 0; i < 12; i++) {
-    const u = (i / 11) * 2 - 1;
-    const ang = u * 1.32;
-    const x0 = Math.sin(ang) * 0.45, z0 = 0.25 - Math.abs(u) * 0.35;
-    const x1 = Math.sin(ang) * 1.48, z1 = 0.85 - Math.abs(u) * 0.95;
-    const x2 = Math.sin(ang) * 2.15, z2 = 0.20 - Math.abs(u) * 1.65;
-    const lift = 0.36 + 0.18 * Math.cos(u * 2.1);
-    addLock([
-      [x0, 4.02, z0],
-      [x1, 3.92 + lift, z1],
-      [x2 * 0.98, 3.20 + lift * 0.3, z2],
-      [x2 * 1.04, 2.25, z2 - 0.35]
-    ], 0.56, 0.08, 0.20, 9);
-  }
-
-  // Side locks framing temples and cheekbones (left & right)
-  for (const s of [-1, 1]) {
-    addLock([[s * 1.2, 3.3, 0.4], [s * 1.98, 2.6, 0.65], [s * 2.04, 1.72, 0.85], [s * 1.76, 0.88, 0.98]], 0.46, 0.06, 0.16, 9);
-    addLock([[s * 1.35, 3.15, -0.15], [s * 2.06, 2.35, 0.0], [s * 2.06, 1.42, 0.18], [s * 1.82, 0.55, 0.36]], 0.50, 0.07, 0.17, 9);
-    addLock([[s * 1.3, 3.0, -0.68], [s * 2.02, 2.15, -0.68], [s * 1.96, 1.15, -0.58], [s * 1.65, 0.22, -0.35]], 0.52, 0.08, 0.18, 9);
-  }
-
-  // Back & layered nape locks tapering crisply down toward the upturned coat collar
-  for (let i = 0; i < 11; i++) {
-    const u = (i / 10) * 2 - 1;
-    const ang = Math.PI + u * 1.08;
-    const sx = Math.sin(ang), cz = Math.cos(ang);
-    const flare = 0.22 + 0.16 * (i % 2);
-    addLock([
-      [sx * 1.05, 3.65, cz * 1.15],
-      [sx * 2.05, 2.75, cz * 2.22],
-      [sx * (2.06 + flare * 0.3), 1.48, cz * (2.28 + flare * 0.4)],
-      [sx * (1.72 + flare * 0.4), 0.18 - (i % 2) * 0.25, cz * (1.96 + flare * 0.6)]
-    ], 0.58, 0.07, 0.19, 9);
-  }
-
-  return group;
-}
-
 // ============================================================ 2. VAGABUNDO HEAD (MUSASHI / VAGABOND)
 /**
  * Builds Miyamoto Musashi's iconic head from the uploaded Vagabond artwork:
@@ -1226,104 +1114,58 @@ export function buildVagabundoOutfit(setId: string, ctx: ArmorBuildCtx) {
 }
 
 // ============================================================ 5. SIGNATURE ATMOSPHERIC AURAS
-const fxBasic = (color: number, opacity: number, blending: THREE.Blending = THREE.AdditiveBlending) =>
-  tagMat(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending, side: THREE.DoubleSide }), CLS.light);
-
-/**
- * Shadow Monarch Aura (Solo Leveling):
- * - Breathing dark-indigo & electric-cyan geometric mana ring on the ground
- * - 6 swirling dark-violet / electric-blue shadow-mist ribbons curling upward around the coat hem
- * - 14 rising tiny glowing shadow embers
- */
-export function buildShadowMonarchAura(): THREE.Group {
-  const g = new THREE.Group();
-  g.name = 'shadow-monarch';
-
-  // Faint abyssal ground shadow ring + thin crisp cyan inner circuit ring
-  const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.60, 0.635, 64), fxBasic(0x52c8ff, 0.58));
-  innerRing.rotation.x = -Math.PI / 2; innerRing.position.y = 0.042; innerRing.name = 'smInner'; g.add(innerRing);
-
-  const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.86, 64), fxBasic(0x5a2eff, 0.24));
-  outerRing.rotation.x = -Math.PI / 2; outerRing.position.y = 0.038; outerRing.name = 'smOuter'; g.add(outerRing);
-
-  // Subtle low-hanging cobalt & deep-violet shadow wisps swirling cleanly near his coat hem (never blocking face!)
-  const wisps = new THREE.Group(); wisps.name = 'smWisps'; g.add(wisps);
-  const wispMatBlue = fxBasic(0x2884ff, 0.24);
-  const wispMatViolet = fxBasic(0x5a24e8, 0.28);
-  for (let i = 0; i < 5; i++) {
-    const pts: THREE.Vector3[] = [];
-    for (let k = 0; k <= 12; k++) {
-      const u = k / 12;
-      const a = u * 1.45;
-      pts.push(new V(Math.cos(a) * (0.46 + u * 0.16), u * 0.68, Math.sin(a) * (0.46 + u * 0.16)));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const geo = new THREE.TubeGeometry(curve, 16, 0.014, 5, false);
-    const pos = geo.attributes.position, c = new V(), v = new V();
-    for (let s = 0; s <= 16; s++) {
-      const u = s / 16;
-      curve.getPointAt(u, c);
-      const tap = Math.sin(u * Math.PI) * (1 - u * 0.35);
-      for (let j = 0; j < 6; j++) {
-        const idx = s * 6 + j;
-        v.fromBufferAttribute(pos, idx).sub(c).multiplyScalar(tap).add(c);
-        pos.setXYZ(idx, v.x, v.y, v.z);
+// A wisp is a narrow, curling sheet with a feathered edge and a thinner filament peeling away.
+function vaporMap() {
+  return makeCanvasTex(96, 192, (ctx, w, h) => {
+    const pixels = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      const t = 1 - (y + 0.5) / h;
+      const envelope = Math.pow(Math.sin(t * Math.PI), 0.82);
+      const centre = 0.48 + 0.14 * Math.sin(t * 6 - 0.7) + t * t * 0.13 * Math.sin(11 * t);
+      const width = 0.038 + 0.085 * t + 0.035 * Math.sin(t * 4);
+      for (let x = 0; x < w; x++) {
+        const dx = (x + 0.5) / w - centre, q = dx / width;
+        const filament = (dx - t * 0.22) / (0.026 + t * 0.045);
+        const density = envelope * (0.60 * Math.exp(-q * q) + 0.20 * Math.exp(-q * q * 0.23)
+          + t * 0.54 * Math.exp(-filament * filament));
+        const i = (y * w + x) * 4;
+        pixels.data.set([162, 255, 250, Math.round(255 * Math.min(1, density))], i);
       }
     }
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, i % 2 === 0 ? wispMatBlue : wispMatViolet);
-    m.rotation.y = (i / 5) * TAU;
-    wisps.add(m);
-  }
+    ctx.putImageData(pixels, 0, 0);
+  }, true, false);
+}
 
-  // Fine, tiny abyssal shadow micro-sparks staying cleanly near the ground & coat hem (zero big white dots!)
-  const motes = new THREE.Group(); motes.name = 'smMotes'; g.add(motes);
-  for (let i = 0; i < 8; i++) {
-    const mat = tagMat(new THREE.SpriteMaterial({
-      map: softGlowTex, color: i % 2 === 0 ? 0x3ba4ff : 0x7238ff, transparent: true, opacity: 0.48,
-      depthWrite: false, blending: THREE.AdditiveBlending
-    }), CLS.light);
-    const sp = new THREE.Sprite(mat);
-    sp.scale.setScalar(0.036 + (i % 3) * 0.012);
-    motes.add(sp);
-  }
+const vaporSources = [
+  [-0.185, 0.14, -0.055], [0.185, 0.16, -0.060],
+  [-0.145, -0.02, 0.035], [0.145, -0.075, 0.020],
+  [-0.145, -0.22, -0.050], [0.155, -0.25, -0.090],
+  [-0.092, 0.08, -0.145], [0.090, 0.045, -0.145]
+] as const;
 
+export function buildShadowMonarchAura() {
+  const g = new THREE.Group(), map = vaporMap();
+  g.name = 'shadow-monarch';
+  for (const _ of vaporSources) {
+    const material = tagMat(new THREE.SpriteMaterial({ map, color: 0x53f5ec, transparent: true,
+      opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
+    g.add(new THREE.Sprite(material));
+  }
   g.visible = false;
   return g;
 }
 
 export function updateShadowMonarchAura(g: THREE.Group, t: number) {
-  const inner = g.getObjectByName('smInner') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
-  const outer = g.getObjectByName('smOuter') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
-  if (inner) {
-    inner.rotation.z = t * 0.55;
-    inner.scale.setScalar(1 + Math.sin(t * 2.4) * 0.035);
-    inner.material.opacity = 0.42 + Math.sin(t * 3.1) * 0.14;
-  }
-  if (outer) {
-    outer.rotation.z = -t * 0.35;
-    outer.scale.setScalar(1 + Math.sin(t * 2.4 - 0.8) * 0.055);
-    outer.material.opacity = 0.16 + Math.sin(t * 2.4) * 0.06;
-  }
-  const wisps = g.getObjectByName('smWisps');
-  if (wisps) {
-    wisps.children.forEach((w, i) => {
-      w.rotation.y = (i / 5) * TAU + t * (0.65 + (i % 2) * 0.25);
-      w.position.y = 0.05 + ((t * 0.36 + i * 0.27) % 1) * 0.24;
-      const fade = Math.sin(((t * 0.36 + i * 0.27) % 1) * Math.PI);
-      w.scale.set(0.85 + fade * 0.20, 0.75 + fade * 0.35, 0.85 + fade * 0.20);
-    });
-  }
-  const motes = g.getObjectByName('smMotes');
-  if (motes) {
-    motes.children.forEach((m, i) => {
-      const life = (t * (0.38 + (i % 4) * 0.08) + i * 0.31) % 1;
-      const a = i * 2.399 + t * 0.55;
-      const r = 0.48 + (i % 4) * 0.08;
-      m.position.set(Math.cos(a) * r, 0.06 + life * 0.78, Math.sin(a) * r);
-      const sp = m as THREE.Sprite;
-      sp.material.opacity = Math.sin(life * Math.PI) * 0.55;
-    });
+  for (let i = 0; i < vaporSources.length; i++) {
+    const wisp = g.children[i] as THREE.Sprite;
+    const [x, y, z] = vaporSources[i];
+    const life = (t * (0.48 + 0.038 * (i % 4)) + i * 0.38197) % 1;
+    const fade = Math.sin(Math.PI * life), side = Math.sign(x);
+    wisp.position.set(x + side * (life * 0.078 + Math.sin(t * 1.7 + i) * 0.016),
+      y + 0.055 + life * 0.25, z - life * life * 0.072);
+    wisp.scale.set(0.10 + life * 0.095, 0.16 + life * 0.22, 1);
+    wisp.material.rotation = -side * (0.14 + life * 0.31) + Math.sin(t * 1.2 + i) * 0.10;
+    wisp.material.opacity = (0.25 + 0.045 * (i % 3)) * fade * fade;
   }
 }
 

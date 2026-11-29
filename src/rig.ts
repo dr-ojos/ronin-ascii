@@ -12,7 +12,9 @@ import type { Avatar, AvatarInput, EnemyModel } from './types';
 import { oniCostume, oniEye, oniMask, oniYumi, type OniLook } from './oni-costume';
 import { paintBody, mangaFinish, monTex, tabardTex, waveTex } from './manga-art';
 import { realHead, realMenpoGeometry, SCAN } from './real-head';
-import { buildMonarcaHead, buildVagabundoHead } from './hero-models';
+import { buildVagabundoHead } from './hero-models';
+import { buildJinHead } from './jin-head';
+import { jinClothes } from './jin-outfit';
 import { headAsset } from './assets';
 import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
@@ -195,6 +197,27 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   const rig = prepareRig(gltf, RONIN.teal, new V(0.95, 1.03, 0.95));
   const { root, body, B, P, side, attach, act, mixer } = rig;
   const travelBody = rig.skinned.geometry, outfitBody = fittedBody(travelBody);
+  // Keep the captured fingers and their grip animation with Jin's tailored body.
+  const jinHands = outfitBody.clone(), handIndex = outfitBody.getIndex()!;
+  const vertices = outfitBody.getAttribute('position'), handTriangles: number[] = [];
+  const handPositions = jinHands.getAttribute('position');
+  for (let i = 0; i < handIndex.count; i += 3) {
+    const tri = [handIndex.getX(i), handIndex.getX(i + 1), handIndex.getX(i + 2)];
+    if (tri.every(v => Math.abs(vertices.getX(v)) > 66)) handTriangles.push(...tri);
+  }
+  jinHands.setIndex(handTriangles);
+  // The soldier's gauntlets add a bulky ring to the wrist. Pull the cuff in before the fingers begin.
+  for (const sign of [-1, 1]) {
+    const wristX = Math.abs(P(sign === side ? 'LeftHand' : 'RightHand').x) * 100 / 0.95;
+    for (const index of new Set(handTriangles)) {
+      const x = handPositions.getX(index);
+      if (Math.sign(x) !== sign) continue;
+      const width = THREE.MathUtils.lerp(0.51, 0.86, THREE.MathUtils.smoothstep(Math.abs(x), wristX - 1, wristX + 4));
+      handPositions.setY(index, -5.7 + (handPositions.getY(index) + 5.7) * width);
+      handPositions.setZ(index, 147.9 + (handPositions.getZ(index) - 147.9) * width);
+    }
+  }
+  jinHands.computeVertexNormals();
   const hips = P('Hips'), neck = P('Neck'), head = P('Head'), top = P('HeadTop_End');
   const lArm = P('LeftArm'), rArm = P('RightArm'), lFore = P('LeftForeArm'), rFore = P('RightForeArm'), lHand = P('LeftHand'), rHand = P('RightHand');
   const sw = Math.abs(lArm.x - rArm.x) / 2, torsoH = neck.y - hips.y, hh = top.y - head.y;
@@ -213,6 +236,8 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   // the soldier underneath becomes a kimono with an embroidered collar and cuffs over pleated hakama
   paintBody(rig.skinned.material, { kind: 'ronin', skin: 0xc8955a, hakama: 0x17161d, trim: 0xd9a640, under: 0xe8dfcc, wrap: 0x3a2a1e });
   const gold = new THREE.MeshPhysicalMaterial({ color: 0xd9a640, metalness: 0.85, roughness: 0.32, clearcoat: 0.4 });
+
+  root.add(jinClothes(B));
 
   // ---- straw kasa + long hair + half mask
   const hg = new THREE.Group();
@@ -247,17 +272,16 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     const mask = mesh(realMenpoGeometry(), skin, face.group);
     mask.userData.part = 'mask';
 
-    // Bespoke realistic sculpted heads for Monarca (Solo Leveling) & Vagabundo (Musashi)
-    const monarcaHead = buildMonarcaHead();
-    monarcaHead.scale.setScalar(k); monarcaHead.position.set(0, 0.083 - SCAN.crown * k, 0.004);
-    monarcaHead.visible = false;
-    hg.add(monarcaHead);
-
     const vagabundoHead = buildVagabundoHead();
     vagabundoHead.scale.setScalar(k); vagabundoHead.position.set(0, 0.083 - SCAN.crown * k, 0.004);
     vagabundoHead.visible = false;
     hg.add(vagabundoHead);
-  } else mesh(new THREE.SphereGeometry(0.09, 20, 14), skin, hg, 0, -0.01, 0);   // the scan failed to load
+  } else mesh(new THREE.SphereGeometry(0.09, 20, 14), skin, hg, 0, -0.01, 0).userData.part = 'head-default';
+  const jinHead = buildJinHead(), headScale = 0.0365;
+  jinHead.scale.set(headScale * 0.96, headScale, headScale);
+  jinHead.position.set(0, -0.081, 0.008);
+  jinHead.visible = false;
+  hg.add(jinHead);
   // the sōhei's katō: a white cloth wound round the whole head, a slit left open for the eyes, a cowl over
   // the neck and a long tail of simulated cloth (cloth.ts) falling down the back. Hidden unless you play the
   // monk (outfit.ts); its colour is the "scarf" of the look (look.ts calls it the hood). Its neon brow ring
@@ -1057,7 +1081,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     for (const g of kusa) g.rotation.x = -0.2 - Math.abs(Math.sin(t * 9)) * 0.08 * m;
     tabard.rotation.x = -0.3 - (0.12 + 0.18 * L.runW) * L.move * Math.abs(Math.sin(TAU * loco.phase)) + 0.02 * Math.sin(t * 1.7);
   }
-  return { root, update, katana, offhand, realistic: true, fitOutfit(fitted) { rig.skinned.geometry = fitted ? outfitBody : travelBody; } };
+  return { root, update, katana, offhand, realistic: true, fitOutfit(fitted, jin) { rig.skinned.geometry = jin ? jinHands : fitted ? outfitBody : travelBody; } };
 }
 
 // ------------------------------------------------------------ oni warrior

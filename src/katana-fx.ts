@@ -1,6 +1,7 @@
 // Katana effects: blade light, sparks shed by the edge, and the vapour trail of each cut.
 import { LOOK_PROFILE } from './blade-looks';
 import { MANGA_PROFILE } from './manga-swords';
+import { JIN_BLADE_PROFILE } from './jin-blades';
 import * as THREE from 'three';
 import { DPR, scene } from './renderer';
 import { BLADE_SHEEN_ALPHA, BLADE_SPARK_ALPHA, CLS, markCombatFx, tagMat } from './materials';
@@ -254,7 +255,7 @@ function bladeMetrics(w: Weapon) {
     return { base: BLADE_PROFILE.base, scale: w.width ?? 1, profile: MANGA_PROFILE[w.mangaModel] };
   }
   const { base, width: baseScale, profile: formProfile } = BLADE_LAYOUT[w.form ?? 'katana'];
-  return { base, scale: baseScale * (w.width ?? 1), profile: w.look ? LOOK_PROFILE[w.look] : formProfile };
+  return { base, scale: baseScale * (w.width ?? 1), profile: w.jinBlade ? JIN_BLADE_PROFILE : w.look ? LOOK_PROFILE[w.look] : formProfile };
 }
 /** the blade's colours changed (another weapon in hand) */
 function setWeaponFx(w: Weapon) {
@@ -265,7 +266,7 @@ function setWeaponFx(w: Weapon) {
   const len = tipZ(w) - base, r = 0.027 * w.fx.halo;
   // the halo is a straight sleeve laid along the chord from the blade's root to its point;
   // broad-bellied twin blades, heavy cleavers and manga broadswords get a wider sleeve
-  const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel)
+  const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel || w.jinBlade)
     ? scale * bladeSection(profile, 0.6).width / BLADE_PROFILE.width
     : scale;
   const haloTight = w.id === 'verdugo-luna' ? 0.52 : 1;
@@ -455,7 +456,7 @@ function cuttingEdge(w: Weapon, t: number) {
 /** height of the blade's centre line at `t` (0 root … 1 point): curved blades rise off the hilt's axis */
 function bladeRise(w: Weapon, t: number) {
   const { scale, profile } = bladeMetrics(w);
-  return (w.form === 'dual' || w.form === 'odachi') ? bladeSection(profile, t).center * scale : 0;
+  return (w.form === 'dual' || w.form === 'odachi' || w.jinBlade) ? bladeSection(profile, t).center * scale : 0;
 }
 const katanaWorldQ = new THREE.Quaternion(), katanaInvQ = new THREE.Quaternion(), localDown = new THREE.Vector3();
 function updateEdgeSparks(w: Weapon, heat: number, displaying: boolean) {
@@ -1028,6 +1029,7 @@ export function updateSparks(dt: number, emit: boolean) {
   haloMat.opacity = (0.1 + 0.05 * Math.sin(state.time * 3)) * w.fx.halo * 0.7 * calm + hk * 0.2 + edgeGlow * 0.14;
   haloCore.opacity = 0.08 * calm + hk * 0.25;
   if (w.fx.sparks) { haloMat.opacity *= 0.65; haloCore.opacity *= 0.45; }
+  if (w.jinBlade) { haloMat.opacity *= hk; haloCore.opacity *= hk; }
   halo.scale.set(1 + hk * 0.25, 1 + hk * 0.25, 1);
   halo.visible = sam.root.visible && (w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
   offhandHalo.scale.copy(halo.scale);

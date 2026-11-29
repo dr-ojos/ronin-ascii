@@ -1,3 +1,4 @@
+import { buildJinHead } from './jin-head';
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
@@ -398,10 +399,15 @@ export function createSamurai(): Avatar {
   const head = grp(headG, 0, 0.1, 0);
   head.userData.outfitBone = 'Head';
   grp(head, 0, 0.18, 0).userData.outfitBone = 'HeadTop_End';
-  const face = mesh(new THREE.SphereGeometry(0.1, 20, 16), MAT.skin, head); face.scale.set(0.9, 1.08, 0.98);
+  const roundFace = grp(head);
+  roundFace.userData.part = 'head-default';
+  const jinHead = buildJinHead();
+  jinHead.scale.set(0.035, 0.0365, 0.0365); jinHead.position.y = -0.074; jinHead.visible = false;
+  head.add(jinHead);
+  const face = mesh(new THREE.SphereGeometry(0.1, 20, 16), MAT.skin, roundFace); face.scale.set(0.9, 1.08, 0.98);
   for (const s of [-1, 1]) {
-    mesh(new THREE.SphereGeometry(0.011, 8, 6), MAT.dark, head, 0.034 * s, 0.018, 0.085);
-    const b = mesh(new THREE.BoxGeometry(0.035, 0.007, 0.01), MAT.dark, head, 0.034 * s, 0.036, 0.088); b.rotation.z = -0.25 * s;
+    mesh(new THREE.SphereGeometry(0.011, 8, 6), MAT.dark, roundFace, 0.034 * s, 0.018, 0.085);
+    const b = mesh(new THREE.BoxGeometry(0.035, 0.007, 0.01), MAT.dark, roundFace, 0.034 * s, 0.036, 0.088); b.rotation.z = -0.25 * s;
   }
   // menpo (face mask) with nose and moustache
   const mask = grp(head);
@@ -463,6 +469,7 @@ export function createSamurai(): Avatar {
     }
     mesh(new THREE.TorusGeometry(0.04, 0.006, 4, 12), MAT.gold, elbow, 0, -0.28, 0).rotation.x = Math.PI / 2;
     const wrist = grp(elbow, 0, -0.29, 0);
+    wrist.userData.outfitBone = `${name}Hand`;
     mesh(new THREE.BoxGeometry(0.075, 0.09, 0.07), MAT.glove, wrist, 0, -0.045, 0);
     const tk = mesh(new THREE.BoxGeometry(0.008, 0.07, 0.06), MAT.lacquer, wrist, 0.04 * side, -0.035, 0); void tk;
     // sode (great shoulder guard)

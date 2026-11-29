@@ -44,7 +44,7 @@ export interface Avatar {
   katana: THREE.Object3D;
   offhand: THREE.Object3D;
   update(dt: number, s: AvatarInput): void;
-  fitOutfit?(fitted: boolean): void;
+  fitOutfit?(fitted: boolean, jin?: boolean): void;
   realistic?: boolean;
 }
 

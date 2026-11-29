@@ -27,7 +27,8 @@ export const sam = rigGltf ? createRealSamurai(rigGltf) : createSamurai();
     if (!m) {
       m = o.material.clone();
       // only a whisper of self-light so the blacks keep their colour; the scene lights do the rest
-      if (m.map) { m.emissive.set(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.04; }
+      if (m.userData.illustrated) { m.emissiveIntensity = 0; }
+      else if (m.map) { m.emissive.set(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = 0.04; }
       else { m.emissive.copy(m.color); m.emissiveIntensity = 0.05; }
       // Enable live elemental cloth/surface shader on the player's robe, sleeves, hood, and body
       if (!m.userData.asciiSkin && m.userData.role !== 'hat') m.userData.playerElemFx = true;
@@ -53,8 +54,11 @@ export function animSamurai(dt: number, weaponForm: WeaponForm) {
     if (en) push[i].set(en.g.position.x, en.g.position.z, 1.3 * en.scale, 0); else push[i].set(-999, -999, 0.001, 0);
   }
   const trading = shopStageActive();
+  const posingJin = state.showcase && !state.menu && state.cls === 'monarca';
   sam.root.position.copy(trading ? shopRoninPos : player.pos);
-  sam.root.rotation.y = trading ? shopRoninFacing - 0.15 + 0.19 * Math.sin(state.time * 0.83) : player.face;
+  let facing = posingJin ? state.yaw + 0.28 : player.face;
+  if (trading) facing = shopRoninFacing - 0.15 + 0.19 * Math.sin(state.time * 0.83);
+  sam.root.rotation.y = facing;
   let look = 0, best = 12;
   for (const en of enemies) {
     const dx = en.g.position.x - player.pos.x, dz = en.g.position.z - player.pos.z, d = Math.hypot(dx, dz);
@@ -67,7 +71,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm) {
     jumpY: trading ? 0 : player.jumpY,
     vy: trading ? 0 : player.vy,
     land: trading ? 0 : Math.min(1, player.landT / 0.16),
-    look: !trading && Math.abs(look) < 1.6 ? look : 0,
+    look: !trading && !posingJin && Math.abs(look) < 1.6 ? look : 0,
     attack: !trading && player.attackT >= 0 ? { combo: player.combo, p: player.attackT / player.attackDur } : null
   });
   placeMoonShadow(sam.root.position);
