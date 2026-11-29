@@ -67,7 +67,7 @@ function rows(): MenuRow[] {
   const r: MenuRow[] = [
     { label: 'AJUSTES', head: true },
     { label: 'Calidad gráfica', value: preset().name, cls: 'y',
-      note: state.viewMode === '3d' ? 'en modo 3D siempre se usa Baja · esta calidad vuelve en Híbrido y ASCII' : preset().note,
+      note: preset().note,
       left: () => stepQuality(-1), right: () => stepQuality(1), act: () => stepQuality(1) }
   ];
   for (const [head, keys] of SECTIONS) {

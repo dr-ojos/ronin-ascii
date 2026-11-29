@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import './assets';   // first: shows "cargando..." while the character model loads
 import { renderer, scene, camera } from './renderer';
+import { renderWorld } from './world-effects';
 import { cellMat, renderAscii, renderHybrid, resizeAscii, fitActorGrid } from './ascii';
 import { animSamurai, sam } from './avatar';
 import { updateOutfit } from './outfit';
@@ -59,7 +60,7 @@ function frame() {
   updateMinimap(dt);
   cellMat.uniforms.uMode.value = state.colorMode;
   cellMat.uniforms.uRain.value = state.rainAmt;
-  syncQuality();   // 3D mode runs at Baja quality, Hybrid and ASCII at the player's choice (apply-quality.ts)
+  syncQuality();
   setDetailedSurfaces(state.viewMode !== 'ascii');
   setActorAscii(state.viewMode !== '3d');
   if (state.viewMode !== '3d') {
@@ -71,7 +72,7 @@ function frame() {
     if (state.viewMode === 'hybrid') renderHybrid(scene, camera);
     else renderAscii(scene, camera);
   }
-  else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  else renderWorld();
 }
 
 addEventListener('resize', () => {

@@ -16,8 +16,8 @@ export interface QualityPreset {
   note: string;
 }
 export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
-  alta:  { name: 'Alta',  maxDpr: 2,   shadowType: THREE.PCFSoftShadowMap, shadowMap: 4096, note: 'resolución completa y sombras suaves' },
-  media: { name: 'Media', maxDpr: 1.5, shadowType: THREE.PCFShadowMap,     shadowMap: 2048, note: 'menos píxeles, sombras más simples · más fluido' },
+  alta:  { name: 'Alta',  maxDpr: 2,   shadowType: THREE.PCFSoftShadowMap, shadowMap: 4096, note: 'sombras suaves · contacto y suavizado en 3D e híbrido' },
+  media: { name: 'Media', maxDpr: 1.5, shadowType: THREE.PCFShadowMap,     shadowMap: 2048, note: 'suavizado en 3D e híbrido · menor resolución' },
   baja:  { name: 'Baja',  maxDpr: 1,   shadowType: THREE.PCFShadowMap,     shadowMap: 1024, note: 'la más rápida, para ordenadores modestos' }
 };
 

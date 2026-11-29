@@ -86,6 +86,33 @@ function surfaceTexture() {
 }
 
 let texture: THREE.DataTexture | undefined;
+interface GroundPhotos {
+  color: { value: THREE.Texture };
+  detail: { value: THREE.Texture };
+  ready: { value: number };
+}
+const groundPhotos = new Map<string, GroundPhotos>();
+
+function groundTextures(kind: 'forest' | 'stone') {
+  const cached = groundPhotos.get(kind);
+  if (cached) return cached;
+  const ready = { value: 0 };
+  let loaded = 0;
+  const loader = new THREE.TextureLoader();
+  const load = (map: 'color' | 'detail') => {
+    const value = loader.load(`./textures/terrain/${kind}-${map}.webp`, () => {
+      if (++loaded === 2) ready.value = 1;
+    }, undefined, error => console.warn(`No se pudo cargar la textura ${kind}-${map}`, error));
+    value.wrapS = value.wrapT = THREE.RepeatWrapping;
+    value.anisotropy = 4;
+    if (map === 'color') value.colorSpace = THREE.SRGBColorSpace;
+    return { value };
+  };
+  const photos = { color: load('color'), detail: load('detail'), ready };
+  groundPhotos.set(kind, photos);
+  return photos;
+}
+
 const TRACK = '#define WORN_TRACK\n' + DIRT;
 const SWEPT_TILES = '#define SWEPT_EAVES\n' + TILES;
 const flagstone = /* glsl */`
@@ -161,7 +188,7 @@ const finishes = {
   boards: { scale: 0.48, stretch: 0.45, bump: 0.011, height: 'grain', color: 'woodTint', roughness: 0.70, sunGlow: 0.36 },
   clay: { scale: 0.53, stretch: 1, bump: 0.009, height: 'mineral', color: 'clayTint', roughness: 0.50, metalness: 0.16, sunGlow: 0.52 },
   foliage: { scale: 0.85, stretch: 1, bump: 0.005, height: 'grit', color: 'leafTint', roughness: 0.64, sunGlow: 0.45 },
-  terrain: { scale: 0.34, stretch: 1, bump: 0.012, height: 'mineral', color: 'stoneTint', roughness: 0.96 },
+  terrain: { scale: 0.34, stretch: 1, bump: 0.045, height: 'mineral', color: 'stoneTint', roughness: 0.96 },
   track: { scale: 0.75, stretch: 1, bump: 0.030, height: 'grit', color: '', roughness: 0.96, shader: TRACK },
   lane: { scale: 0.65, stretch: 1, bump: 0.024, height: 'grit', color: '', roughness: 0.95, shader: DIRT },
   pavers: { scale: 0.62, stretch: 1, bump: 0.027, height: 'mineral', color: '', roughness: 0.76, sunGlow: 0.26, shader: PAVERS },
@@ -187,6 +214,8 @@ const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
 
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
   const finish: FinishSpec = finishes[style], compile = mat.onBeforeCompile, cacheKey = mat.customProgramCacheKey();
+  const photos = style === 'pavers' ? groundTextures('stone')
+    : style === 'terrain' || style === 'track' || style === 'lane' ? groundTextures('forest') : undefined;
   const pattern = finish.shader ?? '', ascii = asciiFinishes[style] ?? '';
   const sunGlow = finish.sunGlow ?? 0;
   const finishMetal = finish.metalness ?? 0;
@@ -198,6 +227,11 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
     sh.uniforms.uDetailedSurfaces = detailedSurfaces;
     sh.uniforms.uSurfaceTile = { value: texture ??= surfaceTexture() };
     sh.uniforms.uSunDir = sunsetSunDir;
+    if (photos) {
+      sh.uniforms.uGroundColor = photos.color;
+      sh.uniforms.uGroundDetail = photos.detail;
+      sh.uniforms.uGroundReady = photos.ready;
+    }
     const smoothVarying = smooth ? 'varying vec3 vSurfaceNormal;\n' : '';
     sh.vertexShader = `varying vec3 vSurfacePosition;
 uniform float uDetailedSurfaces;
@@ -224,6 +258,7 @@ ${smoothVarying}${finishVarying}
 uniform float uDetailedSurfaces;
 uniform sampler2D uSurfaceTile;
 uniform vec3 uSunDir;
+${photos ? 'uniform sampler2D uGroundColor; uniform sampler2D uGroundDetail; uniform float uGroundReady;' : ''}
 
 vec3 surfaceSample(vec3 p, vec3 n) {
   vec3 w = pow(abs(n), vec3(5.0));
@@ -274,6 +309,17 @@ ${ascii ? ASCII_HELPERS : ''}
         diffuseColor.rgb *= mix(0.36, 0.86 + offset * 0.22, mix(1.0, seam, abs(worldNormal.y)));` : ''}
       float relief = ${finish.height};
       ${pattern}
+      ${photos ? `vec2 groundUv = vSurfacePosition.xz / ${style === 'pavers' ? '2.0' : '3.2'};
+      vec3 groundColor = texture2D(uGroundColor, groundUv).rgb;
+      vec2 groundDetail = texture2D(uGroundDetail, groundUv).rg;
+      float photoWeight = uGroundReady * smoothstep(0.35, 0.8, worldNormal.y);
+      ${style === 'terrain' ? `photoWeight *= 1.0 - smoothstep(0.1, 0.75, vRock);
+      groundColor = mix(groundColor * vec3(0.55, 0.75, 0.40), diffuseColor.rgb, 0.45);`
+        : style === 'pavers' ? 'groundColor *= 0.84 + 0.24 * stain;'
+        : 'photoWeight *= 0.38;'}
+      diffuseColor.rgb = mix(diffuseColor.rgb, groundColor, photoWeight);
+      relief = mix(relief, groundDetail.r, photoWeight);
+      roughnessFactor = mix(roughnessFactor, groundDetail.g, photoWeight);` : ''}
       roughnessFactor = clamp(min(roughnessFactor, ${finish.roughness.toFixed(2)}) + (0.5 - relief) * 0.18, 0.24, 0.98);
       metalnessFactor = ${finishMetal > 0 ? `max(metalnessFactor, ${finishMetal.toFixed(2)})` : '0.0'};
       if (dot(vViewPosition, vViewPosition) < 1600.0) normal = surfaceRelief(normal, relief * ${finish.bump.toFixed(3)}, -vViewPosition);

@@ -1,15 +1,13 @@
 // Switches the graphics quality (quality.ts) while the game runs: pixel ratio, ASCII grid, shadow filter and size.
-// T mode (the plain 3D view) always runs at Baja; back in ASCII the quality the player chose returns.
 import * as THREE from 'three';
 import { renderer, scene, setDpr } from './renderer';
 import { resizeAscii } from './ascii';
 import { setMoonShadowMap } from './world';
 import { dprFor, quality, QUALITY_PRESETS, storeQuality, type Quality } from './quality';
-import { state } from './state';
 
 /** what the renderer runs right now (renderer.ts and world.ts start with the stored quality) */
 let applied: Quality = quality;
-export const effectiveQuality = (): Quality => state.viewMode === '3d' ? 'baja' : quality;
+export const effectiveQuality = (): Quality => quality;
 
 function apply(q: Quality) {
   applied = q;
@@ -28,8 +26,8 @@ function apply(q: Quality) {
   renderer.shadowMap.needsUpdate = true;
 }
 
-/** every frame (main.ts): follows T mode on and off, and the H menu's choice */
+/** Apply the quality selected in H to every view mode. */
 export function syncQuality() { const q = effectiveQuality(); if (q !== applied) apply(q); }
 
-/** the player's choice (H menu): kept for ASCII mode, applied now unless T mode holds Baja */
+/** Store and apply the player's choice from the H menu. */
 export function setQuality(q: Quality) { storeQuality(q); syncQuality(); }

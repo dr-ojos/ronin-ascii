@@ -5,6 +5,7 @@ import { renderer, DPR } from './renderer';
 import { asciiGrid, BLADE_SHEEN_ALPHA, BLADE_SPARK_ALPHA, CLS, COMBAT_FX_LAYER, FLOWER_GLYPHS } from './materials';
 import { flareUniforms, MAX_FLARES, projectFlares } from './flare';
 import { surfaceGlyphs } from './surface-glyphs';
+import { finishWorld } from './world-effects';
 
 export const bufSize = new THREE.Vector2();
 renderer.getDrawingBufferSize(bufSize);
@@ -568,7 +569,7 @@ const postMat = new THREE.ShaderMaterial({
   uniforms: {
     tCells: { value: cellRT.texture }, tFont: { value: null }, tCellsA: { value: actorCellRT.texture }, tFontA: { value: null },
     tMask: { value: maskRT.texture }, uRes: { value: bufSize.clone() }, uN: { value: N },
-    tScene: { value: rt.texture }, uMode: cellMat.uniforms.uMode, uHit: cellMat.uniforms.uHit, uRain: cellMat.uniforms.uRain, uRim: { value: 1.15 * DPR }, uLight: cellMat.uniforms.uLight,
+    tScene: { value: rt.texture }, tWorld: { value: rt.texture }, uMode: cellMat.uniforms.uMode, uHit: cellMat.uniforms.uHit, uRain: cellMat.uniforms.uRain, uRim: { value: 1.15 * DPR }, uLight: cellMat.uniforms.uLight,
     uCell: { value: new THREE.Vector2() }, uGlyph: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector2() },
     uCellA: { value: new THREE.Vector2() }, uGlyphA: { value: new THREE.Vector2() }, uGridA: { value: new THREE.Vector2() },
     tGlow: { value: glowA.texture }, tGlowW: { value: wideA.texture }, uGlow: flareUniforms.uGlow,
@@ -580,7 +581,7 @@ const postMat = new THREE.ShaderMaterial({
     uniform sampler2D tCells; uniform sampler2D tFont; uniform sampler2D tCellsA; uniform sampler2D tFontA; uniform sampler2D tMask;
     uniform vec2 uRes; uniform float uN;
     uniform vec2 uCell; uniform vec2 uGlyph; uniform vec2 uGrid; uniform vec2 uCellA; uniform vec2 uGlyphA; uniform vec2 uGridA;
-    uniform sampler2D tScene; uniform float uMode; uniform float uHit; uniform float uRain; uniform float uRim; uniform vec2 uLight;
+    uniform sampler2D tScene; uniform sampler2D tWorld; uniform float uMode; uniform float uHit; uniform float uRain; uniform float uRim; uniform vec2 uLight;
     uniform sampler2D tGlow; uniform sampler2D tGlowW; uniform float uGlow; uniform float uSurf;
     uniform float uHybrid; uniform float uActorExp;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -643,8 +644,7 @@ const postMat = new THREE.ShaderMaterial({
         if (mask(fc) > 0.5) {
           col = uSurf > 0.5 ? surfaceInk(grade(uActorExp * texture2D(tScene, fc / uRes).rgb)) : max(actor, actorBacking(fc));
         } else {
-          vec3 raw3d = texture2D(tScene, fc / uRes).rgb;
-          col = pow(aces(raw3d * 1.2), vec3(1.0 / 2.2));
+          col = texture2D(tWorld, fc / uRes).rgb;
           float r = uRim * 2.2, d = r * 0.7;
           float near = max(max(max(mask(fc + vec2(r, 0.)), mask(fc - vec2(r, 0.))), max(mask(fc + vec2(0., r)), mask(fc - vec2(0., r)))),
                            max(max(mask(fc + vec2(d, d)), mask(fc - vec2(d, d))), max(mask(fc + vec2(d, -d)), mask(fc + vec2(-d, d)))));
@@ -826,6 +826,7 @@ export function renderHybrid(scene: THREE.Scene, camera: THREE.Camera) {
   }
   renderGlow();
   postMat.uniforms.uHybrid.value = 1;
+  postMat.uniforms.tWorld.value = finishWorld(rt);
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
 }
 
