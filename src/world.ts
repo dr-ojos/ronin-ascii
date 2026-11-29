@@ -90,14 +90,14 @@ const [nightEnv, sunsetEnv] = (() => {
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
     fragmentShader: `varying vec3 vP; uniform vec3 uSunDir; void main(){
       vec3 d = normalize(vP); float h = d.y;
-      vec3 col = mix(vec3(0.14, 0.13, 0.10), vec3(0.62, 0.72, 0.80), smoothstep(-0.12, 0.08, h));
-      col = mix(col, vec3(0.24, 0.48, 0.82), smoothstep(0.08, 0.40, h));
-      col = mix(col, vec3(0.11, 0.28, 0.62), smoothstep(0.40, 0.85, h));
-      col += pow(max(dot(d, uSunDir), 0.0), 8.0) * vec3(0.55, 0.45, 0.28);
+      vec3 col = mix(vec3(0.08, 0.07, 0.06), vec3(0.58, 0.64, 0.72), smoothstep(-0.12, 0.06, h));
+      col = mix(col, vec3(0.16, 0.36, 0.72), smoothstep(0.06, 0.36, h));
+      col = mix(col, vec3(0.05, 0.16, 0.46), smoothstep(0.36, 0.82, h));
+      col += pow(max(dot(d, uSunDir), 0.0), 7.0) * vec3(0.75, 0.55, 0.28);
       gl_FragColor = vec4(col, 1.);
     }`
   })));
-  const sd = new THREE.Mesh(new THREE.SphereGeometry(1.4, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(12, 10.8, 8.2) }));
+  const sd = new THREE.Mesh(new THREE.SphereGeometry(1.4, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(16, 13.5, 9.5) }));
   sd.position.copy(SUNSET_DIR).multiplyScalar(8); sunsetScene.add(sd);
   const sunsetTex = pm.fromScene(sunsetScene, 0.04).texture;
   pm.dispose();
@@ -115,17 +115,17 @@ const sunsetDomeMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `varying vec3 vDir; uniform vec3 uSunDir; uniform float uRain; void main(){
     vec3 d = normalize(vDir); float h = d.y;
-    vec3 col = mix(vec3(0.74, 0.80, 0.82), vec3(0.84, 0.86, 0.82), smoothstep(-0.08, 0.03, h));
-    col = mix(col, vec3(0.46, 0.68, 0.90), smoothstep(0.03, 0.24, h));
-    col = mix(col, vec3(0.22, 0.48, 0.84), smoothstep(0.24, 0.55, h));
-    col = mix(col, vec3(0.10, 0.28, 0.64), smoothstep(0.55, 0.92, h));
+    vec3 col = mix(vec3(0.60, 0.66, 0.72), vec3(0.84, 0.80, 0.72), smoothstep(-0.08, 0.03, h));
+    col = mix(col, vec3(0.34, 0.56, 0.84), smoothstep(0.03, 0.22, h));
+    col = mix(col, vec3(0.14, 0.36, 0.74), smoothstep(0.22, 0.52, h));
+    col = mix(col, vec3(0.05, 0.17, 0.48), smoothstep(0.52, 0.90, h));
     float sun = max(dot(d, uSunDir), 0.0);
-    col += pow(sun, 3.0) * smoothstep(0.65, -0.05, abs(h - 0.30)) * vec3(0.32, 0.26, 0.12);
-    col += pow(sun, 32.0) * vec3(1.05, 0.92, 0.62);
-    // Rain overcast: mute the clear afternoon sky into cool storm grey-blue clouds
-    vec3 storm = mix(vec3(0.28, 0.36, 0.44), vec3(0.40, 0.48, 0.56), smoothstep(-0.08, 0.18, h));
-    storm = mix(storm, vec3(0.22, 0.30, 0.38), smoothstep(0.18, 0.72, h));
-    storm += pow(sun, 4.0) * vec3(0.14, 0.16, 0.18);
+    col += pow(sun, 3.0) * (1.0 - smoothstep(-0.05, 0.65, abs(h - 0.22))) * vec3(0.48, 0.34, 0.14);
+    col += pow(sun, 24.0) * vec3(1.35, 1.05, 0.60);
+    // Rain overcast: moody storm slate-blue afternoon clouds
+    vec3 storm = mix(vec3(0.20, 0.27, 0.34), vec3(0.32, 0.40, 0.48), smoothstep(-0.08, 0.18, h));
+    storm = mix(storm, vec3(0.14, 0.21, 0.29), smoothstep(0.18, 0.72, h));
+    storm += pow(sun, 4.0) * vec3(0.16, 0.18, 0.20);
     col = mix(col, storm, uRain * 0.88);
     gl_FragColor = vec4(col, 1.0);
   }`
@@ -187,24 +187,24 @@ const ATMOS = {
     exposure: 1.14
   },
   sunsetDry: {
-    moon: new THREE.Color(0xfff0d4), moonI: 6.8,
-    hemi: new THREE.Color(0x7db2e8), ground: new THREE.Color(0x4a4232), hemiI: 1.15,
-    rim: new THREE.Color(0xffe5b8), rimI: 0.95,
-    key: new THREE.Color(0xfff1dc), keyI: 2.2,
-    bg: new THREE.Color(0x7aa8d8), fog: new THREE.Color(0xa8c4dc), fogD: 0.0085,
-    skyline: new THREE.Color(0x6480a2),
-    disc: new THREE.Color(0xfff8e2), halo: new THREE.Color(0xffe6a8),
-    exposure: 1.06
+    moon: new THREE.Color(0xffe4b8), moonI: 9.8,
+    hemi: new THREE.Color(0x4b7ec4), ground: new THREE.Color(0x1c1814), hemiI: 0.52,
+    rim: new THREE.Color(0xffdfa0), rimI: 1.85,
+    key: new THREE.Color(0xffebd0), keyI: 1.6,
+    bg: new THREE.Color(0x5a84b8), fog: new THREE.Color(0x7b98b8), fogD: 0.0105,
+    skyline: new THREE.Color(0x3b5374),
+    disc: new THREE.Color(0xfff4d0), halo: new THREE.Color(0xffd278),
+    exposure: 1.04
   },
   sunsetRain: {
-    moon: new THREE.Color(0xa8becf), moonI: 3.4,
-    hemi: new THREE.Color(0x6c88a0), ground: new THREE.Color(0x26323a), hemiI: 1.15,
-    rim: new THREE.Color(0x9cc0d8), rimI: 0.90,
-    key: new THREE.Color(0xbcd4e6), keyI: 2.0,
-    bg: new THREE.Color(0x3b4e5e), fog: new THREE.Color(0x526778), fogD: 0.017,
-    skyline: new THREE.Color(0x3c5060),
-    disc: new THREE.Color(0xd0dce4), halo: new THREE.Color(0x8ca4b8),
-    exposure: 1.02
+    moon: new THREE.Color(0x8ea8c0), moonI: 3.8,
+    hemi: new THREE.Color(0x4d6b84), ground: new THREE.Color(0x162028), hemiI: 0.82,
+    rim: new THREE.Color(0x98c4e0), rimI: 1.35,
+    key: new THREE.Color(0xaac8de), keyI: 1.8,
+    bg: new THREE.Color(0x283848), fog: new THREE.Color(0x3b4f60), fogD: 0.019,
+    skyline: new THREE.Color(0x283a4a),
+    disc: new THREE.Color(0xc4d4e0), halo: new THREE.Color(0x7290a8),
+    exposure: 1.0
   }
 };
 let atmosRain = -1;
@@ -287,16 +287,16 @@ export function setSunsetLighting(enabled: boolean) {
   sunsetMode = enabled;
   moonDir.copy(enabled ? SUNSET_DIR : NIGHT_DIR);
   syncShadowAxes();
-  shadowDist = enabled ? 50 : 45;
-  moonLight.shadow.camera.far = enabled ? 125 : 110;
+  shadowDist = enabled ? 52 : 45;
+  moonLight.shadow.camera.far = enabled ? 130 : 110;
   moonLight.shadow.camera.updateProjectionMatrix();
 
   if (enabled) {
     keyLight.distance = 7;
     keyLight.decay = 1.8;
     scene.environment = sunsetEnv;
-    moon.scale.setScalar(1.05);
-    halo.scale.set(58, 58, 1);
+    moon.scale.setScalar(1.2);
+    halo.scale.set(68, 68, 1);
     sunsetDome.visible = true;
   } else {
     keyLight.distance = 12;

@@ -217,13 +217,13 @@ function sprayMaterial(kind: Parameters<typeof canopyTexture>[0], height: number
         float backlit = pow(clamp(dot(geometryViewDir, -sunV), 0.0, 1.0), 2.6);
         ${isBush ? `
         // Volumetric light & deep emerald shadow contrast on bushes
-        reflectedLight.indirectDiffuse *= mix(0.68, 1.08, facingSun);
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.05, 0.14, 0.14) * (1.0 - sunMask * 0.6);
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.68, 0.90, 0.30) * (0.40 * facingSun * sunMask + ${translucency.toFixed(2)} * backlit * (0.28 + 0.72 * sunMask));
-        reflectedLight.directSpecular += vec3(1.0, 0.92, 0.68) * rim * (0.42 * facingSun * sunMask + 0.26 * backlit * sunMask);
+        reflectedLight.indirectDiffuse *= mix(0.46, 1.16, facingSun);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.03, 0.11, 0.14) * (1.0 - sunMask * 0.7);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.76, 0.94, 0.28) * (0.48 * facingSun * sunMask + ${translucency.toFixed(2)} * backlit * (0.28 + 0.72 * sunMask));
+        reflectedLight.directSpecular += vec3(1.0, 0.88, 0.56) * rim * (0.54 * facingSun * sunMask + 0.34 * backlit * sunMask);
         ` : `
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.95, 0.82, 0.58) * (0.30 * sunMask + ${translucency.toFixed(2)} * backlit * (0.28 + 0.72 * sunMask));
-        reflectedLight.directSpecular += vec3(1.0, 0.90, 0.68) * rim * (0.36 * facingSun * sunMask + 0.24 * backlit * sunMask);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.05, 0.84, 0.48) * (0.36 * sunMask + ${translucency.toFixed(2)} * backlit * (0.28 + 0.72 * sunMask));
+        reflectedLight.directSpecular += vec3(1.0, 0.86, 0.56) * rim * (0.46 * facingSun * sunMask + 0.30 * backlit * sunMask);
         `}
       }`);
   };
@@ -277,11 +277,11 @@ const MAT = (() => {
           float sunDot = dot(crown, uSunDir);
           float sunSide = smoothstep(-0.35, 0.65, sunDot);
           float sunMask = smoothstep(0.02, 0.25, length(reflectedLight.directDiffuse));
-          // Deep shaded back/base vs bright warm sunlit crown
-          reflectedLight.directDiffuse *= mix(0.32, 1.32, sunSide);
-          reflectedLight.indirectDiffuse *= mix(0.55, 1.05, sunSide * 0.6 + vShrubH * 0.4);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.04, 0.11, 0.12) * (1.0 - sunSide * sunMask);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.72, 0.84, 0.42) * sunSide * sunMask * (0.26 + 0.34 * vShrubH);
+          // Deep shaded back/base vs bright sunlit crown
+          reflectedLight.directDiffuse *= mix(0.24, 1.44, sunSide);
+          reflectedLight.indirectDiffuse *= mix(0.42, 1.08, sunSide * 0.6 + vShrubH * 0.4);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.03, 0.09, 0.13) * (1.0 - sunSide * sunMask);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.84, 0.88, 0.36) * sunSide * sunMask * (0.32 + 0.40 * vShrubH);
         }`);
     };
     lowShrub.customProgramCacheKey = () => key + '|lowshrub-t';

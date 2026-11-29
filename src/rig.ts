@@ -712,6 +712,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   const angWrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   const ease = (rate: number, dt: number) => 1 - Math.exp(-dt * rate);
   const AX_X = new V(1, 0, 0), axis = new V(), swQ = new Q(), stepAxis = new V();
+  const shoulderLine = new V(), shoulderTarget = new V(), neckFacing = new Q(), parentFacing = new Q();
 
   function locomotion(dt: number, atk: AvatarInput['attack'], spinning: boolean) {
     const dts = Math.max(dt, 1e-4);
@@ -887,6 +888,18 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     (blob.material as THREE.MeshBasicMaterial).opacity = 0.6 * bs;
     root.updateMatrixWorld(true);
     body.getWorldQuaternion(bq);
+    if (L.runW > 0) {
+      // Square the running shoulders in body space, before adding turns, attacks and weapon IK.
+      shoulderLine.setFromMatrixPosition(B.LeftArm.matrixWorld)
+        .sub(shoulderTarget.setFromMatrixPosition(B.RightArm.matrixWorld))
+        .applyQuaternion(parentFacing.copy(bq).invert()).normalize();
+      shoulderTarget.set(side, 0, 0).lerp(shoulderLine, 1 - 0.72 * L.runW);
+      B.Neck.getWorldQuaternion(neckFacing);
+      rotateBoneTo(B.Spine, shoulderLine, shoulderTarget, body);
+      // The mocap already stabilizes the gaze. Preserve it as the chest turns underneath.
+      B.Neck.parent!.getWorldQuaternion(parentFacing);
+      B.Neck.quaternion.copy(parentFacing.invert().multiply(neckFacing));
+    }
     const leftAxis = axis.copy(AX_X).applyQuaternion(bq);             // +x is the samurai's left; +angle leans forward
     const riseTuck = rise > 0 ? clamp(rise / 0.5, 0, 1) : 0;
     const jumpTuck = air * (0.55 + 0.35 * Math.max(0, climb));

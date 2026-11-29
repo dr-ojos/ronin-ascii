@@ -4,8 +4,8 @@ import { seeded } from './map';
 import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
 
 export const detailedSurfaces = { value: 0 };
-/** Mid-afternoon sun direction shared by surface and foliage shaders in Mode T. */
-export const sunsetSunDir = { value: new THREE.Vector3(-0.66, 0.60, -0.45).normalize() };
+/** Dramatic mid-afternoon sun direction (~27° elevation) shared by surface and foliage shaders in Mode T. */
+export const sunsetSunDir = { value: new THREE.Vector3(-0.74, 0.46, -0.49).normalize() };
 interface SurfaceVariant {
   geometry: THREE.BufferGeometry;
   material: THREE.Mesh['material'];
@@ -289,8 +289,8 @@ ${ascii ? ASCII_HELPERS : ''}
         vec3 sunV = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
         float sunSide = smoothstep(-0.15, 0.65, dot(geometryNormal, sunV));
         float fres = pow(1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), 2.3);
-        reflectedLight.directSpecular += vec3(1.0, 0.90, 0.72) * fres * sunSide * sunLit * ${sunGlow.toFixed(2)};
-        reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.18, 0.14, 0.06) * sunSide * ${(sunGlow * 0.75).toFixed(2)};
+        reflectedLight.directSpecular += vec3(1.0, 0.86, 0.58) * fres * sunSide * sunLit * ${(sunGlow * 1.25).toFixed(2)};
+        reflectedLight.directDiffuse += reflectedLight.directDiffuse * vec3(0.24, 0.16, 0.05) * sunSide * ${(sunGlow * 0.85).toFixed(2)};
       }`);
     }
     if (ascii.includes('asciiLift')) {

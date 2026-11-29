@@ -315,10 +315,10 @@ const RIM = /* glsl */`
     float sunRim = smoothstep(-0.35, 0.75, dot(normal, sunV));
     float broadRim = pow(rimRaw, 1.9);
     float crispRim = smoothstep(0.42, 0.90, rimRaw);
-    vec3 rimCol = mix(vec3(0.72, 0.82, 0.96), vec3(1.0, 0.93, 0.76), sunRim);
-    // Mid-afternoon contour glow + gentle albedo lift so characters stay readable inside shadows
-    totalEmissiveRadiance += mix(diffuseColor.rgb, rimCol, 0.58) * (broadRim * 0.60 + crispRim * 0.36 * (0.45 + 0.55 * sunRim));
-    totalEmissiveRadiance += diffuseColor.rgb * 0.14 + vec3(0.018, 0.020, 0.024);
+    vec3 rimCol = mix(vec3(0.55, 0.72, 0.96), vec3(1.0, 0.90, 0.62), sunRim);
+    // Dramatic afternoon contour rim + restrained shadow lift for deep chiaroscuro
+    totalEmissiveRadiance += mix(diffuseColor.rgb, rimCol, 0.64) * (broadRim * 0.68 + crispRim * 0.50 * (0.40 + 0.60 * sunRim));
+    totalEmissiveRadiance += diffuseColor.rgb * 0.08 + vec3(0.010, 0.012, 0.016);
   } else {
     float rimF = rimRaw * rimRaw * rimRaw;
     totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(0.55, 0.72, 1.0), 0.55) * rimF * 0.3;
@@ -336,14 +336,16 @@ const FORM = /* glsl */`
   float ndl = dot(normal, uFormKey);
   float lit = smoothstep(-0.18, 0.42, ndl);                              // soft terminator
   if (uHeroSunset > 0.5) {
-    float core = 1.0 - 0.14 * exp(-pow((ndl + 0.02) / 0.16, 2.0));       // gentle volume turn
-    float form = mix(0.76, 1.52, lit) * core;
+    float turn = (ndl + 0.02) / 0.15;
+    float core = 1.0 - 0.24 * exp(-turn * turn);                           // sculpted chiaroscuro core shadow
+    float form = mix(0.54, 1.65, lit) * core;
     vec3 litPart = (outgoingLight - totalEmissiveRadiance) * form;
-    // Warm afternoon sunlight sheen on the side facing the key light
-    litPart += mix(diffuseColor.rgb, vec3(1.0, 0.93, 0.78), 0.50) * pow(max(ndl, 0.0), 4.5) * 0.28;
+    // Dramatic warm afternoon sheen on the side facing the key light
+    litPart += mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.55) * pow(max(ndl, 0.0), 4.0) * 0.36;
     outgoingLight = litPart + totalEmissiveRadiance;
   } else {
-    float core = 1.0 - 0.32 * exp(-pow((ndl + 0.02) / 0.14, 2.0));       // core shadow right at the turn
+    float turn = (ndl + 0.02) / 0.14;
+    float core = 1.0 - 0.32 * exp(-turn * turn);                           // core shadow right at the turn
     float form = mix(0.34, 1.22, lit) * core;
     form += 0.14 * pow(max(ndl, 0.0), 6.0);                              // a broad sheen where it faces the key
     outgoingLight = (outgoingLight - totalEmissiveRadiance) * form + totalEmissiveRadiance;
