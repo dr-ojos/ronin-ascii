@@ -45,7 +45,7 @@ mangaFinish(sam.root);
 tagTree(sam.root, CLS.actor);
 scene.add(sam.root);
 
-export function animSamurai(dt: number, weaponForm: WeaponForm) {
+export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false) {
   updateNature(state.time, player.pos);
   const push = natureWind.uPush.value;
   push[0].set(player.pos.x, player.pos.z, 1.5, 0);
@@ -66,7 +66,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm) {
   }
   sam.update(dt, {
     time: state.time, moving: trading ? 0 : player.moving, walk: player.walk,
-    showWeapon: trading, weaponForm,
+    showWeapon: trading, weaponForm, jinBlade,
     dash: !trading && player.dashT > 0,
     jumpY: trading ? 0 : player.jumpY,
     vy: trading ? 0 : player.vy,

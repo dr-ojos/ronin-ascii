@@ -44,7 +44,8 @@ function frame() {
   // photo mode freezes the game: never leave the ronin hidden mid-blink
   if (state.photo) { state.time += dt; state.yaw += dt * 0.35; sam.root.visible = true; } else update(dt);
   setSunsetLighting(state.viewMode !== 'ascii');
-  animSamurai(dt, displayedWeapon().form ?? 'katana');
+  const weapon = displayedWeapon();
+  animSamurai(dt, weapon.form ?? 'katana', weapon.jinBlade);
   updateOutfit();
   updateSparks(dt, !state.dead);
   updateWorld();

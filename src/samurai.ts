@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
 import { key, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
+import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 
 // soft contact shadow: dark in the centre, fading to nothing at the rim (no hard circle edge)
 let _blobTex: THREE.CanvasTexture | null = null;
@@ -524,10 +525,11 @@ export function createSamurai(): Avatar {
   const hand = new V(), tPos = new V(), tQ = new Q();
   const palm = new V(), shaft = new V(), normal = new V();
   const wristBasis = new THREE.Matrix4(), wristRotation = new Q(), parentRotation = new Q(), bodyFacing = new Q();
-  function showHand(a: ReturnType<typeof arm>, weapon: THREE.Object3D, offset: number, pole: THREE.Vector3) {
+  function showHand(a: ReturnType<typeof arm>, weapon: THREE.Object3D, offset: number, pole: THREE.Vector3, pin = false) {
     weapon.getWorldQuaternion(wristRotation);
     shaft.set(0, 0, 1).applyQuaternion(wristRotation);
-    previewPalmAxis(palm.set(0, 0, 1).applyQuaternion(bodyFacing), shaft);
+    if (pin) palm.set(0, -1, 0).applyQuaternion(wristRotation);
+    else previewPalmAxis(palm.set(0, 0, 1).applyQuaternion(bodyFacing), shaft);
     weapon.localToWorld(hand.set(0, 0, offset)).addScaledVector(palm, -0.045);
     solveArm(a, chest.worldToLocal(hand), pole);
     palm.negate();
@@ -535,10 +537,15 @@ export function createSamurai(): Avatar {
     wristRotation.setFromRotationMatrix(wristBasis.makeBasis(normal, palm, shaft));
     a.elbow.getWorldQuaternion(parentRotation).invert();
     a.wrist.quaternion.copy(parentRotation.multiply(wristRotation));
+    if (pin) {
+      a.wrist.localToWorld(hand.set(0, -0.045, 0)).addScaledVector(shaft, -offset);
+      weapon.position.copy(body.worldToLocal(hand));
+    }
   }
 
   const rightGrip = new V(), leftGrip = new V();
   const katanaAnimation = new KatanaAnimation();
+  const jinAnimation = new JinAnimation();
   function stanceLeg(z: number, y: number) {
     const thighLength = 0.45, shinLength = 0.38;
     const distance = clamp(Math.hypot(y, z), 0.1, thighLength + shinLength - 0.003);
@@ -551,13 +558,15 @@ export function createSamurai(): Avatar {
     const t = s.time, m = s.moving;
     const atk = s.attack;
     const form = s.weaponForm;
+    const jin = s.jinBlade && !s.showWeapon;
     const grip = form === 'katana' ? undefined : weaponGrips[form];
     const p = atk ? clamp(atk.p, 0, 1) : 0;
     const env = atk ? Math.sin(p * Math.PI) : 0;
 
     // the move's body choreography: spins, leaps and leaning into the blow
-    const move = atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined;
+    const move = jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana);
+    jinAnimation.update(s, katana, offhand);
     const rise = move?.rise ? sampleScalar(move.rise, p) : 0;
     const lean = form === 'katana' ? katanaAnimation.lean : move?.lean ? sampleScalar(move.lean, p) : 0;
     const jumpY = s.jumpY ?? 0, vy = s.vy ?? 0, land = s.land ?? 0;
@@ -609,7 +618,8 @@ export function createSamurai(): Avatar {
 
     // spine / chest
     const twist = form === 'katana' ? katanaAnimation.twist : move ? sampleScalar(move.twist, p) : 0;
-    spine.rotation.y = lerp(spine.rotation.y, twist - hips.rotation.y * 0.8, 1 - Math.exp(-dt * 25));
+    const stance = jin ? (1 - m) * (1 - env) : 0;
+    spine.rotation.y = lerp(spine.rotation.y, twist - hips.rotation.y * 0.8 - 0.095 * stance, 1 - Math.exp(-dt * 25));
     const torsoPitch = atk ? 0.04 + env * 0.06 + lean : 0.05 + 0.08 * m;
     spine.rotation.x = (form === 'katana' ? lerp(torsoPitch, 0.45, katanaAnimation.dash) : s.dash ? 0.45 : torsoPitch)
       + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12;
@@ -619,25 +629,34 @@ export function createSamurai(): Avatar {
     headG.rotation.y = look; headG.rotation.x = 0.06 - spine.rotation.x * 0.4;
 
     // katana pose
-    if (grip) sampleGrip(grip, s, sw, tPos, tQ);
+    if (jin) jinAnimation.sample(s, ph, m, m, false, tPos, tQ, 1, hipY - 0.865);
+    else if (grip) sampleGrip(grip, s, sw, tPos, tQ);
     else if (atk) sampleKeys(ATTACKS[atk.combo].keys, p, tPos, tQ);
     else if (s.showWeapon) { tPos.copy(SHOW_WEAPON.pos); tQ.copy(SHOW_WEAPON.q); }
     else if (s.dash) { tPos.copy(DASH.pos); tQ.copy(DASH.q); }
     else { tPos.lerpVectors(IDLE.pos, RUN.pos, m); tQ.slerpQuaternions(IDLE.q, RUN.q, m); tPos.y += Math.sin(t * 1.9) * 0.006 + Math.abs(Math.cos(ph)) * 0.02 * m; }
     // the katana is posed in body space but should follow the hips' height and the spine twist
-    tPos.y += hipY - 0.865;
-    katanaAnimation.blendWeapon(tPos, tQ, s, IDLE);
-    const k = s.showWeapon || (form === 'katana' && atk) ? 1 : 1 - Math.exp(-dt * (atk ? 32 : 12));
+    if (!jin) {
+      tPos.y += hipY - 0.865;
+      katanaAnimation.blendWeapon(tPos, tQ, s, IDLE);
+    }
+    const k = s.showWeapon || ((form === 'katana' || jin) && atk) ? 1 : 1 - Math.exp(-dt * (jin ? 24 : atk ? 32 : 12));
     if (form === 'dual') {
-      if (previousForm !== 'dual') rightGrip.copy(tPos);
+      if (previousForm !== 'dual') rightGrip.copy(jin ? katana.position : tPos);
       katana.position.copy(rightGrip.lerp(tPos, k));
     } else katana.position.lerp(tPos, k);
-    katana.quaternion.slerp(tQ, k);
+    if (jin && atk) katana.quaternion.rotateTowards(tQ, dt * 36);
+    else katana.quaternion.slerp(tQ, k);
     if (form === 'dual') {
-      sampleGrip(offhandGrip, s, -sw, tPos, tQ);
-      tPos.y += hipY - 0.865;
+      if (jin) jinAnimation.sample(s, ph, m, m, true, tPos, tQ, 1, hipY - 0.865);
+      else {
+        sampleGrip(offhandGrip, s, -sw, tPos, tQ);
+        tPos.y += hipY - 0.865;
+      }
       if (previousForm !== 'dual') { leftGrip.copy(tPos); offhand.quaternion.copy(tQ); }
-      offhand.position.copy(leftGrip.lerp(tPos, k)); offhand.quaternion.slerp(tQ, k);
+      offhand.position.copy(leftGrip.lerp(tPos, k));
+      if (jin && atk) offhand.quaternion.rotateTowards(tQ, dt * 36);
+      else offhand.quaternion.slerp(tQ, k);
     }
 
     // flag cloth
@@ -657,6 +676,14 @@ export function createSamurai(): Avatar {
       const [rightZ, leftZ] = previewGripOffsets[form];
       showHand(armR, katana, rightZ, POLE_R);
       showHand(armL, leftWeapon, leftZ, POLE_L);
+    } else if (jin) {
+      showHand(armR, katana, form === 'dual' ? 0 : 0.02, POLE_R, true);
+      if (form === 'dual') showHand(armL, offhand, 0, POLE_L, true);
+      else {
+        armL.wrist.quaternion.identity();
+        jinFreeHand(s, ph, m, m, hand).y += hipY - 0.865;
+        solveArm(armL, chest.worldToLocal(body.localToWorld(hand)), POLE_L);
+      }
     } else {
       armR.wrist.quaternion.identity();
       armL.wrist.quaternion.identity();
