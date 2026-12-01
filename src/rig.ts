@@ -12,12 +12,15 @@ import type { Avatar, AvatarInput, EnemyModel } from './types';
 import { oniCostume, oniEye, oniMask, oniYumi, type OniLook } from './oni-costume';
 import { paintBody, mangaFinish, monTex, tabardTex, waveTex } from './manga-art';
 import { realHead, realMenpoGeometry, SCAN } from './real-head';
-import { buildMonarcaHead, buildVagabundoHead } from './hero-models';
+import { buildVagabundoHead } from './hero-models';
+import { buildJinHead } from './jin-head';
+import { jinClothes } from './jin-outfit';
 import { headAsset } from './assets';
 import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
 import { CLS, tagMat } from './materials';
 import { KatanaAnimation } from './katana-animation';
+import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 
 export type { OniLook } from './oni-costume';
 
@@ -195,6 +198,27 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   const rig = prepareRig(gltf, RONIN.teal, new V(0.95, 1.03, 0.95));
   const { root, body, B, P, side, attach, act, mixer } = rig;
   const travelBody = rig.skinned.geometry, outfitBody = fittedBody(travelBody);
+  // Keep the captured fingers and their grip animation with Jin's tailored body.
+  const jinHands = outfitBody.clone(), handIndex = outfitBody.getIndex()!;
+  const vertices = outfitBody.getAttribute('position'), handTriangles: number[] = [];
+  const handPositions = jinHands.getAttribute('position');
+  for (let i = 0; i < handIndex.count; i += 3) {
+    const tri = [handIndex.getX(i), handIndex.getX(i + 1), handIndex.getX(i + 2)];
+    if (tri.every(v => Math.abs(vertices.getX(v)) > 66)) handTriangles.push(...tri);
+  }
+  jinHands.setIndex(handTriangles);
+  // The soldier's gauntlets add a bulky ring to the wrist. Pull the cuff in before the fingers begin.
+  for (const sign of [-1, 1]) {
+    const wristX = Math.abs(P(sign === side ? 'LeftHand' : 'RightHand').x) * 100 / 0.95;
+    for (const index of new Set(handTriangles)) {
+      const x = handPositions.getX(index);
+      if (Math.sign(x) !== sign) continue;
+      const width = THREE.MathUtils.lerp(0.51, 0.86, THREE.MathUtils.smoothstep(Math.abs(x), wristX - 1, wristX + 4));
+      handPositions.setY(index, -5.7 + (handPositions.getY(index) + 5.7) * width);
+      handPositions.setZ(index, 147.9 + (handPositions.getZ(index) - 147.9) * width);
+    }
+  }
+  jinHands.computeVertexNormals();
   const hips = P('Hips'), neck = P('Neck'), head = P('Head'), top = P('HeadTop_End');
   const lArm = P('LeftArm'), rArm = P('RightArm'), lFore = P('LeftForeArm'), rFore = P('RightForeArm'), lHand = P('LeftHand'), rHand = P('RightHand');
   const sw = Math.abs(lArm.x - rArm.x) / 2, torsoH = neck.y - hips.y, hh = top.y - head.y;
@@ -213,6 +237,8 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   // the soldier underneath becomes a kimono with an embroidered collar and cuffs over pleated hakama
   paintBody(rig.skinned.material, { kind: 'ronin', skin: 0xc8955a, hakama: 0x17161d, trim: 0xd9a640, under: 0xe8dfcc, wrap: 0x3a2a1e });
   const gold = new THREE.MeshPhysicalMaterial({ color: 0xd9a640, metalness: 0.85, roughness: 0.32, clearcoat: 0.4 });
+
+  root.add(jinClothes(B));
 
   // ---- straw kasa + long hair + half mask
   const hg = new THREE.Group();
@@ -247,17 +273,16 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     const mask = mesh(realMenpoGeometry(), skin, face.group);
     mask.userData.part = 'mask';
 
-    // Bespoke realistic sculpted heads for Monarca (Solo Leveling) & Vagabundo (Musashi)
-    const monarcaHead = buildMonarcaHead();
-    monarcaHead.scale.setScalar(k); monarcaHead.position.set(0, 0.083 - SCAN.crown * k, 0.004);
-    monarcaHead.visible = false;
-    hg.add(monarcaHead);
-
     const vagabundoHead = buildVagabundoHead();
     vagabundoHead.scale.setScalar(k); vagabundoHead.position.set(0, 0.083 - SCAN.crown * k, 0.004);
     vagabundoHead.visible = false;
     hg.add(vagabundoHead);
-  } else mesh(new THREE.SphereGeometry(0.09, 20, 14), skin, hg, 0, -0.01, 0);   // the scan failed to load
+  } else mesh(new THREE.SphereGeometry(0.09, 20, 14), skin, hg, 0, -0.01, 0).userData.part = 'head-default';
+  const jinHead = buildJinHead(), headScale = 0.0365;
+  jinHead.scale.set(headScale * 0.96, headScale, headScale);
+  jinHead.position.set(0, -0.081, 0.008);
+  jinHead.visible = false;
+  hg.add(jinHead);
   // the sōhei's katō: a white cloth wound round the whole head, a slit left open for the eyes, a cowl over
   // the neck and a long tail of simulated cloth (cloth.ts) falling down the back. Hidden unless you play the
   // monk (outfit.ts); its colour is the "scarf" of the look (look.ts calls it the hood). Its neon brow ring
@@ -589,6 +614,9 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   const LOW_RUN = key([-0.26, 0.92, 0.12], [-0.15, -0.38, 0.91], [0, -1, 0]);
   const tPos = new V(), tQ = new Q(), hand = new V(), pole = new V(), bq = new Q();
   const POLE_R = new V(-0.48 * side, -0.76, -0.44).normalize(), POLE_L = new V(0.48 * side, -0.76, -0.44).normalize();
+  const jinElbowR = new V(-0.24 * side, -0.82, -0.55).normalize();
+  const jinElbowL = new V(0.24 * side, -0.82, -0.55).normalize();
+  const jinCarryElbow = new V();
   const rightGrip = new V(), leftGrip = new V(), wristPoint = new V(), palmAxis = new V(), crossAxis = new V(), fistNormal = new V();
   const gripMatrix = new THREE.Matrix4(), gripWorld = new Q(), gripParent = new Q();
   function palmBasis(prefix: 'Left' | 'Right') {
@@ -612,17 +640,27 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     const palmWorld = knuckle.clone().lerp(thumbPad, 0.28);
     const palmCenter = wrist.worldToLocal(palmWorld);
     const flex = new V(0, 0, 1), oppose = new V(0, prefix === 'Left' ? 1 : -1, 0);
-    const fingers = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap(digit =>
+    const fingers = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap((digit, digitIndex) =>
       [1.05, 1.15, 0.72].map((angle, i) => {
         const joint = B[prefix + 'Hand' + digit + (i + 1)];
-        return { joint, closed: joint.quaternion.clone().multiply(new Q().setFromAxisAngle(flex, angle)) };
+        const rest = joint.quaternion.clone();
+        return {
+          joint, rest,
+          closed: rest.clone().multiply(new Q().setFromAxisAngle(flex, angle)),
+          jinClosed: rest.clone().multiply(new Q().setFromAxisAngle(flex, angle * [0.77, 0.93, 1, 1.07][digitIndex]))
+        };
       })
     );
     for (const [i, angle] of [0.72, 0.38].entries()) {
       const joint = B[prefix + 'HandThumb' + (i + 1)];
-      fingers.push({ joint, closed: joint.quaternion.clone().multiply(new Q().setFromAxisAngle(oppose, angle)) });
+      const rest = joint.quaternion.clone();
+      fingers.push({
+        joint, rest,
+        closed: rest.clone().multiply(new Q().setFromAxisAngle(oppose, angle)),
+        jinClosed: rest.clone().multiply(new Q().setFromAxisAngle(oppose, i === 0 ? 0.54 : 0.49))
+      });
     }
-    return { palmCenter, fingers };
+    return { palmCenter, fingers, roll: 0 };
   }
   const rightHandData = handGripData('Right'), leftHandData = handGripData('Left');
 
@@ -651,6 +689,47 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   const showLeftHand = previewHand('Left', leftPalm, POLE_L, leftHandData);
 
   const _curQ = new Q();
+  const forearmDirection = new V(), wristRoll = new Q();
+  const carryCurrent = new V(), carryAxis = new V();
+  const carryBasis = new Q();
+  let jinCarryWeight = 0;
+
+  function guideJinElbow(upper: THREE.Object3D, forearm: THREE.Object3D) {
+    if (jinCarryWeight <= 0.001) return;
+    forearm.getWorldPosition(carryCurrent).sub(upper.getWorldPosition(hand)).normalize();
+    carryAxis.copy(carryCurrent).applyQuaternion(carryBasis.copy(bq).invert());
+    carryAxis.x *= 1 - 0.24 * jinCarryWeight;
+    rotateBoneTo(upper, carryCurrent, carryAxis.normalize().applyQuaternion(bq));
+  }
+
+  function carryJinBlade(
+    forearm: THREE.Object3D, wrist: THREE.Object3D, weapon: THREE.Object3D,
+    neutral: THREE.Quaternion, data: ReturnType<typeof handGripData>, gripZ: number
+  ) {
+    // The mocap supplies the shoulder and elbow swing. Only guide the wrist and seat the hilt.
+    forearmDirection.copy(wrist.getWorldPosition(carryCurrent)).sub(forearm.getWorldPosition(hand)).normalize();
+    carryAxis.copy(forearmDirection).applyQuaternion(carryBasis.copy(bq).invert());
+    const pitch = clamp(Math.atan2(carryAxis.z, -carryAxis.y) - 0.17, 0.10, gripZ ? 0.90 : 1.18);
+    crossAxis.set(0, Math.sin(pitch), Math.cos(pitch)).applyQuaternion(bq);
+    palmAxis.copy(forearmDirection).addScaledVector(crossAxis, -forearmDirection.dot(crossAxis)).normalize();
+    fistNormal.crossVectors(palmAxis, crossAxis);
+    gripWorld.setFromRotationMatrix(gripMatrix.makeBasis(palmAxis, crossAxis, fistNormal)).multiply(neutral);
+    wrist.parent!.getWorldQuaternion(gripParent).invert();
+    wrist.quaternion.slerp(gripParent.multiply(gripWorld), jinCarryWeight);
+    wrist.updateMatrixWorld(true);
+
+    // Palm basis X follows the fingers and Y runs across the knuckles along the hilt.
+    wrist.getWorldQuaternion(gripWorld).multiply(carryBasis.copy(neutral).invert());
+    palmAxis.set(-1, 0, 0).applyQuaternion(gripWorld);
+    crossAxis.set(0, 1, 0).applyQuaternion(gripWorld);
+    fistNormal.crossVectors(palmAxis, crossAxis);
+    _curQ.setFromRotationMatrix(gripMatrix.makeBasis(fistNormal, palmAxis, crossAxis));
+    weapon.quaternion.copy(gripParent.copy(bq).invert().multiply(_curQ));
+    wrist.localToWorld(wristPoint.copy(data.palmCenter)).addScaledVector(crossAxis, -gripZ);
+    weapon.position.copy(body.worldToLocal(wristPoint));
+    weapon.updateMatrixWorld(true);
+  }
+
   function gripWeaponHand(
     upper: THREE.Object3D,
     forearm: THREE.Object3D,
@@ -661,7 +740,9 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     elbowPole: THREE.Vector3,
     data: ReturnType<typeof handGripData>,
     weight = 1,
-    pinSword = false
+    pinSword = false,
+    squeeze?: number,
+    rollStep = 0
   ) {
     // Align hand cleanly to the weapon's own orthonormal frame:
     //   crossAxis = weapon +Z (pinky -> index -> blade tip)
@@ -679,9 +760,25 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     wristTarget.sub(hand.copy(data.palmCenter).multiply(gripScale).applyQuaternion(gripWorld));
     ik2(upper, forearm, wrist, wristTarget, pole.copy(elbowPole).applyQuaternion(bq), weight);
 
+    if (squeeze !== undefined) {
+      // Keep the direction of the blade, but give the wrist some roll around the handle
+      // so the palm follows the forearm before the hilt is seated back in the grip.
+      wrist.getWorldPosition(forearmDirection).sub(forearm.getWorldPosition(hand));
+      forearmDirection.addScaledVector(crossAxis, -forearmDirection.dot(crossAxis));
+      const roll = 0.48 * fistNormal.dot(forearmDirection.normalize());
+      data.roll += clamp(roll - data.roll, -rollStep, rollStep);
+      wristRoll.setFromAxisAngle(crossAxis, data.roll);
+      gripWorld.premultiply(wristRoll);
+      sword.getWorldQuaternion(_curQ);
+      body.getWorldQuaternion(gripParent).invert();
+      sword.quaternion.copy(gripParent.multiply(wristRoll.multiply(_curQ)));
+    }
     wrist.parent!.getWorldQuaternion(gripParent).invert();
     _curQ.copy(gripParent).multiply(gripWorld);
-    if (weight >= 0.99) {
+    if (squeeze !== undefined) {
+      wrist.quaternion.copy(_curQ);
+      for (const { joint, rest, jinClosed } of data.fingers) joint.quaternion.slerpQuaternions(rest, jinClosed, squeeze);
+    } else if (weight >= 0.99) {
       wrist.quaternion.copy(_curQ);
       for (const { joint, closed } of data.fingers) joint.quaternion.copy(closed);
     } else {
@@ -699,6 +796,8 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     }
   }
   let previousForm: AvatarInput['weaponForm'] = 'katana';
+  let wasJin = false;
+  const jinRightRotation = new Q(), jinLeftRotation = new Q();
   let wasShowingWeapon = false;
   let look = 0, leftW = 0;
   katana.position.copy(LOW.pos).multiply(new V(1, ky, 1)); katana.quaternion.copy(LOW.q);
@@ -715,6 +814,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
   const AX_X = new V(1, 0, 0), axis = new V(), swQ = new Q(), stepAxis = new V();
   const shoulderLine = new V(), shoulderTarget = new V(), neckFacing = new Q(), parentFacing = new Q();
   const katanaAnimation = new KatanaAnimation();
+  const jinAnimation = new JinAnimation();
   const footwork = (['Right', 'Left'] as const).map(name => ({
     upper: B[`${name}UpLeg`], lower: B[`${name}Leg`], foot: B[`${name}Foot`],
     rest: P(`${name}Foot`), rotation: B[`${name}Foot`].getWorldQuaternion(new Q()),
@@ -915,6 +1015,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     const atk = s.attack, p = atk ? clamp(atk.p, 0, 1) : 0, m = s.moving, t = s.time;
     const form = s.weaponForm;
     const showingWeapon = s.showWeapon === true;
+    const jin = s.jinBlade && !showingWeapon;
     const grip = form === 'katana' ? undefined : weaponGrips[form];
     if (showingWeapon !== wasShowingWeapon) {
       // Entering or leaving the shop moves the avatar directly between two positions.
@@ -922,11 +1023,17 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       wasShowingWeapon = showingWeapon;
     }
     // the move's body choreography: spins, leaps and leaning into the blow
-    const move = atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined;
+    const move = jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana);
+    jinAnimation.update(s, katana, offhand);
     const spinning = !!move?.spin;
     const L = locomotion(dt, atk, spinning);
     mixer.update(dt);
+    const carryTarget = jin && !atk && !s.dash ? L.move : 0;
+    jinCarryWeight = jin
+      ? THREE.MathUtils.lerp(jinCarryWeight, carryTarget, ease(atk ? 32 : 14, dt))
+      : 0;
+    const stance = jin && !s.dash ? L.idleW * (1 - Math.sin(p * Math.PI)) : 0;
     const spin = form === 'katana' ? katanaAnimation.spin : move?.spin ? sampleScalar(move.spin, p) : 0;
     const rise = move?.rise ? sampleScalar(move.rise, p) : 0;
     const lean = form === 'katana' ? katanaAnimation.lean : move?.lean ? sampleScalar(move.lean, p) : 0;
@@ -935,7 +1042,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     const climb = clamp(vy / 8, -0.5, 1);
     const squash = land > 0 ? Math.sin(land * Math.PI) : 0;
     body.rotation.set(0, spin - loco.lag, loco.bank);
-    body.position.x = form === 'katana' ? katanaAnimation.shift : 0;
+    body.position.x = (form === 'katana' ? katanaAnimation.shift : 0) + 0.018 * stance;
     body.position.y = rise - 0.08 * squash;
     // keep contact shadow pinned to the ground beneath the jumper
     blob.position.y = 0.03 - jumpY;
@@ -949,7 +1056,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       shoulderLine.setFromMatrixPosition(B.LeftArm.matrixWorld)
         .sub(shoulderTarget.setFromMatrixPosition(B.RightArm.matrixWorld))
         .applyQuaternion(parentFacing.copy(bq).invert()).normalize();
-      shoulderTarget.set(side, 0, 0).lerp(shoulderLine, 1 - 0.72 * L.runW);
+      shoulderTarget.set(side, 0, 0).lerp(shoulderLine, 1 - (0.72 - 0.42 * jinCarryWeight) * L.runW);
       B.Neck.getWorldQuaternion(neckFacing);
       rotateBoneTo(B.Spine, shoulderLine, shoulderTarget, body);
       // The mocap already stabilizes the gaze. Preserve it as the chest turns underneath.
@@ -968,19 +1075,21 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       rotateBoneWorld(B.LeftUpLeg, leftAxis, -0.28 * squash); rotateBoneWorld(B.LeftLeg, leftAxis, 0.56 * squash);
     }
 
-    const hipsYaw = form === 'katana' ? katanaAnimation.hipsYaw : 0;
+    const cutTwist = form === 'katana' ? katanaAnimation.twist : move ? sampleScalar(move.twist, p) : 0;
+    const hipsYaw = form === 'katana' ? katanaAnimation.hipsYaw : jin ? cutTwist * 0.23 : 0;
     rotateBoneWorld(B.Hips, UP, hipsYaw);
-    const twist = (form === 'katana' ? katanaAnimation.twist : move ? sampleScalar(move.twist, p) : 0) - hipsYaw;
+    const twist = cutTwist - hipsYaw;
     // upper body: attack twist + chest and head leading into the turn
     const lead = clamp(loco.lag * 0.5 + loco.turn * 0.03, -0.35, 0.35);
-    rotateBoneWorld(B.Spine, UP, twist * 0.6 + lead * 0.35);
+    rotateBoneWorld(B.Spine, UP, twist * 0.6 + lead * 0.35 - 0.095 * stance);
     rotateBoneWorld(B.Spine1, UP, twist * 0.4 + lead * 0.25);
-    rotateBoneWorld(B.Spine, leftAxis, loco.lean + (form === 'katana' ? katanaAnimation.dash * 0.35 : s.dash ? 0.35 : 0) + lean * 0.6 + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12);
+    const carryLean = 0.09 * jinCarryWeight * L.runW;
+    rotateBoneWorld(B.Spine, leftAxis, loco.lean + carryLean + (form === 'katana' ? katanaAnimation.dash * 0.35 : s.dash ? 0.35 : 0) + lean * 0.6 + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12);
     rotateBoneWorld(B.Spine1, leftAxis, lean * 0.4);
     look += ((clamp((s.look ?? 0) + lead * 0.8, -0.9, 0.9) - twist * 0.5) - look) * (1 - Math.exp(-dt * 6));
     rotateBoneWorld(B.Neck, UP, look);
     // keep the head steadier than the torso when leaning (eyes stay level)
-    rotateBoneWorld(B.Neck, leftAxis, -loco.lean * 0.5);
+    rotateBoneWorld(B.Neck, leftAxis, -loco.lean * 0.5 - carryLean * 0.65);
     // weight in the stride, on top of the mocap: the hips roll over onto the planted leg, the shoulders
     // counter-twist against them, the body settles a little at each footfall and the head stays level
     {
@@ -991,14 +1100,18 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       rotateBoneWorld(B.Spine1, UP, -Math.sin(ph) * 0.08 * w);
       rotateBoneWorld(B.Spine2, fwd, -roll * 0.6);
       rotateBoneWorld(B.Neck, fwd, -roll * 0.5);
-      body.position.y = rise - 0.08 * squash - 0.022 * w * Math.pow(0.5 + 0.5 * Math.cos(2 * ph), 4)
+      const dualSettle = jin && form === 'dual' && !spinning ? 0.032 * Math.sin(p * Math.PI) : 0;
+      body.position.y = rise - 0.08 * squash - 0.022 * w * Math.pow(0.5 + 0.5 * Math.cos(2 * ph), 4) - dualSettle
         + (form === 'katana' ? katanaAnimation.settle : 0);
     }
     root.updateMatrixWorld(true);
     plantKatanaFeet(s);
 
-    const gait = -Math.cos(TAU * loco.phase);
-    if (grip) sampleGrip(grip, s, gait, tPos, tQ);
+    const phase = TAU * loco.phase - Math.PI / 2;
+    const gait = Math.sin(phase);
+    if (jin && (!wasJin || previousForm !== form)) jinRightRotation.copy(katana.quaternion);
+    if (jin) jinAnimation.sample(s, phase, L.move, L.runW, false, tPos, tQ, ky);
+    else if (grip) sampleGrip(grip, s, gait, tPos, tQ);
     else if (atk) sampleKeys(ATTACKS[atk.combo].keys, p, tPos, tQ);
     else if (showingWeapon) { tPos.copy(SHOW_WEAPON.pos); tQ.copy(SHOW_WEAPON.q); }
     else if (s.dash) { tPos.copy(DASH.pos); tQ.copy(DASH.q); }
@@ -1012,20 +1125,35 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       swQ.setFromAxisAngle(AX_X, -g * (0.16 + 0.1 * L.runW) * L.move);
       tQ.premultiply(swQ);
     }
-    tPos.y *= ky;
-    katanaAnimation.blendWeapon(tPos, tQ, s, LOW, ky);
-    const k = showingWeapon || (form === 'katana' && atk) ? 1 : 1 - Math.exp(-dt * (atk ? 32 : 18));
+    if (!jin) {
+      tPos.y *= ky;
+      katanaAnimation.blendWeapon(tPos, tQ, s, LOW, ky);
+    }
+    const k = showingWeapon || ((form === 'katana' || jin) && atk) ? 1 : 1 - Math.exp(-dt * (jin ? 24 : atk ? 32 : 18));
     if (form === 'dual') {
-      if (previousForm !== 'dual') rightGrip.copy(tPos);
+      if (previousForm !== 'dual') rightGrip.copy(jin ? katana.position : tPos);
       katana.position.copy(rightGrip.lerp(tPos, k));
     } else katana.position.lerp(tPos, k);
-    katana.quaternion.slerp(tQ, k);
+    if (jin) {
+      if (atk) jinRightRotation.rotateTowards(tQ, dt * 32);
+      else jinRightRotation.slerp(tQ, k);
+      katana.quaternion.copy(jinRightRotation);
+    } else katana.quaternion.slerp(tQ, k);
     katana.updateMatrixWorld(true);
     if (form === 'dual') {
-      sampleGrip(offhandGrip, s, -gait, tPos, tQ);
-      tPos.y *= ky;
+      if (jin) jinAnimation.sample(s, phase, L.move, L.runW, true, tPos, tQ, ky);
+      else {
+        sampleGrip(offhandGrip, s, -gait, tPos, tQ);
+        tPos.y *= ky;
+      }
       if (previousForm !== 'dual') { leftGrip.copy(tPos); offhand.quaternion.copy(tQ); }
-      offhand.position.copy(leftGrip.lerp(tPos, k)); offhand.quaternion.slerp(tQ, k);
+      offhand.position.copy(leftGrip.lerp(tPos, k));
+      if (jin) {
+        if (!wasJin || previousForm !== form) jinLeftRotation.copy(tQ);
+        if (atk) jinLeftRotation.rotateTowards(tQ, dt * 32);
+        else jinLeftRotation.slerp(tQ, k);
+        offhand.quaternion.copy(jinLeftRotation);
+      } else offhand.quaternion.slerp(tQ, k);
       offhand.updateMatrixWorld(true);
     }
 
@@ -1036,6 +1164,35 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       rigFromWorld.copy(rig.holder.matrixWorld).invert();
       showRightHand(katana, rightZ);
       showLeftHand(leftWeapon, leftZ);
+    } else if (jin) {
+      const dual = form === 'dual';
+      const cutWeight = Math.sin(p * Math.PI);
+      const correction = (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
+      const squeeze = 0.84 + 0.14 * cutWeight;
+      const rollStep = dt * 9;
+      const elbowWidth = dual ? 1 - 0.55 * (s.dash ? 1 : L.move) * (1 - cutWeight) : 1;
+      jinCarryElbow.copy(jinElbowR).x *= elbowWidth;
+      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, dual ? 0 : 0.02,
+        rightPalm, jinCarryElbow, rightHandData, correction, true, squeeze, rollStep);
+      guideJinElbow(B.RightArm, B.RightForeArm);
+      if (dual) {
+        jinCarryElbow.copy(jinElbowL).x *= elbowWidth;
+        gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, jinCarryElbow,
+          leftHandData, correction, true, squeeze, rollStep);
+        guideJinElbow(B.LeftArm, B.LeftForeArm);
+        if (jinCarryWeight > 0.001) carryJinBlade(B.LeftForeArm, B.LeftHand, offhand, leftPalm, leftHandData, 0);
+      } else {
+        const freeHand = jinFreeHand(s, phase, L.move, L.runW, wristTarget);
+        freeHand.y *= ky;
+        body.localToWorld(freeHand);
+        const leftGuide = (0.76 - L.move * 0.25) * (1 - jinCarryWeight);
+        if (leftGuide > 0.001) ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, freeHand, pole.copy(jinElbowL).applyQuaternion(bq), leftGuide);
+        guideJinElbow(B.LeftArm, B.LeftForeArm);
+        const curl = 0.31 + L.move * 0.13 - cutWeight * 0.12;
+        for (const { joint, rest, jinClosed } of leftHandData.fingers) joint.quaternion.slerpQuaternions(rest, jinClosed, curl);
+      }
+      if (jinCarryWeight > 0.001) carryJinBlade(B.RightForeArm, B.RightHand, katana, rightPalm, rightHandData, dual ? 0 : 0.02);
+      leftW = 0;
     } else if (form === 'dual') {
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, POLE_R, rightHandData, 1, true);
       gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, POLE_L, leftHandData, 1, true);
@@ -1050,6 +1207,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
       }
     }
     previousForm = form;
+    wasJin = !!jin;
 
     simulateScarf(dt, t);
     simulateRobe(dt);
@@ -1057,7 +1215,7 @@ export function createRealSamurai(gltf: GLTF): Avatar {
     for (const g of kusa) g.rotation.x = -0.2 - Math.abs(Math.sin(t * 9)) * 0.08 * m;
     tabard.rotation.x = -0.3 - (0.12 + 0.18 * L.runW) * L.move * Math.abs(Math.sin(TAU * loco.phase)) + 0.02 * Math.sin(t * 1.7);
   }
-  return { root, update, katana, offhand, realistic: true, fitOutfit(fitted) { rig.skinned.geometry = fitted ? outfitBody : travelBody; } };
+  return { root, update, katana, offhand, realistic: true, fitOutfit(fitted, jin) { rig.skinned.geometry = jin ? jinHands : fitted ? outfitBody : travelBody; } };
 }
 
 // ------------------------------------------------------------ oni warrior
@@ -1269,6 +1427,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   let hipDropSm = 0, hipTwistSm = 0, spineLagPitch = 0, spineLagTwist = 0, flinchW = 0, flinchDir = 1;
   let lastStyle: NonNullable<Parameters<EnemyModel['update']>[1]['style']> = 'overhead';
   const baseBodyY = rig.body.position.y;
+  const hitFootR = new V(), hitFootL = new V(), hitFootQR = new Q(), hitFootQL = new Q(), hitFootParent = new Q();
   act.Walk && (act.Walk.time = Math.random() * 2);
   act.Run && (act.Run.time = Math.random() * 2);
   mixer.update(0);  // show the idle pose from the first visible frame
@@ -1277,7 +1436,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   function update(dt: number, s: Parameters<EnemyModel['update']>[1]) {
     animT += dt;
     const phase = s.phase ?? 1, dazed = !!s.dazed;
-    const moveAmt = dazed ? 0 : clamp(s.moving, 0, 1);
+    const moveAmt = dazed ? 0 : clamp(s.moving, 0, 1) * (1 - Math.min(0.7, (s.hit?.weight ?? 0) * 0.65));
     // 3-way realistic locomotion blend: Idle -> Walk (menacing stride) -> Run (sprint/charge)
     const walkGate = act.Walk ? clamp(s.speed / 3.4, 0, 1) : 1;
     const runW = moveAmt * clamp((s.speed - 2.3) / 2.2, 0, 1);
@@ -1290,6 +1449,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     if (act.Walk) act.Walk.timeScale = Math.max(0.65, s.speed / (strideScale * 0.68)) * (0.7 + 0.3 * walkGate);
     if (act.Run) act.Run.timeScale = s.speed / strideScale;
     mixer.update(dt);
+    rig.body.position.x = 0;
     root.updateMatrixWorld(true);
 
     const want = dazed ? 0 : (s.state === 'windup' ? 1 : (s.state === 'strike' ? 2 : 0));
@@ -1328,14 +1488,15 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     const breathFreq = phase === 3 ? 3.8 : phase === 2 ? 2.9 : 2.05;
     const breathAmp = (look.colossal ? 0.055 : big ? 0.04 : 0.025) * (1 + 0.25 * (phase - 1));
     const breath = Math.sin(animT * breathFreq) * breathAmp;
+    const legacyFlinch = s.hit ? 0 : flinchW;
     if (B.Hips && !dazed) {
       rotateBoneWorld(B.Hips, axisZ, weightShift * 0.055);
     }
     if (B.Spine) {
-      rotateBoneWorld(B.Spine, axisX, breath * (1 - moveAmt * 0.45) - flinchW * 0.22);
-      rotateBoneWorld(B.Spine, axisZ, -weightShift * 0.045 + flinchW * 0.12 * flinchDir);
+      rotateBoneWorld(B.Spine, axisX, breath * (1 - moveAmt * 0.45) - legacyFlinch * 0.22);
+      rotateBoneWorld(B.Spine, axisZ, -weightShift * 0.045 + legacyFlinch * 0.12 * flinchDir);
     }
-    if (B.Spine2) rotateBoneWorld(B.Spine2, axisX, -breath * 0.45 - flinchW * 0.12);
+    if (B.Spine2) rotateBoneWorld(B.Spine2, axisX, -breath * 0.45 - legacyFlinch * 0.12);
 
     // 2. Staggered / dazed hunched posture
     if (dazeW > 0.01) {
@@ -1459,7 +1620,31 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
       const counterYaw = style === 'spin' && strikeW > 0.15 ? 0 : -appliedTwist * 0.52;
       const headYaw = clamp(lookSm * 0.72 + counterYaw, -0.95, 0.95);
       if (Math.abs(headYaw) > 0.005) rotateBoneWorld(B.Head, axisY, headYaw);
-      if (flinchW > 0.01) rotateBoneWorld(B.Head, axisX, -flinchW * 0.28);
+      if (legacyFlinch > 0.01) rotateBoneWorld(B.Head, axisX, -legacyFlinch * 0.28);
+    }
+
+    if (s.hit) {
+      const hit = s.hit;
+      // Keep the feet from the underlying gait while the hips absorb the hit.
+      root.updateMatrixWorld(true);
+      B.RightFoot.getWorldPosition(hitFootR); B.LeftFoot.getWorldPosition(hitFootL);
+      B.RightFoot.getWorldQuaternion(hitFootQR); B.LeftFoot.getWorldQuaternion(hitFootQL);
+      rig.body.position.x = hit.x * hit.weight * 0.035;
+      rig.body.position.y -= hit.balance * 0.04;
+      rotateBoneWorld(B.Hips, axisZ, -hit.x * hit.balance * 0.06);
+      rotateBoneWorld(B.Spine, axisX, hit.z * hit.weight * 0.34);
+      rotateBoneWorld(B.Spine, axisZ, -hit.x * hit.weight * 0.30);
+      rotateBoneWorld(B.Spine2, axisX, hit.z * hit.weight * 0.16);
+      rotateBoneWorld(B.Spine2, axisY, hit.x * hit.weight * 0.14);
+      rotateBoneWorld(B.Neck, axisX, -hit.z * hit.weight * 0.12);
+      rotateBoneWorld(B.RightArm, axisZ, -hit.weight * 0.10);
+      rotateBoneWorld(B.LeftArm, axisZ, hit.weight * 0.10);
+      ik2(B.RightUpLeg, B.RightLeg, B.RightFoot, hitFootR, pole.copy(axisZ), 1);
+      ik2(B.LeftUpLeg, B.LeftLeg, B.LeftFoot, hitFootL, pole.copy(axisZ), 1);
+      B.RightFoot.parent!.getWorldQuaternion(hitFootParent).invert();
+      B.RightFoot.quaternion.copy(hitFootParent.multiply(hitFootQR));
+      B.LeftFoot.parent!.getWorldQuaternion(hitFootParent).invert();
+      B.LeftFoot.quaternion.copy(hitFootParent.multiply(hitFootQL));
     }
 
     // 5. Living secondary motion on colossal regalia (floating storm-drums & warlord cape)

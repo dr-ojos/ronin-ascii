@@ -1,0 +1,313 @@
+// Cut the clothes on the motion-capture skeleton itself so the same seams meet in every pose.
+import * as THREE from 'three';
+
+const V = THREE.Vector3;
+const TAU = Math.PI * 2;
+const mix = THREE.MathUtils.lerp;
+type Weight = [string, string?, number?];
+type Vertex = [THREE.Vector3, Weight, number, number?];
+type Row = [number, number, number, number?];
+
+export function jinClothes(bones: Record<string, THREE.Object3D>) {
+  const names = Object.keys(bones),
+    joints = new Map(names.map((name, i) => [name, i]));
+  const skeleton = new THREE.Skeleton(names.map((name) => bones[name] as THREE.Bone));
+  const P = (name: string) => bones[name].getWorldPosition(new V());
+  const pos: number[] = [],
+    rgb: number[] = [],
+    indices: number[] = [],
+    skin: number[] = [],
+    weights: number[] = [];
+  const color = new THREE.Color();
+  // Each patch supplies its own cut and two adjacent bone weights.
+  function patch(rows: number, cols: number, sample: (i: number, u: number) => Vertex) {
+    const start = pos.length / 3;
+    for (let i = 0; i < rows; i++)
+      for (let j = 0; j <= cols; j++) {
+        const [p, [a, b = a, w = 0], tint, shade = 1] = sample(i, j / cols);
+        pos.push(p.x, p.y, p.z);
+        color.setHex(tint).multiplyScalar(shade);
+        rgb.push(color.r, color.g, color.b);
+        skin.push(joints.get(a)!, joints.get(b)!, 0, 0);
+        weights.push(1 - w, w, 0, 0);
+        if (i < rows - 1 && j < cols) {
+          const q = start + i * (cols + 1) + j;
+          indices.push(q, q + cols + 1, q + 1, q + 1, q + cols + 1, q + cols + 2);
+        }
+      }
+  }
+  const hips = P('Hips'),
+    neck = P('Neck'),
+    height = neck.y - hips.y;
+  const torso = (t: number) => hips.clone().lerp(neck, t);
+  const shirt = 0xe7e9e1,
+    navy = 0x242b42,
+    lining = 0x42495f,
+    pants = 0x242431,
+    boot = 0x292d3b,
+    sole = 0xa5aab0,
+    flesh = 0xcaa085;
+  function torsoWeight(t: number): Weight {
+    if (t < 0.17) return ['Hips', 'Spine', THREE.MathUtils.smoothstep(t, -0.02, 0.17)];
+    if (t < 0.48) return ['Spine', 'Spine1', THREE.MathUtils.smoothstep(t, 0.17, 0.48)];
+    return ['Spine1', 'Spine2', THREE.MathUtils.smoothstep(t, 0.48, 0.83)];
+  }
+  function bodyRings(rows: Row[], tint: number, detail?: (i: number, a: number, p: THREE.Vector3) => void) {
+    patch(rows.length, 48, (i, u) => {
+      const [t, rx, rz, z = 0] = rows[i],
+        a = TAU * u;
+      const p = torso(t).add(new V(rx * Math.sin(a), 0, z + rz * Math.cos(a)));
+      detail?.(i, a, p);
+      const fold = tint === shirt ? 0.068 * Math.sin(3.7 * a + i * 1.6) * Math.max(0, Math.cos(a)) : 0;
+      return [p, torsoWeight(t), tint, 0.93 + 0.07 * Math.cos(2 * a) + fold];
+    });
+  }
+  const tee: Row[] = [
+    [-0.058, 0.114, 0.076],
+    [0.04, 0.133, 0.085],
+    [0.12, 0.139, 0.088],
+    [0.26, 0.135, 0.085],
+    [0.42, 0.146, 0.092],
+    [0.6, 0.165, 0.102],
+    [0.75, 0.175, 0.104],
+    [0.86, 0.156, 0.088],
+    [0.97, 0.067, 0.063],
+  ];
+  const teeFold = (i: number, a: number, p: THREE.Vector3) => {
+    const front = Math.max(0, Math.cos(a));
+    if (i === tee.length - 1) p.y -= 0.029 * front ** 2;
+    if (i < 5) p.y += 0.01 * Math.sin(a * 2 + 0.7 * i) * front;
+  };
+  bodyRings(tee, shirt, teeFold);
+  bodyRings(
+    [
+      [0.953, 0.074, 0.07],
+      [0.97, 0.068, 0.064],
+    ],
+    0xd3d6d1,
+    (_i, a, p) => {
+      p.y -= 0.029 * Math.max(0, Math.cos(a)) ** 2;
+    },
+  );
+  bodyRings(
+    [
+      [-0.24, 0.1, 0.083],
+      [-0.16, 0.144, 0.099],
+      [-0.08, 0.146, 0.104],
+      [-0.005, 0.141, 0.105],
+      [0.021, 0.138, 0.096],
+    ],
+    pants,
+  );
+
+  // Two continuous panels from shoulder to calf. The front opens as the hem sweeps behind the knees.
+  const coat: Row[] = [
+    [-1.43, 0.293, 0.215, -0.175],
+    [-1.37, 0.295, 0.21, -0.156],
+    [-1.0, 0.255, 0.18, -0.105],
+    [-0.49, 0.209, 0.165, -0.048],
+    [-0.14, 0.165, 0.13, -0.016],
+    [0.05, 0.149, 0.111],
+    [0.32, 0.151, 0.115],
+    [0.57, 0.177, 0.124],
+    [0.77, 0.19, 0.121],
+    [0.85, 0.188, 0.108],
+    [0.925, 0.141, 0.094],
+    [0.973, 0.078, 0.079],
+  ];
+  const opening = [1.39, 1.33, 1.09, 0.88, 0.72, 0.67, 0.6, 0.53, 0.56, 0.62, 0.65, 0.67];
+  const leftSign = Math.sign(P('LeftUpLeg').x);
+  for (const s of [-1, 1]) {
+    patch(coat.length, 32, (i, u) => {
+      const [t, rx, rz, back = 0] = coat[i],
+        trail = Math.max(0, -t / 1.43);
+      const vent = 0.18 * trail ** 2.2;
+      const a = s * mix(opening[i], Math.PI - vent, u);
+      const fold = (0.004 + 0.018 * trail) * Math.sin(3 * Math.PI * u + 0.65 * trail) * Math.sin(Math.PI * u);
+      const x = Math.sin(a) * (rx + fold),
+        z = Math.cos(a) * (rz + fold) + back;
+      const p = torso(Math.max(0, t)).add(new V(x, Math.min(t, 0) * height, z));
+      if (t < 0) p.y += trail ** 2 * (0.11 * (1 - u) ** 3 + 0.067 * u ** 5 + 0.026 * s * (1 - u));
+      const w: Weight =
+        t < 0 ? ['Hips', s === leftSign ? 'LeftUpLeg' : 'RightUpLeg', trail * 0.26 * (1 - 0.45 * u)] : torsoWeight(t);
+      const seam = u < 0.033 || i === 0 ? lining : navy;
+      return [p, w, seam, 0.74 + 0.2 * Math.sin(Math.PI * u) + 0.13 * Math.cos(5 * Math.PI * u + trail)];
+    });
+    // Folded lapel with a visible facing, tapering to the waist.
+    patch(5, 3, (i, u) => {
+      const row = [6, 7, 8, 9, 10][i],
+        [t, rx, rz] = coat[row],
+        a = s * (opening[row] + [0.015, 0.13, 0.25, 0.27, 0.1][i] * u);
+      const p = torso(t).add(
+        new V(
+          (rx + 0.003) * Math.sin(a),
+          -0.015 * Math.sin(Math.PI * u),
+          (rz + 0.005 + 0.004 * Math.sin(Math.PI * u)) * Math.cos(a),
+        ),
+      );
+      return [p, torsoWeight(t), u === 0 ? 0x525970 : 0x32394e];
+    });
+  }
+  // Dropped hood. Its outer fold returns to the nape, leaving a dark, visibly open mouth.
+  const hood: Row[] = [
+    [0.93, 0.071, 0.058],
+    [0.94, 0.132, 0.108],
+    [0.91, 0.164, 0.148],
+    [0.86, 0.169, 0.162],
+    [0.83, 0.162, 0.155],
+    [0.82, 0.136, 0.127],
+    [0.88, 0.085, 0.078],
+  ];
+  patch(hood.length, 38, (i, u) => {
+    const [t, rx, rz] = hood[i],
+      a = 0.98 + u * (TAU - 1.96),
+      back = (1 - Math.cos(a)) / 2;
+    const p = torso(t).add(new V(rx * Math.sin(a), -0.128 * back ** 1.8 * (i / 6), rz * Math.cos(a) - 0.032 * back));
+    return [p, torsoWeight(t), i < 2 ? 0x191f30 : i === 3 ? 0x3b435b : navy, 0.89 + 0.11 * Math.cos(a * 3)];
+  });
+
+  for (const side of ['Left', 'Right']) {
+    const thigh = side + 'UpLeg',
+      shin = side + 'Leg',
+      foot = side + 'Foot',
+      arm = side + 'Arm',
+      fore = side + 'ForeArm',
+      hand = side + 'Hand';
+    const hip = P(thigh),
+      knee = P(shin),
+      ankle = P(foot),
+      shoulder = P(arm),
+      elbow = P(fore),
+      wrist = P(hand);
+    const sign = Math.sign(shoulder.x);
+    const leg: Row[] = [
+      [-0.16, 0.063, 0.077],
+      [0.03, 0.079, 0.084],
+      [0.2, 0.08, 0.084],
+      [0.42, 0.072, 0.077],
+      [0.72, 0.057, 0.063],
+      [0.91, 0.05, 0.054],
+      [1, 0.052, 0.057],
+      [1.11, 0.049, 0.054],
+      [1.28, 0.052, 0.057],
+      [1.43, 0.052, 0.057],
+      [1.68, 0.042, 0.044],
+      [1.86, 0.034, 0.037],
+      [1.9, 0.037, 0.039],
+      [1.94, 0.033, 0.037],
+    ];
+    patch(leg.length, 26, (i, u) => {
+      const [t, rx, rz] = leg[i],
+        a = TAU * u;
+      const p = t <= 1 ? hip.clone().lerp(knee, t) : knee.clone().lerp(ankle, t - 1);
+      p.x += rx * Math.sin(a);
+      p.z += rz * Math.cos(a);
+      if (i > 4) p.y += 0.007 * Math.sin(a + 0.67 * i);
+      const w: Weight =
+        t < 0.19
+          ? ['Hips', thigh, THREE.MathUtils.smoothstep(t, -0.18, 0.19)]
+          : [thigh, shin, THREE.MathUtils.smoothstep(t, 0.81, 1.18)];
+      return [p, w, pants, 0.89 + 0.085 * Math.cos(a * 2) + 0.05 * Math.sin(a * 3 + i * 0.6)];
+    });
+    // Sleeves taper to a turned-back cuff below the elbow, with a continuous bare forearm to the hand.
+    const sleeve: Row[] = [
+      [-0.36, 0.026, 0.032],
+      [-0.23, 0.052, 0.059],
+      [-0.04, 0.069, 0.074],
+      [0.18, 0.07, 0.07],
+      [0.6, 0.057, 0.06],
+      [0.91, 0.052, 0.054],
+      [1.09, 0.05, 0.051],
+      [1.24, 0.046, 0.05],
+      [1.27, 0.051, 0.053],
+      [1.38, 0.048, 0.05],
+      [1.4, 0.043, 0.045],
+    ];
+    function armTube(rows: Row[], tint: number) {
+      patch(rows.length, 26, (i, u) => {
+        const [t, ry, rz] = rows[i],
+          a = TAU * u;
+        const p = t <= 1 ? shoulder.clone().lerp(elbow, t) : elbow.clone().lerp(wrist, t - 1);
+        p.y += Math.sin(a) * ry;
+        p.z += Math.cos(a) * rz;
+        const w: Weight =
+          t < 0.16
+            ? ['Spine2', arm, THREE.MathUtils.smoothstep(t, -0.38, 0.12)]
+            : t > 1.8
+              ? [fore, hand, THREE.MathUtils.smoothstep(t, 1.8, 2.04)]
+              : [arm, fore, THREE.MathUtils.smoothstep(t, 0.83, 1.17)];
+        return [
+          p,
+          w,
+          tint === navy && i >= 8 ? 0x33394e : tint,
+          tint === navy ? 0.93 + 0.075 * Math.sin(2 * a + i * 0.8) : 1,
+        ];
+      });
+    }
+    armTube(sleeve, navy);
+    armTube(
+      [
+        [1.31, 0.039, 0.042],
+        [1.48, 0.039, 0.041],
+        [1.77, 0.031, 0.034],
+        [1.94, 0.025, 0.03],
+        [2.08, 0.023, 0.027],
+        [2.17, 0.023, 0.026],
+      ],
+      flesh,
+    );
+
+    // Low-top trainers. Stacked elliptical sections give the toe and sole one continuous outline.
+    const shoe: Row[] = [
+      [-0.121, 0.043, 0.095, 0.035],
+      [-0.117, 0.052, 0.118, 0.043],
+      [-0.105, 0.054, 0.121, 0.045],
+      [-0.096, 0.053, 0.121, 0.046],
+      [-0.084, 0.052, 0.118, 0.044],
+      [-0.065, 0.05, 0.109, 0.038],
+      [-0.047, 0.046, 0.082, 0.024],
+      [-0.022, 0.04, 0.059, 0.003],
+      [0.018, 0.037, 0.043, -0.002],
+      [0.037, 0.035, 0.041, -0.003],
+    ];
+    patch(shoe.length, 30, (i, u) => {
+      const [y, rx, rz, dz = 0] = shoe[i],
+        a = TAU * u;
+      const p = ankle.clone().add(new V(rx * Math.sin(a) * (1 + 0.05 * Math.cos(a)), y, dz + rz * Math.cos(a)));
+      return [p, [foot], i < 4 ? sole : i === 4 ? 0x444957 : boot];
+    });
+    for (let i = 0; i < 4; i++) {
+      const z = 0.049 + i * 0.014,
+        y = -0.032 - i * 0.0075;
+      patch(2, 4, (j, u) => [
+        ankle
+          .clone()
+          .add(
+            new V(
+              (u - 0.5) * 0.052,
+              y - 0.006 * (2 * u - 1) ** 2 + j * 0.002,
+              z + 0.009 * (u - 0.5) * sign + j * 0.003,
+            ),
+          ),
+        [foot],
+        0x9fa6ad,
+      ]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skin, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.94 });
+  mat.userData.illustrated = true;
+  const body = new THREE.SkinnedMesh(g, mat);
+  body.name = 'jin-traje';
+  body.userData.part = 'body-monarca';
+  body.bind(skeleton, new THREE.Matrix4());
+  body.frustumCulled = false;
+  body.visible = false;
+  return body;
+}

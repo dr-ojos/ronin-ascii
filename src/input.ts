@@ -32,8 +32,42 @@ import { weaponDisplayName } from './weapon-upgrades';
 
 /** camera heading when photo mode was switched on */
 let photoYaw = 0;
+type AttackKey = 'KeyK' | 'KeyL';
+const COMBINED_ATTACK_WINDOW_MS = 70;
+let pendingAttack: { key: AttackKey; timer: number } | undefined;
+
+function clearPendingAttack() {
+  if (pendingAttack) window.clearTimeout(pendingAttack.timer);
+  pendingAttack = undefined;
+}
+
+function canUseAttackKeys() {
+  return state.playing && !state.dead && !state.menu && !state.photo;
+}
+
+function flushAttackKey() {
+  const key = pendingAttack?.key;
+  clearPendingAttack();
+  if (!key || !canUseAttackKeys()) return;
+  tryAttack(key === 'KeyL');
+}
+
+function pressAttackKey(key: AttackKey) {
+  if (!canUseAttackKeys()) return;
+  if (pendingAttack && pendingAttack.key !== key && keys[pendingAttack.key]) {
+    clearPendingAttack();
+    tryAttack(true, true);
+    return;
+  }
+  flushAttackKey();
+  pendingAttack = { key, timer: window.setTimeout(flushAttackKey, COMBINED_ATTACK_WINDOW_MS) };
+}
+
 /** let go of every held key: the ronin stops instead of running on by himself */
-function releaseKeys() { for (const k in keys) keys[k] = false; }
+function releaseKeys() {
+  clearPendingAttack();
+  for (const k in keys) keys[k] = false;
+}
 const isMeta = (e: KeyboardEvent) => e.key === 'Meta' || e.code === 'MetaLeft' || e.code === 'MetaRight' || e.code === 'OSLeft' || e.code === 'OSRight';
 // a key let go while the page has no focus (another window, the address bar, the find bar) never sends its keyup
 addEventListener('blur', releaseKeys);
@@ -72,8 +106,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(); }
   if (!e.repeat && e.code === 'KeyV') tryDash();
-  if (!e.repeat && e.code === 'KeyK' && state.playing && !state.dead) tryAttack(false);
-  if (!e.repeat && e.code === 'KeyL' && state.playing && !state.dead) tryAttack(true);
+  if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
   if (!e.repeat && e.code === 'KeyQ' && state.playing && !state.dead) {
     const w = cycleWeapon();

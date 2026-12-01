@@ -72,7 +72,7 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
     desc: 'Una manada de 3 lobos rápidos y feroces que rodean y muerden a los enemigos.',
     price: 2500, minLevel: 3, color: 0x68d8ff,
     hpRatio: 0.48, dmg: 1.35, speed: 9.8, reach: 2.1, windup: 0.22, attackCd: 0.95, rechargeTime: 20,
-    scale: 1.0, radius: 0.55, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
+    scale: 0.73, radius: 0.40, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
   },
   esqueleto: {
     id: 'esqueleto', name: 'Guerrero Esqueleto', short: 'Esqueleto', kanji: '骸', role: 'Espadachín',

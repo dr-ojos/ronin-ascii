@@ -66,9 +66,9 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   coloso: { name: 'coloso de obsidiana', scale: 1.48, hp: 13, speed: [2.3, 2.6], dmg: 26, reach: 3.5, windup: 1, heavy: true, points: 490, glyph: 'Q',
             look: { tint: 0x22262d, mask: 0x48677d, eye: 0x8be8ff, weapon: 'bigclub', plated: true }, robe: 0x292e3b, maskC: 0x48677d,
             moves: ['shockwave', 'crush'] },
-  lobo: { name: 'lobo gris', scale: 0.94, hp: 3, speed: [5.6, 6.2], dmg: 10, reach: 4, windup: 0.56, heavy: false, points: 130, glyph: 'w',
+  lobo: { name: 'lobo gris', scale: 0.69, hp: 3, speed: [5.6, 6.2], dmg: 10, reach: 4, windup: 0.56, heavy: false, points: 130, glyph: 'w',
           beast: { species: 'wolf', coat: 0x5f6573, trim: 0x98999d, eye: 0xffd293 }, moves: ['wolfPounce', 'bite'] },
-  loboAlfa: { name: 'lobo alfa', scale: 1.18, hp: 7, speed: [6.1, 6.5], dmg: 15, reach: 5, windup: 0.62, heavy: false, points: 250, glyph: 'W',
+  loboAlfa: { name: 'lobo alfa', scale: 0.86, hp: 7, speed: [6.1, 6.5], dmg: 15, reach: 5, windup: 0.62, heavy: false, points: 250, glyph: 'W',
               beast: { species: 'wolf', coat: 0xbac6d1, trim: 0x657485, eye: 0xffbb66, alpha: true }, moves: ['alphaPounce', 'bite'] },
   oso: { name: 'oso pardo', scale: 1.26, hp: 15, speed: [2.9, 3.2], dmg: 24, reach: 3.3, windup: 0.85, heavy: true, points: 470, glyph: 'U',
          beast: { species: 'bear', coat: 0x594031, trim: 0x997457, eye: 0xcfa974 }, moves: ['bearSwipe', 'bearRush', 'bearSwipe'] },
@@ -350,7 +350,11 @@ function glow(en: Enemy) {
   });
 }
 /** take an oni out of the world (killed, or its camp left behind) */
-export function despawn(en: Enemy) { clearEnemyAttack(en); scene.remove(en.g); removeLights(en); en.model?.dispose?.(); }
+export function despawn(en: Enemy, keepFallingBody = false) {
+  clearEnemyAttack(en);
+  removeLights(en);
+  if (!keepFallingBody) { scene.remove(en.g); en.model?.dispose?.(); }
+}
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
   const { root: g, ring } = model, k = KINDS[kind].scale * rnd(0.97, 1.03);

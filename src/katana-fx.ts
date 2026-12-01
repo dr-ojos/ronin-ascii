@@ -1,6 +1,8 @@
 // Katana effects: blade light, sparks shed by the edge, and the vapour trail of each cut.
 import { LOOK_PROFILE } from './blade-looks';
 import { MANGA_PROFILE } from './manga-swords';
+import { JIN_BLADE_PROFILE } from './jin-blades';
+import { jinSweep } from './jin-animation';
 import * as THREE from 'three';
 import { DPR, scene } from './renderer';
 import { BLADE_SHEEN_ALPHA, BLADE_SPARK_ALPHA, CLS, markCombatFx, tagMat } from './materials';
@@ -254,7 +256,7 @@ function bladeMetrics(w: Weapon) {
     return { base: BLADE_PROFILE.base, scale: w.width ?? 1, profile: MANGA_PROFILE[w.mangaModel] };
   }
   const { base, width: baseScale, profile: formProfile } = BLADE_LAYOUT[w.form ?? 'katana'];
-  return { base, scale: baseScale * (w.width ?? 1), profile: w.look ? LOOK_PROFILE[w.look] : formProfile };
+  return { base, scale: baseScale * (w.width ?? 1), profile: w.jinBlade ? JIN_BLADE_PROFILE : w.look ? LOOK_PROFILE[w.look] : formProfile };
 }
 /** the blade's colours changed (another weapon in hand) */
 function setWeaponFx(w: Weapon) {
@@ -265,7 +267,7 @@ function setWeaponFx(w: Weapon) {
   const len = tipZ(w) - base, r = 0.027 * w.fx.halo;
   // the halo is a straight sleeve laid along the chord from the blade's root to its point;
   // broad-bellied twin blades, heavy cleavers and manga broadswords get a wider sleeve
-  const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel)
+  const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel || w.jinBlade)
     ? scale * bladeSection(profile, 0.6).width / BLADE_PROFILE.width
     : scale;
   const haloTight = w.id === 'verdugo-luna' ? 0.52 : 1;
@@ -455,15 +457,16 @@ function cuttingEdge(w: Weapon, t: number) {
 /** height of the blade's centre line at `t` (0 root … 1 point): curved blades rise off the hilt's axis */
 function bladeRise(w: Weapon, t: number) {
   const { scale, profile } = bladeMetrics(w);
-  return (w.form === 'dual' || w.form === 'odachi') ? bladeSection(profile, t).center * scale : 0;
+  return (w.form === 'dual' || w.form === 'odachi' || w.jinBlade) ? bladeSection(profile, t).center * scale : 0;
 }
 const katanaWorldQ = new THREE.Quaternion(), katanaInvQ = new THREE.Quaternion(), localDown = new THREE.Vector3();
 function updateEdgeSparks(w: Weapon, heat: number, displaying: boolean) {
   const hasBlade = w.form !== 'staff' || Boolean(w.fx.sparks);
   const hiRes = state.viewMode === '3d';
-  edgeSparks.visible = hasBlade && !state.dead;
+  const active = hasBlade && !state.dead;
+  edgeSparks.visible = active && !w.jinBlade;
   offhandSparks.visible = edgeSparks.visible && w.form === 'dual';
-  bladeSheen.uBladeStrength.value = edgeSparks.visible ? (w.fx.sparks ? 1 : 0.65) + heat * 0.42 : 0;
+  bladeSheen.uBladeStrength.value = active ? (w.fx.sparks ? 1 : 0.65) + heat * 0.42 : 0;
   edgeMat.uniforms.uHeat.value = heat;
   edgeGeo.setDrawRange(0, hiRes ? EDGE_SPARKS : ASCII_EDGE_SPARKS);
   if (!edgeSparks.visible) return;
@@ -920,16 +923,20 @@ export function updateSparks(dt: number, emit: boolean) {
   swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   // on at once with the cut, off a moment after it (so the last arc of the cut still finishes its trail)
   const cutting = !staged && player.attackT >= 0;
+  const progress = cutting ? player.attackT / player.attackDur : 0;
+  const rightCut = w.jinBlade ? jinSweep(dual, player.combo, progress) : 1;
+  const leftCut = w.jinBlade ? jinSweep(dual, player.combo, progress, true) : 1;
   fight = cutting ? 1 : Math.max(0, fight - dt * 6);
-  const swingF = swingS * fight;   // blade speed that counts: the cut's, never the run's
-  bladeHeat += ((cutting ? 1 : swing * 0.6 * fight) - bladeHeat) * Math.min(1, dt * 10);
+  const heatTarget = w.jinBlade ? Math.max(rightCut, dual ? leftCut : 0) : cutting ? 1 : swing * 0.6 * fight;
+  const swingF = swingS * fight * rightCut;   // blade speed that counts: the cut's, never the run's
+  bladeHeat += (heatTarget - bladeHeat) * Math.min(1, dt * 10);
   const hiRes = state.viewMode === '3d';
   hiResU.value = hiRes ? 1 : 0;
   fxTimeU.value = state.time;
   trailU.uRasterScale.value = DPR;
   if (displaying || changed) rightTrail.points.length = 0;
   trailU.uT.value += dt;
-  updateTrail(rightTrail, dt, emit, swingS, bladeBase, bladeTip, prevBase, prevTip);
+  updateTrail(rightTrail, dt, emit, swingS * rightCut, bladeBase, bladeTip, prevBase, prevTip);
   prevTip.copy(bladeTip); prevBase.copy(bladeBase);
   if (displaying || changed || !dual) leftTrail.points.length = 0;
   if (dual) {
@@ -937,13 +944,13 @@ export function updateSparks(dt: number, emit: boolean) {
     sam.offhand.localToWorld(leftTip.set(0, endY, end));
   }
   const leftSwing = dual && !staged && !changed ? Math.min(1, leftTip.distanceTo(leftPrevTip) / (12 * dt)) : 0;
-  updateTrail(leftTrail, dt, emit && dual, leftSwing, leftBase, leftTip, leftPrevBase, leftPrevTip);
+  updateTrail(leftTrail, dt, emit && dual, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip);
   leftPrevBase.copy(leftBase); leftPrevTip.copy(leftTip);
   // running (and not fighting) the blade is carried low and behind: its glow would read as a white
   // trail, so it goes quiet — plain steel, no halo — and the ronin sheds a few motes of light instead
   const running = displaying ? 0 : player.moving * (1 - fight), calm = 1 - running;
   // emission: a rare crackle along the edge, a light shower while cutting
-  if (emit) {
+  if (emit && !w.jinBlade) {
     const hiSparkBoost = hiRes ? (8 * calm + bladeHeat * 28 + swing * fight * 24) : 0;
     sparkAcc += dt * ((w.fx.sparks ? 0 : 3 * calm) + bladeHeat * 55 + swing * fight * 25 + hiSparkBoost);
     while (sparkAcc >= 1) {
@@ -1028,10 +1035,11 @@ export function updateSparks(dt: number, emit: boolean) {
   haloMat.opacity = (0.1 + 0.05 * Math.sin(state.time * 3)) * w.fx.halo * 0.7 * calm + hk * 0.2 + edgeGlow * 0.14;
   haloCore.opacity = 0.08 * calm + hk * 0.25;
   if (w.fx.sparks) { haloMat.opacity *= 0.65; haloCore.opacity *= 0.45; }
+  if (w.jinBlade) { haloMat.opacity *= hk; haloCore.opacity *= hk; }
   halo.scale.set(1 + hk * 0.25, 1 + hk * 0.25, 1);
-  halo.visible = sam.root.visible && (w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
+  halo.visible = sam.root.visible && (w.jinBlade ? rightCut > 0.05 : w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
   offhandHalo.scale.copy(halo.scale);
-  offhandHalo.visible = dual && halo.visible;
+  offhandHalo.visible = dual && (w.jinBlade ? sam.root.visible && leftCut > 0.05 : halo.visible);
   const hasFlames = w.fx.extra === 'flames' && sam.root.visible && !state.dead;
   bladeFlames.visible = hasFlames;
   offhandFlames.visible = dual && hasFlames;

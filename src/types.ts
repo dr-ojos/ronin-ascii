@@ -33,6 +33,7 @@ export interface AvatarInput {
   vy?: number;             // vertical velocity (m/s)
   land?: number;           // 0..1 landing recovery settle
   weaponForm: WeaponForm;
+  jinBlade?: boolean;
   showWeapon?: boolean;
   look?: number;           // head turn towards the nearest oni (radians)
   /** combo 0..2 = K chain, 3 = L heavy attack */
@@ -44,7 +45,7 @@ export interface Avatar {
   katana: THREE.Object3D;
   offhand: THREE.Object3D;
   update(dt: number, s: AvatarInput): void;
-  fitOutfit?(fitted: boolean): void;
+  fitOutfit?(fitted: boolean, jin?: boolean): void;
   realistic?: boolean;
 }
 
@@ -75,6 +76,12 @@ export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invoca
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
 
 export type EnemyAnimStyle = 'overhead' | 'sweep' | 'charge' | 'spin' | 'cast';
+export interface EnemyHitPose {
+  x: number;
+  z: number;
+  weight: number;
+  balance: number;
+}
 export interface EnemyModel {
   root: THREE.Object3D;
   ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -87,6 +94,7 @@ export interface EnemyModel {
     phase?: number;
     dazed?: boolean;
     look?: number;
+    hit?: EnemyHitPose;
   }): void;
   setFlash(v: number): void;
   dispose?(): void;

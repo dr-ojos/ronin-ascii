@@ -915,7 +915,7 @@ buildSwordsman(HWARANG, 'hwarang');
 // ---- Fixed-outfit signature heroes: Monarca (Solo Leveling) & Vagabundo (Musashi / Vagabond)
 const MONARCA = 'monarca-garb', VAGABUNDO = 'vagabundo-garb';
 sets.set(MONARCA, []);
-buildMonarcaOutfit(MONARCA, { bones, P, rigChest, rigWaist, overlay, hang }, skirtPanels);
+if (!sam.realistic) buildMonarcaOutfit(MONARCA, { bones, P, rigChest, rigWaist, overlay, hang }, skirtPanels);
 sets.set(VAGABUNDO, []);
 buildVagabundoOutfit(VAGABUNDO, { bones, P, rigChest, rigWaist, overlay, hang });
 
@@ -929,7 +929,9 @@ for (const a of ARMORS) {
 }
 {
   const sm = buildShadowMonarchAura();
+  sm.position.copy(P('Spine1'));
   root.add(sm);
+  bones.Spine1.attach(sm);
   auras.set(MONARCA, sm);
   const vg = buildVagabondAura();
   root.add(vg);
@@ -1009,7 +1011,7 @@ export function dressUp(cur = armor()) {
     ef === 'fire' ? 1 : ef === 'lightning' ? 2 : ef === 'blackfire' ? 3 : ef === 'whitefire' ? 4 : ef === 'neon' ? 5 : 0;
   const helmet = !fixedHero && !!cur.look?.helmet && !own;
   const garbed = worn === own, dressed = sets.has(worn), monk = dressed && !fixedHero && (!!cur.robe || garbed);
-  sam.fitOutfit?.(dressed);
+  sam.fitOutfit?.(dressed, isMonarca);
   roninRobe.uRoninOutfit.value = isMonarca ? 3 : isVagabundo ? 4 : monk ? 2 : dressed ? 1 : 0;
   const habit = garbed && !fixedHero ? opt('cloth').c : undefined;
   if (dressed && !fixedHero) roninRobe.uRoninLinen.value.set(habit ?? cur.robe?.linen ?? cur.look!.lame);
@@ -1100,8 +1102,8 @@ export function dressUp(cur = armor()) {
   }
   root.traverse(o => {
     const part = o.userData.part;
-    if (part === 'head-default') o.visible = !fixedHero;
-    if (part === 'head-monarca') o.visible = isMonarca;
+    if (part === 'head-default') o.visible = !isMonarca && !(isVagabundo && sam.realistic);
+    if (part === 'head-monarca' || part === 'body-monarca') o.visible = isMonarca;
     if (part === 'head-vagabundo') o.visible = isVagabundo;
     if (part === 'hat') o.visible = !helmet && !monk && !own && !opt('hat').hidden;
     if ((monk || own) && part === 'mask') o.visible = false;

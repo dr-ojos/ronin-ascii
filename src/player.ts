@@ -23,6 +23,7 @@ import { ripple, splash, wader, WADE_SINK } from './water';
 import { rimLight } from './world';
 import { player, state, keys } from './state';
 import { angDiff } from './utils';
+import { reactToOniHit } from './enemy-reactions';
 import { cameraKick, cameraPunch, hitShake } from './hit-feel';
 
 import type { WeaponForm } from './types';
@@ -136,13 +137,15 @@ export function tryJump() {
 }
 
 // K / click chain the current weapon's three cuts; L is the weapon's own heavy attack.
-export function tryAttack(heavy = false) {
+let combinedAttack = false;
+export function tryAttack(heavy = false, combined = false) {
   if (player.dancing) return;
   const w = weapon();
   if (player.attackT >= 0 && (player.attackT < player.attackDur * (heavy ? 0.85 : 0.6) || (w.form === 'dual' && !player.hitDone))) return;
   const chained = player.attackT >= 0 || state.time - player.lastAttackEnd < 0.55;
   if (heavy) player.combo = 3;
   else player.combo = chained && player.combo < 2 ? player.combo + 1 : 0;
+  combinedAttack = combined;
   player.attackT = 0; player.hitDone = false;
   const move = moves[w.form ?? 'katana'][player.combo];
   player.attackDur = move.duration * weaponSpeed(w);
@@ -155,7 +158,8 @@ export function tryAttack(heavy = false) {
   for (const en of enemies) { const d = Math.hypot(en.g.position.x - player.pos.x, en.g.position.z - player.pos.z); if (d < best) { best = d; aim = en; } }
   if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
-  sfx.swing({ power: heavy ? 1.6 : player.combo === 2 ? 1.35 : 1, pan: heavy ? 0 : player.combo === 1 ? 0.3 : -0.3 });
+  sfx.swing({ power: combined ? 2 : heavy ? 1.6 : player.combo === 2 ? 1.35 : 1, pan: heavy ? 0 : player.combo === 1 ? 0.3 : -0.3 });
+  if (combined) showMsg('¡ GOLPE COMBINADO !', 0.9);
 }
 export function tryDash() {
   if (!state.playing || state.dead || player.dashCd > 0 || player.dancing) return;
@@ -256,8 +260,9 @@ export function updatePlayer(dt: number) {
     if (!player.hitDone) {
       for (const [i, strike] of move.strikes.entries()) if (previous <= strike.at && p > strike.at) {
         if (i) sfx.swing({ power: 0.7, pan: strike.offset ?? 0 });
-        strikeWith(w, strike, move.reach + weaponReach(w), player.combo >= 2);
-        if (strike.quake) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9));
+        const reach = move.reach + weaponReach(w);
+        strikeWith(w, strike, reach * (combinedAttack ? 1.2 : 1), player.combo >= 2, combinedAttack ? 1.5 : 1);
+        if (strike.quake || (combinedAttack && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9));
         if (i === move.strikes.length - 1) player.hitDone = true;
       }
     }
@@ -276,7 +281,7 @@ function quake(at: THREE.Vector3) {
   sfx.taiko(0.8);
 }
 
-function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean) {
+function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, powerMultiplier: number) {
   if (depth > 0.1) ripple(player.pos.x + Math.sin(player.face) * 1.2, player.pos.z + Math.cos(player.face) * 1.2, heavy ? 1.3 : 0.9);
   const heading = player.face + (strike.offset ?? 0);
   let hits = 0, hitPan = 0, crits = 0;
@@ -297,13 +302,14 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean) {
     // a critical blow (progression.ts): more damage, a golden spray and a harder stop
     const crit = !blocked && rollCrit();
     if (crit) crits++;
-    const dealt = strike.power * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
+    const dealt = strike.power * powerMultiplier * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
     en.hp -= dealt;
     if (!blocked) { onPlayerHit(en); bossHit(en, dealt, heavy); kiFromHit(crit); }
     en.flash = blocked ? 0.35 : 1;
     provoke(en);
     const push = heavy ? 12 : strike.power < 0.9 ? 4 : 8;
     en.knock.copy(tmp.normalize()).multiplyScalar(push / (en.big || blocked ? 3 : 1));
+    if (!blocked) reactToOniHit(en, en.knock, heavy ? 1.25 : crit ? 1.05 : 0.75);
     // the victim vibrates along the cut through the hitstop (bosses and big ones barely budge)
     hitShake(en, tmp.x, tmp.z, (blocked ? 0.04 : heavy ? 0.15 : crit ? 0.13 : strike.power < 0.9 ? 0.07 : 0.1) / (en.big ? 2 : 1));
     if (guarding && heavy) {

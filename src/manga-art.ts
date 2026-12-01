@@ -101,29 +101,9 @@ const RONIN_CLOTH = /* glsl */`
       col = vec3(0.28, 0.32, 0.28);
     }
   } else if (uRoninOutfit > 2.5) {
-    // 3: Monarca (Solo Leveling) — deep jet-black tailored coat sleeves, compression turtleneck, slim black pants & black combat gloves
-    if (ax > 67.0) {
-      // Sleek full-finger matte-black hunter combat gloves
-      col = vec3(0.020, 0.023, 0.035) * (0.85 + 0.22 * fold);
-    } else if (z > 154.0 && ax < 14.0) {
-      if (z > 158.5) discard;
-      col = (z > 171.0 || b.y < -3.0) ? vec3(0.014, 0.016, 0.024) : vec3(0.82, 0.69, 0.63);
-      if (z <= 171.0 && b.y >= -3.0) pixelCls = 0.64;
-    } else if (z > 124.0 && ax > 20.0) {
-      // Smooth organically skinned jet-black tailored coat sleeves with subtle indigo twill sheen
-      col = vec3(0.018, 0.022, 0.034) * (0.84 + 0.26 * fold);
-      col += vec3(0.022, 0.036, 0.075) * band(ax - 62.5, 1.2);
-    } else if (z > 100.0) {
-      // Deep jet-black matte compression turtleneck (never washes out grey!)
-      float rib = 0.90 + 0.14 * sin(b.x * 0.7);
-      col = vec3(0.015, 0.018, 0.028) * (0.84 + 0.20 * fold) * rib;
-    } else if (z > 9.0) {
-      // Sleek tailored slim jet-black hunter combat pants
-      float crease = 0.5 + 0.5 * sin(b.x * 0.45 + b.y * 0.25);
-      col = vec3(0.017, 0.020, 0.031) * (0.82 + 0.26 * crease);
-    } else {
-      col = vec3(0.014, 0.016, 0.024);
-    }
+    // Only the articulated hands of the mocap mesh show with Jin's fitted outfit.
+    col = vec3(0.59, 0.385, 0.276) * (0.97 + 0.035 * fold);
+    pixelCls = 0.64;
   } else {
     if (ax > 67.0) {
       // hands: leather bindings crossing over the knuckles
@@ -369,6 +349,24 @@ function install(mat: THREE.MeshStandardMaterial) {
   const e = mat.emissive, glow = Math.max(e.r, e.g, e.b) * mat.emissiveIntensity;
   const glyphs = !mat.transparent && glow < 0.8 && !mat.userData.noGlyphs;
   const hasElemFx = !!mat.userData.playerElemFx;
+  const illustrated = !!mat.userData.illustrated;
+  const illustratedFace = !!mat.userData.illustratedFace;
+  const form = illustratedFace ? /* glsl */ `{
+    float shade = smoothstep(-0.28, 0.32, dot(normal, uFormKey));
+    vec3 upView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    float under = smoothstep(0.29, 0.82, -dot(normal, upView));
+    vec3 wash = mix(vec3(0.61, 0.48, 0.43), vec3(1.01, 0.96, 0.90), shade);
+    outgoingLight = (diffuseColor.rgb * wash + min(outgoingLight, vec3(0.15)) * 0.09)
+      * mix(vec3(1.0), vec3(0.69, 0.58, 0.54), under * 0.66);
+  }` : illustrated ? /* glsl */ `{
+    // Keep the painted colours readable under the stage's strong directional lights.
+    float lit = smoothstep(-0.25, 0.56, dot(normal, uFormKey));
+    float edge = pow(1.0 - max(0.0, dot(normal, normalize(vViewPosition))), 3.5);
+    vec3 base = diffuseColor.rgb;
+    vec3 wash = base * mix(0.34, 0.78, lit) * mix(vec3(0.79, 0.87, 1.10), vec3(1.03, 0.99, 0.94), lit);
+    vec3 reflected = min(outgoingLight * 0.24, base * 0.31 + vec3(0.014));
+    outgoingLight = wash + reflected + edge * (base * 0.06 + vec3(0.012, 0.016, 0.030));
+  }` : FORM;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
@@ -393,11 +391,15 @@ function install(mat: THREE.MeshStandardMaterial) {
     sh.fragmentShader = 'uniform vec3 uFormKey;\nuniform float uHeroSunset;\nuniform vec3 uHeroSunDir;\n'
       + (hasElemFx ? ELEM_HELPERS : '')
       + sh.fragmentShader
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + RIM + (hasElemFx ? ELEM_SURFACE : ''))
-        .replace('#include <opaque_fragment>', FORM + '#include <opaque_fragment>');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (illustrated ? '' : RIM) + (hasElemFx ? ELEM_SURFACE : ''))
+        .replace('#include <opaque_fragment>', (paint?.kind === 'ronin'
+          ? `if (uRoninOutfit > 2.5 && uRoninOutfit < 3.5) {
+            outgoingLight = diffuseColor.rgb * 0.53 + min(outgoingLight * 0.20, diffuseColor.rgb * 0.26);
+          } else ${form}`
+          : form) + '\n#include <opaque_fragment>');
     if (glyphs) glyphShader(sh, sub, !!mat.userData.glyphRest);
   };
-  mat.customProgramCacheKey = () => prevKey() + '|manga2' + (paint ? '-' + paint.kind : '') + (hasElemFx ? '|elemfx' : '') + (glyphs ? '|glyph' + sub + (mat.userData.glyphRest ? 'r' : '') : '');
+  mat.customProgramCacheKey = () => prevKey() + '|manga2' + (illustratedFace ? '|ink-face' : illustrated ? '|ink' : '') + (paint ? '-' + paint.kind : '') + (hasElemFx ? '|elemfx' : '') + (glyphs ? '|glyph' + sub + (mat.userData.glyphRest ? 'r' : '') : '');
   mat.needsUpdate = true;
 }
 
