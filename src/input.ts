@@ -32,7 +32,7 @@ import { weaponDisplayName } from './weapon-upgrades';
 
 /** camera heading when photo mode was switched on */
 let photoYaw = 0;
-type AttackKey = 'KeyJ' | 'KeyK';
+type AttackKey = 'KeyK' | 'KeyL';
 const COMBINED_ATTACK_WINDOW_MS = 70;
 let pendingAttack: { key: AttackKey; timer: number } | undefined;
 
@@ -49,8 +49,7 @@ function flushAttackKey() {
   const key = pendingAttack?.key;
   clearPendingAttack();
   if (!key || !canUseAttackKeys()) return;
-  if (key === 'KeyJ') trySpecial(2);
-  else tryAttack(false);
+  tryAttack(key === 'KeyL');
 }
 
 function pressAttackKey(key: AttackKey) {
@@ -107,8 +106,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(); }
   if (!e.repeat && e.code === 'KeyV') tryDash();
-  if (!e.repeat && (e.code === 'KeyJ' || e.code === 'KeyK')) pressAttackKey(e.code);
-  if (!e.repeat && e.code === 'KeyL' && state.playing && !state.dead) tryAttack(true);
+  if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
   if (!e.repeat && e.code === 'KeyQ' && state.playing && !state.dead) {
     const w = cycleWeapon();
@@ -118,6 +116,7 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
   if (!e.repeat && e.code === 'KeyZ') pressKi();
   if (!e.repeat && e.code === 'KeyP') trySpecial(1);
+  if (!e.repeat && e.code === 'KeyJ') trySpecial(2);
   if (!e.repeat && e.code === 'KeyR' && state.playing && !state.dead && !state.photo) {
     if (e.shiftKey) cycleCompanion();
     else trySummonCompanion();

@@ -15,7 +15,7 @@ const SECTIONS: [string, [string, string][]][] = [
   ]],
   ['COMBATE', [
     ['Combo de tajos', 'clic / K'],
-    ['Golpe combinado', 'J + K'],
+    ['Golpe combinado', 'K + L'],
     ['Golpe fuerte', 'L'],
     ['Cambiar de arma', 'Q'],
     ['Usar la técnica principal', 'P'],
