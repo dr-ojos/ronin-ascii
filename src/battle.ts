@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { enemies, KINDS } from './enemies';
 import { resetBossMechanics, summon, updateBossMechanics } from './boss-mechanics';
 import { burst } from './fx';
-import { impactFlash, screenSlash, slowMo } from './cinematic';
+import { impactFlash, slowMo } from './cinematic';
 import { cameraPunch } from './hit-feel';
 import { showMsg } from './hud';
 import { addPoints } from './score';
@@ -118,8 +118,7 @@ export function onPlayerHit(en: Enemy) {
   battle.finishers++;
   state.hitStop = Math.max(state.hitStop, 0.18);
   state.shake = Math.max(state.shake, 0.4);
-  // the finishing cut is drawn across the screen like a manga panel, with a beat of slow motion and a push in
-  screenSlash(rnd(-34, -14) * (Math.random() < 0.5 ? 1 : -1), 0xff3a2a);
+  // the finishing cut: a beat of slow motion and a push in
   impactFlash(0xffffff, 0.22); slowMo(0.4, 0.2); cameraPunch(7);
   const p = en.g.position, at = new THREE.Vector3(p.x, p.y + 1.2 * en.scale, p.z);
   burst(at, 0xffffff, 40, 7, 0.15); burst(at, 0xff3a2a, 50, 6, 0.12);
@@ -138,7 +137,7 @@ export function onKill(en: Enemy) {
   battle.kills++;
   if (!engagedNow().some(e => e !== en)) {
     state.hitStop = Math.max(state.hitStop, 0.5); state.shake = Math.max(state.shake, 0.5);
-    cameraPunch(10); screenSlash(rnd(-24, 24), 0xffffff);
+    cameraPunch(10);
   }
 }
 /** a boss reached its second phase: it calls reinforcements around it */
