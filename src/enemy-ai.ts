@@ -28,6 +28,7 @@ import { gainWeaponXp } from './weapon-upgrades';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { player, state } from './state';
 import { angDiff, rnd } from './utils';
+import { shakeEnemy, unshakeEnemy } from './hit-feel';
 import type { Camp, Enemy, EnemyAnimStyle, Wildlife } from './types';
 
 const nav = { x: 0, z: 0 };
@@ -435,6 +436,7 @@ export function updateEnemies(dt: number) {
   updateFire(dt);
   for (let i = enemies.length - 1; i >= 0; i--) {
     const en = enemies[i], g = en.g, camp = en.camp, def = KINDS[en.kind];
+    unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
     const ranged = !!def.ranged;
     const goal = chooseTargetPos(en, ranged);
@@ -644,6 +646,7 @@ export function updateEnemies(dt: number) {
     en.flash = Math.max(0, en.flash - dt * 6);
     if (en.model) en.model.setFlash(en.flash); else { en.robeMat.emissive.setScalar(en.flash); en.maskMat.emissive.setScalar(en.flash); }
     if (en.aura) { en.aura.x = g.position.x; en.aura.y = gy + 2.2 * en.scale; en.aura.z = g.position.z; }
+    shakeEnemy(en);
   }
 }
 

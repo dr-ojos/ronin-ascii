@@ -23,6 +23,7 @@ import { ripple, splash, wader, WADE_SINK } from './water';
 import { rimLight } from './world';
 import { player, state, keys } from './state';
 import { angDiff } from './utils';
+import { cameraKick, cameraPunch, hitShake } from './hit-feel';
 
 import type { WeaponForm } from './types';
 
@@ -303,6 +304,8 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean) {
     provoke(en);
     const push = heavy ? 12 : strike.power < 0.9 ? 4 : 8;
     en.knock.copy(tmp.normalize()).multiplyScalar(push / (en.big || blocked ? 3 : 1));
+    // the victim vibrates along the cut through the hitstop (bosses and big ones barely budge)
+    hitShake(en, tmp.x, tmp.z, (blocked ? 0.04 : heavy ? 0.15 : crit ? 0.13 : strike.power < 0.9 ? 0.07 : 0.1) / (en.big ? 2 : 1));
     if (guarding && heavy) {
       staggerEnemy(en, 0.9);
       showMsg('¡ GUARDIA ROTA !', 0.9);
@@ -330,9 +333,13 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean) {
   if (chg) charge(chg * hits);
   gainWeaponXp((heavy ? 6 : 4) * hits, w, () => applyWeapon());
   chargeRanged(0.035 * hits);
-  state.hitStop = (heavy ? 0.09 : strike.power < 0.9 ? 0.035 : 0.06) + (crits ? 0.05 : 0);
+  // light / normal / heavy freeze ≈ 3 / 4-5 / 7 frames, a little longer when the cut goes through a crowd
+  state.hitStop = (heavy ? 0.11 : strike.power < 0.9 ? 0.045 : 0.07) + (crits ? 0.05 : 0) + Math.min(0.04, (hits - 1) * 0.015);
   if (crits) { state.gain = '¡ CRÍTICO !'; state.gainT = 0.9; }
   state.shake = Math.max(state.shake, heavy ? 0.35 : strike.power < 0.9 ? 0.12 : 0.2);
+  // the camera rides the weight of the cut: a jolt along it, and a punch-in on the heavy and critical ones
+  cameraKick(Math.sin(heading), Math.cos(heading), heavy ? 2.4 : crits ? 1.8 : strike.power < 0.9 ? 0.8 : 1.2);
+  if (heavy || crits) cameraPunch(heavy ? 9 : 6);
   sfx.hit({ heavy, pan: hitPan / hits, count: hits });
   if (w.form === 'staff') sfx.rings(hitPan / hits);
 }

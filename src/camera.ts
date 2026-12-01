@@ -8,7 +8,7 @@ import { formKey } from './manga-art';
 import { groundY } from './terrain';
 import { shopCameraPos, shopFocus, shopStageActive } from './shop-stage';
 import { dungeonFloorY, player, state } from './state';
-import { rnd } from './utils';
+import { applyCameraFeel, resetHitFeel } from './hit-feel';
 import { bossFocus, cineCam } from './cinematic';
 
 const tmp = new THREE.Vector3();
@@ -19,6 +19,7 @@ const camRay = new THREE.Raycaster();
 /** snap the camera target immediately to the player (used after teleports so the camera never whips across the map) */
 export function snapCamera() {
   camTarget.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
+  resetHitFeel();
 }
 export function updateCamera(dt: number) {
   // the look menu (custom.ts) and the title screen frame the samurai close up, like the photo mode
@@ -55,10 +56,9 @@ export function updateCamera(dt: number) {
     camTarget.y + Math.sin(pt) * camDist,
     camTarget.z + Math.cos(state.yaw) * cp * camDist
   );
-  if (state.shake > 0) {
-    camera.position.x += rnd(-1, 1) * state.shake * 0.25; camera.position.y += rnd(-1, 1) * state.shake * 0.25;
-    state.shake = Math.max(0, state.shake - dt * 2.5);
-  }
+  // the shake itself is drawn once the shot is framed (hit-feel.ts); it decays on game time so it lasts through hitstop
+  const trauma = state.shake;
+  if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 2.5);
   camRay.camera = camera;
   camRay.set(camTarget, tmp.subVectors(camera.position, camTarget).normalize());
   camRay.far = camDist;
@@ -80,6 +80,7 @@ export function updateCamera(dt: number) {
     camera.lookAt(camTarget);
   }
   if (cine?.roll) camera.rotateZ(cine.roll);   // a slight Dutch angle while a technique or boss reveal plays
+  if (!state.photo && !dress) applyCameraFeel(camera, trauma);
 }
 
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();
