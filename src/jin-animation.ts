@@ -7,8 +7,8 @@ const TAU = 2 * Math.PI;
 const X = new THREE.Vector3(1, 0, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 const swordIdle = key([-0.27, 0.93, 0.12], [-0.36, -0.31, 0.89], [0, -1, 0]);
-const swordRun = key([-0.29, 1.00, 0.02], [-0.46, 0.07, -0.88], [0, -1, 0]);
-const swordDash = key([-0.33, 0.99, -0.18], [-0.27, 0.13, -0.95], [0, -1, 0]);
+const swordRun = key([-0.27, 1.02, 0.15], [-0.10, 0.40, 0.91], [0, -1, 0]);
+const swordDash = key([-0.28, 1.03, 0.23], [-0.13, 0.30, 0.94], [0, -1, 0]);
 const highRight = key([-0.30, 1.49, 0.09], [-0.16, 0.76, -0.63], [0, -0.2, 1]);
 const acrossLow = key([0.13, 0.98, 0.32], [0.78, -0.49, 0.39], [0, -1, 0]);
 const returnHigh = key([-0.23, 1.38, 0.29], [-0.53, 0.78, 0.35], [0, -0.35, 1]);
@@ -115,18 +115,6 @@ export function jinMove(input: AvatarInput, left = false) {
   const attacks = input.weaponForm === 'dual'
     ? (left ? leftDaggers : rightDaggers).attacks : swordAttacks;
   return attacks[input.attack.combo];
-}
-
-/** Alternate the high guard and hip-level carry, opposite the leading foot. */
-export function sampleDaggerArms(phase: number, run: number, left: boolean,
-  upper: THREE.Vector3, forearm: THREE.Vector3) {
-  const side = left ? 1 : -1;
-  const swing = (1 + side * Math.cos(TAU * phase)) * 0.5;
-  const follow = (1 + side * Math.cos(TAU * phase - 0.22)) * 0.5;
-  const upperPitch = lerp(-0.46, lerp(0.33, 0.67, run), smoothstep(swing, 0, 1));
-  const elbowPitch = lerp(0.39, lerp(1.32, 1.94, run), smoothstep(follow, 0, 1));
-  upper.set(side * lerp(0.13, 0.06, swing), -Math.cos(upperPitch), Math.sin(upperPitch)).normalize();
-  forearm.set(side * lerp(0.05, -0.13, follow), -Math.cos(elbowPitch), Math.sin(elbowPitch)).normalize();
 }
 
 /** The phase of the visible sweep for each hand. Impact particles are handled by hit detection. */
