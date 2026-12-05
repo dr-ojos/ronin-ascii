@@ -88,8 +88,8 @@ function mountTHud(): THudRefs {
       `<div class="th-gain" data-r="gain" hidden></div>` +
     `</section>` +
     `<section class="th-card th-techs" aria-label="Técnicas">` +
-      `<div class="th-slot" data-r="slot1"><kbd>P</kbd><span class="th-sname" data-r="slot1Name"></span><progress class="th-bar th-tbar" data-r="slot1Bar" max="100" value="0" aria-label="Técnica P"></progress><span class="th-sval" data-r="slot1Val"></span></div>` +
-      `<div class="th-slot" data-r="slot2"><kbd>J</kbd><span class="th-sname" data-r="slot2Name"></span><progress class="th-bar th-tbar" data-r="slot2Bar" max="100" value="0" aria-label="Técnica J"></progress><span class="th-sval" data-r="slot2Val"></span></div>` +
+      `<div class="th-slot" data-r="slot1"><kbd>O</kbd><span class="th-sname" data-r="slot1Name"></span><progress class="th-bar th-tbar" data-r="slot1Bar" max="100" value="0" aria-label="Técnica O"></progress><span class="th-sval" data-r="slot1Val"></span></div>` +
+      `<div class="th-slot" data-r="slot2"><kbd>P</kbd><span class="th-sname" data-r="slot2Name"></span><progress class="th-bar th-tbar" data-r="slot2Bar" max="100" value="0" aria-label="Técnica P"></progress><span class="th-sval" data-r="slot2Val"></span></div>` +
       `<div class="th-slot" data-r="compSlot"><kbd>R</kbd><span class="th-sname" data-r="compName"></span><progress class="th-bar th-tbar" data-r="compBar" max="100" value="100" aria-label="Compañero 1"></progress><span class="th-sval" data-r="compVal"></span></div>` +
       `<div class="th-slot" data-r="compSlot2" hidden><kbd>R2</kbd><span class="th-sname" data-r="compName2"></span><progress class="th-bar th-tbar" data-r="compBar2" max="100" value="100" aria-label="Compañero 2"></progress><span class="th-sval" data-r="compVal2"></span></div>` +
       `<div class="th-slot" data-r="potSlot"><kbd>X</kbd><span class="th-sname th-pot-name">Poción</span><div class="th-orbs">${Array.from({ length: MAX_POTIONS }, () => '<i class="th-orb-dot th-pot-dot"></i>').join('')}</div><span class="th-sval" data-r="potVal"></span></div>` +
@@ -413,7 +413,7 @@ export function updateHud(dt: number) {
     ? `KI    [<span class="y">${'#'.repeat(kf)}</span>${'-'.repeat(16 - kf)}] <span class="y">×${KI_POWER} ${state.kiT.toFixed(1)} s</span>`
     : `KI    [<span class="b">${'#'.repeat(kf)}</span>${'-'.repeat(16 - kf)}] ` + (state.ki >= 1 ? '<span class="y">Z liberar</span>' : `<span class="d">${Math.floor(state.ki * 100)} % · Z</span>`);
   const potLine = `\n<span class="d">X</span> <span class="jade">${'POCIÓN'.padEnd(13)}</span>${Array.from({ length: MAX_POTIONS }, (_, i) => i < state.potions ? '<span class="jade">●</span>' : '<span class="d">○</span>').join(' ')}`;
-  const special = `${slotLine(state.technique, state.special, 'P')}\n${slotLine(state.technique2, state.special2, 'J')}${compLine}${potLine}${rangedLine}`;
+  const special = `${slotLine(state.technique, state.special, 'O')}\n${slotLine(state.technique2, state.special2, 'P')}${compLine}${potLine}${rangedLine}`;
   const foe = findTrackedFoe();
   const ff = foe ? Math.max(0, Math.ceil(foe.hp / foe.maxHp * 16)) : 0;
   const foeBar = foe

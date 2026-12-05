@@ -137,15 +137,21 @@ export function tryJump() {
 }
 
 // K / click chain the current weapon's three cuts; L is the weapon's own heavy attack.
-let combinedAttack = false;
-export function tryAttack(heavy = false, combined = false) {
+type AttackKind = 'light' | 'heavy' | 'combined' | 'sweep';
+let attackKind: AttackKind = 'light';
+
+export function tryAttack(kind: AttackKind = 'light') {
+  const combined = kind === 'combined';
+  const heavy = combined || kind === 'heavy';
+  const sweep = kind === 'sweep';
   if (player.dancing) return;
   const w = weapon();
   if (player.attackT >= 0 && (player.attackT < player.attackDur * (heavy ? 0.85 : 0.6) || (w.form === 'dual' && !player.hitDone))) return;
   const chained = player.attackT >= 0 || state.time - player.lastAttackEnd < 0.55;
   if (heavy) player.combo = 3;
+  else if (sweep) player.combo = 2;
   else player.combo = chained && player.combo < 2 ? player.combo + 1 : 0;
-  combinedAttack = combined;
+  attackKind = kind;
   player.attackT = 0; player.hitDone = false;
   const move = moves[w.form ?? 'katana'][player.combo];
   player.attackDur = move.duration * weaponSpeed(w);
@@ -156,7 +162,8 @@ export function tryAttack(heavy = false, combined = false) {
   const rch = weaponReach(w);
   let best = 4.5 + rch, aim = null;
   for (const en of enemies) { const d = Math.hypot(en.g.position.x - player.pos.x, en.g.position.z - player.pos.z); if (d < best) { best = d; aim = en; } }
-  if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
+  if (sweep) showMsg('¡ BARRIDO CIRCULAR !', 0.9);
+  else if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
   sfx.swing({ power: combined ? 2 : heavy ? 1.6 : player.combo === 2 ? 1.35 : 1, pan: heavy ? 0 : player.combo === 1 ? 0.3 : -0.3 });
   if (combined) showMsg('¡ GOLPE COMBINADO !', 0.9);
@@ -251,8 +258,10 @@ export function updatePlayer(dt: number) {
     player.attackT += dt;
     const p = Math.min(1, player.attackT / player.attackDur);
     const w = weapon(), move = moves[w.form ?? 'katana'][player.combo];
+    const combined = attackKind === 'combined';
+    const sweep = attackKind === 'sweep';
     const [from, to] = move.lungeAt ?? [0.2, 0.55];
-    if (p > from && p < to && !player.dancing) {
+    if (p > from && p < to && !player.dancing && !sweep) {
       player.pos.x += Math.sin(player.face) * move.lunge * dt;
       player.pos.z += Math.cos(player.face) * move.lunge * dt;
       collide(player.pos, 0.45);
@@ -261,12 +270,14 @@ export function updatePlayer(dt: number) {
       for (const [i, strike] of move.strikes.entries()) if (previous <= strike.at && p > strike.at) {
         if (i) sfx.swing({ power: 0.7, pan: strike.offset ?? 0 });
         const reach = move.reach + weaponReach(w);
-        strikeWith(w, strike, reach * (combinedAttack ? 1.2 : 1), player.combo >= 2, combinedAttack ? 1.5 : 1);
-        if (strike.quake || (combinedAttack && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9));
+        const hit = sweep ? { ...strike, arc: Math.PI, offset: 0 } : strike;
+        strikeWith(w, hit, reach * (combined ? 1.2 : 1), player.combo >= 2, combined ? 1.5 : sweep ? 0.8 : 1);
+        if (sweep && i === 0) impactRing(player.pos, w.glow, reach);
+        if (strike.quake || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9));
         if (i === move.strikes.length - 1) player.hitDone = true;
       }
     }
-    if (p >= 1) { player.attackT = -1; player.lastAttackEnd = state.time; }
+    if (p >= 1) { player.attackT = -1; player.lastAttackEnd = state.time; attackKind = 'light'; }
   }
   // blink while invulnerable
   sam.root.visible = !(player.invuln > 0 && player.dashT <= 0 && Math.floor(state.time * 20) % 2 === 0);

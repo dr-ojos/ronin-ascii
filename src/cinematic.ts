@@ -1,4 +1,4 @@
-// The cinematic framing of the special techniques (P / J). Casting one is a little scene:
+// The cinematic framing of the special techniques (O / P). Casting one is a little scene:
 //   recogimiento  time slows to a crawl, manga focus lines rush towards the warrior,
 //                 the camera pushes in with a slight Dutch angle and the technique's kanji is brushed on screen;
 //   liberación    time snaps back, a flash of the technique's colour, and the strike plays out;
@@ -130,7 +130,7 @@ export function release(color: number, flash = 0.45) {
 }
 /** brief cinematic pulse for the ranged elemental attack (Ñ): tinted vignette, slight focus and micro slow-mo */
 export function rangedPulse(color: number, hold = 0.42) {
-  if (root.classList.contains('gather')) return;   // never override a full P/J technique cinematic
+  if (root.classList.contains('gather')) return;   // never override a full O/P technique cinematic
   root.style.setProperty('--c', hex(color));
   root.classList.add('on');
   frameT = Math.max(frameT, hold);

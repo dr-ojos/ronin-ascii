@@ -49,14 +49,14 @@ function flushAttackKey() {
   const key = pendingAttack?.key;
   clearPendingAttack();
   if (!key || !canUseAttackKeys()) return;
-  tryAttack(key === 'KeyL');
+  tryAttack(key === 'KeyL' ? 'heavy' : 'light');
 }
 
 function pressAttackKey(key: AttackKey) {
   if (!canUseAttackKeys()) return;
   if (pendingAttack && pendingAttack.key !== key && keys[pendingAttack.key]) {
     clearPendingAttack();
-    tryAttack(true, true);
+    tryAttack('combined');
     return;
   }
   flushAttackKey();
@@ -115,8 +115,7 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryTeleportToShop();
   if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
   if (!e.repeat && e.code === 'KeyZ') pressKi();
-  if (!e.repeat && e.code === 'KeyP') trySpecial(1);
-  if (!e.repeat && e.code === 'KeyJ') trySpecial(2);
+  if (!e.repeat && e.code === 'KeyJ' && canUseAttackKeys()) tryAttack('sweep');
   if (!e.repeat && e.code === 'KeyR' && state.playing && !state.dead && !state.photo) {
     if (e.shiftKey) cycleCompanion();
     else trySummonCompanion();
@@ -127,11 +126,14 @@ addEventListener('keydown', e => {
     if (e.shiftKey) { if (state.playing && !state.dead && !state.photo) cycleRangedElement(); }
     else tryElementalOrb();
   }
-  // O changes the technique on P, SHIFT+O the one on J (never the one already in the other slot)
-  if (!e.repeat && e.code === 'KeyO' && state.playing && !state.dead && !state.photo) {
-    const slot = e.shiftKey ? 2 : 1;
-    if (state.learnedTechniques.length > 2) showMsg(`${slot === 1 ? 'P' : 'J'} · ${cycleTechnique(slot).name.toUpperCase()}`, 1.2);
-    else showMsg('Aprende más técnicas en los templos ◆ del mapa (N).\nLos cofres contienen sellos de jade.\nO cambia la técnica de P · SHIFT+O la de J', 3);
+  if (!e.repeat && (e.code === 'KeyO' || e.code === 'KeyP') && canUseAttackKeys()) {
+    const slot = e.code === 'KeyO' ? 1 : 2;
+    if (!e.shiftKey) trySpecial(slot);
+    else if (state.learnedTechniques.length > 2) {
+      showMsg(`${e.code === 'KeyO' ? 'O' : 'P'} · ${cycleTechnique(slot).name.toUpperCase()}`, 1.2);
+    } else {
+      showMsg('Aprende más técnicas en los templos ◆ del mapa (N).\nLos cofres contienen sellos de jade.\nMayús + O o P cambia la técnica de esa tecla.', 3);
+    }
   }
   // switches act once per press: a held key repeats ~30 times a second, and every T rebuilds the graphics
   // (quality, shadow map, shaders) — holding it froze the game for seconds and could bring the browser down

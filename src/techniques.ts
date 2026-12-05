@@ -55,7 +55,7 @@ export type JadeTechniqueId = Exclude<TempleTechniqueId, 'rayo'>;
 /** the techniques that run out from you as a wave (technique-waves.ts) */
 export type WaveTechniqueId = 'viento' | 'fuego' | 'agua' | 'campana' | 'petalos';
 
-/** the two slots: P (state.technique) and J (state.technique2) */
+/** the two slots: O (state.technique) and P (state.technique2) */
 export type Slot = 1 | 2;
 export const SLOT_KEY = { 1: 'P', 2: 'J' } as const;
 export const slotTechnique = (slot: Slot) => slot === 1 ? state.technique : state.technique2;

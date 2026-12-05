@@ -75,7 +75,7 @@ let flashT = 0;
 /** light the sky for an instant */
 export const skyFlash = (k = 0.25) => { flashT = Math.max(flashT, k); };
 
-/** P (slot 1) or J (slot 2) pressed */
+/** O (slot 1) or P (slot 2) pressed */
 export function trySpecial(slot: Slot = 1) {
   if (!state.playing || state.dead || state.photo || state.menu) return;
   const key = slot === 1 ? 'special' : 'special2', id = slotTechnique(slot);
