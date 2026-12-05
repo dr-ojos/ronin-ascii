@@ -35,7 +35,7 @@ function lessonRow(id: TempleTechniqueId, temple: TemplePlace) {
   const cost = 'cost' in move ? move.cost : 0, trial = !cost && temple.guardian;
   return {
     label: move.name,
-    value: slot ? `en ${SLOT_KEY[slot]} · cambiar` : learned ? 'equipar en P' : trial ? 'vence al guardián' : jadeLabel(cost),
+    value: slot ? `en ${SLOT_KEY[slot]} · cambiar` : learned ? `equipar en ${SLOT_KEY[1]}` : trial ? 'vence al guardián' : jadeLabel(cost),
     cls: slot ? 'y' : learned ? 'b' : trial || state.jade < cost ? 'r' : 'y',
     note: move.description,
     act() {

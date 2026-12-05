@@ -273,7 +273,7 @@ function inventoryRows(): MenuRow[] {
       label: `${move.name} · ${ROMAN[k]}`,
       sub: `${'◆'.repeat(k)}${'◇'.repeat(MAX_RANK - k)} · ${slot ? `En ${SLOT_KEY[slot]}` : 'Sin asignar'}`,
       value: slot ? `en ${SLOT_KEY[slot]}` : 'equipar',
-      cta: slot ? `Mover a ${SLOT_KEY[otherSlot]}` : 'Equipar en P',
+      cta: slot ? `Mover a ${SLOT_KEY[otherSlot]}` : `Equipar en ${SLOT_KEY[1]}`,
       cls: slot ? 'y' : 'b',
       equipped: Boolean(slot),
       image: itemImage('tecnicas', id),
