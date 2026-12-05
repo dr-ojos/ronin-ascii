@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { createOniWarrior, oniDrum, oniScythe, type OniLook } from './rig';
 import { createBeast, type BeastLook } from './beasts';
+import { createHunterModel, type HumanLook } from './hunter-model';
 import { oniCostume, oniMask, oniYumi } from './oni-costume';
 import { bladeGeometry } from './samurai';
 import { scene } from './renderer';
@@ -22,11 +23,14 @@ type KindDef = {
   heavy: boolean; points: number; glyph: string;
   /** shoots instead of striking (keeps its distance) */
   ranged?: boolean;
-  /** a sub-boss: guards a chest, glows with its own colour, its name shows over the life bar */
-  elite?: { aura: number };
+  /** a sub-boss: guards a chest, glows with its own colour, its name shows over the life bar;
+   *  with `enraged` it switches to a deadlier attack cycle at half health */
+  elite?: { aura: number; enraged?: readonly EnemyMove[] };
   /** a major boss changes its attack cycle at half health (or across 3 phases when phase3 is set) */
   boss?: { aura: number; enraged: readonly EnemyMove[]; phase3?: readonly EnemyMove[] };
   moves?: readonly EnemyMove[];
+  /** built with the player's own body, cloth and attack animations (hunter-model.ts) instead of an oni */
+  human?: HumanLook;
 } & (
   | { beast: BeastLook; look?: never }
   | { beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
@@ -210,9 +214,43 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   // the thunder oni: calls lightning strikes, shockwaves and crushing slams
   raijin:   { name: 'oni del trueno', scale: 1.48, hp: 26, speed: [2.9, 3.2], dmg: 26, reach: 2.8, windup: 0.68, heavy: true, points: 850, glyph: 'R',
               look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub', plated: true, spikes: true, crest: 'halo' }, robe: 0x1a2a5a, maskC: 0x4a6ad8,
-              moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } }
+              moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } },
+  // --- the wandering sub-bosses (encounters.ts HUNTERS): they come looking for you on their own ---
+  // a cursed masterless swordsman: lightning-fast dashes and dark cuts; at half health, eclipse slashes
+  roninMaldito: { name: 'Rōnin Maldito', scale: 1.3, hp: 30, speed: [4.9, 5.3], dmg: 25, reach: 3.2, windup: 0.5, heavy: true, points: 1000, glyph: 'X',
+                  look: { tint: 0x14101a, mask: 0x2b1c24, eye: 0xff2a3c, weapon: 'sword', crest: 'crescent', plated: true, cape: true }, robe: 0x241620, maskC: 0x3a222c,
+                  moves: ['bladeRush', 'shadowCut', 'blade', 'riposte'],
+                  elite: { aura: 0xff2a3c, enraged: ['eclipseSlash', 'bladeRush', 'shadowCut', 'whirlwind'] },
+                  human: { form: 'odachi', len: 1.6, width: 1.05, cloth: 0x2a1a22, trim: 0x8a1020, armor: 0x1c1418, hakama: 0x120e12, mask: 0x1a1416, steel: 0x2a2228, skin: 0x3a1a20 } },
+  // the jealous demoness: a hooked scythe drags you in, curses burn the ground under you
+  hannya: { name: 'Hannya, la de los celos', scale: 1.34, hp: 32, speed: [4.3, 4.7], dmg: 24, reach: 3.5, windup: 0.56, heavy: true, points: 1000, glyph: 'H',
+            look: { tint: 0x2a0f22, mask: 0xf0e2c8, eye: 0xff4fa8, weapon: 'scythe', crest: 'horns', thirdEye: true, cape: true }, robe: 0x4a1636, maskC: 0xf0e2c8,
+            moves: ['hook', 'curse', 'shadowCut', 'hook'],
+            elite: { aura: 0xff5aa8, enraged: ['whirlwind', 'curse', 'hook', 'eclipseSlash'] },
+            human: { form: 'dual', len: 0.7, cloth: 0x5a1a48, trim: 0xf0e2c8, armor: 0x7a1030, hakama: 0x2a0f22, skin: 0xc8506a, mask: 0xf0e2c8, steel: 0x7b5a79 } },
+  // the mountain witch: keeps her distance, burns and freezes; at half health she calls the storm
+  yamauba: { name: 'Yama-uba, bruja de la montaña', scale: 1.22, hp: 26, speed: [3.8, 4.2], dmg: 24, reach: 12.5, windup: 0.72, heavy: false, points: 1000, glyph: 'Y', ranged: true,
+             look: { tint: 0x2c3a22, mask: 0xcfd6b0, eye: 0xc4ff5a, weapon: 'staff', crest: 'flames', thirdEye: true, cape: true }, robe: 0x3a4a2a, maskC: 0xcfd6b0,
+             moves: ['fire', 'crescent', 'curse', 'gust'],
+             elite: { aura: 0xb6ff5a, enraged: ['storm', 'fire', 'crescent', 'thunder'] },
+             human: { form: 'staff', len: 1.05, cloth: 0x3e4a2a, trim: 0xcfd6b0, armor: 0x4a3a20, hakama: 0x22281a, skin: 0x6a7a4a, mask: 0x9aa080, steel: 0xd8ffa0 } },
+  // the mountain-breaker: an armoured giant whose iron club cracks the earth in rings
+  goriki: { name: 'Gōriki, rompemontañas', scale: 1.62, hp: 40, speed: [2.9, 3.2], dmg: 30, reach: 3.6, windup: 0.78, heavy: true, points: 1100, glyph: 'R',
+            look: { tint: 0x2a1c12, mask: 0x8a5a2a, eye: 0xffc040, weapon: 'bigclub', crest: 'horns', plated: true, spikes: true }, robe: 0x3a2414, maskC: 0x9a6430,
+            moves: ['crush', 'slam', 'quake', 'crush'],
+            elite: { aura: 0xffa030, enraged: ['shockwave', 'quake', 'crush', 'cataclysm'] },
+            human: { form: 'cleaver', len: 1.3, width: 1.05, cloth: 0x3a2414, trim: 0x9a6430, armor: 0x2a2a2e, hakama: 0x1e140c, skin: 0xa0402a, mask: 0x8a2a1a, steel: 0x383336 } },
+  // the neon blade: slender, jet black veined with electric cyan, a blood-red topknot whipping behind; the fastest
+  // and deadliest of them, lightning dashes and crescent waves, at half health eclipse cuts and storms
+  shidenNeon: { name: 'Shiden, el Filo de Neón', scale: 1.3, hp: 38, speed: [5.1, 5.5], dmg: 28, reach: 3.3, windup: 0.46, heavy: true, points: 1300, glyph: 'N',
+                look: { tint: 0x030305, mask: 0x060608, eye: 0x00f5ff, weapon: 'sword', thirdEye: true, cape: true, neonTrim: 0x00f5ff }, robe: 0x030305, maskC: 0x060608,
+                moves: ['bladeRush', 'shadowCut', 'crescent', 'blade'],
+                elite: { aura: 0x00f5ff, enraged: ['eclipseSlash', 'bladeRush', 'storm', 'whirlwind', 'crescent'] },
+                human: { form: 'katana', len: 1.2, cloth: 0x040406, trim: 0x00f5ff, armor: 0x040406, hakama: 0x030305, skin: 0x060608, mask: 0x060608, steel: 0x050508, topknot: 0xe0101e, jet: true, slim: 0.78 } }
 };
 export const ELITES: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
+/** the sub-bosses that roam the wilds and come for you on their own, and how far out (tier) they start to appear */
+export const HUNTERS: [EnemyKind, number][] = [['roninMaldito', 0], ['hannya', 0.2], ['yamauba', 0.3], ['shidenNeon', 0.32], ['goriki', 0.4]];
 /** the bosses that can lead a camp or a patrol of the wilds, and how far out (tier) they start to appear */
 export const WILD_BOSSES: [EnemyKind, number][] = [
   ['jefe', 0], ['daimyoHueso', 0.25], ['senorBosque', 0.3], ['yukiOnna', 0.35],
@@ -281,6 +319,7 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
   if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
+  if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? 0xff3020), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);
   const g = new THREE.Group();
   const robeMat = M(def.robe, { roughness: 0.8, emissive: 0x000000 });

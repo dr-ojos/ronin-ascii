@@ -71,7 +71,8 @@ export type EnemyKind = 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 
   | 'tsukuyomiHielo' | 'orochiVeneno' | 'bishamontenOro' | 'kuroganeVacio'
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
-  | 'kensei' | 'tengu' | 'raijin';
+  | 'kensei' | 'tengu' | 'raijin'
+  | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon';
 export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invocador' | 'errante' | 'espinoso';
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
 
@@ -170,6 +171,8 @@ export interface Camp {
   routeT?: number;
   /** ambushes are one-off camps that vanish once cleared or left behind */
   temp?: boolean;
+  /** a wandering sub-boss that came hunting you on its own (encounters.ts) */
+  hunter?: boolean;
   /** camps with a chest at their centre (opened once cleared) */
   chest?: Chest;
   /** a temple guardian: beating it teaches this technique, and it does not come back this run */

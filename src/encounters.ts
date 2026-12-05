@@ -2,18 +2,23 @@
 //  - camps: the strong ones at the named places, and many small ones in the wilds (landmarks.ts),
 //  - patrols: small groups walking the roads back and forth,
 //  - ambushes: now and then, out in the wilds, a group waiting a little ahead of you.
+//  - hunters: every few minutes a wandering sub-boss (Rōnin Maldito, Hannya, Yama-uba, Shiden, Gōriki)
+//    appears on its own close to you, with a column of light and a roar, and comes straight for you.
 //  - temple guardians: a boss in the courtyard of the Templo del Rayo; beat it to earn the lightning.
 //  - guardians: a sub-boss (kensei, tengu, oni del trueno) standing by many of the hidden chests,
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
-import { enemies, spawnEnemy, despawn, ELITES, WILD_BOSSES, isBoss, isElite } from './enemies';
+import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
+import { burst, impactRing } from './fx';
+import { skyFlash } from './special';
 import { resetKi } from './ki';
 import { resetPotions } from './potion';
 import { clearEnemyHazards } from './enemy-ai';
 import { collide, isFree } from './physics';
 import { WORLD_R, PLACES, ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
-import { toWorld } from './structures';
+import * as THREE from 'three';
+import { surfaceY, toWorld } from './structures';
 import { CAMP_SPOTS, HIDDEN_CHESTS, POIS, WILDLIFE_SPOTS } from './landmarks';
 import { chests, makeChest, resetChests, updateLoot } from './loot';
 import { resetScore, updateScore } from './score';
@@ -22,7 +27,7 @@ import { baseHp, level } from './progression';
 import { resetBattle } from './battle';
 import { equipmentThreat } from './equipment-threat';
 import { showMsg } from './hud';
-import { sfx } from './sfx';
+import { sfx, panOf } from './sfx';
 import { resetSpecial } from './special';
 import { resetCompanions } from './companions';
 import { isTownLiberated, registerTownCamp, resetLiberation, type TownId } from './liberation';
@@ -299,6 +304,7 @@ export function reset() {
   resetDungeon();
   discovered.clear(); discovered.add('claro');
   ambushT = rnd(20, 35);
+  hunterT = rnd(HUNTER_FIRST[0], HUNTER_FIRST[1]); lastHunter = undefined;
 }
 
 // ------------------------------------------------------------ ambushes
@@ -320,6 +326,41 @@ function tryAmbush() {
     sfx.roar({}); showMsg('¡ EMBOSCADA !', 1.4);
   }
   return true;
+}
+
+// ------------------------------------------------------------ wandering sub-bosses
+const HUNTER_FIRST: [number, number] = [70, 110];   // seconds out in the wilds before the first one comes
+const HUNTER_EVERY: [number, number] = [130, 210];  // ...and between one and the next
+let hunterT = HUNTER_FIRST[1], lastHunter: EnemyKind | undefined;
+/** a sub-boss appears on its own near you (out of sight, never too close) and comes straight for you */
+function tryHunter() {
+  const px = player.pos.x, pz = player.pos.z;
+  if (Math.hypot(px, pz) < SAFE_R + 30) return false;
+  if (camps.some(c => c.hunter && c.active && enemies.some(e => e.camp === c))) return false;   // one at a time
+  if (PLACES.some(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 10)) return false;
+  for (let k = 0; k < 10; k++) {
+    // to one side or behind you: you hear it before you see it
+    const a = player.face + Math.PI * rnd(0.45, 1.55), dist = rnd(17, 23), x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
+    if (Math.hypot(x, z) > WORLD_R - 20 || inLake(x, z, 3) || lineDist(x, z, RIVER) < 6 || !isFree(x, z, 1.4)) continue;
+    const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
+    const pool = HUNTERS.filter(([kind, t]) => tier >= t && kind !== lastHunter).map(([kind]) => kind);
+    const kind = pool[Math.floor(Math.random() * pool.length)] ?? HUNTERS[0][0];
+    lastHunter = kind;
+    // alone near the shrine; further out, with one or two of its followers
+    const escort = tier > 0.6 ? 2 : tier > 0.35 ? 1 : 0;
+    const c = makeCamp(x, z, [kind, ...roster(escort, tier, false)], 6, { temp: true, hunter: true });
+    c.leash = 70;   // it hunts: it follows you much further than a camp would
+    camps.push(c); activate(c);
+    for (const e of enemies) if (e.camp === c) { e.state = 'chase'; e.t = rnd(0.6, 1.0); }
+    const aura = KINDS[kind].elite?.aura ?? 0xff3020, at = new THREE.Vector3(x, surfaceY(x, z) + 1.2, z);
+    burst(at, aura, 140, 9, 0.18); burst(at, 0x111111, 60, 5, 0.22);
+    impactRing(at.setY(at.y - 1.1), aura, 7);
+    skyFlash(0.3); state.shake = Math.max(state.shake, 0.45);
+    sfx.roar({ big: true, pan: panOf(x, z) }); sfx.waveStart(true);
+    showMsg(`¡ ${KINDS[kind].name.toUpperCase()} !\nun subjefe errante te ha encontrado`, 2.6);
+    return true;
+  }
+  return false;
 }
 
 let scan = 0;
@@ -358,6 +399,8 @@ export function updateEncounters(dt: number) {
     // nothing around for a while? an ambush (paused during a colossal world event)
     const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
     if (!fighting && !activeWorldEvent() && (ambushT -= 0.25) <= 0) ambushT = tryAmbush() ? rnd(28, 50) : rnd(4, 8);
+    // and every few minutes out in the wilds, a sub-boss comes hunting (it waits while you fight)
+    if (!fighting && !activeWorldEvent() && !state.dead && (hunterT -= 0.25) <= 0) hunterT = tryHunter() ? rnd(HUNTER_EVERY[0], HUNTER_EVERY[1]) : rnd(5, 10);
   }
   // heal slowly when nobody is fighting you and you have not been hit for a while
   const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
