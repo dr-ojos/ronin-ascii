@@ -7,6 +7,7 @@ import { scene } from './renderer';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { burst } from './fx';
+import { spray } from './particles';
 import { flare } from './flare';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { panOf, sfx } from './sfx';
@@ -84,6 +85,7 @@ export function startFlyingSwords() {
     swords.push({ g, target, dir, t: 0, wait: RISE + i * 0.07, life: 1.6 });
   }
   burst(player.pos.clone().setY(player.pos.y + 1.7), TECHNIQUES.feijian.color, 50, 4, 0.15);
+  spray('glow', player.pos.clone().setY(player.pos.y + 1.5), TECHNIQUES.feijian.color, 50, 3, 0.11, { gravity: -1, life: 1.4, drag: 0.94, flutter: 0.7, jitter: 0.8, color2: 0xffffff });
   flare(player.pos.clone().setY(player.pos.y + 2.3), TECHNIQUES.feijian.color, { size: 1.15, life: 0.55 });
   sfx.swing({ power: 1.5, pan: 0 });
 }
@@ -94,7 +96,11 @@ function strike(s: Sword, e: Enemy) {
   if (e.state !== 'return') staggerEnemy(e, e.big ? STAGGER * 0.4 : STAGGER);
   e.knock.copy(s.dir).setY(0).normalize().multiplyScalar(e.big ? 3 : 9);
   const at = new THREE.Vector3(p.x, p.y + 1.15 * e.scale, p.z);
-  burst(at, TECHNIQUES.feijian.color, 26, 5, 0.14);
+  burst(at, TECHNIQUES.feijian.color, 20, 5, 0.14);
+  // the blade shatters into jade sparks and petals of light carried on through the oni
+  tmp.copy(s.dir).multiplyScalar(7);
+  spray('ember', at, 0xeafff4, 40, 6, 0.07, { gravity: 7, life: 1, drag: 0.95, drift: tmp, color2: TECHNIQUES.feijian.color });
+  spray('petal', at, 0xb8ffd8, 14, 4, 0.12, { gravity: 1.5, life: 1.6, drag: 0.94, flutter: 1, spin: 8, drift: tmp.multiplyScalar(0.4), color2: 0xffffff });
   flare(at, TECHNIQUES.feijian.color, { size: 0.75, life: 0.4 });
   sfx.hit({ heavy: false, pan: panOf(p.x, p.z), count: 1 });
   state.shake = Math.max(state.shake, 0.18);
@@ -108,6 +114,7 @@ export function updateFlyingSwords(dt: number) {
       // rising into the fan, then turning towards its oni
       s.g.scale.setScalar(Math.min(1, s.t / 0.15));
       s.g.position.y += dt * 0.6;
+      if (Math.random() < 0.4) spray('glow', s.g.position, TECHNIQUES.feijian.color, 1, 0.5, 0.09, { gravity: -0.8, life: 0.7, jitter: 0.2, color2: 0xffffff });
       if (s.target && enemies.includes(s.target)) {
         aim.copy(s.target.g.position).setY(s.target.g.position.y + 1.1 * s.target.scale);
         look.set(0, 5, 0).lerp(aim.sub(s.g.position), Math.min(1, s.t / s.wait));
@@ -125,7 +132,9 @@ export function updateFlyingSwords(dt: number) {
     } else s.target = undefined;
     s.g.position.addScaledVector(s.dir, SPEED * dt);
     s.g.lookAt(tmp.copy(s.g.position).add(s.dir));
-    if (Math.random() < 0.5) burst(s.g.position.clone(), TECHNIQUES.feijian.color, 2, 0.6, 0.08);
+    // a ribbon of jade light and fine sparks streams off the sword as it flies
+    spray('glow', s.g.position, TECHNIQUES.feijian.color, 3, 0.4, 0.12, { gravity: -0.2, life: 0.55, drag: 0.9, jitter: 0.06, color2: 0xffffff });
+    if (Math.random() < 0.6) spray('ember', s.g.position, 0xeafff4, 1, 1.2, 0.05, { gravity: 3, life: 0.6, color2: TECHNIQUES.feijian.color });
     s.life -= dt;
     if (s.life <= 0) remove(i);
   }

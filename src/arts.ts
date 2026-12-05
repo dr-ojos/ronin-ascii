@@ -32,8 +32,9 @@ import { impactFlash, screenSlash, slowMo } from './cinematic';
 import {
   makeCrescentSlashMat, makeEnergyPillarMat, makeFireBladeMat, makeFresnelShellMat,
   makeShockRingMat, makeStormPortalMat, makeVolumetricBeamMat, makeVortexFunnelMat,
-  mandalaTex, scorchTex, spawnMiniArc,
+  fissureTex, frostTex, mandalaTex, scorchTex, spawnGroundSeal, spawnMiniArc,
 } from './vfx-art';
+import { spray } from './particles';
 
 export type ArtId = 'iai' | 'rueda' | 'palma' | 'flechas' | 'tornado' | 'meteoro' | 'hielo' | 'tierra';
 const ART_IDS: readonly string[] = ['iai', 'rueda', 'palma', 'flechas', 'tornado', 'meteoro', 'hielo', 'tierra'];
@@ -220,7 +221,20 @@ function debris(at: V3, n: number, speed: number, mat: THREE.Material = stone, s
   }
 }
 /** a flat ring of dust kicked up round a blow */
-const dust = (at: V3, n = 40, speed = 5) => burst(lift(at, 0.25), 0x8a7a62, Math.round(n), speed, 0.22);
+function dust(at: V3, n = 40, speed = 5) {
+  burst(lift(at, 0.25), 0x8a7a62, Math.round(n * 0.4), speed, 0.18);
+  // billowing clouds that roll outward low over the ground and slowly settle
+  const puffs = Math.max(2, Math.round(n / 6));
+  for (let i = 0; i < puffs; i++) {
+    const a = rnd(0, Math.PI * 2), v = speed * rnd(0.35, 0.8);
+    _drift.set(Math.cos(a) * v, rnd(0.2, 1), Math.sin(a) * v);
+    spray('smoke', _sp.set(at.x + Math.cos(a) * 0.4, at.y + 0.35, at.z + Math.sin(a) * 0.4), 0x9a8a70, 1, 0.4, rnd(0.8, 1.3),
+      { gravity: -0.25, life: rnd(1.4, 2.2), drag: 0.92, grow: 1.1, drift: _drift, color2: 0x655a48 });
+  }
+  // grit and pebbles flung out and falling back
+  spray('ember', lift(at, 0.3), 0x8a7a62, Math.round(n * 0.4), speed * 1.1, 0.06, { gravity: 16, life: 0.9, drag: 0.98, color2: 0x5a4e3e });
+}
+const _sp = new THREE.Vector3(), _drift = new THREE.Vector3();
 /** where on the screen a line on the ground runs (degrees), for screenSlash */
 function screenAngle(a: V3, b: V3) {
   const p = tmp.set(a.x, a.y + 1, a.z).project(camera), x0 = p.x * innerWidth, y0 = -p.y * innerHeight;
@@ -295,7 +309,10 @@ function startIai() {
     player.pos.y = surfaceY(player.pos.x, player.pos.z);
     ghost -= Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
     while (ghost <= 0) { ghost += 0.45; dashGhost(player.pos, player.face, 0.9); }
-    burst(lift(player.pos, rnd(0.3, 1.6)), k > 0.5 ? c : 0xffffff, 3, 2, 0.1);
+    burst(lift(player.pos, rnd(0.3, 1.6)), k > 0.5 ? c : 0xffffff, 2, 2, 0.1);
+    // white-hot sparks and lightning motes shed along the flash, hanging in the air behind it
+    spray('ember', lift(player.pos, rnd(0.4, 1.5)), 0xffffff, 4, 2.5, 0.07, { gravity: 4, life: 0.9, drag: 0.93, color2: c });
+    spray('glow', lift(player.pos, rnd(0.6, 1.6)), 0xfff4d6, 2, 0.6, 0.12, { gravity: -0.3, life: 1.2, flutter: 0.4, jitter: 0.3, color2: 0x9fd0ff });
     sam.root.position.copy(player.pos); sam.root.rotation.y = player.face;
     if (k < 1) return true;
     player.dancing = false;
@@ -333,6 +350,9 @@ function sheath(a: V3, b: V3) {
     screenSlash(screenAngle(a, b), c);
     impactFlash(0xffffff, victims.length ? 0.75 : 0.35);
     impactLight(a.clone().lerp(b, 0.5), 0xffffff, 110, 0.35);
+    // the whole line bursts into motes of light that drift up and fade
+    for (let i = 0; i <= 12; i++) spray('glow', lift(a.clone().lerp(b, i / 12), 1.1), i % 2 ? c : 0xffffff, 4, 1.5, 0.1,
+      { gravity: -0.6, life: 1.4, drag: 0.93, flutter: 0.5, jitter: 0.2, color2: 0x9fd0ff });
     crescent(lift(a.clone().lerp(b, 0.5), 1.2), c, len * 0.55, yaw + Math.PI / 2, 0.15, 0.4, 0.9);
     let hits = 0;
     for (const e of victims) {
@@ -345,6 +365,10 @@ function sheath(a: V3, b: V3) {
       cut.position.copy(at); cut.rotation.set(0, yaw + Math.PI / 2, 0.75); cut.scale.set(2.6 * e.scale, 0.04, 0.04);
       addProp(cut, [cutMat], 0.4, p2 => { const k = p2.t / p2.life; cut.scale.y = 0.04 + k * 0.5; cutMat.opacity = 1 - k; });
       burst(at, 0xffffff, 34, 6, 0.14); burst(at, 0xff2a1e, 26, 5, 0.13); sparkBurst(at, 14, 7);
+      // the cut sprays a fan of sparks along the blade's line, and the wound smoulders red a moment
+      _drift.set(dz, 0, -dx).normalize().multiplyScalar(6 * side);
+      spray('ember', at, 0xffffff, 40, 7, 0.07, { gravity: 10, life: 1, drag: 0.96, drift: _drift, color2: 0xfff4d6 });
+      spray('glow', at, 0xff4a30, 14, 2, 0.14, { gravity: 2, life: 0.8, drag: 0.92, jitter: 0.3, color2: 0xff8a60 });
       flare(at, c, { size: 1, life: 0.5 });
       hits++;
     }
@@ -354,7 +378,7 @@ function sheath(a: V3, b: V3) {
 }
 
 // ------------------------------------------------------------ Rueda del Dharma
-const WHEEL_TIME = 2.4, WHEEL_PULSE = 0.3, WHEEL_PULL = 8, WHEEL_HIT = 2.8;
+const WHEEL_TIME = 3, WHEEL_PULSE = 0.3, WHEEL_PULL = 8, WHEEL_HIT = 2.8;
 
 /** the dharmachakra: a rim, eight spokes and a hub, standing upright */
 function dharmaWheel(mat: THREE.Material, hub: THREE.Material) {
@@ -399,6 +423,7 @@ function startRueda() {
   // the reach, drawn on the ground as a turning mandala
   runeCircle(lift(player.pos, 0.08), c, WHEEL_PULL, WHEEL_TIME, 0.4, -1.4, () => lift(player.pos, 0.08));
   impactLight(player.pos, c, 60, WHEEL_TIME);
+  spawnGroundSeal(player.pos, mandalaTex, 0xffd28a, { life: WHEEL_TIME + 0.4, size: 4.2, spin: 3, opacity: 0.6, follow: player.pos });
   sfx.rings(0);
   let t = 0, next = 0, swing = 0;
   actives.push(dt => {
@@ -410,6 +435,14 @@ function startRueda() {
       sfx.swing({ power: 0.8, pan: rnd(-0.3, 0.3) });
     }
     while (t >= next && next < WHEEL_TIME) { next += WHEEL_PULSE; wheelPulse(c); }
+    // golden motes and dust spiral in from the edge of the wheel's reach
+    for (let k = 0; k < 3; k++) {
+      const a = rnd(0, Math.PI * 2), r = rnd(4, WHEEL_PULL), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r;
+      _drift.set(-Math.cos(a) * r * 1.1 - Math.sin(a) * 4, 0.4, -Math.sin(a) * r * 1.1 + Math.cos(a) * 4);
+      spray('glow', _sp.set(x, surfaceY(x, z) + rnd(0.3, 2), z), k ? c : 0xfff0c0, 1, 0.3, 0.1, { gravity: 0, life: 0.85, drag: 0.99, drift: _drift, color2: 0xffd28a });
+      if (k === 0 && Math.random() < 0.4) spray('smoke', _sp.set(x, surfaceY(x, z) + 0.2, z), 0x9a8a70, 1, 0.3, 0.8,
+        { gravity: -0.1, life: 1.1, drag: 0.95, grow: 0.8, drift: _drift.multiplyScalar(0.5), color2: 0x655a48 });
+    }
     if (t < WHEEL_TIME) return true;
     // the last turn: the wheel slams into the ground and throws them all back
     let hits = 0;
@@ -422,6 +455,8 @@ function startRueda() {
     pillar(at, c, 14, 1.6, 0.5, 0.6);
     debris(at, 10, 9); dust(at, 60, 8);
     burst(lift(at, 1), c, 80, 8, 0.17);
+    spray('ember', lift(at, 1), 0xfff0c0, 160, 12, 0.08, { gravity: 6, life: 1.6, drag: 0.96, color2: c });
+    spray('glow', lift(at, 1.5), c, 60, 5, 0.14, { gravity: -0.5, life: 1.8, drag: 0.94, flutter: 0.8, jitter: 1.5, color2: 0xffffff });
     flare(lift(at, 2.3), c, { size: 1.3, life: 0.6 });
     impactLight(at, c, 120, 0.45); impactFlash(c, 0.55); slowMo(0.3, 0.22);
     sfx.taiko(1.2); if (hits) sfx.hit({ heavy: true, pan: 0, count: hits });
@@ -520,7 +555,7 @@ function startPalma() {
   palm.rotation.y = player.face;
   palm.position.set(at.x, at.y + PALM_SKY, at.z); palm.scale.setScalar(0.6);
   let trail = 0;
-  addProp(palm, [mat, halo, sealMat], PALM_FALL + 0.9, (p, dt) => {
+  addProp(palm, [mat, halo, sealMat], PALM_FALL + 1.4, (p, dt) => {
     if (p.t < PALM_FALL) {
       const k = p.t / PALM_FALL;
       palm.position.y = at.y + 0.35 + PALM_SKY * (1 - k * k);
@@ -533,9 +568,12 @@ function startPalma() {
       return;
     }
     // pressed into the earth a moment, then it rises and fades
-    const k = (p.t - PALM_FALL) / 0.9;
+    const k = (p.t - PALM_FALL) / 1.4;
     palm.scale.setScalar(1.02);
     palm.position.y = at.y + 0.35 + Math.max(0, k - 0.45) * 5;
+    // golden light seeps from between the fingers while it rests on the earth
+    if (k < 0.6 && Math.random() < 0.6) spray('glow', _sp.set(at.x + rnd(-2.2, 2.2), at.y + 0.5, at.z + rnd(-2.2, 2.2)), 0xffe08a, 2, 0.6, 0.12,
+      { gravity: -1.2, life: 1.3, drag: 0.95, flutter: 0.5, color2: 0xffffff });
     mat.uniforms.uOpacity.value = 0.92 * (1 - k);
     halo.uniforms.uOpacity.value = 0.42 * (1 - k);
     sealMat.opacity = 0.95 * (1 - k);
@@ -556,6 +594,10 @@ function startPalma() {
     }
     debris(at, 16, 11); dust(at, 80, 9);
     burst(lift(at, 0.5), c, 120, 9, 0.18);
+    // the handprint stays burnt into the ground as a dharma seal, and golden lotus petals drift down on it
+    spawnGroundSeal(at, mandalaTex, c, { life: 2.8, size: PALM_R * 2, spin: 0.25, opacity: 0.8 });
+    spray('petal', lift(at, 6), 0xffe08a, 90, 4, 0.18, { gravity: 0.9, life: 3.2, drag: 0.93, flutter: 1.3, spin: 5, jitter: 3, color2: 0xfff6d8 });
+    spray('ember', lift(at, 0.6), 0xfff0c0, 120, 13, 0.08, { gravity: 10, life: 1.3, drag: 0.97, color2: c });
     flare(lift(at, 1), c, { size: 1.5, life: 0.6 });
     impactLight(at, c, 150, 0.5); impactFlash(c, 0.7); slowMo(0.25, 0.3);
     sfx.taiko(1.3); if (hits) sfx.hit({ heavy: true, pan: panOf(at.x, at.z), count: hits });
@@ -564,7 +606,7 @@ function startPalma() {
 }
 
 // ------------------------------------------------------------ Lluvia de Flechas
-const VOLLEY_TIME = 2.5, VOLLEY_EVERY = 0.055, VOLLEY_R = 4.5, VOLLEY_SKY = 14;
+const VOLLEY_TIME = 3.2, VOLLEY_EVERY = 0.055, VOLLEY_R = 4.5, VOLLEY_SKY = 14;
 const arrowMat = fixedGlow(0xfff0f6, 0.95), arrowHeadMat = fixedGlow(TECHNIQUES.flechas.color, 1), arrowTrailMat = fixedGlow(TECHNIQUES.flechas.color, 0.3);
 
 function startFlechas() {
@@ -617,16 +659,24 @@ function arrow(to: V3, slant: V3, loud: boolean, size: number) {
   g.scale.setScalar(size);
   g.position.copy(start); g.lookAt(to);
   const flight = to.clone().sub(start);
-  addProp(g, [], fall + (big ? 1.2 : 0.7), p => {
-    if (p.t < fall) { g.position.copy(start).addScaledVector(flight, p.t / fall); return; }
+  addProp(g, [], fall + (big ? 1.8 : 1.3), p => {
+    if (p.t < fall) {
+      g.position.copy(start).addScaledVector(flight, p.t / fall);
+      if (big || Math.random() < 0.3) spray('glow', g.position, c, big ? 3 : 1, 0.3, big ? 0.16 : 0.08, { gravity: -0.2, life: 0.5, color2: 0xffffff });
+      return;
+    }
     trail.visible = false;
     g.position.copy(to).addScaledVector(flight, -0.28 * size / flight.length());   // stuck in the ground
-    g.scale.setScalar(size * Math.max(0.01, 1 - Math.max(0, p.t - fall - (big ? 0.9 : 0.4)) / 0.3));
+    g.scale.setScalar(size * Math.max(0.01, 1 - Math.max(0, p.t - fall - (big ? 1.5 : 1)) / 0.3));
   });
   if (loud) sfx.arrow(panOf(to.x, to.z));
   after(fall, () => {
     if (!big) {
-      burst(lift(to, 0.15), Math.random() < 0.5 ? 0xffb0d0 : 0xd8c8b0, 5, 2, 0.1);
+      burst(lift(to, 0.15), Math.random() < 0.5 ? 0xffb0d0 : 0xd8c8b0, 3, 2, 0.1);
+      // each arrow kicks up a little dust and a sprinkle of blossom light
+      spray('ember', lift(to, 0.15), 0x9a8a70, 6, 3, 0.05, { gravity: 14, life: 0.6, color2: 0x655a48 });
+      if (Math.random() < 0.4) spray('smoke', lift(to, 0.2), 0x9a8a70, 1, 0.5, 0.6, { gravity: -0.2, life: 1, drag: 0.93, grow: 1, color2: 0x655a48 });
+      spray('petal', lift(to, 0.4), 0xffc2da, 2, 2.5, 0.11, { gravity: 2, life: 1.2, flutter: 0.9, spin: 6, color2: 0xffffff });
       let hits = 0;
       for (const e of near(to.x, to.z, 1.25)) { strike('flechas', e, 1.15, 0.35, flight, 2.5); burst(chest(e), c, 8, 3, 0.12); hits++; }
       if (hits) sfx.hit({ heavy: false, pan: panOf(to.x, to.z), count: 1 });
@@ -640,6 +690,7 @@ function arrow(to: V3, slant: V3, loud: boolean, size: number) {
     dome(to, c, 4.5, 0.45); groundRing(to, c, 5.5, 0.5); pillar(to, 0xffffff, 10, 0.6, 0.35, 0.7);
     debris(to, 8, 8); dust(to, 50, 7);
     burst(lift(to, 0.6), 0xffb0d0, 90, 8, 0.16);
+    spray('petal', lift(to, 1), 0xffc2da, 80, 7, 0.16, { gravity: 1.4, life: 2.6, drag: 0.94, flutter: 1.4, spin: 7, color2: 0xffffff });
     flare(lift(to, 1), c, { size: 1.3, life: 0.55 });
     impactLight(to, c, 110, 0.4); impactFlash(c, 0.5); slowMo(0.3, 0.2);
     sfx.taiko(1.1); if (hits) sfx.hit({ heavy: true, pan: panOf(to.x, to.z), count: hits });
@@ -648,7 +699,7 @@ function arrow(to: V3, slant: V3, loud: boolean, size: number) {
 }
 
 // ------------------------------------------------------------ Ojo del Tifón
-const TWISTER_TIME = 3.5, TWISTER_SPEED = 5, TWISTER_PULL = 6.5, TWISTER_HIT = 2.4, TWISTER_EVERY = 0.25;
+const TWISTER_TIME = 4.5, TWISTER_SPEED = 5, TWISTER_PULL = 6.5, TWISTER_HIT = 2.4, TWISTER_EVERY = 0.25;
 
 function startTornado() {
   const c = color('tornado'), dir = ahead(), pos = player.pos.clone().addScaledVector(dir, 2);
@@ -675,7 +726,7 @@ function startTornado() {
   // what it has swallowed: stones and leaves whirling round it
   const leafMat = fixedGlow(0x9dffb0, 0.9);
   const caught: { m: THREE.Mesh; a: number; h: number; w: number }[] = [];
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 34; i++) {
     const leaf = i % 3 === 0, m = new THREE.Mesh(leaf ? BOX : ROCK, leaf ? leafMat : stone);
     if (leaf) m.scale.set(0.22, 0.02, 0.12); else m.scale.setScalar(rnd(0.12, 0.26));
     g.add(m); caught.push({ m, a: rnd(0, Math.PI * 2), h: rnd(0.2, 5.4), w: rnd(5, 9.5) });
@@ -709,11 +760,22 @@ function startTornado() {
       .sort((a, b) => flatDist(a, pos.x, pos.z) - flatDist(b, pos.x, pos.z))[0];
     if (prey) dir.lerp(new THREE.Vector3(prey.g.position.x - pos.x, 0, prey.g.position.z - pos.z).normalize(), Math.min(1, dt * 2)).normalize();
     pos.addScaledVector(dir, TWISTER_SPEED * (prey && flatDist(prey, pos.x, pos.z) < 1.5 ? 0.3 : 1) * dt);
-    for (let k = 0; k < 3; k++) {
-      const a = rnd(0, Math.PI * 2), h = rnd(0, 5), r = 0.5 + h * 0.33;
-      burst(new THREE.Vector3(pos.x + Math.sin(a) * r, surfaceY(pos.x, pos.z) + h, pos.z + Math.cos(a) * r), k ? c : 0xffffff, 2, 1.5, 0.1);
+    const gy = surfaceY(pos.x, pos.z);
+    for (let k = 0; k < 4; k++) {
+      // whirled round the funnel: wind motes, and leaves torn off and flung out of its top
+      const a = rnd(0, Math.PI * 2), h = rnd(0, 5.4), r = 0.5 + h * 0.36;
+      _drift.set(Math.cos(a) * 9, 2.5, -Math.sin(a) * 9);
+      spray('glow', _sp.set(pos.x + Math.sin(a) * r, gy + h, pos.z + Math.cos(a) * r), k ? c : 0xffffff, 1, 0.5, 0.09, { gravity: -1, life: 0.6, drift: _drift, color2: 0xffffff });
+      if (k < 2) spray('petal', _sp.set(pos.x + Math.sin(a) * r, gy + h, pos.z + Math.cos(a) * r), 0x9dffb0, 1, 1, 0.13,
+        { gravity: 1.5, life: 1.8, drag: 0.95, flutter: 1.4, spin: 12, drift: _drift, color2: 0x4fae5c });
     }
-    if (Math.random() < 0.4) dust(ground(pos.x, pos.z), 6, 4);
+    // a skirt of dust churning round its foot
+    if (Math.random() < 0.7) {
+      const a = rnd(0, Math.PI * 2);
+      _drift.set(Math.cos(a) * 3 - Math.sin(a) * 5, 0.8, Math.sin(a) * 3 + Math.cos(a) * 5);
+      spray('smoke', _sp.set(pos.x + Math.cos(a) * 1.2, gy + 0.3, pos.z + Math.sin(a) * 1.2), 0x9a8a70, 1, 0.4, 1,
+        { gravity: -0.4, life: 1.4, drag: 0.93, grow: 1.2, drift: _drift, color2: 0x655a48 });
+    }
     if ((whoosh -= dt) <= 0) { whoosh = 0.5; sfx.swing({ power: 0.7, pan: panOf(pos.x, pos.z) }); }
     while (t >= next && next < TWISTER_TIME) {
       next += TWISTER_EVERY;
@@ -736,6 +798,8 @@ function startTornado() {
     dome(at, c, 5.5, 0.4); groundRing(at, c, 6.5, 0.5);
     debris(lift(at, 2), 12, 10); debris(lift(at, 2), 8, 9, leafMat, 0.14, BOX);
     burst(lift(at, 2), c, 90, 9, 0.15);
+    spray('petal', lift(at, 2.5), 0x9dffb0, 120, 11, 0.14, { gravity: 1.5, life: 2.6, drag: 0.94, flutter: 1.4, spin: 10, color2: 0x4fae5c });
+    dust(at, 70, 9);
     impactLight(at, c, 90, 0.35); impactFlash(c, 0.35);
     sfx.taiko(0.9); if (hits) sfx.hit({ heavy: true, pan: panOf(at.x, at.z), count: hits });
     state.shake = Math.max(state.shake, 0.45);
@@ -744,13 +808,13 @@ function startTornado() {
 }
 
 // ------------------------------------------------------------ Lluvia de Meteoros
-const METEORS = 6, METEOR_RANGE = 16, METEOR_R = 3.5, METEOR_FALL = 0.5, BURN_TICKS = 3, BURN_EVERY = 0.6, RIFT_H = 30;
+const METEORS = 8, METEOR_RANGE = 16, METEOR_R = 3.5, METEOR_FALL = 0.5, BURN_TICKS = 3, BURN_EVERY = 0.6, RIFT_H = 30;
 const scorchMat = tagMat(new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0.78, depthWrite: false }), CLS.ground);
 
 function startMeteoro() {
   const c = color('meteoro'), ts = nearest(METEOR_RANGE, METEORS), sky = lift(player.pos, RIFT_H);
   // a burning swirling rift opens high above, a wide glow hanging under it
-  const time = 0.12 + METEORS * 0.2 + 0.35;
+  const time = 0.12 + METEORS * 0.24 + 0.35;
   const riftMat = makeStormPortalMat(0xfff0c0, c, 0.9);
   const rift = new THREE.Mesh(PLANE_2, riftMat);
   rift.rotation.x = Math.PI / 2; rift.position.copy(sky); rift.scale.setScalar(11);
@@ -763,7 +827,7 @@ function startMeteoro() {
   pillar(lift(sky, -9), c, 9, 6.5, time, 0.2);
   for (let i = 0; i < METEORS; i++) {
     const e = ts.length ? ts[i % ts.length] : null;
-    after(0.12 + i * 0.2, () => {
+    after(0.12 + i * 0.24, () => {
       let at: V3;
       if (e && alive(e)) at = ground(e.g.position.x + rnd(-0.7, 0.7), e.g.position.z + rnd(-0.7, 0.7));
       else { const a = rnd(0, Math.PI * 2), r = rnd(4, 10); at = ground(player.pos.x + Math.sin(a) * r, player.pos.z + Math.cos(a) * r); }
@@ -792,7 +856,10 @@ function meteor(at: V3, sky: V3, first: boolean) {
     g.position.lerpVectors(start, at, k * k);
     rock.rotation.x += dt * 9; cone.rotation.z += dt * 11;
     tail.scale.z = 1.8 + 2.4 * k;
-    burst(g.position.clone(), Math.random() < 0.5 ? c : 0xffd089, 5, 2.5, 0.22);
+    burst(g.position.clone(), Math.random() < 0.5 ? c : 0xffd089, 3, 2.5, 0.22);
+    // it sheds burning fragments and leaves a long trail of smoke across the sky
+    spray('ember', g.position, 0xffe08a, 5, 3, 0.1, { gravity: 3, life: 0.9, drag: 0.95, jitter: 0.5, color2: 0xff3c00 });
+    spray('smoke', g.position, 0x3a2e28, 1, 0.5, 1.4, { gravity: -0.3, life: 2, drag: 0.95, grow: 1, jitter: 0.4, noFloor: true, color2: 0x5a4a40 });
   });
   after(METEOR_FALL, () => {
     let hits = 0;
@@ -814,6 +881,13 @@ function meteor(at: V3, sky: V3, first: boolean) {
     debris(at, 9, 10); dust(at, 40, 7);
     burst(lift(at, 0.5), c, 90, 9, 0.2);
     burst(lift(at, 0.4), 0xffd089, 40, 6, 0.16);
+    spray('ember', lift(at, 0.5), 0xffe08a, 120, 12, 0.09, { gravity: 9, life: 1.5, drag: 0.97, color2: 0xff3c00 });
+    // the crater keeps smoking and spitting embers for a while
+    for (let k = 0; k < 10; k++) after(0.15 + k * 0.25, () => {
+      spray('smoke', _sp.set(at.x + rnd(-1, 1), at.y + 0.4, at.z + rnd(-1, 1)), 0x2e2622, 2, 0.6, 1.2,
+        { gravity: -1.4, life: 2.4, drag: 0.94, grow: 1, jitter: 0.5, color2: 0x4d4038 });
+      spray('ember', _sp.set(at.x, at.y + 0.3, at.z), 0xffd089, 6, 2, 0.08, { gravity: -2.5, life: 1.4, drag: 0.95, flutter: 0.8, jitter: 1, color2: 0xff3c00 });
+    });
     flare(lift(at, 0.6), c, { size: 1.2, life: 0.5 });
     impactLight(at, c, 130, 0.4); impactFlash(c, first ? 0.5 : 0.22);
     if (first) slowMo(0.35, 0.18);
@@ -823,7 +897,7 @@ function meteor(at: V3, sky: V3, first: boolean) {
 }
 
 // ------------------------------------------------------------ Aliento Glacial
-const FROST_RANGE = 11, FROST_HALF = 0.9, FROST_TIME = 0.45, FROZEN = 3, FROZEN_BIG = 1.3;
+const FROST_RANGE = 11, FROST_HALF = 0.9, FROST_TIME = 0.6, FROZEN = 3, FROZEN_BIG = 1.3;
 const iceMat = makeFresnelShellMat(0xffffff, TECHNIQUES.hielo.color, 0.72, 1.7);
 const iceWhite = makeFresnelShellMat(0xffffff, 0x9be8ff, 0.62, 2.2);
 
@@ -835,12 +909,23 @@ function startHielo() {
   flare(lift(origin.clone().addScaledVector(dir, 2), 1.6), c, { size: 1.1, life: 0.5 });
   // the frost spreads over the ground in a fan
   const fanGeo = new THREE.RingGeometry(0.6, FROST_RANGE, 40, 1, face - Math.PI / 2 - FROST_HALF, FROST_HALF * 2);
-  const fanMat = glow(c, 0.28), fan = new THREE.Mesh(fanGeo, fanMat);
+  const fanMat = glow(c, 0.2), fan = new THREE.Mesh(fanGeo, fanMat);
   fan.rotation.x = -Math.PI / 2; fan.position.set(origin.x, origin.y + 0.07, origin.z); fan.scale.setScalar(0.1);
-  addProp(fan, [fanMat], 2.2, p => {
+  addProp(fan, [fanMat], 3.4, p => {
     fan.scale.setScalar(0.1 + 0.9 * Math.min(1, p.t / FROST_TIME));
-    fanMat.opacity = 0.28 * Math.min(1, (p.life - p.t) / 0.8);
+    fanMat.opacity = 0.2 * Math.min(1, (p.life - p.t) / 0.8);
   }, undefined, fanGeo);
+  // hoarfrost crystallises over the fan of ground it swept, and lingers after the breath
+  const rimeGeo = fanGeo.clone(), rimeMat = tagMat(new THREE.MeshBasicMaterial({
+    map: frostTex, color: 0xe8fbff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+  }), CLS.fx);
+  frostTex.repeat.set(2.2, 2.2);
+  const rime = new THREE.Mesh(rimeGeo, rimeMat);
+  rime.rotation.x = -Math.PI / 2; rime.position.set(origin.x, origin.y + 0.09, origin.z); rime.scale.setScalar(0.1);
+  addProp(rime, [rimeMat], 3.6, p => {
+    rime.scale.setScalar(0.1 + 0.9 * Math.min(1, p.t / (FROST_TIME * 1.3)));
+    rimeMat.opacity = 0.75 * Math.min(1, p.t / 0.3) * Math.min(1, (p.life - p.t) / 1);
+  }, undefined, rimeGeo);
   impactLight(mouth, c, 70, 0.6);
   sfx.swing({ power: 1.2, pan: 0 }); sfx.rings(0);
   let t = 0, nextSpike = 1.4;
@@ -854,9 +939,12 @@ function startHielo() {
       const tip = new THREE.Vector3(origin.x + Math.sin(a) * r, origin.y + rnd(0.3, 1.6), origin.z + Math.cos(a) * r);
       beam(tip.clone().lerp(mouth, Math.min(0.9, len / Math.max(1, r))), tip, k ? c : 0xffffff, 0.04, 0.12, 0.8);
     }
-    for (let k = 0; k < 8; k++) {
-      const a = face + rnd(-FROST_HALF, FROST_HALF), x = origin.x + Math.sin(a) * r, z = origin.z + Math.cos(a) * r;
-      burst(new THREE.Vector3(x, surfaceY(x, z) + rnd(0.2, 1.6), z), k % 3 ? c : 0xffffff, 3, 1.2, 0.14);
+    for (let k = 0; k < 6; k++) {
+      const a = face + rnd(-FROST_HALF, FROST_HALF), x = origin.x + Math.sin(a) * r, z = origin.z + Math.cos(a) * r, gy = surfaceY(x, z);
+      _drift.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(4);
+      // snow flurrying off the front, and an icy mist rolling low behind it
+      spray('glow', _sp.set(x, gy + rnd(0.2, 1.8), z), k % 3 ? 0xffffff : c, 3, 1.5, 0.08, { gravity: 0.8, life: 2.2, drag: 0.94, flutter: 0.9, drift: _drift, color2: 0xd8f6ff });
+      if (k < 2) spray('smoke', _sp.set(x, gy + 0.3, z), 0xe2f6ff, 1, 0.5, 1.2, { gravity: -0.1, life: 2.4, drag: 0.92, grow: 0.9, drift: _drift.multiplyScalar(0.4), color2: 0xb0e4ff });
     }
     // spikes of ice rise behind the front
     while (nextSpike < r) {
@@ -883,8 +971,8 @@ function iceSpike(at: V3, size: number) {
   const m = new THREE.Mesh(ICE, Math.random() < 0.3 ? iceWhite : iceMat), h = rnd(0.7, 1.4) * size;
   m.rotation.set(rnd(-0.35, 0.35), rnd(0, Math.PI), rnd(-0.35, 0.35));
   m.position.copy(at); m.scale.setScalar(0.001);
-  addProp(m, [], 1.8, p => {
-    const k = Math.max(0.001, p.t < 0.1 ? p.t / 0.1 : p.t > 1.4 ? 1 - (p.t - 1.4) / 0.4 : 1);
+  addProp(m, [], 2.8, p => {
+    const k = Math.max(0.001, p.t < 0.1 ? p.t / 0.1 : p.t > 2.4 ? 1 - (p.t - 2.4) / 0.4 : 1);
     m.scale.set(0.22 * size * k, h * k, 0.22 * size * k);
     m.position.y = at.y + h * 0.4 * k;
   });
@@ -908,6 +996,9 @@ function freeze(e: Enemy) {
   burst(chest(e), 0xffffff, 20, 4, 0.12);
   addProp(g, [mat, edge], hold, p => {
     if (!alive(e)) { p.t = p.life; return; }
+    // a faint cold vapour curls off the crystal while it holds
+    if (Math.random() < 0.12) spray('smoke', g.position, 0xe2f6ff, 1, 0.3, 0.7 * e.scale, { gravity: 0.3, life: 1.4, drag: 0.94, grow: 0.8, jitter: 0.4 * e.scale, color2: 0xb0e4ff });
+    if (Math.random() < 0.2) spray('glow', g.position, 0xffffff, 1, 0.4, 0.07, { gravity: 0.4, life: 0.8, jitter: 0.6 * e.scale, color2: c });
     g.position.set(e.g.position.x, e.g.position.y + 1.05 * e.scale, e.g.position.z);
     g.scale.setScalar(e.scale * Math.min(1, p.t / 0.12 + 0.01));
     mat.uniforms.uOpacity.value = 0.68 + 0.12 * Math.sin(p.t * 9);
@@ -916,6 +1007,9 @@ function freeze(e: Enemy) {
     const at = g.position.clone();
     burst(at, 0xffffff, 40, 6, 0.14); burst(at, c, 30, 5, 0.12);
     debris(at, 8, 7, iceMat, 0.16, ICE);
+    // glittering ice dust and a puff of cold vapour
+    spray('ember', at, 0xffffff, 60, 7, 0.06, { gravity: 9, life: 1.3, drag: 0.96, color2: c });
+    spray('smoke', at, 0xe2f6ff, 4, 1.5, 1, { gravity: -0.3, life: 1.6, drag: 0.92, grow: 1.1, jitter: 0.4, color2: 0xb0e4ff });
     if (alive(e)) { strike('hielo', e, 3, 0.3); sfx.hit({ heavy: false, pan: panOf(e.g.position.x, e.g.position.z), count: 1 }); }
   });
 }
@@ -958,6 +1052,9 @@ function startTierra() {
       spawnMiniArc(base, top, 0xffffff, 0x9fd0ff, { steps: 5, spread: 0.42, radius: 0.04, life: 0.18, fork: true });
     }
     impactLight(crackAt, c, 60, 0.15);
+    // molten sparks spit out of the fresh fissure, and grit sprays up beside it
+    spray('ember', lift(crackAt, 0.1), 0xffd089, 6, 4, 0.08, { gravity: 9, life: 1, drag: 0.96, lift: 1.2, jitter: 0.4, color2: 0xff5a10 });
+    if (Math.random() < 0.5) dust(crackAt, 10, 4);
     let hits = 0;
     for (const e of enemies) {
       if (e.hp <= 0 || hit.has(e)) continue;
@@ -979,6 +1076,8 @@ function startTierra() {
     fang(end, c, 2.6);
     dome(end, c, 4.5, 0.4); groundRing(end, c, 5, 0.5);
     debris(end, 12, 11); dust(end, 60, 8);
+    spray('ember', lift(end, 1), 0xffd089, 140, 13, 0.09, { gravity: 10, life: 1.4, drag: 0.97, color2: 0xff5a10 });
+    spray('glow', lift(end, 1.5), 0xbfe0ff, 40, 6, 0.12, { gravity: 2, life: 0.9, drag: 0.93, color2: 0x7ab0ff });
     impactLight(end, c, 120, 0.4); impactFlash(c, 0.45); slowMo(0.35, 0.18);
     for (const e of near(end.x, end.z, 3.5)) if (!hit.has(e)) strike('tierra', e, 7, 1.4, new THREE.Vector3(e.g.position.x - end.x, 0, e.g.position.z - end.z), 9);
     sfx.taiko(1.3);
@@ -994,9 +1093,19 @@ function crackLine(a: V3, b: V3, c: number) {
   const len = Math.max(0.01, a.distanceTo(b));
   g.position.copy(a).lerp(b, 0.5); g.lookAt(b);
   core.scale.set(0.12, 0.04, len); halo.scale.set(0.6, 0.03, len * 1.1);
-  addProp(g, [coreMat, haloMat], 1.6, p => {
+  // a branching magma fissure burnt into the ground under the line, cooling from white-gold to ember red
+  const scarMat = tagMat(new THREE.MeshBasicMaterial({
+    map: fissureTex, color: 0xffe0a0, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+  }), CLS.fx);
+  const scar = new THREE.Mesh(PLANE_2, scarMat);
+  // the texture's fissure runs along its width: turned a quarter so it follows the crack (the group looks along it)
+  scar.rotation.set(-Math.PI / 2, 0, Math.PI / 2); scar.scale.set(len * 0.6, 0.9, 1);
+  g.add(scar);
+  addProp(g, [coreMat, haloMat, scarMat], 2.6, p => {
     const k = p.t / p.life, flick = 0.8 + 0.2 * Math.sin(p.t * 40 + a.x);
-    coreMat.opacity = (1 - k) * flick; haloMat.opacity = 0.45 * (1 - k) * flick;
+    coreMat.opacity = Math.max(0, 1 - k * 1.6) * flick; haloMat.opacity = 0.45 * (1 - k) * flick;
+    scarMat.color.setRGB(1, 0.88 - 0.5 * k, 0.62 - 0.5 * k);
+    scarMat.opacity = 0.95 * (1 - k * k) * flick;
   });
 }
 

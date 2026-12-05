@@ -7,6 +7,8 @@ import { sam } from './avatar';
 import { enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { burst, dashGhost, dashRing, impactRing } from './fx';
+import { spray } from './particles';
+const _side = new THREE.Vector3();
 import { sparkBurst } from './katana-fx';
 import { collide } from './physics';
 import { panOf, sfx } from './sfx';
@@ -115,9 +117,11 @@ function cutAlong(d: Dance) {
     if (e.state !== 'return') staggerEnemy(e, 0.6);
     e.knock.set(dz, 0, -dx).normalize().multiplyScalar((d.cut % 2 ? 1 : -1) * (e.big ? 1.5 : 4));
     const at = new THREE.Vector3(p.x, p.y + 1.2 * e.scale, p.z);
-    burst(at, COLOR, 16, 5, 0.12);
+    burst(at, COLOR, 12, 5, 0.12);
     burst(at, 0xff3a2a, 8, 3.5, 0.1);
     sparkBurst(at, 10, 5);
+    _side.set(dz, 0, -dx).normalize().multiplyScalar((d.cut % 2 ? 1 : -1) * 5);
+    spray('ember', at, 0xffffff, 22, 6, 0.06, { gravity: 9, life: 0.9, drag: 0.95, drift: _side, color2: COLOR });
     d.hits.add(e);
     hits++; pan += panOf(p.x, p.z);
   }
@@ -144,6 +148,9 @@ function finishingBlow(d: Dance) {
     e.flash = 1;
     burst(at, 0xffffff, doomed.has(e) ? 40 : 26, 6, 0.14);
     burst(at, COLOR, 22, 4, 0.18);
+    // the sheathing blow: a shower of steel sparks and silver motes that hang a moment and drift up
+    spray('ember', at, 0xffffff, doomed.has(e) ? 70 : 40, 8, 0.07, { gravity: 9, life: 1.2, drag: 0.96, color2: COLOR });
+    spray('glow', at, COLOR, 24, 2, 0.12, { gravity: -0.8, life: 1.6, drag: 0.93, flutter: 0.6, jitter: 0.4, color2: 0xffffff });
     impactRing(p, COLOR, doomed.has(e) ? 3.8 : 2.6);
     flare(at, COLOR, { size: doomed.has(e) ? 1.15 : 0.9, life: 0.55 });
     hits++;
@@ -171,6 +178,9 @@ export function updateBladeDance(dt: number) {
   // after-images every half metre of the flash
   d.ghost -= Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
   while (d.ghost <= 0) { d.ghost += 0.55; dashGhost(player.pos, player.face, 0.75); }
+  // a wake of silver motes and grit kicked up by each flash
+  spray('glow', _side.set(player.pos.x, player.pos.y + 0.6 + Math.random(), player.pos.z), COLOR, 2, 0.6, 0.1, { gravity: -0.4, life: 0.9, drag: 0.92, color2: 0xffffff });
+  if (Math.random() < 0.3) spray('smoke', _side.set(player.pos.x, player.pos.y + 0.3, player.pos.z), 0x9a8a70, 1, 0.5, 0.7, { gravity: -0.2, life: 1.1, drag: 0.92, grow: 1.2, color2: 0x655a48 });
   sam.root.position.copy(player.pos);
   sam.root.rotation.y = player.face;
   if (!d.struck && k >= 0.55) { d.struck = true; cutAlong(d); }
