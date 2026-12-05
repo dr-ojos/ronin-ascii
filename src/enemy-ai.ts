@@ -645,6 +645,7 @@ export function updateEnemies(dt: number) {
         phase: en.phase ?? (en.enraged ? 2 : 1),
         dazed: (en.dazedT ?? 0) > 0,
         look: lookYaw,
+        fighting,
         hit
       });
     } else {

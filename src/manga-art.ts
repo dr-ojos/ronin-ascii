@@ -45,6 +45,13 @@ float pixelCls = 0.0;
 varying vec3 vBind;
 uniform vec3 uSkin, uHakama, uTrim, uUnder, uWrap;
 float band(float d, float w) { float a = fwidth(d) + 0.2; return 1.0 - smoothstep(w * 0.5, w * 0.5 + a, abs(d)); }
+float bHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float bNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(bHash(i), bHash(i + vec3(1, 0, 0)), f.x), mix(bHash(i + vec3(0, 1, 0)), bHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(bHash(i + vec3(0, 0, 1)), bHash(i + vec3(1, 0, 1)), f.x), mix(bHash(i + vec3(0, 1, 1)), bHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float bFbm(vec3 p) { return (bNoise(p) * 0.5 + bNoise(p * 2.07 + 5.3) * 0.25 + bNoise(p * 4.13 + 1.9) * 0.125) / 0.875; }
 // seigaiha: overlapping rows of concentric waves, one scale per unit
 float seigaiha(vec2 p) {
   float j0 = floor(p.y * 2.0), v = 0.0, d = 1.0;
@@ -155,7 +162,7 @@ const RONIN_CLOTH = /* glsl */`
 const ONI_PAINT = /* glsl */`
 {
   vec3 b = vBind; float ax = abs(b.x), z = b.z;
-  vec3 col;
+  vec3 col; float skinK = 1.0;
   if (z > 120.0 && ax > 19.0) {
     // bare demon arms: swelling muscles, iron cuffs, black claws
     float bulge = 0.5 + 0.5 * sin(ax * 0.17 - 0.6);
@@ -178,14 +185,31 @@ const ONI_PAINT = /* glsl */`
     } else col *= 1.0 - 0.3 * band(b.x, 1.3);
   } else if (z > 82.0) {
     // tiger-skin loincloth: ochre with brushed black stripes and a rope belt
-    float s = sin(b.x * 0.45 + sin(z * 0.35 + b.y * 0.2) * 1.6 + z * 0.12);
-    col = mix(uUnder, uUnder * 0.15, smoothstep(0.45, 0.6, s));
+    float s = sin(b.x * 0.45 + sin(z * 0.35 + b.y * 0.2) * 1.6 + z * 0.12) + 0.35 * (bNoise(b * 0.5) - 0.5);
+    // a real pelt: tawny with a pale belly wash, the fur combed down in fine strands, ragged stripes
+    float fur = bNoise(b * vec3(0.9, 0.9, 0.12) + 2.0) * 0.6 + bNoise(b * vec3(2.4, 2.4, 0.3)) * 0.4;
+    vec3 pelt = mix(uUnder * vec3(0.78, 0.62, 0.5), mix(uUnder, vec3(0.86, 0.78, 0.62), 0.3), smoothstep(0.3, 0.75, bFbm(b * 0.09)));
+    col = mix(pelt * (0.7 + 0.5 * fur), vec3(0.035, 0.025, 0.02), smoothstep(0.42, 0.62, s));
     col = mix(col, uTrim * 0.8, band(z - 104.0, 2.2));
+    skinK = 0.0;
   } else if (z > 9.0) {
-    float pleat = 0.5 + 0.5 * sin(b.x * 0.7 + b.y * 0.35);
-    col = uHakama * (0.7 + 0.55 * pleat);
+    skinK = 0.0;
+    float pleat = 0.5 + 0.5 * sin(b.x * 0.7 + b.y * 0.35 + 0.6 * bNoise(b * 0.15));
+    col = uHakama * (0.62 + 0.6 * pleat) * (0.92 + 0.16 * bNoise(b * vec3(3.0, 3.0, 0.4)));   // pleats and coarse hemp weave
     col = mix(col, uWrap, step(z, 34.0) * (0.6 + 0.4 * step(0.5, fract(z / 4.0))));
-  } else col = uWrap * 0.6;
+  } else { col = uWrap * 0.6; skinK = 0.0; }
+  // living skin, not paint: flushed and bruised patches, a cooler cast in between, a fine pore grain;
+  // the cloth gets a gentler unevenness of dye and the dust of the road towards the feet
+  float sN = bFbm(b * 0.045), sF = bNoise(b * 0.35), sV = bFbm(b * vec3(0.03, 0.03, 0.11) + 4.0);
+  float lumC = dot(col, vec3(0.3, 0.59, 0.11));
+  vec3 flushed = col * vec3(1.2, 0.95, 0.85) + vec3(0.03, 0.008, 0.0);
+  vec3 dusky = mix(col, vec3(lumC) * vec3(0.9, 0.85, 1.0), 0.35) * 0.74;   // the cooler, duller patches between
+  vec3 skinCol = mix(dusky, flushed, smoothstep(0.25, 0.75, sN)) * (0.86 + 0.28 * sF);
+  skinCol *= 1.0 - 0.28 * smoothstep(0.6, 0.8, sV);                        // dark veins of pooled colour
+  skinCol = mix(skinCol, skinCol * vec3(0.55, 0.45, 0.42), 0.5 * smoothstep(0.55, 0.85, bNoise(b * 0.9 + 7.0)) * smoothstep(0.5, 0.75, sN)); // scars and freckles
+  vec3 clothCol = col * (0.78 + 0.4 * sN) * (0.93 + 0.14 * sF);
+  clothCol = mix(clothCol, clothCol * 0.72 + vec3(0.03, 0.025, 0.02), smoothstep(40.0, 4.0, z) * 0.6);
+  col = mix(clothCol, skinCol, skinK);
   float ao = 1.0 - 0.35 * exp(-pow((ax - 19.0) / 5.0, 2.0) - pow((z - 130.0) / 7.0, 2.0));
   diffuseColor.rgb = col * ao;
 }

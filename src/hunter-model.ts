@@ -166,8 +166,9 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       const fwd = vel.x * Math.sin(yaw) + vel.z * Math.cos(yaw), side = vel.x * Math.cos(yaw) - vel.z * Math.sin(yaw);
       knot.sway(t, dt, fwd, side - turn * 0.5, o.state === 'strike' || o.state === 'windup');
     }
-    // dazed: hunched and swaying (on top of the pose)
+    // dazed: hunched and swaying; struck: the blow rocks the whole body (on top of the pose)
     if (o.dazed) { body.rotation.x += 0.32; body.rotation.z += Math.sin(t * 3.4) * 0.1; }
+    if (o.hit) { body.rotation.x += o.hit.z * o.hit.weight * 0.22; body.rotation.z -= o.hit.x * o.hit.weight * 0.2; }
   }
   function setFlash(f: number) {
     for (const { m, e, i } of flash) {

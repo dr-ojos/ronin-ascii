@@ -95,6 +95,8 @@ export interface EnemyModel {
     phase?: number;
     dazed?: boolean;
     look?: number;
+    /** engaged with the player: stands in a combat stance between moves */
+    fighting?: boolean;
     hit?: EnemyHitPose;
   }): void;
   setFlash(v: number): void;
