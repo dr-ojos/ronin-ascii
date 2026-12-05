@@ -8,6 +8,8 @@ import { scene } from './renderer';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { burst, dashRing, impactRing } from './fx';
+import { spray } from './particles';
+const _wisp = new THREE.Vector3();
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { CLS, markCombatFx, tagMat } from './materials';
@@ -269,8 +271,9 @@ function performCloneHit(c: CloneSlot) {
     if (e.state !== 'return') staggerEnemy(e, e.big ? 0.25 : 0.65);
     if (d > 0.05) e.knock.set(dx / d, 0, dz / d).multiplyScalar(e.big ? 1.6 : 4.2);
     const hitPos = new THREE.Vector3(e.g.position.x, e.g.position.y + 1.15 * e.scale, e.g.position.z);
-    burst(hitPos, COLOR, 16, 5.2, 0.14);
+    burst(hitPos, COLOR, 12, 5.2, 0.14);
     sparkBurst(hitPos, 8, 5);
+    spray('ember', hitPos, 0xeaffff, 18, 6, 0.06, { gravity: 8, life: 0.8, drag: 0.95, color2: COLOR });
     hits++;
   }
   if (hits) {
@@ -291,6 +294,9 @@ export function startSpectralClones() {
   dashRing(origin);
   burst(origin.clone().setY(origin.y + 1.1), COLOR, 70, 7.5, 0.18);
   burst(origin.clone().setY(origin.y + 1.2), 0xffffff, 30, 5.5, 0.14);
+  // a cold spirit mist spills out round the summoner, and ghost-lights rise through it
+  spray('smoke', origin.clone().setY(origin.y + 0.4), 0xbff6ff, 14, 3.5, 1.3, { gravity: -0.2, life: 2.2, drag: 0.92, grow: 1, jitter: 1, color2: 0x6fd8ef });
+  spray('glow', origin.clone().setY(origin.y + 0.8), COLOR, 60, 3, 0.12, { gravity: -1.2, life: 2, drag: 0.95, flutter: 0.8, jitter: 1.6, color2: 0xffffff });
   flare(origin.clone().setY(origin.y + 1.8), COLOR, { size: 1.25, life: 0.6 });
   impactFlash(COLOR, 0.4);
   sfx.dash();
@@ -316,6 +322,7 @@ export function startSpectralClones() {
     c.avatar.root.visible = true;
     dashRing(c.pos);
     burst(c.pos.clone().setY(c.pos.y + 1.0), COLOR, 24, 4.5, 0.15);
+    spray('glow', c.pos.clone().setY(c.pos.y + 0.2), COLOR, 30, 1.5, 0.11, { gravity: -3, life: 1.2, drag: 0.94, lift: 2, jitter: 0.4, color2: 0xffffff });
   });
 }
 
@@ -343,6 +350,9 @@ export function updateSpectralClones(dt: number) {
       c.avatar.root.visible = false;
       burst(c.pos.clone().setY(c.pos.y + 1.1), COLOR, 34, 6.2, 0.16);
       burst(c.pos.clone().setY(c.pos.y + 1.1), 0xffffff, 14, 4.5, 0.12);
+      // the copy comes apart into drifting ghost-lights and mist
+      spray('glow', c.pos.clone().setY(c.pos.y + 1), COLOR, 50, 2, 0.11, { gravity: -1.5, life: 2, drag: 0.94, flutter: 0.9, jitter: 0.6, color2: 0xffffff });
+      spray('smoke', c.pos.clone().setY(c.pos.y + 0.8), 0xbff6ff, 4, 1, 1, { gravity: -0.6, life: 1.6, drag: 0.93, grow: 1, jitter: 0.4, color2: 0x6fd8ef });
       impactRing(c.pos, COLOR, 2.8);
     }
     if (!state.dead) sfx.dash();
@@ -449,7 +459,9 @@ export function updateSpectralClones(dt: number) {
     c.wispT -= dt;
     if (c.wispT <= 0) {
       c.wispT = dashing ? 0.04 : 0.09;
-      burst(new THREE.Vector3(c.pos.x + rnd(-0.25, 0.25), c.pos.y + rnd(0.4, 1.5), c.pos.z + rnd(-0.25, 0.25)), COLOR, dashing ? 4 : 2, 1.4, 0.12);
+      _wisp.set(c.pos.x + rnd(-0.25, 0.25), c.pos.y + rnd(0.4, 1.5), c.pos.z + rnd(-0.25, 0.25));
+      spray('glow', _wisp, COLOR, dashing ? 5 : 3, 0.8, 0.1, { gravity: -1, life: 1.1, drag: 0.93, flutter: 0.6, color2: 0xffffff });
+      if (Math.random() < (dashing ? 0.5 : 0.2)) spray('smoke', _wisp, 0xbff6ff, 1, 0.3, 0.6, { gravity: -0.5, life: 1.1, drag: 0.93, grow: 1, color2: 0x6fd8ef });
     }
 
     c.avatar.update(dt, {

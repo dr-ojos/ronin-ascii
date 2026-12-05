@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { grp, mesh, openCyl } from './samurai';
+import { weather } from './weathering';
 
 export interface OniLook {
   big: boolean;
@@ -120,23 +121,29 @@ const [brocadeTex, brocadeBump] = (() => {
   return [color, bump] as const;
 })();
 
-const bone = new THREE.MeshStandardMaterial({ color: 0xd4c6ad, roughness: 0.48, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.008 });
-const iron = new THREE.MeshPhysicalMaterial({ color: 0x3b4048, metalness: 0.86, roughness: 0.36, roughnessMap: lacquerRough, clearcoat: 0.34, clearcoatRoughness: 0.22, bumpMap: damascusBump, bumpScale: 0.011 });
-const brass = new THREE.MeshPhysicalMaterial({ color: 0xd8b262, metalness: 0.9, roughness: 0.28, roughnessMap: lacquerRough, clearcoat: 0.56, clearcoatRoughness: 0.16, bumpMap: lacquerBump, bumpScale: 0.008 });
-const cord = new THREE.MeshStandardMaterial({ color: 0x9b8768, roughness: 0.92, bumpMap: brocadeBump, bumpScale: 0.006 });
-const recess = new THREE.MeshPhysicalMaterial({ color: 0x0d0b10, roughness: 0.58, metalness: 0.22, clearcoat: 0.25, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.005 });
+const bone = weather(new THREE.MeshStandardMaterial({ color: 0xd8c9ab, roughness: 1, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.008 }), 'bone');
+const iron = weather(new THREE.MeshPhysicalMaterial({ color: 0x40444b, metalness: 0.8, roughness: 1, roughnessMap: lacquerRough, clearcoat: 0.1, clearcoatRoughness: 0.4, bumpMap: damascusBump, bumpScale: 0.011 }), 'metal');
+const brass = weather(new THREE.MeshPhysicalMaterial({ color: 0xc9a258, metalness: 0.88, roughness: 0.8, roughnessMap: lacquerRough, clearcoat: 0.18, clearcoatRoughness: 0.35, bumpMap: lacquerBump, bumpScale: 0.008 }), 'metal', { under: 0xfff0c0, grime: 0.5, mottle: 0.35 });
+const cord = weather(new THREE.MeshStandardMaterial({ color: 0x9b8768, roughness: 0.92, bumpMap: brocadeBump, bumpScale: 0.006 }), 'cloth', { scale: 24 });
+const recess = weather(new THREE.MeshPhysicalMaterial({ color: 0x110e12, roughness: 1, metalness: 0.22, clearcoat: 0.22, clearcoatRoughness: 0.4, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.005 }), 'lacquer', { wear: 0.1, under: 0x5a2418 });
 const stud = new THREE.SphereGeometry(0.009, 6, 4);
 const tessellate = new TessellateModifier(0.013, 5);
 
 const masks = new Map<number, THREE.MeshPhysicalMaterial>();
 const eyes = new Map<number, THREE.MeshBasicMaterial>();
+/** what shows where the lacquer is worn: black under the warm colours (negoro-nuri), a dark wash under the pale ones */
+function undercoat(color: number) {
+  const c = new THREE.Color(color), l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+  return l > 0.55 ? c.multiplyScalar(0.38).getHex() : 0x120c0c;
+}
 export function oniMask(color: number) {
   let material = masks.get(color);
   if (!material) {
-    material = new THREE.MeshPhysicalMaterial({
-      color, clearcoat: 0.82, roughness: 0.38, roughnessMap: lacquerRough, metalness: 0.18, clearcoatRoughness: 0.14,
+    // urushi, not plastic (the roughness map runs ~0.35, so 1 here is a satin ~0.35-0.65): a satin coat that breaks up across the plate, worn through on the rises
+    material = weather(new THREE.MeshPhysicalMaterial({
+      color, clearcoat: 0.3, roughness: 1, roughnessMap: lacquerRough, metalness: 0.12, clearcoatRoughness: 0.34,
       bumpMap: lacquerBump, bumpScale: 0.011
-    });
+    }), 'lacquer', { under: undercoat(color), wear: 0.14 });
     masks.set(color, material);
   }
   return material;
@@ -215,13 +222,13 @@ function inlay(g: THREE.Group, material: THREE.Material, points: [number, number
   mesh(geo, material, g);
 }
 
-const coat = (look: OniLook) => new THREE.MeshStandardMaterial({
+const coat = (look: OniLook) => weather(new THREE.MeshStandardMaterial({
   color: new THREE.Color(look.tint).lerp(new THREE.Color(look.mask), 0.24),
   map: look.big || look.colossal || look.cape ? brocadeTex : undefined,
   bumpMap: look.big || look.colossal || look.cape ? brocadeBump : undefined,
   bumpScale: 0.012,
-  side: THREE.DoubleSide, roughness: 0.82, metalness: look.colossal ? 0.14 : 0.04
-});
+  side: THREE.DoubleSide, roughness: 0.86, metalness: look.colossal ? 0.1 : 0.03
+}), 'cloth');
 
 function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, cloth: THREE.Material, bright: THREE.Material) {
   const g = new THREE.Group(), heavy = look.big && look.weapon === 'bigclub';
@@ -611,14 +618,16 @@ export function oniCostume(look: OniLook) {
     const cloth = coat(look);
     const bright = new THREE.MeshPhysicalMaterial({
       color: lacquer.color.clone().lerp(new THREE.Color(0xcac3af), 0.23),
-      metalness: 0.38, roughness: 0.42, roughnessMap: lacquerRough, clearcoat: 0.54, clearcoatRoughness: 0.2,
+      metalness: 0.3, roughness: 1, roughnessMap: lacquerRough, clearcoat: 0.28, clearcoatRoughness: 0.36,
       bumpMap: lacquerBump, bumpScale: 0.009, side: THREE.DoubleSide
     });
+    weather(bright, 'lacquer', { under: undercoat(look.mask), wear: 0.22, scale: 12 });
     const lames = new THREE.MeshPhysicalMaterial({
       map: scales, bumpMap: scalesBump, bumpScale: 0.026, roughnessMap: scalesRough,
       color: bright.color, side: THREE.DoubleSide,
-      metalness: 0.38, roughness: 0.88, clearcoat: 0.46, clearcoatRoughness: 0.22
+      metalness: 0.3, roughness: 0.9, clearcoat: 0.26, clearcoatRoughness: 0.36
     });
+    weather(lames, 'lacquer', { under: undercoat(look.mask), wear: 0.1, scale: 9, mottle: 0.3 });
     const eyeMat = oniEye(look.eye ?? 0xffd040);
     const { chest, belt, backDrums, backCape } = bodyArmor(look, cloth, bright, lames, eyeMat);
     outfit = {

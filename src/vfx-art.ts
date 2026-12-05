@@ -285,6 +285,262 @@ export function makeTalismanTex(ch: string) {
   });
 }
 
+/** Hot ember sprite: white-gold pinpoint core inside a flickering orange corona with a faint upward streak */
+export const emberTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+  const cx = w / 2, cy = h / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(0.42, 1);
+  const streak = ctx.createRadialGradient(0, 0, 0, 0, 0, 30);
+  streak.addColorStop(0, 'rgba(255,255,255,0.55)');
+  streak.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+  streak.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = streak;
+  ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 20);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.22, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.28)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+});
+
+/** One sakura petal for particle sprites: notched blossom silhouette, blush base and fine veins */
+export const petalSpriteTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-0.5);
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(0, 24);
+    ctx.bezierCurveTo(20, 14, 22, -10, 9, -24);
+    ctx.lineTo(0, -16);
+    ctx.lineTo(-9, -24);
+    ctx.bezierCurveTo(-22, -10, -20, 14, 0, 24);
+    ctx.closePath();
+  };
+  const g = ctx.createLinearGradient(0, 24, 0, -24);
+  g.addColorStop(0, 'rgba(255,200,220,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,1)');
+  g.addColorStop(1, 'rgba(255,240,246,0.95)');
+  path();
+  ctx.fillStyle = g;
+  ctx.shadowColor = 'rgba(255,255,255,0.8)';
+  ctx.shadowBlur = 4;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,170,200,0.55)';
+  ctx.lineWidth = 1;
+  for (const a of [-0.35, 0, 0.35]) {
+    ctx.beginPath(); ctx.moveTo(0, 22); ctx.quadraticCurveTo(a * 18, 0, a * 26, -18); ctx.stroke();
+  }
+});
+
+/** Skin for the sculpted 3D sakura petals: translucent edges, deeper rose heart at the stem, silk veins */
+export const petalSkinTex = makeCanvasTex(128, 128, (ctx, w, h) => {
+  const base = ctx.createLinearGradient(0, h, 0, 0);
+  base.addColorStop(0, 'rgb(255,120,170)');
+  base.addColorStop(0.35, 'rgb(255,210,228)');
+  base.addColorStop(0.8, 'rgb(255,250,252)');
+  base.addColorStop(1, 'rgb(255,226,238)');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(255,140,185,0.5)';
+  ctx.lineWidth = 1.4;
+  for (let i = -4; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(w / 2, h);
+    ctx.quadraticCurveTo(w / 2 + i * 6, h * 0.5, w / 2 + i * 15, 0);
+    ctx.stroke();
+  }
+  // a dew-bright sheen down one side
+  const sheen = ctx.createLinearGradient(0, 0, w, 0);
+  sheen.addColorStop(0.2, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, w, h);
+});
+
+/** Soft, lumpy smoke puff (normal blending: dark ash and soot rising from the flames) */
+export const smokeTex = makeCanvasTex(64, 64, (ctx, w, h) => {
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2, d = i === 0 ? 0 : 9 + (i % 3) * 3;
+    const x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d, r = i === 0 ? 22 : 13 + (i % 2) * 4;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.42)');
+    g.addColorStop(0.6, 'rgba(255,255,255,0.16)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+});
+
+/** Shared ring-and-glyph seal drawing for the elemental ground seals */
+function drawSeal(ctx: CanvasRenderingContext2D, w: number, h: number, kanji: string, petals: (r: number) => void) {
+  const cx = w / 2, cy = h / 2, R = w * 0.46;
+  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(255,255,255,0.9)';
+  ctx.shadowBlur = 10;
+  for (const [r, lw, a] of [[1, 5, 0.95], [0.93, 1.6, 0.6], [0.62, 3, 0.85], [0.57, 1.2, 0.5], [0.2, 2.2, 0.8]] as const) {
+    ctx.globalAlpha = a; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.arc(cx, cy, R * r, 0, Math.PI * 2); ctx.stroke();
+  }
+  // tick marks between the outer rings
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2, long = i % 4 === 0;
+    ctx.globalAlpha = long ? 0.9 : 0.4; ctx.lineWidth = long ? 2.4 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * R * 0.93, cy + Math.sin(a) * R * 0.93);
+    ctx.lineTo(cx + Math.cos(a) * R * (long ? 0.8 : 0.86), cy + Math.sin(a) * R * (long ? 0.8 : 0.86));
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.85;
+  ctx.save(); ctx.translate(cx, cy); petals(R); ctx.restore();
+  ctx.globalAlpha = 0.95;
+  ctx.font = `bold ${Math.round(R * 0.32)}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(kanji, cx, cy + 2);
+  ctx.globalAlpha = 1;
+}
+
+/** Fire seal under Anillo de Brasas: eight flame tongues curling round a 炎 heart */
+export const fireSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '炎', R => {
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 12; i++) {
+    ctx.save();
+    ctx.rotate((i / 12) * Math.PI * 2);
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.08, -R * 0.22);
+    ctx.bezierCurveTo(-R * 0.16, -R * 0.38, R * 0.06, -R * 0.44, -R * 0.02, -R * 0.6);
+    ctx.bezierCurveTo(R * 0.12, -R * 0.46, R * 0.14, -R * 0.32, R * 0.08, -R * 0.22);
+    ctx.stroke();
+    ctx.restore();
+  }
+}));
+
+/** Sakura crest under Tormenta de Pétalos: a five-petal blossom inside a ring of falling petals */
+export const sakuraSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '花', R => {
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 5; i++) {
+    ctx.save();
+    ctx.rotate((i / 5) * Math.PI * 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 0.2);
+    ctx.bezierCurveTo(R * 0.24, -R * 0.26, R * 0.2, -R * 0.52, R * 0.06, -R * 0.58);
+    ctx.lineTo(0, -R * 0.5);
+    ctx.lineTo(-R * 0.06, -R * 0.58);
+    ctx.bezierCurveTo(-R * 0.2, -R * 0.52, -R * 0.24, -R * 0.26, 0, -R * 0.2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (let i = 0; i < 16; i++) {
+    ctx.save();
+    ctx.rotate((i / 16) * Math.PI * 2 + 0.1);
+    ctx.translate(0, -R * 0.75);
+    ctx.rotate(0.6);
+    ctx.beginPath(); ctx.ellipse(0, 0, R * 0.025, R * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}));
+
+/** Tide seal under Marea Lunar: curling Hokusai wave crests round a 潮 heart */
+export const tideSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '潮', R => {
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 10; i++) {
+    ctx.save();
+    ctx.rotate((i / 10) * Math.PI * 2);
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.14, -R * 0.26);
+    ctx.quadraticCurveTo(-R * 0.02, -R * 0.56, R * 0.16, -R * 0.5);
+    ctx.quadraticCurveTo(R * 0.04, -R * 0.44, R * 0.06, -R * 0.36);
+    ctx.stroke();
+    ctx.restore();
+  }
+}));
+
+/** Bell seal under Campana del Templo: rings of sound and eight bronze bells round a 鐘 heart */
+export const bellSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '鐘', R => {
+  ctx.lineWidth = 2;
+  for (const r of [0.3, 0.38, 0.46]) { ctx.beginPath(); ctx.arc(0, 0, R * r, 0, Math.PI * 2); ctx.stroke(); }
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.rotate((i / 8) * Math.PI * 2);
+    ctx.translate(0, -R * 0.7);
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.05, R * 0.06);
+    ctx.quadraticCurveTo(-R * 0.05, -R * 0.06, 0, -R * 0.07);
+    ctx.quadraticCurveTo(R * 0.05, -R * 0.06, R * 0.05, R * 0.06);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}));
+
+/** Hoarfrost: dendritic ice crystals and a crazed glaze, for the frozen ground of Aliento Glacial */
+export const frostTex = (() => {
+  const t = makeCanvasTex(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.shadowColor = 'rgba(255,255,255,0.8)';
+    ctx.shadowBlur = 3;
+    const branch = (x: number, y: number, a: number, len: number, depth: number) => {
+      const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+      ctx.lineWidth = Math.max(0.6, depth * 0.8);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
+      if (depth <= 0) return;
+      for (let k = 1; k <= 3; k++) {
+        const bx = x + Math.cos(a) * len * k / 4, by = y + Math.sin(a) * len * k / 4;
+        branch(bx, by, a + Math.PI / 3, len * 0.32, depth - 1);
+        branch(bx, by, a - Math.PI / 3, len * 0.32, depth - 1);
+      }
+    };
+    for (let i = 0; i < 26; i++) {
+      const x = rnd(0, w), y = rnd(0, h), arms = 6, len = rnd(14, 46), rot = rnd(0, Math.PI);
+      for (let k = 0; k < arms; k++) branch(x, y, rot + (k / arms) * Math.PI * 2, len, 2);
+    }
+    // crazed glaze cracks between the crystals
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 40; i++) {
+      let x = rnd(0, w), y = rnd(0, h);
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let s = 0; s < 5; s++) { x += rnd(-30, 30); y += rnd(-30, 30); ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+})();
+
+/** A glowing magma crack decal: a branching fissure with a hot core, for Grieta del Trueno */
+export const fissureTex = makeCanvasTex(256, 128, (ctx, w, h) => {
+  const draw = (width: number, alpha: number, blur: number) => {
+    ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+    ctx.lineWidth = width;
+    ctx.shadowColor = 'rgba(255,255,255,0.9)';
+    ctx.shadowBlur = blur;
+    let x = 0, y = h / 2;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    const pts: [number, number][] = [];
+    while (x < w) { x += rnd(10, 22); y = h / 2 + rnd(-14, 14); ctx.lineTo(x, y); pts.push([x, y]); }
+    ctx.stroke();
+    for (const [px, py] of pts) {
+      if (Math.random() < 0.5) continue;
+      ctx.lineWidth = width * 0.45;
+      ctx.beginPath(); ctx.moveTo(px, py);
+      ctx.lineTo(px + rnd(-14, 14), py + (Math.random() < 0.5 ? -1 : 1) * rnd(14, 34));
+      ctx.stroke();
+    }
+  };
+  draw(9, 0.35, 18);
+  draw(3, 1, 6);
+});
+
 // ------------------------------------------------------------ cinematic GLSL shader materials
 /** Shared shader time uniform (updated every frame by updateVfxArt) */
 export const vfxTime = { value: 0 };
@@ -666,7 +922,16 @@ export function makeFireRingWallMat(opts: { opacity?: number; seed?: number; cor
 
         float baseFade = smoothstep(0.0, 0.065, y);
         float topFade = smoothstep(1.0, 0.88, y);
-        float mask = clamp((body + wisp) * baseFade * topFade, 0.0, 1.0);
+
+        // Bright sparks spat upward through the curtain (seamless cells round the ring)
+        vec2 sc = vec2(vUv.x * 120.0, y * 8.0 - t * 6.5 + uSeed);
+        vec2 sid = floor(sc); sid.x = mod(sid.x, 120.0);
+        vec2 sf = fract(sc) - 0.5;
+        vec2 so = vec2(hash21(sid + 1.7 + uSeed), hash21(sid + 4.3)) - 0.5;
+        float spark = step(0.84, hash21(sid + uSeed * 0.37)) * smoothstep(0.16, 0.0, length((sf - so * 0.55) * vec2(1.0, 0.42)));
+        spark *= smoothstep(0.3, 0.75, y) * topFade;
+
+        float mask = clamp((body + wisp) * baseFade * topFade + spark, 0.0, 1.0);
         if (mask < 0.01) discard;
 
         // Incandescent ignition ridge where the fire wall meets the ground
@@ -681,6 +946,7 @@ export function makeFireRingWallMat(opts: { opacity?: number; seed?: number; cor
 
         // Subtle high-frequency combustion flicker
         float flicker = 0.90 + 0.16 * sin(t * 26.0 + vUv.x * 25.1327 + uSeed * 3.1);
+        col = mix(col, vec3(2.8, 2.2, 1.2), clamp(spark, 0.0, 1.0));
         float a = clamp(mask * uOpacity, 0.0, 1.0);
         gl_FragColor = vec4(col * flicker * a, a);
       }
@@ -1273,6 +1539,48 @@ export function spawnStormCanopy(center: THREE.Vector3, duration = 1.4, color = 
     disc.scale.setScalar(6 + 22 * (1 - (1 - open) ** 3));
     mat.uniforms.uOpacity.value = 0.72 * Math.min(open, close) * (0.85 + 0.15 * Math.sin(p.t * 28));
   });
+}
+
+/** A glowing elemental seal that burns into the ground round `center` for the whole technique:
+ *  it unfurls, turns slowly and pulses, then fades. `follow` keeps it under a moving point (the hero). */
+export function spawnGroundSeal(center: THREE.Vector3, tex: THREE.Texture, color: THREE.ColorRepresentation,
+  opts: { life?: number; size?: number; spin?: number; opacity?: number; follow?: THREE.Vector3 } = {}) {
+  const life = opts.life ?? 2.5, size = opts.size ?? 6, spin = opts.spin ?? 0.6, peak = opts.opacity ?? 0.75;
+  const mat = tagMat(new THREE.MeshBasicMaterial({
+    map: tex, color, transparent: true, opacity: 0,
+    depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+  }), CLS.fx);
+  const glowMat = tagMat(new THREE.MeshBasicMaterial({
+    map: softGlowTex, color, transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+  }), CLS.fx);
+  const seal = new THREE.Mesh(PLANE, mat), glow = new THREE.Mesh(PLANE, glowMat);
+  seal.rotation.x = glow.rotation.x = -Math.PI / 2;
+  const g = new THREE.Group();
+  g.add(glow, seal);
+  const at = center.clone();
+  addVfxProp(g, [mat, glowMat], life, (p, dt) => {
+    if (opts.follow) at.copy(opts.follow);
+    const gy = surfaceY(at.x, at.z);
+    g.position.set(at.x, gy + 0.07, at.z);
+    const open = Math.min(1, p.t / 0.3), e = 1 - (1 - open) ** 3;
+    const close = Math.min(1, (p.life - p.t) / 0.6);
+    seal.rotation.z += dt * spin;
+    seal.scale.setScalar(size * (0.35 + 0.65 * e));
+    glow.scale.setScalar(size * 1.5 * (0.4 + 0.6 * e));
+    const pulse = 0.82 + 0.18 * Math.sin(p.t * 9);
+    mat.opacity = peak * e * close * pulse;
+    glowMat.opacity = 0.32 * e * close * pulse;
+  });
+}
+
+/** Sheet lightning crawling across the storm canopy: short forked arcs high overhead */
+export function spawnCanopyArc(center: THREE.Vector3, color = 0x9fd0ff) {
+  const a = rnd(0, Math.PI * 2), r = rnd(3, 16), y = center.y + rnd(26, 30);
+  const from = new THREE.Vector3(center.x + Math.cos(a) * r, y, center.z + Math.sin(a) * r);
+  const b = a + rnd(-1.2, 1.2), len = rnd(5, 12);
+  const to = new THREE.Vector3(from.x + Math.cos(b) * len, y + rnd(-2.5, 1), from.z + Math.sin(b) * len);
+  spawnMiniArc(from, to, 0xffffff, color, { steps: 9, spread: 1.6, radius: 0.09, life: rnd(0.18, 0.32), fork: true });
 }
 
 // Persistent fire light for Anillo de Brasas (always in the scene so zero shader recompiles)
@@ -1911,7 +2219,21 @@ export function makePetalVortexMat(opacity = 0.86) {
         vec3 col = mix(rose, blush, clamp(band + silk * 0.3, 0.0, 1.0));
         col = mix(col, white, smoothstep(0.65, 0.98, band));
 
-        float a = clamp(vFade * (0.22 + 0.85 * band) * uOpacity, 0.0, 1.0);
+        // Tiny petals caught in the silk, drifting round with the whirl (seamless cells round the ring)
+        vec2 pc = vec2(vUv.x * 72.0 - t * 4.0, vUv.y * 9.0 - t * 1.3);
+        vec2 pid = floor(pc); pid.x = mod(pid.x, 72.0);
+        vec2 pf = fract(pc) - 0.5;
+        vec2 po = vec2(hash21(pid + 2.3), hash21(pid + 8.1)) - 0.5;
+        float pa = hash21(pid + 5.5) * 6.2832 + t * 3.0;
+        vec2 pq = mat2(cos(pa), -sin(pa), sin(pa), cos(pa)) * (pf - po * 0.5);
+        float fleck = step(0.5, hash21(pid)) * smoothstep(0.17, 0.06, length(pq * vec2(1.0, 1.9)));
+        col = mix(col, mix(blush, white, hash21(pid + 9.0)), fleck);
+
+        // Deep rose shadow between the ribbons so the curtain reads as layered silk, not a flat glow
+        float depth = smoothstep(0.35, 0.0, band) * 0.35;
+        col *= 1.0 - depth;
+
+        float a = clamp(vFade * (0.22 + 0.85 * band + fleck * 0.9) * uOpacity, 0.0, 1.0);
         if (a < 0.01) discard;
         gl_FragColor = vec4(col * 1.3 * a, a);
       }

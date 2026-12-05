@@ -21,6 +21,9 @@ import { HangingCloth, type Capsule } from './cloth';
 import { CLS, tagMat } from './materials';
 import { KatanaAnimation } from './katana-animation';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
+import { WeaponFlame } from './weapon-flame';
+import { rewear, weather } from './weathering';
+import { copyOniPose, emptyPose, mixOniPose, sampleOniAttack } from './oni-motion';
 
 export type { OniLook } from './oni-costume';
 
@@ -1220,13 +1223,20 @@ export function createRealSamurai(gltf: GLTF): Avatar {
 
 // ------------------------------------------------------------ oni warrior
 const oniMats = {
-  fang: new THREE.MeshStandardMaterial({ color: 0xf2ecdc, roughness: 0.4 }),
-  hair: new THREE.MeshStandardMaterial({ color: 0x0c0b0d, roughness: 1 }),
-  club: new THREE.MeshStandardMaterial({ color: 0x2a2a2f, metalness: 0.8, roughness: 0.45 }),
-  stud: new THREE.MeshStandardMaterial({ color: 0x8a8a92, metalness: 0.9, roughness: 0.3 }),
-  rope: new THREE.MeshStandardMaterial({ color: 0x9a8352, roughness: 1 })
+  fang: weather(new THREE.MeshStandardMaterial({ color: 0xece2cc, roughness: 0.5 }), 'bone', { scale: 50 }),
+  hair: weather(new THREE.MeshStandardMaterial({ color: 0x0c0b0d, roughness: 1 }), 'cloth', { scale: 30, grime: 0.2 }),
+  // blackened, pitted iron: half metal so the forge scale and the rust read even without a reflection to show
+  club: weather(new THREE.MeshStandardMaterial({ color: 0x3d3935, metalness: 0.5, roughness: 0.72 }), 'metal', { scale: 22, wear: 0.26, grime: 0.6 }),
+  stud: weather(new THREE.MeshStandardMaterial({ color: 0x8a8a92, metalness: 0.9, roughness: 0.35 }), 'metal', { scale: 30 }),
+  rope: weather(new THREE.MeshStandardMaterial({ color: 0x9a8352, roughness: 1 }), 'cloth', { scale: 18 }),
+  /** the oni's own fittings: old tarnished brass, not the hero's polished gold */
+  gold: weather(new THREE.MeshStandardMaterial({ color: 0xc29a52, metalness: 0.88, roughness: 0.42 }), 'metal', { scale: 30, under: 0xfff0c0, grime: 0.55 })
 };
-const bowMats = { wood: new THREE.MeshStandardMaterial({ color: 0x3a2214, roughness: 0.6 }), string: new THREE.MeshBasicMaterial({ color: 0xd8d0b8 }), steel: new THREE.MeshStandardMaterial({ color: 0xb8bcc8, metalness: 0.9, roughness: 0.25 }) };
+const bowMats = {
+  wood: weather(new THREE.MeshStandardMaterial({ color: 0x3e2516, roughness: 0.7 }), 'wood', { scale: 14 }),
+  string: new THREE.MeshBasicMaterial({ color: 0xd8d0b8 }),
+  steel: weather(new THREE.MeshStandardMaterial({ color: 0xb4b6bc, metalness: 0.9, roughness: 0.3 }), 'metal', { scale: 22, grime: 0.25, wear: 0.3, under: 0xe8e8e8 })
+};
 
 export function oniScythe() {
   const g = new THREE.Group(), profile = new THREE.Shape();
@@ -1259,6 +1269,18 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   const { root, B, P, side, attach, act, mixer } = rig;
   const head = P('Head'), top = P('HeadTop_End'), hips = P('Hips'), neck = P('Neck');
   const rHand = P('RightHand'), rArm = P('RightArm'), lArm = P('LeftArm');
+  // ---- hands that hold: the palm's centre (between the knuckles and the thumb pad, as the samurai's grip), the
+  // fist's tunnel (index → pinky) and the finger curls. The weapons sit in the palm instead of at the wrist bone.
+  const palmOf = (pre: 'Left' | 'Right') => P(`${pre}HandMiddle1`).lerp(P(`${pre}HandRing1`), 0.35).lerp(P(`${pre}HandThumb2`), 0.28);
+  const rPalmShift = palmOf('Right').sub(rHand);
+  /** the point of the weapon (its own space) the left hand takes for two-handed blows, and the weapon's long axis */
+  let weaponObj: THREE.Object3D | null = null, leftGrip: THREE.Vector3 | null = null;
+  const weaponAxis = new V(0, 0, 1);
+  const gripRight = (obj: THREE.Object3D, left: THREE.Vector3 | null, axis: THREE.Vector3) => {
+    obj.position.add(rPalmShift);
+    attach('RightHand', obj);
+    weaponObj = obj; leftGrip = left; weaponAxis.copy(axis);
+  };
   const sw = Math.abs(lArm.x - rArm.x) / 2;
 
   // demon skin on the arms and chest, a tiger-skin loincloth, hakama in the oni's own colour
@@ -1275,6 +1297,51 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
 
   if (backDrums) chest.add(backDrums);
   if (backCape) chest.add(backCape);
+  // the back banners hang as real cloth (cloth.ts, as the ronin's robe): each rigid panel of the costume is
+  // swapped for a sheet of the same shape and material, pinned along its top edge, swinging with the body,
+  // trailing in turns and pushed aside by the legs and the armoured torso
+  const capeCloths: HangingCloth[] = [];
+  if (backCape) {
+    const strips = backCape.children.filter(o => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
+    for (const strip of strips) {
+      const geo = strip.geometry as THREE.BufferGeometry;
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox!, w = bb.max.x - bb.min.x, len = bb.max.y - bb.min.y;
+      strip.updateMatrix();
+      const m = strip.matrix.clone(), COLS = 4, ROWS = 6;
+      const mat = rewear((strip.material as THREE.Material).clone());
+      mat.side = THREE.DoubleSide; mat.userData.glyphRest = true;
+      const cloth = new HangingCloth({
+        cols: COLS, rows: ROWS, closed: false, material: mat, gravity: 9, drape: 7, drapeMoving: 2.5, drag: 2,
+        rest: (i, j, out) => {
+          const u = i / (COLS - 1) - 0.5, k = j / ROWS;
+          const half = w * 0.5 * (1 + 0.28 * Math.sin(Math.PI * k * 0.8)) * (1 - 0.12 * k);
+          // the tip is cut in a shallow V, as the panel's shape
+          const y = -len * k + len * 0.14 * Math.pow(k, 4) * (1 - Math.abs(u) * 2);
+          return out.set(u * 2 * half, y, 0).applyMatrix4(m);
+        }
+      });
+      cloth.mesh.name = 'cape-cloth';
+      backCape.add(cloth.mesh);
+      backCape.remove(strip);
+      capeCloths.push(cloth);
+    }
+  }
+  const capeCaps = {
+    lThigh: { a: new V(), b: new V(), r: 0.14 }, rThigh: { a: new V(), b: new V(), r: 0.14 },
+    lShin: { a: new V(), b: new V(), r: 0.12 }, rShin: { a: new V(), b: new V(), r: 0.12 },
+    torso: { a: new V(), b: new V(), r: 0.25 }
+  } satisfies Record<string, Capsule>;
+  const capeCapList = Object.values(capeCaps), capeR = capeCapList.map(c => c.r);
+  function simulateCape(dt: number, moving: number) {
+    if (!capeCloths.length) return;
+    const sc = root.scale.x || 1, wp = (n: string, out: THREE.Vector3) => B[n].getWorldPosition(out);
+    wp('LeftUpLeg', capeCaps.lThigh.a); wp('LeftLeg', capeCaps.lThigh.b); wp('RightUpLeg', capeCaps.rThigh.a); wp('RightLeg', capeCaps.rThigh.b);
+    wp('LeftLeg', capeCaps.lShin.a); wp('LeftFoot', capeCaps.lShin.b); wp('RightLeg', capeCaps.rShin.a); wp('RightFoot', capeCaps.rShin.b);
+    wp('Hips', capeCaps.torso.a); wp('Neck', capeCaps.torso.b);
+    capeCapList.forEach((c, i) => { c.r = capeR[i] * sc; });
+    for (const c of capeCloths) c.update(dt, moving, capeCapList, root.position.y + 0.03 * sc);
+  }
   chest.scale.set(sw / 0.2, 1, Math.max(0.96, sw / 0.2));
   chest.position.set(neck.x, neck.y - 0.04, neck.z);
   attach('Spine2', chest);
@@ -1282,18 +1349,13 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   belt.position.set(hips.x, hips.y + 0.03, hips.z);
   attach('Hips', belt);
 
-  // glowing weapon slash aura for major & colossal bosses (flares on windup & strike)
-  let weaponGlow: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
-  const makeWeaponGlow = (parent: THREE.Object3D, len: number, y: number, z: number, rotX = 0) => {
+  // a particle flame licking along the weapon of major & colossal bosses (blazes on windup & strike)
+  let weaponFlame: WeaponFlame | null = null;
+  const makeWeaponGlow = (parent: THREE.Object3D, len: number, y: number, z: number, rotX = 0, radius = 0) => {
     if (!look.big && !look.colossal) return;
-    const mat = new THREE.MeshBasicMaterial({
-      color: look.eye ?? 0xffb84d, transparent: true, opacity: 0,
-      depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
-    });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(look.colossal ? 0.24 : 0.16, len), mat);
-    m.position.set(0, y, z); m.rotation.x = rotX;
-    parent.add(m);
-    weaponGlow = m;
+    const dir = new V(0, Math.cos(rotX), Math.sin(rotX)).multiplyScalar(len / 2), mid = new V(0, y, z);
+    weaponFlame = new WeaponFlame(parent, mid.clone().sub(dir), mid.clone().add(dir), look.eye ?? 0xffb84d,
+      look.colossal ? 640 : 420, look.colossal ? 1000 : 650, radius);
   };
 
   if (look.weapon === 'club' || look.weapon === 'bigclub') {
@@ -1312,10 +1374,10 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
         glowBand.rotation.x = Math.PI / 2;
       }
     }
-    makeWeaponGlow(club, 0.88, 0.55, 0);
+    makeWeaponGlow(club, 0.88, 0.55, 0, 0, 0.07);
     club.rotation.x = Math.PI / 2; // points forward from the fist
     club.position.set(rHand.x - side * 0.05, rHand.y - 0.02, rHand.z - 0.12);
-    attach('RightHand', club);
+    gripRight(club, new V(0, -0.02, 0), new V(0, 1, 0));
   } else if (look.weapon === 'spear') {
     // yari: a long shaft with a steel blade, held forward
     const yari = new THREE.Group();
@@ -1330,11 +1392,11 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
     yari.rotation.x = Math.PI / 2;
     yari.position.set(rHand.x - side * 0.03, rHand.y, rHand.z);
-    attach('RightHand', yari);
+    gripRight(yari, new V(0, 0.42, 0), new V(0, 1, 0));
   } else if (look.weapon === 'sword') {
     const sword = new THREE.Group();
     mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.29, 8), oniMats.hair, sword).rotation.x = Math.PI / 2;
-    mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8), look.neonTrim !== undefined ? oniMats.hair : MAT.gold, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
+    mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8), look.neonTrim !== undefined ? oniMats.hair : oniMats.gold, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
     mesh(bladeGeometry(), look.neonTrim !== undefined ? oniMats.club : MAT.steel, sword);
     if (big) sword.scale.set(look.colossal ? 2.05 : 1.6, look.colossal ? 2.05 : 1.6, look.colossal ? 2.25 : 1.7);
     if (look.colossal) {
@@ -1349,11 +1411,11 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
     makeWeaponGlow(sword, 1.05, 0.02, 0.68, Math.PI / 2);
     sword.position.copy(rHand);
-    attach('RightHand', sword);
+    gripRight(sword, new V(0, 0, -0.11), new V(0, 0, 1));
   } else if (look.weapon === 'staff') {
     const staff = new THREE.Group();
     mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.65, 8), bowMats.wood, staff, 0, 0, 0.22).rotation.x = Math.PI / 2;
-    mesh(new THREE.TorusGeometry(0.095, 0.015, 6, 16), MAT.gold, staff, 0, 0, 1.08).rotation.y = Math.PI / 2;
+    mesh(new THREE.TorusGeometry(0.095, 0.015, 6, 16), oniMats.gold, staff, 0, 0, 1.08).rotation.y = Math.PI / 2;
     mesh(new THREE.OctahedronGeometry(0.075), mEye, staff, 0, 0, 1.08);
     if (look.colossal) {
       staff.scale.set(1.45, 1.45, 1.45);
@@ -1361,7 +1423,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
       makeWeaponGlow(staff, 0.95, 0, 1.08, Math.PI / 2);
     }
     staff.position.copy(rHand);
-    attach('RightHand', staff);
+    gripRight(staff, new V(0, 0, 0.4), new V(0, 0, 1));
   } else if (look.weapon === 'scythe') {
     const scythe = oniScythe();
     if (look.colossal) {
@@ -1372,16 +1434,16 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     makeWeaponGlow(scythe, 0.95, 1.32, 0);
     scythe.position.copy(rHand);
     scythe.rotation.x = Math.PI / 2;
-    attach('RightHand', scythe);
+    gripRight(scythe, new V(0, 0.42, 0), new V(0, 1, 0));
   } else if (look.weapon === 'drum') {
     const drum = oniDrum(mMask);
     drum.position.set(hips.x, hips.y + 0.12, hips.z + 0.34);
     attach('Spine', drum);
     const stick = new THREE.Group();
     mesh(new THREE.CylinderGeometry(0.027, 0.019, 0.63, 9), bowMats.wood, stick, 0, 0, 0.20).rotation.x = Math.PI / 2;
-    mesh(new THREE.SphereGeometry(0.065, 8, 6), MAT.gold, stick, 0, 0, 0.52);
+    mesh(new THREE.SphereGeometry(0.065, 8, 6), oniMats.gold, stick, 0, 0, 0.52);
     stick.position.copy(rHand);
-    attach('RightHand', stick);
+    gripRight(stick, null, new V(0, 0, 1));
   } else {
     // yumi: a tall asymmetric bow in the left hand, and a quiver on the back
     const lHand = P('LeftHand'), yumi = oniYumi();
@@ -1400,7 +1462,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     plate.rotation.x = Math.PI / 2;
     plate.scale.z = 1.1;
     mesh(new THREE.CircleGeometry(0.29, 8), MAT.iron, shield, 0, 0, 0.04).scale.y = 1.1;
-    mesh(new THREE.SphereGeometry(0.085, 12, 8), MAT.gold, shield, 0, 0, 0.046).scale.z = 0.6;
+    mesh(new THREE.SphereGeometry(0.085, 12, 8), oniMats.gold, shield, 0, 0, 0.046).scale.z = 0.6;
     shield.position.set(forearm.x, forearm.y, forearm.z + 0.16);
     attach('LeftForeArm', shield);
   }
@@ -1408,6 +1470,54 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 28), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring);
   finish(rig);
+  // the weapons are all built pointing ahead (+z) in bind pose: remember that direction in the hand's own frame
+  const bladeLocal = new V(0, 0, 1).applyQuaternion(B.RightHand.getWorldQuaternion(new Q()).invert());
+  const bladeCur = new V(), bladeWant = new V(), handQ = new Q();
+  root.updateMatrixWorld(true);
+  const fingerCurl = (pre: 'Left' | 'Right') => {
+    const flex = new V(0, 0, 1), oppose = new V(0, pre === 'Left' ? 1 : -1, 0);
+    const out: { joint: THREE.Object3D; closed: THREE.Quaternion }[] = [];
+    for (const digit of ['Index', 'Middle', 'Ring', 'Pinky']) [1.05, 1.15, 0.72].forEach((a, i) => {
+      const joint = B[`${pre}Hand${digit}${i + 1}`];
+      if (joint) out.push({ joint, closed: joint.quaternion.clone().multiply(new Q().setFromAxisAngle(flex, a)) });
+    });
+    [0.72, 0.38].forEach((a, i) => {
+      const joint = B[`${pre}HandThumb${i + 1}`];
+      if (joint) out.push({ joint, closed: joint.quaternion.clone().multiply(new Q().setFromAxisAngle(oppose, a)) });
+    });
+    return out;
+  };
+  const rightFingers = fingerCurl('Right'), leftFingers = fingerCurl('Left');
+  const closeHand = (fingers: ReturnType<typeof fingerCurl>, w: number) => {
+    if (w <= 0.001) return;
+    for (const { joint, closed } of fingers) joint.quaternion.slerp(closed, Math.min(1, w));
+  };
+  // the left fist, in the left hand's own frame: where its palm is and which way its tunnel runs
+  const lHandQi = B.LeftHand.getWorldQuaternion(new Q()).invert();
+  const lPalmLocal = B.LeftHand.worldToLocal(palmOf('Left'));
+  const lTunnelLocal = P('LeftHandIndex1').sub(P('LeftHandPinky1')).normalize().applyQuaternion(lHandQi);
+  const lTunnel = new V(), axisW = new V(), gripPt = new V(), palmW = new V(), keyL = new V();
+  let gripW = 0;
+  const twoHanded = ['sword', 'club', 'bigclub', 'spear', 'staff', 'scythe'].includes(look.weapon ?? '') && !look.shield;
+  /** the left hand takes the weapon at its grip: reach, turn the fist along the shaft, then correct for the palm */
+  function gripLeft(w: number, poleV: THREE.Vector3) {
+    const wo = weaponObj;
+    if (!wo || !leftGrip) return;
+    wo.updateWorldMatrix(true, false);
+    gripPt.copy(leftGrip).applyMatrix4(wo.matrixWorld);
+    axisW.copy(weaponAxis).transformDirection(wo.matrixWorld);
+    tgt.copy(keyL).lerp(gripPt, gripW);
+    for (let pass = 0; pass < 2; pass++) {
+      ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, poleV, w);
+      lTunnel.copy(lTunnelLocal).applyQuaternion(B.LeftHand.getWorldQuaternion(handQ));
+      rotateBoneTo(B.LeftHand, lTunnel.clone(), lTunnel.clone().lerp(axisW, gripW * w).normalize());
+      // the IK places the wrist: shift the target by how far the palm still is from the grip
+      B.LeftHand.updateWorldMatrix(true, false);
+      palmW.copy(lPalmLocal).applyMatrix4(B.LeftHand.matrixWorld);
+      tgt.addScaledVector(palmW.sub(gripPt), -gripW);
+    }
+  }
+
   ring.castShadow = false;
 
   const flashMats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
@@ -1416,7 +1526,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     if (!part.isMesh || !('emissive' in part.material) || part.material === MAT.iron || part.material === MAT.hakama) return;
     let material = flashMats.get(part.material);
     if (!material) {
-      material = part.material.clone();
+      material = rewear(part.material.clone());
       flashMats.set(part.material, material);
     }
     part.material = material;
@@ -1428,28 +1538,130 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   let lastStyle: NonNullable<Parameters<EnemyModel['update']>[1]['style']> = 'overhead';
   const baseBodyY = rig.body.position.y;
   const hitFootR = new V(), hitFootL = new V(), hitFootQR = new Q(), hitFootQL = new Q(), hitFootParent = new Q();
-  act.Walk && (act.Walk.time = Math.random() * 2);
-  act.Run && (act.Run.time = Math.random() * 2);
-  mixer.update(0);  // show the idle pose from the first visible frame
-  const easeOut = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 3;
   const smooth = (cur: number, dst: number, rate: number, dt: number) => cur + (dst - cur) * (1 - Math.exp(-dt * rate));
+  const angWrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  // ---- locomotion, as the samurai's: Idle / Walk / Run blended by how fast the oni really moves over the
+  // ground, and the legs driven by the distance covered (not by the clock) so the feet don't skate. Walk and
+  // run are phase-aligned (same foot forward) so they cross-fade without scissoring. On top: a lean into
+  // speeding up / braking, a bank into curves, small steps when turning on the spot and a soft heading lag.
+  const WALK_STRIDE = 1.45, RUN_STRIDE = 2.75, WALK_OFF = 0.783, RUN_OFF = 0.75;
+  for (const n of ['Walk', 'Run'] as const) if (act[n]) act[n].timeScale = 0;
+  const loco = { init: false, px: 0, pz: 0, yaw: 0, lag: 0, spd: 0, acc: 0, turn: 0, phase: Math.random(), lean: 0, bank: 0, step: 0 };
+  function locomotion(dt: number, gate: number, attacking: number) {
+    const dts = Math.max(dt, 1e-4), sc = root.scale.x || 1;
+    if (!loco.init) { loco.init = true; loco.px = root.position.x; loco.pz = root.position.z; loco.yaw = root.rotation.y; }
+    // speed (in the oni's own units, so a giant takes giant strides), acceleration and turn rate
+    let raw = Math.hypot(root.position.x - loco.px, root.position.z - loco.pz) / dts / sc;
+    if (raw > 25) raw = loco.spd;                                   // spawn / teleport / skipped frames
+    loco.px = root.position.x; loco.pz = root.position.z;
+    raw *= gate;                                                   // a knock-back slide is not a walk
+    const prev = loco.spd;
+    loco.spd += (raw - loco.spd) * (1 - Math.exp(-dt * 10));
+    loco.acc += ((loco.spd - prev) / dts - loco.acc) * (1 - Math.exp(-dt * 6));
+    const dyaw = angWrap(root.rotation.y - loco.yaw); loco.yaw = root.rotation.y;
+    loco.turn += (Math.abs(dyaw) > 1.5 ? 0 : dyaw / dts - loco.turn) * (1 - Math.exp(-dt * 10));
+    loco.lag = angWrap(loco.lag + (Math.abs(dyaw) > 1.5 ? 0 : dyaw)) * Math.exp(-dt * (attacking > 0.3 ? 24 : 12));
+
+    const v = loco.spd, ss = (x: number) => x * x * (3 - 2 * x);
+    let idleW = 1 - ss(clamp((v - 0.12) / 0.9, 0, 1));
+    const runW = ss(clamp((v - 2.2) / 2.2, 0, 1));
+    const stepT = clamp((Math.abs(loco.turn) - 1.0) / 3, 0, 1) * (1 - clamp(v / 1.2, 0, 1)) * gate;
+    loco.step += (stepT - loco.step) * (1 - Math.exp(-dt * 10));
+    idleW *= 1 - loco.step * 0.75;
+    act.Idle?.setEffectiveWeight(idleW);
+    act.Walk?.setEffectiveWeight(act.Walk ? (1 - idleW) * (1 - runW) : 0);
+    act.Run?.setEffectiveWeight(act.Walk ? (1 - idleW) * runW : 1 - idleW);
+    const stride = WALK_STRIDE + (RUN_STRIDE - WALK_STRIDE) * runW;
+    const cps = Math.max(Math.min(v / stride, 2.6), loco.step * 1.5);
+    loco.phase = (loco.phase + cps * dt) % 1;
+    if (act.Walk) act.Walk.time = ((loco.phase + WALK_OFF) % 1) * act.Walk.getClip().duration;
+    if (act.Run) act.Run.time = ((loco.phase + RUN_OFF) % 1) * act.Run.getClip().duration;
+    const leanT = clamp(loco.acc * 0.02, -0.14, 0.18) + runW * 0.05;
+    loco.lean += (leanT - loco.lean) * (1 - Math.exp(-dt * 7));
+    const bankT = clamp(-loco.turn * Math.max(v, 1.2) * 0.02, -0.22, 0.22) * (1 - attacking);
+    loco.bank += (bankT - loco.bank) * (1 - Math.exp(-dt * 8));
+    return { idleW, runW, move: 1 - idleW };
+  }
+
+  // ---- the attack timeline (oni-motion.ts): u runs 0 → 0.5 over the wind-up, 0.5 → 0.75 over the
+  // strike and 0.75 → 1 over a recovery the oni plays on its own after the blow
+  let atkU = 1, atkW = 0, atkFrom = 1, wasWant = 0;
+  const pose = emptyPose(), keyPose = emptyPose(), fromPose = emptyPose();
+  const RECOVER_T = 0.45;
+
+  // ---- combat footwork. In a fight the oni stands in a real stance instead of the idle clip's feet: wide base,
+  // the lead (left) foot ahead and the rear foot back and turned out, knees bent, hips low and bladed. The soles
+  // stay planted; when the oni drifts or turns, the foot that is furthest from its place takes a short step
+  // (one foot at a time, lifting on the way). On a blow the lead foot steps in and back out (pose.step).
+  const STANCE = [
+    { x: side * 0.17, z: 0.25, yaw: side * 0.12 },      // lead (left) foot
+    { x: -side * 0.2, z: -0.25, yaw: -side * 0.62 },    // rear (right) foot, turned out
+  ];
+  const feet = (['Left', 'Right'] as const).map((n, i) => ({
+    up: B[`${n}UpLeg`], lo: B[`${n}Leg`], foot: B[`${n}Foot`], restY: P(`${n}Foot`).y,
+    restQ: B[`${n}Foot`].getWorldQuaternion(new Q()), yawQ: new Q().setFromAxisAngle(UP, STANCE[i].yaw),
+    pos: new V(), from: new V(), want: new V(), t: 1, on: false
+  }));
+  const footQ = new Q(), fwd = new V(), outward = new V(), kneePole = new V();
+  const STEP_T = 0.2;
+  function plantFeet(dt: number, w: number, step: number, lift: number) {
+    const sc = root.scale.x || 1;
+    if (w < 0.01) {
+      // out of the fight the gait owns the legs: keep tracking where its feet are, to engage from there
+      for (const f of feet) { f.foot.getWorldPosition(f.pos); f.t = 1; f.on = false; }
+      return;
+    }
+    root.getWorldQuaternion(footQ);
+    fwd.set(0, 0, 1).applyQuaternion(footQ);
+    outward.set(side, 0, 0).applyQuaternion(footQ);
+    const gy = root.position.y;
+    for (const [i, f] of feet.entries()) {
+      f.want.set(STANCE[i].x, 0, STANCE[i].z).multiplyScalar(sc).applyQuaternion(footQ).add(root.position);
+      f.want.y = gy + f.restY * sc;
+      if (!f.on) { f.pos.y = f.want.y; f.on = true; }
+    }
+    // the foot furthest from its place steps, unless the other one is already in the air
+    if (feet.every(f => f.t >= 1)) {
+      let worst = -1, err = 0.13 * sc;
+      for (const [i, f] of feet.entries()) { const d = Math.hypot(f.pos.x - f.want.x, f.pos.z - f.want.z); if (d > err) { err = d; worst = i; } }
+      if (worst >= 0) { const f = feet[worst]; f.from.copy(f.pos); f.t = 0; }
+    }
+    for (const [i, f] of feet.entries()) {
+      if (f.t < 1) {
+        f.t = Math.min(1, f.t + dt / STEP_T);
+        const e = f.t * f.t * (3 - 2 * f.t);
+        f.pos.lerpVectors(f.from, f.want, e);
+        f.pos.y = f.want.y + Math.sin(Math.PI * f.t) * 0.07 * sc;
+      } else f.pos.y = f.want.y;
+      tgt.copy(f.pos);
+      if (i === 0) {
+        tgt.addScaledVector(fwd, step * 0.26 * sc).addScaledVector(outward, step * 0.03 * sc);
+        tgt.y += lift * sc;
+      }
+      // knees track over the toes
+      kneePole.set(0, 0, 1).applyQuaternion(f.yawQ).applyQuaternion(footQ).addScaledVector(outward, i === 0 ? 0.25 : -0.35);
+      ik2(f.up, f.lo, f.foot, tgt, kneePole, w);
+      f.foot.parent!.getWorldQuaternion(hitFootParent).invert();
+      f.foot.quaternion.slerp(hitFootParent.multiply(footQ.clone().multiply(f.yawQ).multiply(f.restQ)), w);
+      f.foot.updateMatrixWorld(true);
+    }
+  }
+  let stanceW = 0;
+
+  mixer.update(0);  // show the idle pose from the first visible frame
   function update(dt: number, s: Parameters<EnemyModel['update']>[1]) {
     animT += dt;
     const phase = s.phase ?? 1, dazed = !!s.dazed;
-    const moveAmt = dazed ? 0 : clamp(s.moving, 0, 1) * (1 - Math.min(0.7, (s.hit?.weight ?? 0) * 0.65));
-    // 3-way realistic locomotion blend: Idle -> Walk (menacing stride) -> Run (sprint/charge)
-    const walkGate = act.Walk ? clamp(s.speed / 3.4, 0, 1) : 1;
-    const runW = moveAmt * clamp((s.speed - 2.3) / 2.2, 0, 1);
-    const walkW = act.Walk ? moveAmt * (1 - runW) : 0;
-    const idleW = clamp(1 - walkW - runW, 0, 1);
-    act.Idle?.setEffectiveWeight(idleW);
-    act.Walk?.setEffectiveWeight(walkW);
-    act.Run?.setEffectiveWeight(act.Walk ? runW : moveAmt);
-    const strideScale = look.colossal ? 5.8 : big ? 4.9 : 4.2;
-    if (act.Walk) act.Walk.timeScale = Math.max(0.65, s.speed / (strideScale * 0.68)) * (0.7 + 0.3 * walkGate);
-    if (act.Run) act.Run.timeScale = s.speed / strideScale;
+    const gate = dazed ? 0 : 1 - Math.min(0.85, (s.hit?.weight ?? 0) * 0.9);
+    const L = locomotion(dt, gate, atkW);
+    const moveAmt = L.move, runW = L.runW;
     mixer.update(dt);
+    // fists: the clip leaves the fingers open; close them on what each hand holds
+    closeHand(rightFingers, look.weapon === 'bow' ? 0.55 : 1);
+    closeHand(leftFingers, look.weapon === 'bow' ? 1 : look.shield ? 0.85 : gripW);
     rig.body.position.x = 0;
+    rig.body.rotation.set(0, -loco.lag, loco.bank);
     root.updateMatrixWorld(true);
 
     const want = dazed ? 0 : (s.state === 'windup' ? 1 : (s.state === 'strike' ? 2 : 0));
@@ -1458,6 +1670,21 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     const prog = clamp(s.progress ?? 0.5, 0, 1);
     windW = smooth(windW, want === 1 ? 1 : 0, want === 1 ? 9.5 : 15, dt);
     strikeW = smooth(strikeW, want === 2 ? 1 : 0, want === 2 ? 24 : 7.5, dt);
+
+    // advance the attack timeline; a new wind-up cross-fades from wherever the last blow left the body
+    if (want === 1 && (wasWant !== 1 || atkU >= 0.5)) {
+      if (wasWant !== 1) { copyOniPose(pose, fromPose); atkFrom = 0; }
+      atkU = 0;
+    }
+    if (want === 1) atkU = Math.max(atkU, Math.min(0.5 * prog, atkU + dt * 2.2));
+    else if (want === 2) {
+      if (atkU < 0.5) atkU = Math.max(atkU, 0.47);
+      atkU = Math.max(atkU, Math.min(0.5 + 0.25 * prog, atkU + dt * 1.7));
+    } else if (atkU >= 0.5 && atkU < 1) atkU = Math.min(1, Math.max(atkU, 0.75) + dt * 0.25 / RECOVER_T);
+    wasWant = want;
+    const attacking = want > 0 || (atkU >= 0.5 && atkU < 1);
+    atkW = smooth(atkW, attacking && !dazed ? 1 : 0, attacking ? 12 : 5, dt);
+    atkFrom = Math.min(1, atkFrom + dt / 0.14);
     dazeW = smooth(dazeW, dazed ? 1 : 0, 8, dt);
     flinchW = smooth(flinchW, 0, 14, dt);
     lookSm = smooth(lookSm, clamp(s.look ?? 0, -0.75, 0.75), 7.5, dt);
@@ -1465,17 +1692,17 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     // full 360° fluid whirlwind spin on spin strikes
     if (want === 2 && style === 'spin') spinAng = smooth(spinAng, TAU, 13.5, dt);
     else if (spinAng > 0.01 || (want === 1 && style === 'spin')) {
+      if (spinAng > Math.PI) spinAng -= TAU;   // a full turn is back where it began: don't unwind it
       spinAng = want === 1 && style === 'spin' ? smooth(spinAng, -0.58, 8.5, dt) : smooth(spinAng, 0, 10, dt);
     }
 
     // Center-of-mass biomechanics: hip sink on anticipation/impact + organic idle weight shift
-    const wantHipDrop = dazed
-      ? -0.14
-      : style === 'charge'
-        ? -0.14 * windW - 0.16 * strikeW
-        : -0.075 * windW - 0.12 * strikeW;
-    hipDropSm = smooth(hipDropSm, wantHipDrop, 12, dt);
-    const weightShift = (1 - moveAmt) * (1 - Math.max(windW, strikeW)) * Math.sin(animT * 1.15);
+    sampleOniAttack(style, atkU, keyPose);
+    if (atkFrom < 1) mixOniPose(fromPose, keyPose, atkFrom * atkFrom * (3 - 2 * atkFrom), pose); else copyOniPose(keyPose, pose);
+    stanceW = smooth(stanceW, s.fighting && !dazed ? 1 - clamp((loco.spd - 0.5) / 1.0, 0, 1) : 0, 6, dt);
+    const wantHipDrop = dazed ? -0.14 : pose.drop * atkW - 0.1 * stanceW;
+    hipDropSm = smooth(hipDropSm, wantHipDrop, 20, dt);
+    const weightShift = (1 - moveAmt) * (1 - atkW) * Math.sin(animT * 1.15);
     rig.body.position.y = baseBodyY + hipDropSm;
 
     root.getWorldQuaternion(bq);
@@ -1497,6 +1724,15 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
       rotateBoneWorld(B.Spine, axisZ, -weightShift * 0.045 + legacyFlinch * 0.12 * flinchDir);
     }
     if (B.Spine2) rotateBoneWorld(B.Spine2, axisX, -breath * 0.45 - legacyFlinch * 0.12);
+    // weight in the stride and the lean of speeding up / braking, as the samurai: the hips roll over the planted
+    // leg, the chest counter-twists, the head stays level
+    {
+      const gw = moveAmt * (1 - 0.55 * runW) * (1 - 0.7 * atkW) * (1 - dazeW), ph = TAU * loco.phase;
+      const roll = Math.sin(ph) * 0.035 * gw;
+      if (Math.abs(roll) > 1e-4) { rotateBoneWorld(B.Hips, axisZ, roll); rotateBoneWorld(B.Spine2, axisZ, -roll * 0.6); }
+      if (B.Spine1 && gw > 0.01) rotateBoneWorld(B.Spine1, axisY, -Math.sin(ph) * 0.08 * gw);
+      if (Math.abs(loco.lean) > 1e-3) { rotateBoneWorld(B.Spine, axisX, loco.lean * (1 - atkW)); rotateBoneWorld(B.Neck, axisX, -loco.lean * 0.5 * (1 - atkW)); }
+    }
 
     // 2. Staggered / dazed hunched posture
     if (dazeW > 0.01) {
@@ -1522,66 +1758,12 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
         ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, 0, -0.5).applyQuaternion(bq), w);
       }
     } else if (!dazed) {
-      // 4. Choreographed kinetic-chain combat animations (Hips -> Spine -> Shoulders -> Arms)
-      const coil = easeOut(prog);
-      const actW = Math.max(windW, strikeW);
-      let rx = -side * 0.34, ry = 1.18, rz = 0.22;
-      let lx = side * 0.34, ly = 1.16, lz = 0.24, leftIK = 0;
-      let wantPitch = 0, wantTwist = 0, wantHipTwist = 0, shoulderLift = 0;
-
-      if (style === 'sweep') {
-        const wX = -side * (0.66 + 0.14 * coil), wY = 1.38 + 0.16 * coil, wZ = -0.34 - 0.14 * coil;
-        const sX = side * 0.52, sY = 1.1, sZ = 0.76;
-        rx = THREE.MathUtils.lerp(wX, sX, strikeW);
-        ry = THREE.MathUtils.lerp(wY, sY, strikeW);
-        rz = THREE.MathUtils.lerp(wZ, sZ, strikeW);
-        wantHipTwist = -side * (0.28 * windW * (0.5 + 0.5 * coil) - 0.42 * strikeW);
-        wantTwist = -side * (0.52 * windW * (0.5 + 0.5 * coil) - 0.78 * strikeW);
-        wantPitch = -0.14 * windW + 0.28 * strikeW;
-        shoulderLift = 0.18 * windW;
-        lx = side * (0.40 - 0.22 * strikeW); ly = 1.24; lz = 0.44 - 0.36 * strikeW; leftIK = actW * 0.7;
-      } else if (style === 'charge') {
-        rx = THREE.MathUtils.lerp(-side * 0.48, -side * 0.08, strikeW);
-        ry = THREE.MathUtils.lerp(0.92, 1.26, strikeW);
-        rz = THREE.MathUtils.lerp(-0.44, 0.98, strikeW);
-        wantPitch = 0.34 * windW + 0.48 * strikeW;
-        wantHipTwist = -side * (0.22 * windW - 0.24 * strikeW);
-        wantTwist = -side * (0.38 * windW - 0.34 * strikeW);
-        lx = side * 0.34; ly = 1.12; lz = 0.54 * windW - 0.24 * strikeW; leftIK = actW * 0.75;
-      } else if (style === 'spin') {
-        rx = THREE.MathUtils.lerp(-side * 0.60, -side * 0.70, strikeW);
-        ry = THREE.MathUtils.lerp(1.32, 1.18, strikeW);
-        rz = THREE.MathUtils.lerp(-0.28, 0.60, strikeW);
-        wantTwist = spinAng;
-        wantPitch = -0.1 * windW + 0.24 * strikeW;
-        lx = side * 0.54; ly = 1.22; lz = -0.18; leftIK = actW * 0.65;
-      } else if (style === 'cast') {
-        rx = THREE.MathUtils.lerp(-side * 0.44, -side * 0.22, strikeW);
-        ry = THREE.MathUtils.lerp(2.1 + 0.14 * coil, 1.32, strikeW);
-        rz = THREE.MathUtils.lerp(0.08, 0.86, strikeW);
-        lx = THREE.MathUtils.lerp(side * 0.46, side * 0.26, strikeW);
-        ly = THREE.MathUtils.lerp(1.98 + 0.12 * coil, 1.28, strikeW);
-        lz = THREE.MathUtils.lerp(0.14, 0.78, strikeW);
-        leftIK = actW * 0.94;
-        shoulderLift = 0.26 * windW;
-        wantPitch = -0.36 * windW * (0.5 + 0.5 * coil) + 0.28 * strikeW;
-      } else {
-        const wY = 2.1 + 0.18 * coil, wZ = -0.2 - 0.14 * coil;
-        rx = THREE.MathUtils.lerp(-side * 0.24, -side * 0.08, strikeW);
-        ry = THREE.MathUtils.lerp(wY, 0.62, strikeW);
-        rz = THREE.MathUtils.lerp(wZ, 0.94, strikeW);
-        wantPitch = -0.34 * windW * (0.5 + 0.5 * coil) + 0.50 * strikeW;
-        wantHipTwist = -side * (0.14 * windW - 0.16 * strikeW);
-        wantTwist = -side * (0.24 * windW - 0.24 * strikeW);
-        shoulderLift = 0.28 * windW;
-        lx = side * 0.28; ly = THREE.MathUtils.lerp(1.66, 1.02, strikeW); lz = THREE.MathUtils.lerp(0.30, -0.20, strikeW);
-        leftIK = actW * 0.6;
-      }
-
-      // Overlapping kinetic lag: hips lead, spine follows with natural momentum
-      hipTwistSm = smooth(hipTwistSm, wantHipTwist, 16, dt);
-      spineLagPitch = smooth(spineLagPitch, wantPitch, 13, dt);
-      spineLagTwist = smooth(spineLagTwist, wantTwist, style === 'spin' ? 24 : 12.5, dt);
+      // 4. Keyframed kinetic-chain attacks (oni-motion.ts): hips lead, the chest follows with lag, then the arms
+      const P2 = pose, w = atkW;
+      // in the stance the hips stand bladed (lead side forward) and the chest turns partly back to the foe
+      hipTwistSm = smooth(hipTwistSm, -side * (P2.hip * w + 0.28 * stanceW * (1 - w)), 22, dt);
+      spineLagPitch = smooth(spineLagPitch, P2.pitch * w, 15, dt);
+      spineLagTwist = smooth(spineLagTwist, -side * (P2.twist * w - 0.16 * stanceW * (1 - w)) + (style === 'spin' ? spinAng : 0), style === 'spin' ? 24 : 14, dt);
       appliedTwist = hipTwistSm + spineLagTwist;
 
       if (B.Hips && Math.abs(hipTwistSm) > 0.001) rotateBoneWorld(B.Hips, axisY, hipTwistSm);
@@ -1593,27 +1775,37 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
         if (Math.abs(spineLagPitch) > 0.001) rotateBoneWorld(B.Spine2, axisX, spineLagPitch * 0.35);
         if (Math.abs(spineLagTwist) > 0.001) rotateBoneWorld(B.Spine2, axisY, spineLagTwist * 0.42);
       }
-      if (B.RightShoulder && shoulderLift > 0.005) rotateBoneWorld(B.RightShoulder, axisZ, side * shoulderLift);
+      if (B.RightShoulder && P2.lift * w > 0.005) rotateBoneWorld(B.RightShoulder, axisZ, side * P2.lift * w);
 
-      if (actW > 0.015) {
-        tgt.set(rx, ry, rz).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
-        ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, strikeW > 0.4 ? -0.45 : 0.1, -0.5).applyQuaternion(bq), actW);
-        if (!look.shield && leftIK > 0.02) {
-          tgt.set(lx, ly, lz).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
-          ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.35, -0.35).applyQuaternion(bq), leftIK);
-        }
-      } else if (big || look.colossal) {
-        // Living menacing samurai combat guard while idling or stalking (replaces generic idle pose)
-        const guardW = 0.72 * (1 - runW * 0.45);
-        const bob = Math.sin(animT * breathFreq) * 0.035;
-        tgt.set(-side * 0.38, 1.06 + bob, 0.34).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
-        ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, -0.45, -0.35).applyQuaternion(bq), guardW);
-        if (!look.shield) {
-          tgt.set(side * 0.32, 1.14 - bob * 0.7, 0.38).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
-          ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.45, -0.25).applyQuaternion(bq), guardW * 0.62);
+      // the big ones hold a living guard between blows (the keys start and end on it); the others drop their arms
+      const guardW = big || look.colossal ? 0.72 * (1 - runW * 0.45) : 0;
+      const armW = Math.max(guardW, w);
+      if (armW > 0.015) {
+        const bob = Math.sin(animT * breathFreq) * 0.035 * (1 - w);
+        // two hands on one hilt live on the body's centre line: the shoulders and hips carry the swing instead
+        const centre = twoHanded ? gripW * 0.72 : 0;
+        tgt.set(-side * P2.rx * (1 - centre), P2.ry + bob, P2.rz * (1 - 0.2 * centre)).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
+        ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, P2.elbow, -0.42).applyQuaternion(bq), armW);
+        // the wrist turns the weapon to where the key aims it: back over the head on the coil, down on the cut
+        bladeCur.copy(bladeLocal).applyQuaternion(B.RightHand.getWorldQuaternion(handQ));
+        bladeWant.set(-side * P2.bx, P2.by, P2.bz).normalize().applyQuaternion(bq);
+        rotateBoneTo(B.RightHand, bladeCur.clone(), bladeCur.clone().lerp(bladeWant, armW).normalize());
+        // two-handed: in the guard and the cuts the left hand closes on the hilt / shaft below the right;
+        // casting and the spin free it (the keys place it then)
+        const freeLeft = w > 0.3 && (style === 'cast' || style === 'spin');
+        gripW = smooth(gripW, twoHanded && !freeLeft ? 1 : 0, 10, dt);
+        const leftW = look.shield ? 0 : Math.max(guardW * 0.62, P2.lw * w, gripW * Math.min(1, armW * 3));   // a hand on the hilt goes all the way to it
+        if (leftW > 0.02) {
+          keyL.set(side * P2.lx, P2.ly - bob * 0.7, P2.lz).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
+          pole.set(side, -0.4, -0.3).applyQuaternion(bq);
+          if (gripW > 0.01 && leftGrip) gripLeft(leftW, pole);
+          else ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, keyL, pole, leftW);
         }
       }
     }
+
+    // feet: the combat stance, planted through the blow (the knees take the crouch)
+    plantFeet(dt, dazed ? 0 : Math.max(stanceW, atkW * (1 - clamp(loco.spd / 1.2, 0, 1))), pose.step, Math.max(0, pose.foot));
 
     // Head gaze counter-stabilization: demon mask stays locked onto the player even during torso twists
     if (B.Head && !dazed) {
@@ -1654,18 +1846,14 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
       backDrums.rotation.z = Math.sin(animT * 1.4) * 0.045 + (want === 2 ? 0.09 * Math.sin(animT * 18) : 0);
       backDrums.scale.setScalar(pulse);
     }
-    if (backCape) {
-      const billow = 0.08 + moveAmt * 0.36 + strikeW * 0.32 + Math.sin(animT * (3.2 + moveAmt * 5.5)) * (0.06 + moveAmt * 0.09);
-      backCape.rotation.x = billow;
-      backCape.rotation.z = Math.sin(animT * 2.3) * 0.055 - appliedTwist * 0.18;
-    }
+    root.updateMatrixWorld(true);
+    simulateCape(dt, moveAmt);
 
     // 6. Boss glowing weapon trail / charge flare
-    if (weaponGlow) {
-      const basePhaseGlow = look.colossal && phase >= 2 ? 0.16 * (phase - 1) : 0;
-      const targetOp = dazed ? 0 : Math.max(basePhaseGlow, windW * 0.45 + strikeW * 0.92);
-      weaponGlow.material.opacity = targetOp;
-      weaponGlow.scale.set(1 + strikeW * 2.1, 1 + strikeW * 0.4, 1);
+    if (weaponFlame) {
+      const basePhaseGlow = look.colossal && phase >= 2 ? 0.22 * (phase - 1) : 0.1;   // a low smoulder between blows
+      const burn = dazed ? 0 : Math.min(1, Math.max(basePhaseGlow, windW * 0.55 + strikeW));
+      (weaponFlame as WeaponFlame).update(dt, burn);
     }
   }
   function setFlash(f: number) {

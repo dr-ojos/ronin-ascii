@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { enemies } from './enemies';
 import { burst, impactRing } from './fx';
+import { spray } from './particles';
 import { scene } from './renderer';
 import { panOf, sfx } from './sfx';
 import { player, state } from './state';
@@ -15,7 +16,7 @@ import { makeFireBladeMat } from './vfx-art';
 import { markCombatFx } from './materials';
 
 const RANGE = 14;
-const WINDUP = 0.32, FADE = 0.31;
+const WINDUP = 0.32, FADE = 0.55;
 const BURN_TICKS = 4, TICK_TIME = 0.6;
 const HIT_DAMAGE = 2.5, BURN_DAMAGE = 1.6;
 const FIRE = TECHNIQUES.cuatroLlamas.color, GOLD = 0xffd089;
@@ -93,9 +94,13 @@ function ignite(cast: Cast) {
   for (const flame of cast.flames) {
     const { target, point } = flame;
     if (target && enemies.includes(target) && target.hp > 0) strikes.set(target, (strikes.get(target) ?? 0) + 1);
-    burst(point, FIRE, 32, 6, 0.2);
+    burst(point, FIRE, 24, 6, 0.2);
     burst(point, GOLD, 16, 4.5, 0.16);
     impactRing(point, FIRE, 3.2);
+    // the blade of fire bursts into a fountain of embers, sparks and a lick of smoke
+    spray('ember', point, 0xffe08a, 60, 8, 0.09, { gravity: 2, life: 1.5, drag: 0.95, lift: 0.6, flutter: 0.8, color2: 0xff3c00 });
+    spray('glow', point, 0xffb050, 16, 3, 0.2, { gravity: -1, life: 0.7, drag: 0.92, color2: 0xff5a10 });
+    spray('smoke', point, 0x2b211c, 4, 1.2, 0.9, { gravity: -1.3, life: 2, drag: 0.94, grow: 1, jitter: 0.3, color2: 0x4d3a2e });
   }
   for (const [enemy, hits] of strikes) {
     specialDamage(enemy, hits * HIT_DAMAGE * cast.force);
@@ -121,7 +126,10 @@ export function updateFourFlames(dt: number) {
       burn.remaining += TICK_TIME; burn.ticks--; specialDamage(enemy, burn.damage);
       enemy.flash = Math.max(0.45, enemy.flash);
       const p = enemy.g.position.clone().add(new THREE.Vector3(0, enemy.scale * 0.7, 0));
-      burst(p, FIRE, 18, 3, 0.13);
+      burst(p, FIRE, 10, 3, 0.13);
+      // the burn: flames lick up off the oni, embers and a wisp of smoke rise from it
+      spray('ember', p, 0xffd27a, 14, 1.5, 0.08, { gravity: -3, life: 1.2, drag: 0.95, flutter: 0.8, jitter: 0.35 * enemy.scale, color2: 0xff3c00 });
+      spray('smoke', p.setY(p.y + 0.6 * enemy.scale), 0x2b211c, 1, 0.4, 0.8, { gravity: -1.2, life: 1.6, drag: 0.94, grow: 1, color2: 0x4d3a2e });
     }
     if (burn.ticks === 0 || enemy.hp <= 0) burning.delete(enemy);
   }
@@ -138,6 +146,9 @@ export function updateFourFlames(dt: number) {
     }
     if (cast.time >= WINDUP + FADE) { removeCast(cast); casts.splice(i, 1); continue; }
     drawFlames(cast);
+    // while they fly in, the four blades drip fire behind them
+    if (cast.time < WINDUP) for (const { visual } of cast.flames)
+      spray('ember', visual.position, 0xffd27a, 2, 1, 0.08, { gravity: 1, life: 0.6, jitter: 0.3, color2: 0xff3c00 });
   }
 }
 

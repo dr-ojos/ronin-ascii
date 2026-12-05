@@ -60,7 +60,7 @@ export function alertCamp(camp: Camp) {
   const leader = enemies.find(e => e.camp === camp && (e.kind === camp.boss || e.kind === camp.elite));
   const traits = leader ? affixLabel(leader) : '';
   if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
-  else if (camp.elite) { sfx.waveStart(true); showMsg(`¡ ${KINDS[camp.elite].name.toUpperCase()} !\n${camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre'}${traits ? ` · ${traits}` : ''}`, 2.2); }
+  else if (camp.elite) { sfx.waveStart(true); showMsg(`¡ ${KINDS[camp.elite].name.toUpperCase()} !\n${camp.hunter ? 'subjefe errante' : camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre'}${traits ? ` · ${traits}` : ''}`, 2.2); }
 }
 /** the player hit this oni: it fights back unless you are already out of its camp's reach */
 export function provoke(en: Enemy) {
@@ -476,6 +476,13 @@ export function updateEnemies(dt: number) {
         onEnrage(en);
         showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !\nllama a sus refuerzos`, 2);
       }
+    } else if (def.elite?.enraged && !en.enraged && en.state !== 'idle' && en.state !== 'return' && !leaving && en.hp <= en.maxHp * 0.5) {
+      // a wandering sub-boss loses its temper at half health: deadlier cycle, faster, hits harder
+      en.phase = 2; en.enraged = true;
+      burst(g.position.clone().add(new THREE.Vector3(0, 1.2 * en.scale, 0)), def.elite.aura, 80, 7, 0.15);
+      if (en.aura) en.aura.intensity = 4.2;
+      sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
+      showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !`, 1.8);
     }
     const speed = en.speed * (en.phase === 3 ? 1.22 : en.enraged ? 1.13 : 1) * (1 - 0.4 * wadeDepth(g.position.x, g.position.z));
     en.t -= dt; en.cd -= dt;
@@ -515,7 +522,7 @@ export function updateEnemies(dt: number) {
       walk = speed;
       if (left > 0.3) { g.position.addScaledVector(step.multiplyScalar(1 / left), Math.min(left, speed * dt)); heading = Math.atan2(step.x, step.z); }
     } else if (en.state === 'chase') {
-      const cycle = en.phase === 3 && def.boss?.phase3 ? def.boss.phase3 : en.enraged ? def.boss?.enraged : def.moves;
+      const cycle = en.phase === 3 && def.boss?.phase3 ? def.boss.phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
       if (en.kind === 'sombra' && d > 5 && d < 12 && en.cd <= 0) blink(en, true);
       else if (cycle) {
         const planned = moveDef(cycle[en.swings % cycle.length]);
@@ -638,6 +645,7 @@ export function updateEnemies(dt: number) {
         phase: en.phase ?? (en.enraged ? 2 : 1),
         dazed: (en.dazedT ?? 0) > 0,
         look: lookYaw,
+        fighting,
         hit
       });
     } else {
@@ -690,6 +698,11 @@ function kill(en: Enemy, i: number, gy: number) {
     const drop = relicName ? `\n✦ Ha soltado: ${relicName}` : '';
     showMsg(`¡ ${def.name.toUpperCase()} ABATIDO !${drop}${escort}`, relicName ? 3.2 : 2.2);
   }
+  else if (def.elite && camp.hunter) {   // the hunter fell before its escort: paid now
+    addPoints(POINTS.eliteCamp, def.name); sfx.taiko(1);
+    player.hp = Math.min(player.maxHp, player.hp + 25);
+    showMsg(`¡ ${def.name.toUpperCase()} ABATIDO !\n+${POINTS.eliteCamp}  ·  +25 vida`, 2.2);
+  }
   else if (def.elite && camp.chest && camp.chest.state === 'sealed') {   // the guardian fell: its chest opens even if its escort lives
     unseal(camp.chest); sfx.taiko(1); addPoints(POINTS.eliteCamp, def.name);
     showMsg(`¡ ${def.name.toUpperCase()} ABATIDO !\n+${POINTS.eliteCamp}  ·  el cofre se ha abierto`, 2.2);
@@ -709,10 +722,15 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
   state.campsCleared++;
   // (a guardian killed before its escort was already paid for)
   const eliteLast = camp.elite && camp.chest?.state === 'sealed';
-  const bonus = camp.boss ? POINTS.bossCamp : eliteLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;
-  addPoints(bonus, camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia');
-  player.hp = Math.min(player.maxHp, player.hp + 20);
+  const hunterLast = !!camp.hunter && camp.elite === last;
+  const bonus = camp.boss ? POINTS.bossCamp : eliteLast || hunterLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;
+  addPoints(bonus, camp.hunter ? 'subjefe errante' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia');
+  player.hp = Math.min(player.maxHp, player.hp + (hunterLast ? 35 : 20));
   sfx.taiko(1.1);
+  if (hunterLast) {
+    showMsg(`¡ ${KINDS[last].name.toUpperCase()} ABATIDO !\n+${bonus}  ·  +35 vida${relicName ? `\n✦ Ha soltado: ${relicName}` : ''}`, 2.6);
+    return;
+  }
   const title = (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : camp.temp ? '— EMBOSCADA SUPERADA —' : camp.route ? '— PATRULLA ABATIDA —' : '— GUARIDA LIMPIA —';
   const chest = camp.chest && camp.chest.state === 'sealed' ? '\nel cofre se ha abierto' : '';
   const drop = relicName ? `\n✦ Ha soltado: ${relicName}` : '';

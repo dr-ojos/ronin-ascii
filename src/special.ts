@@ -24,7 +24,10 @@ import { clearFlyingSwords, startFlyingSwords, updateFlyingSwords } from './flyi
 import { clearSpectralClones, startSpectralClones, updateSpectralClones } from './spectral-clones';
 import { chargeRanged, clearElementalOrbs, MAX_RANGED_CHARGES, ORB_ELEMENTS, updateElementalOrbs } from './elemental-orb';
 import { chargeCompanionKill } from './companions';
-import { clearVfxArt, spawnCinematicBolt, spawnLightningTelegraph, spawnStormCanopy, updateVfxArt } from './vfx-art';
+import { clearVfxArt, mandalaTex, spawnCanopyArc, spawnCinematicBolt, spawnGroundSeal, spawnLightningTelegraph, spawnMiniArc, spawnStormCanopy, updateVfxArt } from './vfx-art';
+import { clearParticles, spray, updateParticles } from './particles';
+import { surfaceY } from './structures';
+import type { Enemy } from './types';
 import { cls } from './classes';
 import { chargeMult } from './progression';
 import { readVault } from './vault';
@@ -33,6 +36,10 @@ const CHARGE_TIME = 45;     // seconds to fill the charge from empty
 const KILL_BONUS = 0.04;    // each kill fills this much more
 const RANGE = 15;           // metres around you the lightning reaches
 const MAX_BOLTS = 8;
+const STORM = 3.4;          // seconds the storm keeps rolling over you
+const AFTERSHOCK = 1.3;     // when the second volley starts falling
+const AFTER_BOLTS = 5;      // onis the second volley can strike
+const FINALE = 2.55;        // the last, heaviest bolt
 const GATHER = 0.24;        // game seconds the power gathers (slowed down: most of a real second)
 
 /** fill both charges (time passing, or a kill); each fills at the pace of its own technique's rank */
@@ -57,15 +64,34 @@ export function bolt(to: THREE.Vector3, star = 0) {
     glowColor: 0x8cc4ff,
     outerColor: 0x3b6dff,
     skyHeight: 32,
-    life: 0.58,
-    radius: star > 0 ? 0.15 : 0.12,
+    life: star > 0 ? 0.78 : 0.58,
+    radius: star > 0 ? 0.15 * Math.max(1, star * 0.85) : 0.12,
     branches: star > 0 ? 5 : 3,
     groundImpact: true,
     skyPortal: true,
   });
   burst(to.clone(), 0x9fd0ff, 58, 9.5, 0.22);
   burst(to.clone(), 0xffffff, 28, 6.2, 0.28);
-  if (star) flare(to, TECHNIQUES.rayo.color, { size: star, life: 0.55 });
+  if (star) {
+    flare(to, TECHNIQUES.rayo.color, { size: star, life: 0.55 });
+    // white-hot sparks that bounce and skitter, a blue static haze, and smoke rising from the scorched ground
+    spray('ember', to, 0xffffff, Math.round(60 * star), 11, 0.07, { gravity: 14, life: 1.1, drag: 0.97, color2: 0x8fc8ff });
+    spray('glow', to, 0xbfe0ff, 30, 4, 0.18, { gravity: -0.5, life: 0.9, drag: 0.92, flutter: 1.2, color2: 0x4a7dff });
+    const gy = surfaceY(to.x, to.z);
+    spray('smoke', new THREE.Vector3(to.x, gy + 0.4, to.z), 0x262a33, 5, 1.2, 1.0, { gravity: -1.4, life: 2.4, drag: 0.94, grow: 1, jitter: 0.5, color2: 0x454b58 });
+  }
+}
+
+/** electricity still crawling over an oni after the bolt: short arcs jumping across its body */
+function crackle(e: Enemy, times = 4) {
+  for (let k = 0; k < times; k++) pending.push({ t: 0.08 + k * rnd(0.12, 0.2), fn: () => {
+    if (!enemies.includes(e)) return;
+    const p = e.g.position, s = e.scale, h = 1.1 * s;
+    const a = new THREE.Vector3(p.x + rnd(-0.5, 0.5) * s, p.y + rnd(0.2, 1.8) * s, p.z + rnd(-0.5, 0.5) * s);
+    const b = new THREE.Vector3(p.x + rnd(-0.7, 0.7) * s, p.y + rnd(0.1, 2) * s, p.z + rnd(-0.7, 0.7) * s);
+    spawnMiniArc(a, b, 0xffffff, 0x9fd0ff, { steps: 5, spread: 0.3 * s, radius: 0.035, life: 0.16, fork: Math.random() < 0.5 });
+    spray('glow', new THREE.Vector3(p.x, p.y + h, p.z), 0xdff0ff, 6, 3, 0.09, { gravity: 6, life: 0.5, color2: 0x7ab0ff, jitter: 0.4 * s });
+  } });
 }
 
 // a light that lights up the whole scene for an instant (always in the scene: no shader recompiles)
@@ -116,35 +142,69 @@ function cast(id: TechniqueId) {
   castLightning();
 }
 
+/** the onis in reach, nearest first */
+const inReach = (max: number) => enemies
+  .map(e => ({ e, d: Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z) }))
+  .filter(t => t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, max);
+
+/** aviso then thunderbolt on one oni, `t` seconds from now */
+function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; knock: number; star: number; first?: boolean; finale?: boolean }) {
+  // aviso: pulsing electric targeting seal + ionization beam on the oni, then the thunderbolt
+  flare(e.g.position, TECHNIQUES.rayo.color, { pre: t, life: 0, lift: 1.1 * e.scale, follow: true });
+  spawnLightningTelegraph(e.g.position, t, TECHNIQUES.rayo.color);
+  pending.push({ t, fn: () => {
+    if (!enemies.includes(e)) return;
+    const p = e.g.position;
+    bolt(new THREE.Vector3(p.x, p.y + 1.1 * e.scale, p.z), o.star);
+    if (o.finale) {
+      // the last bolt is twin-forked: a second trunk lands beside the first
+      bolt(new THREE.Vector3(p.x + rnd(-0.6, 0.6), p.y + 0.9 * e.scale, p.z + rnd(-0.6, 0.6)), 0.8);
+      state.shake = Math.max(state.shake, 0.8);
+    }
+    specialDamage(e, o.damage * dmgMult()); e.flash = 1; provoke(e);
+    e.knock.set(p.x - player.pos.x, 0, p.z - player.pos.z).normalize().multiplyScalar((e.big ? 5 : 12) * o.knock);
+    if (e.state !== 'return') staggerEnemy(e, o.stagger);
+    crackle(e, o.finale ? 6 : 4);
+    sfx.thunder(panOf(p.x, p.z), !!(o.first || o.finale));
+    flashT = Math.max(flashT, o.first || o.finale ? 0.55 : 0.3);
+    if (o.first) { impactFlash(TECHNIQUES.rayo.color, 0.58); slowMo(0.32, 0.18); }
+    else if (o.finale) { impactFlash(TECHNIQUES.rayo.color, 0.5); slowMo(0.22, 0.15); }
+    else impactFlash(TECHNIQUES.rayo.color, 0.22);
+  } });
+}
+
 function castLightning() {
   state.hitStop = 0.12; state.shake = 0.9; flashT = 0.65;
-  spawnStormCanopy(player.pos.clone(), 1.5, TECHNIQUES.rayo.color);
-  const targets = enemies
-    .map(e => ({ e, d: Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z) }))
-    .filter(t => t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, MAX_BOLTS);
-  targets.forEach(({ e }, i) => {
-    // aviso: pulsing electric targeting seal + ionization beam on each oni, then the thunderbolt
-    const t = 0.22 + i * 0.075;
-    flare(e.g.position, TECHNIQUES.rayo.color, { pre: t, life: 0, lift: 1.1 * e.scale, follow: true });
-    spawnLightningTelegraph(e.g.position, t, TECHNIQUES.rayo.color);
-    pending.push({ t, fn: () => {
-      if (!enemies.includes(e)) return;
-      const p = e.g.position;
-      bolt(new THREE.Vector3(p.x, p.y + 1.1 * e.scale, p.z), 1.25);
-      specialDamage(e, 6 * dmgMult()); e.flash = 1; provoke(e);
-      e.knock.set(p.x - player.pos.x, 0, p.z - player.pos.z).normalize().multiplyScalar(e.big ? 5 : 12);
-      if (e.state !== 'return') staggerEnemy(e, 1.4);
-      sfx.thunder(panOf(p.x, p.z), i === 0);
-      flashT = Math.max(flashT, i === 0 ? 0.55 : 0.3);
-      if (i === 0) { impactFlash(TECHNIQUES.rayo.color, 0.58); slowMo(0.32, 0.18); }
-      else impactFlash(TECHNIQUES.rayo.color, 0.22);
-    } });
-  });
-  // a few more bolts crash around you for show (all of them if nobody is near)
-  for (let i = 0; i < Math.max(3, 6 - targets.length); i++) pending.push({ t: rnd(0.05, 0.55), fn: () => {
-    const a = rnd(0, Math.PI * 2), r = rnd(3.5, 11), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r;
-    bolt(new THREE.Vector3(x, player.pos.y, z), i === 0 && !targets.length ? 1.05 : 0);
-    if (!targets.length && i === 0) { sfx.thunder(0, true); impactFlash(TECHNIQUES.rayo.color, 0.42); }
+  spawnStormCanopy(player.pos.clone(), STORM, TECHNIQUES.rayo.color);
+  // Raijin's seal turns under your feet while the storm lasts
+  spawnGroundSeal(player.pos, mandalaTex, TECHNIQUES.rayo.color, { life: STORM, size: 8, spin: 1.1, opacity: 0.7, follow: player.pos });
+  spray('glow', player.pos.clone().setY(player.pos.y + 1), 0xdff0ff, 70, 7, 0.12, { gravity: 2, life: 1, drag: 0.94, color2: 0x6a9cff });
+  // sheet lightning crawls across the clouds the whole time
+  for (let t = 0.1; t < STORM - 0.4; t += rnd(0.1, 0.22)) pending.push({ t, fn: () => {
+    spawnCanopyArc(player.pos, 0x9fd0ff);
+    if (Math.random() < 0.35) skyFlash(0.12);
+  } });
+
+  // first volley: every oni in reach, one after another
+  const targets = inReach(MAX_BOLTS);
+  targets.forEach(({ e }, i) => strikeOni(e, 0.22 + i * 0.12, { damage: 6, stagger: 1.4, knock: 1, star: 1.25, first: i === 0 }));
+  // aftershock: the storm strikes again whoever is in reach by then
+  pending.push({ t: AFTERSHOCK - 0.3, fn: () => {
+    inReach(AFTER_BOLTS).forEach(({ e }, i) => strikeOni(e, 0.3 + i * 0.16, { damage: 2.5, stagger: 0.8, knock: 0.5, star: 0.95 }));
+  } });
+  // the finale: one heavy twin bolt on the nearest oni
+  pending.push({ t: FINALE - 0.45, fn: () => {
+    const near = inReach(1)[0];
+    if (near) strikeOni(near.e, 0.45, { damage: 4, stagger: 1.6, knock: 1.3, star: 1.7, finale: true });
+  } });
+  // more bolts crash around you all through the storm, for show (more if nobody is near)
+  const ambient = Math.max(6, 11 - targets.length);
+  for (let i = 0; i < ambient; i++) pending.push({ t: i === 0 ? 0.08 : rnd(0.1, STORM - 0.5), fn: () => {
+    const a = rnd(0, Math.PI * 2), r = rnd(3.5, 12), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r;
+    bolt(new THREE.Vector3(x, surfaceY(x, z), z), i === 0 && !targets.length ? 1.05 : Math.random() < 0.4 ? 0.7 : 0);
+    flashT = Math.max(flashT, 0.18);
+    if (i === 0 && !targets.length) { sfx.thunder(0, true); impactFlash(TECHNIQUES.rayo.color, 0.42); }
+    else if (Math.random() < 0.5) sfx.thunder(panOf(x, z), false);
   } });
   if (!targets.length) showMsg('el rayo cae sobre la tierra vacía', 1.2);
 }
@@ -161,6 +221,7 @@ export function updateSpecial(dt: number) {
   updateElementalOrbs(dt);
   updateArts(dt);
   updateVfxArt(dt);
+  updateParticles(dt);
   for (let i = pending.length - 1; i >= 0; i--) { const p = pending[i]; if ((p.t -= dt) <= 0) { pending.splice(i, 1); p.fn(); } }
   flashT = Math.max(0, flashT - dt);
   flash.position.set(player.pos.x, player.pos.y + 14, player.pos.z);
@@ -193,6 +254,7 @@ export function resetSpecial() {
   clearTechniqueWaves();
   clearFourFlames();
   clearFlares();
+  clearParticles();
   pending.length = 0;
   flashT = flash.intensity = 0;
 }
