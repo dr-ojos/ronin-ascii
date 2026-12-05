@@ -240,13 +240,13 @@ export const KINDS: Record<EnemyKind, KindDef> = {
             moves: ['crush', 'slam', 'quake', 'crush'],
             elite: { aura: 0xffa030, enraged: ['shockwave', 'quake', 'crush', 'cataclysm'] },
             human: { form: 'cleaver', len: 1.3, width: 1.05, cloth: 0x3a2414, trim: 0x9a6430, armor: 0x2a2a2e, hakama: 0x1e140c, skin: 0xa0402a, mask: 0x8a2a1a, steel: 0x383336 } },
-  // the neon blade: slender, jet black veined with electric cyan, a blood-red topknot whipping behind; the fastest
+  // the neon blade: black woven armour, a crimson head tie and an electric blade; the fastest
   // and deadliest of them, lightning dashes and crescent waves, at half health eclipse cuts and storms
   shidenNeon: { name: 'Shiden, el Filo de Neón', scale: 1.3, hp: 38, speed: [5.1, 5.5], dmg: 28, reach: 3.3, windup: 0.46, heavy: true, points: 1300, glyph: 'N',
-                look: { tint: 0x030305, mask: 0x060608, eye: 0x00f5ff, weapon: 'sword', thirdEye: true, cape: true, neonTrim: 0x00f5ff }, robe: 0x030305, maskC: 0x060608,
+                look: { tint: 0x030305, mask: 0x060608, eye: 0x57cecf, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608,
                 moves: ['bladeRush', 'shadowCut', 'crescent', 'blade'],
                 elite: { aura: 0x00f5ff, enraged: ['eclipseSlash', 'bladeRush', 'storm', 'whirlwind', 'crescent'] },
-                human: { form: 'katana', len: 1.2, cloth: 0x040406, trim: 0x00f5ff, armor: 0x040406, hakama: 0x030305, skin: 0x060608, mask: 0x060608, steel: 0x050508, topknot: 0xe0101e, jet: true, slim: 0.78 } }
+                human: { form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329, hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b, shiden: { ribbon: 0xc82d39 } } }
 };
 export const ELITES: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
 /** the sub-bosses that roam the wilds and come for you on their own, and how far out (tier) they start to appear */
