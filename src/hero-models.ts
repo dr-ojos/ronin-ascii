@@ -1140,14 +1140,16 @@ const vaporSources = [
   [-0.185, 0.14, -0.055], [0.185, 0.16, -0.060],
   [-0.145, -0.02, 0.035], [0.145, -0.075, 0.020],
   [-0.145, -0.22, -0.050], [0.155, -0.25, -0.090],
-  [-0.092, 0.08, -0.145], [0.090, 0.045, -0.145]
+  [-0.092, 0.08, -0.145], [0.090, 0.045, -0.145],
+  [-0.045, -0.015, -0.02, 0], [0.045, -0.015, -0.02, 1],
+  [-0.045, -0.13, -0.025, 2], [0.045, -0.13, -0.025, 3]
 ] as const;
 
 export function buildShadowMonarchAura() {
   const g = new THREE.Group(), map = vaporMap();
   g.name = 'shadow-monarch';
   for (const _ of vaporSources) {
-    const material = tagMat(new THREE.SpriteMaterial({ map, color: 0x53f5ec, transparent: true,
+    const material = tagMat(new THREE.SpriteMaterial({ map, color: 0x12dffd, transparent: true,
       opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
     g.add(new THREE.Sprite(material));
   }
@@ -1155,17 +1157,22 @@ export function buildShadowMonarchAura() {
   return g;
 }
 
-export function updateShadowMonarchAura(g: THREE.Group, t: number) {
+const wispOrigin = new THREE.Vector3();
+export function updateShadowMonarchAura(g: THREE.Group, t: number, limbs: readonly THREE.Object3D[]) {
   for (let i = 0; i < vaporSources.length; i++) {
     const wisp = g.children[i] as THREE.Sprite;
-    const [x, y, z] = vaporSources[i];
+    const [x, y, z, limb] = vaporSources[i];
     const life = (t * (0.48 + 0.038 * (i % 4)) + i * 0.38197) % 1;
     const fade = Math.sin(Math.PI * life), side = Math.sign(x);
-    wisp.position.set(x + side * (life * 0.078 + Math.sin(t * 1.7 + i) * 0.016),
-      y + 0.055 + life * 0.25, z - life * life * 0.072);
-    wisp.scale.set(0.10 + life * 0.095, 0.16 + life * 0.22, 1);
+    wispOrigin.set(0, 0, 0);
+    if (limb !== undefined) g.worldToLocal(limbs[limb].getWorldPosition(wispOrigin));
+    wisp.position.copy(wispOrigin);
+    wisp.position.x += x + side * (life * 0.078 + Math.sin(t * 1.7 + i) * 0.016);
+    wisp.position.y += y + life * (limb === undefined ? 0.26 : 0.14);
+    wisp.position.z += z - life * life * 0.072;
+    wisp.scale.set(0.09 + life * 0.105, 0.14 + life * 0.24, 1);
     wisp.material.rotation = -side * (0.14 + life * 0.31) + Math.sin(t * 1.2 + i) * 0.10;
-    wisp.material.opacity = (0.25 + 0.045 * (i % 3)) * fade * fade;
+    wisp.material.opacity = (0.43 + 0.06 * (i % 3)) * fade * fade;
   }
 }
 

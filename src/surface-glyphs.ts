@@ -94,7 +94,9 @@ if (uActorAscii > 0.5 && uSurfGlyph > 0.5) {
   else if (n.z > n.y) { q = vec2(P.x * sign(vGlyphN.z), P.y); face = 1.0; }
   else { q = P.xz; face = 2.0; }
   float glyphH = uGlyphH;
-#ifdef GLYPH_IN_3D
+#if defined(GLYPH_FINE)
+  glyphH = clamp(uGlyphH * 0.66, 0.027, 0.068);
+#elif defined(GLYPH_IN_3D)
   glyphH = 0.078;
 #endif
   vec2 g = q / vec2(glyphH * 0.58, glyphH);
@@ -111,7 +113,7 @@ if (uActorAscii > 0.5 && uSurfGlyph > 0.5) {
   float sub = GLYPH_SUB;
   if (pixelCls > 0.63) sub = 2.0;                                      // painted skin on the body
   else if (pixelCls > 0.61) sub = 1.0;                                 // embroidered trim reads as metal
-#ifdef GLYPH_IN_3D
+#if defined(GLYPH_IN_3D) && !defined(GLYPH_FINE)
   sub = 3.0 + min(sub, 1.0);
 #endif
   float h = fract(sin(dot(cell + face * 37.17, vec2(12.9898, 78.233))) * 43758.5453);
@@ -134,7 +136,29 @@ if (uActorAscii > 0.5 && uSurfGlyph > 0.5) {
 #ifdef GLYPH_IN_3D
   backing = mix(backing, outgoingLight, 0.15);
 #endif
-  outgoingLight = mix(outgoingLight, mix(backing, letter, ink), smoothstep(2.5, 5.0, cellPx));
+#ifdef GLYPH_FINE
+  backing = max(backing, outgoingLight * 0.42);
+  letter = mix(outgoingLight, letter, GLYPH_SUB > 1.5 ? 0.26 : 0.70);
+#ifndef GLYPH_LUMINOUS
+  if (GLYPH_SUB < 1.5) {
+    float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+    float contour = smoothstep(0.68, 0.99, rim);
+    vec3 cyan = vec3(0.003, 0.66, 0.91);
+    backing += cyan * contour * 0.055;
+    letter += cyan * contour * (0.28 + 0.42 * h);
+  }
+#endif
+#endif
+#ifdef GLYPH_LUMINOUS
+  backing = outgoingLight * 0.43;
+  letter = outgoingLight * 1.18;
+#endif
+#ifdef GLYPH_FINE
+  float coverage = smoothstep(1.6, 3.5, cellPx);
+#else
+  float coverage = smoothstep(2.5, 5.0, cellPx);
+#endif
+  outgoingLight = mix(outgoingLight, mix(backing, letter, ink), coverage);
 }
 `;
 
@@ -142,6 +166,8 @@ interface GlyphOptions {
   rest: boolean;
   in3d: boolean;
   yUp: boolean;
+  fine: boolean;
+  luminous: boolean;
 }
 
 /** Installs the surface letters on a figure material inside onBeforeCompile. */
@@ -155,6 +181,8 @@ export function glyphShader(sh: THREE.WebGLProgramParametersWithUniforms, sub: n
 uniform float uSurfGlyph; uniform float uActorAscii; uniform float uDetailedSurfaces; uniform float uGlyphH; uniform sampler2D tGlyphs;
 #define GLYPH_SUB ${sub.toFixed(1)}
 ${options.in3d ? '#define GLYPH_IN_3D' : ''}
+${options.fine ? '#define GLYPH_FINE' : ''}
+${options.luminous ? '#define GLYPH_LUMINOUS' : ''}
 ` + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG + '#include <opaque_fragment>');
 }
 

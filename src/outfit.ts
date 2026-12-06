@@ -13,7 +13,7 @@ import { ACTOR_LAYER } from './ascii';
 import { CLS, tagMat, tagTree } from './materials';
 import { applyLook, opt } from './look';
 import { ARMORS, armor, type Armor, type AuraKind, type RobeSpec } from './armor';
-import { state } from './state';
+import { player, state } from './state';
 import type { ClassId } from './classes';
 import { armorElemFX, mangaFinish, roninRobe } from './manga-art';
 import {
@@ -24,10 +24,11 @@ import {
   type NewClassId
 } from './class-armor';
 import {
-  buildMonarcaOutfit, buildVagabundoOutfit, buildShadowMonarchAura, buildVagabondAura,
+  buildVagabundoOutfit, buildShadowMonarchAura, buildVagabondAura,
   updateShadowMonarchAura, updateVagabondAura, vagabondHakamaPBR, vagabondKimonoPBR
 } from './hero-models';
 import { makeFresnelShellMat, softGlowTex, anamorphicFlareTex } from './vfx-art';
+import { finishShidenCloth, shidenArmor, shidenVapor } from './shiden-costume';
 
 const V = THREE.Vector3;
 const TAU = Math.PI * 2;
@@ -912,10 +913,68 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
 buildSwordsman(XIA, 'xia');
 buildSwordsman(HWARANG, 'hwarang');
 
-// ---- Fixed-outfit signature heroes: Monarca (Solo Leveling) & Vagabundo (Musashi / Vagabond)
+// ---- Fixed outfits for Jin and Vagabundo.
 const MONARCA = 'monarca-garb', VAGABUNDO = 'vagabundo-garb';
 sets.set(MONARCA, []);
-if (!sam.realistic) buildMonarcaOutfit(MONARCA, { bones, P, rigChest, rigWaist, overlay, hang }, skirtPanels);
+{
+  const tunic = root.getObjectByName('jin-traje') as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
+  if (tunic) finishShidenCloth(tunic.material);
+  const { chest, shoulder, belt, guard } = shidenArmor(0x12e4f7, true);
+  const neck = restPos.Neck ? P('Neck') : P('Head').add(new V(0, -0.12, 0));
+  const hips = P('Hips');
+  const width = P('LeftArm').distanceTo(P('RightArm')) / 0.38;
+  chest.name = 'jin-coraza';
+  chest.scale.set(width * 0.94, (neck.y - hips.y) / 0.49, 0.94);
+  chest.position.copy(neck);
+  chest.position.z += 0.025;
+  hang(MONARCA, bones.Spine2 ? 'Spine2' : 'Spine1', chest);
+  const rearTrim = new THREE.Group();
+  rearTrim.name = 'jin-lineas-espalda';
+  const cyan = new THREE.MeshStandardMaterial({ color: 0x14717b, emissive: 0x12dcf5, emissiveIntensity: 1.72, roughness: 0.9 });
+  cyan.userData.fineGlyphs = true;
+  for (const sign of [-1, 1]) {
+    const lines = [
+      [[0.035, -0.022, -0.088], [0.062, -0.070, -0.106], [0.121, -0.123, -0.107],
+        [0.106, -0.188, -0.110], [0.077, -0.235, -0.114]],
+      [[0.020, -0.082, -0.115], [0.044, -0.119, -0.119], [0.075, -0.150, -0.119],
+        [0.065, -0.221, -0.119], [0.041, -0.270, -0.120]],
+      [[0.027, -0.285, -0.120], [0.023, -0.324, -0.121], [0.017, -0.351, -0.122]],
+    ];
+    for (const [i, line] of lines.entries()) {
+      const curve = new THREE.CatmullRomCurve3(line.map(([x, y, z]) => neck.clone().add(new V(sign * x * width, y, z))));
+      rearTrim.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 18, i === 0 ? 0.0035 : 0.0025, 6), cyan));
+    }
+  }
+  hang(MONARCA, bones.Spine2 ? 'Spine2' : 'Spine1', rearTrim);
+  if (!tunic) {
+    belt.position.copy(hips).add(new V(0, 0.035, 0));
+    belt.scale.set(width, 1, 1);
+    hang(MONARCA, 'Hips', belt);
+  }
+  for (const side of ['Left', 'Right']) {
+    const arm = P(side + 'Arm'), elbow = P(side + 'ForeArm');
+    const sign = Math.sign(arm.x);
+    const plate = shoulder(side === 'Left', sign);
+    plate.name = 'jin-hombrera-' + side;
+    plate.scale.setScalar(0.74);
+    plate.position.copy(arm).lerp(elbow, 0.10).add(new V(sign * 0.020, 0, 0.016));
+    plate.rotation.set(0, sign * 0.53, sign * -0.37);
+    hang(MONARCA, side + 'Arm', plate);
+    const bracer = guard(false);
+    bracer.name = 'jin-brazal-' + side;
+    bracer.position.copy(elbow).lerp(P(side + 'Hand'), 0.69);
+    bracer.scale.setScalar(0.78);
+    bracer.quaternion.setFromUnitVectors(new V(0, 1, 0), elbow.sub(P(side + 'Hand')).normalize());
+    hang(MONARCA, side + 'ForeArm', bracer);
+    const shin = guard(true);
+    shin.name = 'jin-greba-' + side;
+    shin.position.copy(P(side + 'Leg')).lerp(P(side + 'Foot'), 0.56);
+    shin.scale.set(0.84, 0.79, 0.99);
+    hang(MONARCA, side + 'Leg', shin);
+  }
+}
+const emitJinVapor = shidenVapor(root, bones.Spine2 ?? bones.Spine1, bones.Hips, 0.85);
+const jinAuraLimbs = [bones.LeftForeArm, bones.RightForeArm, bones.LeftLeg, bones.RightLeg];
 sets.set(VAGABUNDO, []);
 buildVagabundoOutfit(VAGABUNDO, { bones, P, rigChest, rigWaist, overlay, hang });
 
@@ -1019,7 +1078,7 @@ export function dressUp(cur = armor()) {
     const layer = o.userData.equipmentLayer;
     if (layer === 'footwrap') { o.visible = !fixedHero; continue; }
     if (isMonarca) {
-      o.visible = false;   // Monarca wears his tailored open trenchcoat, slim black hunter pants & combat boots
+      o.visible = false;   // Jin's fitted cloth and compact plates supply his silhouette.
     } else if (isVagabundo) {
       // Vagabundo uses the simulated robe (sumi-e pleated hakama) and wide flowing kimono sleeves
       o.visible = layer === 'robe' || layer === 'sleeves';
@@ -1116,7 +1175,7 @@ dressUp();
 
 const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 /** every frame: swing hinged kusazuri skirt panels ahead of striding legs and animate the auras */
-export function updateOutfit() {
+export function updateOutfit(dt = 0) {
   armorElemFX.uElemTime.value = state.time;
   // Dynamically hinge each kusazuri tasset outward when either leg swings toward it so legs never clip the skirt
   if (activeSkirt && bones.Hips && bones.LeftLeg && bones.RightLeg) {
@@ -1134,7 +1193,11 @@ export function updateOutfit() {
   const g = activeAura;
   if (!g) return;
   const t = state.time;
-  if (g.name === 'shadow-monarch') { updateShadowMonarchAura(g, t); return; }
+  if (g.name === 'shadow-monarch') {
+    updateShadowMonarchAura(g, t, jinAuraLimbs);
+    if (state.playing && !state.dead && root.visible) emitJinVapor(dt, player.moving, player.attackT >= 0);
+    return;
+  }
   if (g.name === 'vagabond-ink') { updateVagabondAura(g, t); return; }
   if (g.name === 'lightning') {
     // 8 jagged 3D lightning bolts erupting directly from shoulders, torso, and robe hem into the air

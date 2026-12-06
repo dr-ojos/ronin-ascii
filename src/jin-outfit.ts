@@ -9,15 +9,16 @@ type Vertex = [THREE.Vector3, Weight, number, number?];
 type Row = [number, number, number, number?];
 
 const JIN_PALETTE = {
-  shirt: 0xe7e9e1, collar: 0xd3d6d1, coat: 0x242b42, lining: 0x42495f, facing: 0x525970,
-  lapel: 0x32394e, hood: 0x191f30, hoodEdge: 0x3b435b, cuff: 0x33394e,
-  pants: 0x242431, forearm: 0xcaa085, boot: 0x292d3b, sole: 0xa5aab0, welt: 0x444957, lace: 0x9fa6ad,
+  shirt: 0x181e26, collar: 0x343b46, coat: 0x191e25, lining: 0x282e38, facing: 0x404a56,
+  lapel: 0x10151c, hood: 0x11161e, hoodEdge: 0x28303a, cuff: 0x2e3642,
+  pants: 0x131820, forearm: 0x211e26, boot: 0x181e25, sole: 0x11151a, welt: 0x282f38, lace: 0x46515e,
 };
 export type TailoredPalette = typeof JIN_PALETTE;
 export interface TailoredOutfit { palette: TailoredPalette; armorFit?: boolean }
 
 export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: TailoredOutfit) {
   const palette = outfit?.palette ?? JIN_PALETTE, armored = outfit?.armorFit === true;
+  const ninja = !outfit;
   const names = Object.keys(bones),
     joints = new Map(names.map((name, i) => [name, i]));
   const skeleton = new THREE.Skeleton(names.map((name) => bones[name] as THREE.Bone));
@@ -67,7 +68,12 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       return [p, torsoWeight(t), tint, 0.93 + 0.07 * Math.cos(2 * a) + fold];
     });
   }
-  const tee: Row[] = [
+  const tee: Row[] = ninja ? [
+    [-0.36, 0.155, 0.115], [-0.26, 0.152, 0.111], [-0.12, 0.147, 0.105],
+    [0.02, 0.144, 0.101], [0.20, 0.143, 0.096], [0.40, 0.157, 0.101],
+    [0.61, 0.177, 0.110], [0.78, 0.192, 0.108], [0.88, 0.173, 0.098],
+    [0.96, 0.118, 0.083], [1.01, 0.066, 0.067],
+  ] : [
     [-0.058, 0.114, 0.076],
     [0.04, 0.133, 0.085],
     [0.12, 0.139, 0.088],
@@ -80,11 +86,29 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
   ];
   const teeFold = (i: number, a: number, p: THREE.Vector3) => {
     const front = Math.max(0, Math.cos(a));
-    if (i === tee.length - 1) p.y -= 0.029 * front ** 2;
+    if (i === tee.length - 1) p.y -= (ninja ? 0.010 : 0.029) * front ** 2;
     if (i < 5) p.y += 0.01 * Math.sin(a * 2 + 0.7 * i) * front;
   };
   bodyRings(tee, shirt, teeFold);
-  bodyRings(
+  if (ninja) {
+    // Crossed kosode facings and a wide, layered obi draw the silhouette close to the waist.
+    for (const s of [-1, 1]) patch(20, 4, (i, u) => {
+      const progress = i / 19, t = mix(1.005, 0.13, progress);
+      const x = s * (mix(0.043, -0.093, progress) + 0.037 * (u - 0.5));
+      const row = tee.findIndex(([height]) => height >= t);
+      const [lo, rx, rz] = tee[row - 1], [hi, nextX, nextZ] = tee[row];
+      const fraction = (t - lo) / (hi - lo);
+      const halfWidth = mix(rx, nextX, fraction);
+      const depth = mix(rz, nextZ, fraction) * Math.sqrt(1 - (x / halfWidth) ** 2);
+      const p = torso(t).add(new V(x, -0.010 * (1 - progress), depth + (s === 1 ? 0.008 : 0.004)));
+      return [p, torsoWeight(t), u === 0 ? palette.facing : s === 1 ? palette.lapel : palette.lining];
+    });
+    bodyRings([[-0.041, 0.151, 0.111], [0.015, 0.155, 0.111], [0.15, 0.154, 0.107], [0.19, 0.148, 0.104]], 0x211b25);
+    for (const t of [-0.018, 0.062, 0.148]) {
+      bodyRings([[t, 0.155, 0.112], [t + 0.027, 0.156, 0.113]], 0x382936,
+        (_i, a, p) => { p.y += 0.008 * Math.sin(a + t * 6); });
+    }
+  } else bodyRings(
     [
       [0.953, 0.074, 0.07],
       [0.97, 0.068, 0.064],
@@ -122,7 +146,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
   ];
   const opening = [1.39, 1.33, 1.09, 0.88, 0.72, 0.67, 0.6, 0.53, 0.56, 0.62, 0.65, 0.67];
   const leftSign = Math.sign(P('LeftUpLeg').x);
-  for (const s of [-1, 1]) {
+  if (!ninja) for (const s of [-1, 1]) {
     patch(coat.length, 32, (i, u) => {
       const [t, rx, rz, back = 0] = coat[i],
         trail = Math.max(0, -t / 1.43);
@@ -166,7 +190,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
     [0.82, 0.136, 0.127],
     [0.88, 0.085, 0.078],
   ];
-  if (!armored) patch(hood.length, 38, (i, u) => {
+  if (!armored && !ninja) patch(hood.length, 38, (i, u) => {
     const [t, rx, rz] = hood[i],
       a = 0.98 + u * (TAU - 1.96),
       back = (1 - Math.cos(a)) / 2;
@@ -188,7 +212,22 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       elbow = P(fore),
       wrist = P(hand);
     const sign = Math.sign(shoulder.x);
-    const leg: Row[] = [
+    const leg: Row[] = ninja ? [
+      [-0.16, 0.063, 0.077],
+      [0.03, 0.082, 0.089],
+      [0.2, 0.094, 0.100],
+      [0.42, 0.089, 0.095],
+      [0.72, 0.073, 0.079],
+      [0.91, 0.062, 0.067],
+      [1, 0.062, 0.068],
+      [1.11, 0.060, 0.068],
+      [1.28, 0.065, 0.074],
+      [1.43, 0.065, 0.073],
+      [1.68, 0.054, 0.059],
+      [1.86, 0.042, 0.046],
+      [1.9, 0.041, 0.044],
+      [1.94, 0.037, 0.041],
+    ] : [
       [-0.16, 0.063, 0.077],
       [0.03, 0.079, 0.084],
       [0.2, 0.08, 0.084],
@@ -216,8 +255,17 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
         t < 0.19
           ? ['Hips', thigh, THREE.MathUtils.smoothstep(t, -0.18, 0.19)]
           : [thigh, shin, THREE.MathUtils.smoothstep(t, 0.81, 1.18)];
-      return [p, w, pants, 0.89 + 0.085 * Math.cos(a * 2) + 0.05 * Math.sin(a * 3 + i * 0.6)];
+      return [p, w, ninja && t >= 1.28 ? palette.boot : pants, 0.89 + 0.085 * Math.cos(a * 2) + 0.05 * Math.sin(a * 3 + i * 0.6)];
     });
+    const wraps: Row[] = [[1.39, 0.068, 0.077], [1.53, 0.065, 0.071], [1.68, 0.059, 0.064], [1.84, 0.048, 0.052]];
+    if (ninja) for (const [t, rx, rz] of wraps) {
+      patch(3, 24, (i, u) => {
+        const a = TAU * u, band = t + (i - 1) * 0.037;
+        const p = knee.clone().lerp(ankle, band - 1);
+        p.add(new V((rx - i * 0.001) * Math.sin(a), 0.012 * Math.sin(a + t), (rz - i * 0.001) * Math.cos(a)));
+        return [p, [shin], i === 1 ? palette.cuff : palette.lining];
+      });
+    }
     // Sleeves taper to a turned-back cuff below the elbow, with a continuous bare forearm to the hand.
     const sleeve: Row[] = [
       [-0.36, 0.026, 0.032],
@@ -248,7 +296,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
         return [
           p,
           w,
-          tint === navy && i >= 8 ? palette.cuff : tint,
+          tint === navy && i >= 8 ? palette.cuff : ninja && tint === flesh && i % 3 === 1 ? palette.lining : tint,
           tint === navy ? 0.93 + 0.075 * Math.sin(2 * a + i * 0.8) : 1,
         ];
       });
@@ -257,7 +305,9 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
     armTube(
       [
         [1.31, 0.039, 0.042],
+        ...(ninja ? [[1.41, 0.041, 0.043], [1.46, 0.04, 0.042]] as Row[] : []),
         [1.48, 0.039, 0.041],
+        ...(ninja ? [[1.57, 0.036, 0.039], [1.62, 0.036, 0.039], [1.71, 0.032, 0.036]] as Row[] : []),
         [1.77, 0.031, 0.034],
         [1.94, 0.025, 0.03],
         [2.08, 0.023, 0.027],
@@ -340,10 +390,11 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
     patch(shoe.length, 30, (i, u) => {
       const [y, rx, rz, dz = 0] = shoe[i],
         a = TAU * u;
-      const p = ankle.clone().add(new V(rx * Math.sin(a) * (1 + 0.05 * Math.cos(a)), y, dz + rz * Math.cos(a)));
+      const split = ninja ? Math.max(0, Math.cos(a)) ** 4 * Math.max(0, 1 - 13 * Math.abs(Math.sin(a) + 0.23 * sign)) : 0;
+      const p = ankle.clone().add(new V(rx * Math.sin(a) * (1 + 0.05 * Math.cos(a)), y, dz + rz * Math.cos(a) - split * 0.010));
       return [p, [foot], i < 4 ? sole : i === 4 ? palette.welt : boot];
     });
-    for (let i = 0; i < 4; i++) {
+    if (!ninja) for (let i = 0; i < 4; i++) {
       const z = 0.049 + i * 0.014,
         y = -0.032 - i * 0.0075;
       patch(2, 4, (j, u) => [
@@ -371,6 +422,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
   g.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.94 });
   mat.userData.illustrated = true;
+  mat.userData.fineGlyphs = ninja;
   const body = new THREE.SkinnedMesh(g, mat);
   body.name = 'jin-traje';
   body.userData.part = 'body-monarca';

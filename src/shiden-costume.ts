@@ -330,12 +330,17 @@ export function shidenHead(color: number, glow: number) {
 }
 
 /** Separate plates for the torso and limbs. Each follows an existing bone of the player's rig. */
-export function shidenArmor(glow: number) {
-  const iron = forgedIron(0x4d4852);
-  const under = forgedIron(0x3e3945);
-  const edge = forgedIron(0x6d626a, true);
-  const inset = neon(glow, 0.67);
+export function shidenArmor(glow: number, luminousTrim = false) {
+  const iron = forgedIron(luminousTrim ? 0x222630 : 0x4d4852);
+  const under = forgedIron(luminousTrim ? 0x161922 : 0x3e3945);
+  const edge = forgedIron(luminousTrim ? 0x323e48 : 0x6d626a, true);
+  const inset = neon(glow, luminousTrim ? 1.76 : 0.67);
   const lacing = fabric(0x80514f), lining = fabric(0x48424a);
+  if (luminousTrim) {
+    inset.color.setHex(0x2a9fa4);
+    inset.userData.noGlyphs = false;
+    for (const mat of [iron, under, edge, inset, lacing, lining]) mat.userData.fineGlyphs = true;
+  }
   const chest = new THREE.Group();
   chest.name = 'shiden-cuirass';
 
@@ -354,7 +359,13 @@ export function shidenArmor(glow: number) {
         const [x, y, z] = arc(u * side, 0.19);
         return [x, y, z + 0.003];
       });
-      seam(chest, i === 0 || i === 2 || i === 4 ? inset : edge, line, i === 0 ? 0.0044 : 0.0029);
+      seam(chest, luminousTrim || i === 0 || i === 2 || i === 4 ? inset : edge, line, i === 0 ? 0.0044 : 0.0029);
+      if (luminousTrim && i === 0) {
+        seam(chest, inset, [0.28, 0.44, 0.60, 0.76, 0.88].map(u => {
+          const [x, y, z] = arc(u * side, 0.78);
+          return [x, y, z + 0.003];
+        }), 0.0026);
+      }
     }
   }
 
@@ -390,7 +401,11 @@ export function shidenArmor(glow: number) {
         const [x, y, z] = arc(u, 0.14);
         return [x, y, z + 0.0028];
       });
-      seam(group, i === 0 ? inset : edge, hem, i === 0 ? 0.0033 : 0.0023);
+      seam(group, luminousTrim || i === 0 ? inset : edge, hem, i === 0 ? 0.0033 : 0.0023);
+      if (luminousTrim && i === 0) seam(group, inset, [-0.67, -0.24, 0.23, 0.67].map(u => {
+        const [x, y, z] = arc(u, 0.84);
+        return [x, y, z + 0.003];
+      }), 0.0022);
       for (const u of [-0.51, 0.51]) {
         const [x, y, z] = arc(u, 0.53);
         mesh(new THREE.CapsuleGeometry(0.0044, 0.013, 3, 6), lacing, group, x, y, z + 0.003);
@@ -412,7 +427,13 @@ export function shidenArmor(glow: number) {
         const [x, y, z] = arc(u, t + 0.1 * Math.abs(u));
         return [x, y, z + 0.0028];
       });
-      seam(group, t === 0.84 ? inset : edge, points, t === 0.84 ? 0.0031 : 0.0023);
+      seam(group, luminousTrim || t === 0.84 ? inset : edge, points, t === 0.84 ? 0.0031 : 0.0023);
+    }
+    if (luminousTrim) for (const side of [-1, 1]) {
+      seam(group, inset, [0.27, 0.46, 0.66, 0.81].map(v => {
+        const [x, y, z] = arc(0.78 * side, v);
+        return [x, y, z + 0.003];
+      }), 0.0023);
     }
     return group;
   }
@@ -483,7 +504,7 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
 }
 
 /** ASCII vapor rises from the shoulder and waist plates and drifts in world space. */
-export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, waist: THREE.Object3D) {
+export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, waist: THREE.Object3D, glyphScale = 1) {
   const origin = new THREE.Vector3(), outward = new THREE.Vector3(), drift = new THREE.Vector3();
   const opts: SprayOpts = {
     gravity: -0.52, life: 1.46, drag: 0.984, grow: 0.20, flutter: 0.21,
@@ -510,7 +531,7 @@ export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, wai
       origin.y += (low ? 0.09 : 0.13) * size;
       origin.z -= cos * 0.18 * size;
       drift.set(-sin * rear, (low ? 0.27 : 0.56) * size, -cos * rear).addScaledVector(outward, 0.21 * size);
-      spray('vapor', origin, 0x8ffbff, 1, 0.31 * size, (low ? 0.051 : 0.066) * size, opts);
+      spray('vapor', origin, 0x8ffbff, 1, 0.31 * size, (low ? 0.051 : 0.066) * size * glyphScale, opts);
     }
   };
 }
