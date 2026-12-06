@@ -10,7 +10,7 @@ import { addLight, removeLights } from './lights';
 import { groundY } from './terrain';
 import { sam } from './avatar';
 import { snapCamera } from './camera';
-import { enemies, spawnEnemy, despawn, KINDS } from './enemies';
+import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, isElite } from './enemies';
 import { clearEnemyHazards } from './enemy-ai';
 import { makeChest, removeChest, unseal } from './loot';
 import { burst, impactRing } from './fx';
@@ -821,14 +821,25 @@ const SWARM_POOLS: Record<'castle' | 'cave' | 'crypt' | 'chaos', EnemyKind[]> = 
   crypt: ['espectro', 'espectro', 'hechicero', 'piromante', 'guadanero', 'sombra', 'coloso', 'tambor'],
   chaos: ['oni', 'escudero', 'duelista', 'arana', 'escorpion', 'espectro', 'piromante', 'hechicero', 'bruto', 'sombra', 'acechador', 'coloso', 'tambor']
 };
-const ELITE_POOL: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
-
 function pickFrom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+function rollDungeonSubBosses(archetype: DungeonArchetype) {
+  const rooms = archetype.roomSpecs.filter(sp => sp.lz < -40 && !sp.bossRoom && !sp.bossKind && !sp.eliteKind);
+  const kinds = HUNTERS.map(([kind]) => kind);
+  const subBosses = new Map<string, EnemyKind>();
+  // Draw without replacement so each encounter has its own room and opponent.
+  while (subBosses.size < 2 && rooms.length && kinds.length) {
+    const [room] = rooms.splice(Math.floor(Math.random() * rooms.length), 1);
+    const [kind] = kinds.splice(Math.floor(Math.random() * kinds.length), 1);
+    subBosses.set(room.id, kind);
+  }
+  return subBosses;
+}
+
 /** Builds a large, highly variable enemy squad (7–12 foes!) tailored to room depth & theme. */
-function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossPreset): { kinds: EnemyKind[]; elite?: EnemyKind } {
+function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossPreset, subBoss?: EnemyKind): { kinds: EnemyKind[]; elite?: EnemyKind } {
   if (sp.bossRoom) {
     const extraPool: EnemyKind[] = ['espectro', 'duelista', 'piromante', 'hechicero', 'sombra', 'escudero', 'guadanero'];
     const extras = [pickFrom(extraPool), pickFrom(extraPool)];
@@ -851,18 +862,19 @@ function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossP
   const out: EnemyKind[] = [];
   if (sp.bossKind) out.push(sp.bossKind);
 
-  let elite: EnemyKind | undefined = sp.eliteKind;
+  let elite: EnemyKind | undefined;
   if (!sp.bossKind) {
-    if (elite) {
-      elite = Math.random() < 0.55 ? pickFrom(ELITE_POOL) : elite;
-      out.push(elite);
+    if (subBoss) {
+      elite = subBoss;
+    } else if (sp.eliteKind) {
+      elite = Math.random() < 0.55 ? pickFrom(ELITES) : sp.eliteKind;
     } else if (depth > 0.3 && Math.random() < 0.45) {
-      elite = pickFrom(ELITE_POOL);
-      out.push(elite);
+      elite = pickFrom(ELITES);
     }
+    if (elite) out.push(elite);
   }
 
-  const baseSeeds = sp.kinds.filter(k => k !== sp.bossKind && k !== 'kensei' && k !== 'tengu' && k !== 'raijin');
+  const baseSeeds = sp.kinds.filter(k => k !== sp.bossKind && !isElite(k));
   for (let i = 0; i < Math.min(3, baseSeeds.length); i++) {
     out.push(pickFrom(baseSeeds));
   }
@@ -884,6 +896,7 @@ function populateDungeonRun() {
   const { archetype, boss, mirrorX } = currentInterior();
   const mx = (v: number) => (mirrorX ? -v : v);
   const threat = equipmentThreat();
+  const subBosses = rollDungeonSubBosses(archetype);
 
   for (const sc of archetype.secretChests) {
     const c = makeChest(OX + mx(sc.lx), OZ + sc.lz, mirrorX ? -sc.ry : sc.ry, 'oculto', sc.tier, false, DUNGEON_OWNER);
@@ -893,7 +906,7 @@ function populateDungeonRun() {
 
   for (const sp of archetype.roomSpecs) {
     const tier = sp.bossRoom ? (inKuroCastle ? 0.85 : 0.76) : sp.bossKind ? 0.68 : 0.44 + Math.min(0.28, Math.abs(sp.lz) / 1000);
-    const rolled = rollDungeonSquad(sp, boss);
+    const rolled = rollDungeonSquad(sp, boss, subBosses.get(sp.id));
     const kinds = rolled.kinds;
     let chest: Chest | undefined;
     if (sp.chest) {

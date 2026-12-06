@@ -60,7 +60,11 @@ export function alertCamp(camp: Camp) {
   const leader = enemies.find(e => e.camp === camp && (e.kind === camp.boss || e.kind === camp.elite));
   const traits = leader ? affixLabel(leader) : '';
   if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
-  else if (camp.elite) { sfx.waveStart(true); showMsg(`¡ ${KINDS[camp.elite].name.toUpperCase()} !\n${camp.hunter ? 'subjefe errante' : camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre'}${traits ? ` · ${traits}` : ''}`, 2.2); }
+  else if (camp.elite && camp.roster.includes(camp.elite)) {
+    const role = camp.dungeonRoom ? 'subjefe de la mazmorra' : camp.hunter ? 'subjefe errante' : camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre';
+    sfx.waveStart(true);
+    showMsg(`¡ ${KINDS[camp.elite].name.toUpperCase()} !\n${role}${traits ? ` · ${traits}` : ''}`, 2.2);
+  }
 }
 /** the player hit this oni: it fights back unless you are already out of its camp's reach */
 export function provoke(en: Enemy) {
