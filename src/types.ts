@@ -163,6 +163,8 @@ export interface Camp {
   tier: number;
   /** equipment bonuses locked when the group appears */
   threat?: EquipmentThreat;
+  /** encounter multipliers applied after regional and progression scaling */
+  combatScale?: { hp: number; damage: number };
   active: boolean;
   /** state.time when cleared (-1 = not cleared) */
   clearedAt: number;

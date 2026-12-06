@@ -286,8 +286,8 @@ function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const dungeonScorpion = kind === 'escorpion' && !!camp.dungeonRoom;
   const bh = HP_MULT * (k.boss ? BOSS_HP : 1) * (cg ? GUARDIAN_HP : 1) * (tg ? TEMPLE_HP : 1) * (dungeonScorpion ? 1.35 : 1);
   const bd = DMG_MULT * (k.boss ? BOSS_DMG : 1) * (cg ? GUARDIAN_DMG : 1) * (tg ? TEMPLE_DMG : 1) * (dungeonScorpion ? 1.25 : 1);
-  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * (1 + (camp.threat?.offense ?? 0) * 0.16) * foeHp());
-  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * (1 + (camp.threat?.defense ?? 0) * 0.11) * foeDmg());
+  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * (1 + (camp.threat?.offense ?? 0) * 0.16) * foeHp() * (camp.combatScale?.hp ?? 1));
+  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * (1 + (camp.threat?.defense ?? 0) * 0.11) * foeDmg() * (camp.combatScale?.damage ?? 1));
   const bw = (k.boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
   const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);
   return {

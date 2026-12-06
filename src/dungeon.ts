@@ -4,7 +4,7 @@
 // - 3 distinct structural archetypes x 2 mirror orientations (6 shapes) + 6 rotating final bosses.
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { M, CLS, tagMat, shadowTree } from './materials';
+import { CLS, tagMat, shadowTree } from './materials';
 import { addCollider, removeColliders, collide } from './physics';
 import { addLight, removeLights } from './lights';
 import { groundY } from './terrain';
@@ -20,6 +20,7 @@ import { addPoints } from './score';
 import { skyFlash } from './special';
 import { saveVault } from './vault';
 import { equipmentThreat } from './equipment-threat';
+import { buildPortalGateway, PORTAL_PALETTES, type PortalVisual } from './portal-art';
 import { DUNGEON_ORIGIN, dungeonElev, dungeonFloorY, player, state } from './state';
 import { rnd } from './utils';
 import {
@@ -41,6 +42,7 @@ const CELL = 4; // 4m x 4m modular dungeon grid
 
 const DUNGEON_OWNER = Symbol('dungeon');
 const OVERWORLD_PORTAL_OWNER = Symbol('overworld-portal');
+const RED_PORTAL_COMBAT = { hp: 1.45, damage: 1.32, reinforcements: 2 };
 
 export interface DungeonRect {
   x0: number; x1: number; z0: number; z1: number;
@@ -49,12 +51,12 @@ export interface DungeonRect {
 }
 
 const DUNGEON_BOSSES: BossPreset[] = [
-  { kind: 'senorCripta', escort: ['espectro', 'duelista'], portalColors: [0x3b1278, 0x9b4dff, 0x8af6ff], colorHex: '#c996ff', lightColor: 0xa45eff },
-  { kind: 'enma', escort: ['piromante', 'guadanero'], portalColors: [0x5a0d12, 0xff4528, 0xffd27a], colorHex: '#ff7654', lightColor: 0xff5230 },
-  { kind: 'yukiOnna', escort: ['espectro', 'sombra'], portalColors: [0x0d365c, 0x4ae0ff, 0xe8ffff], colorHex: '#7aeaff', lightColor: 0x52e0ff },
-  { kind: 'kagutsuchi', escort: ['piromante', 'bruto'], portalColors: [0x521d08, 0xff7b24, 0xfff099], colorHex: '#ff9e4a', lightColor: 0xff8428 },
-  { kind: 'shuten', escort: ['coloso', 'tambor'], portalColors: [0x4e0810, 0xe8283c, 0xffc864], colorHex: '#ff5864', lightColor: 0xf03044 },
-  { kind: 'daimyoHueso', escort: ['espectro', 'escudero', 'arquero'], portalColors: [0x0e4432, 0x4ef5a8, 0xe6ffe8], colorHex: '#74ffc2', lightColor: 0x52ffb4 }
+  { kind: 'senorCripta', escort: ['espectro', 'duelista'], portalColors: PORTAL_PALETTES.senorCripta, colorHex: '#c996ff', lightColor: 0xa45eff },
+  { kind: 'enma', escort: ['piromante', 'guadanero'], portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff655c', lightColor: 0xff493b },
+  { kind: 'yukiOnna', escort: ['espectro', 'sombra'], portalColors: PORTAL_PALETTES.yukiOnna, colorHex: '#f4f0e5', lightColor: 0xf4f0e5 },
+  { kind: 'kagutsuchi', escort: ['piromante', 'bruto'], portalColors: PORTAL_PALETTES.kagutsuchi, colorHex: '#ff9e4a', lightColor: 0xff8428 },
+  { kind: 'shuten', escort: ['coloso', 'tambor'], portalColors: PORTAL_PALETTES.shuten, hardPortal: true, colorHex: '#ff5864', lightColor: 0xf03044 },
+  { kind: 'daimyoHueso', escort: ['espectro', 'escudero', 'arquero'], portalColors: PORTAL_PALETTES.daimyoHueso, colorHex: '#74ffc2', lightColor: 0x52ffb4 }
 ];
 
 interface PortalSpot {
@@ -378,6 +380,11 @@ export function dungeonZoneName(wx = player.pos.x, wz = player.pos.z): string {
   return currentInterior().archetype.name;
 }
 
+function portalName(boss: BossPreset) {
+  if (boss.hardPortal) return 'Portal rojo';
+  return boss.portalColors.stone === 'white' ? 'Portal blanco' : 'Portal';
+}
+
 /** Current open overworld portal info (or null while closed / waiting to respawn). */
 export function activeDungeonPortal() {
   if (!overworldPortalOpen) return null;
@@ -385,109 +392,12 @@ export function activeDungeonPortal() {
     x: activeVariant.spot.x,
     z: activeVariant.spot.z,
     name: activeVariant.archetype.name,
+    label: portalName(activeVariant.boss),
+    hard: !!activeVariant.boss.hardPortal,
     colorHex: activeVariant.boss.colorHex,
     bossName: KINDS[activeVariant.boss.kind].name,
     spotLabel: activeVariant.spot.label
   };
-}
-
-// ------------------------------------------------------------ animated portal shader & builder
-interface PortalVisual {
-  group: THREE.Group;
-  vortexMat: THREE.ShaderMaterial;
-  ring: THREE.Mesh;
-  beam?: THREE.Mesh;
-  wx: number; wy: number; wz: number;
-}
-
-function makePortalVortexMat(c1: number, c2: number, c3: number): THREE.ShaderMaterial {
-  return tagMat(new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uC1: { value: new THREE.Color(c1) },
-      uC2: { value: new THREE.Color(c2) },
-      uC3: { value: new THREE.Color(c3) }
-    },
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      varying vec2 vUv;
-      uniform float uTime;
-      uniform vec3 uC1, uC2, uC3;
-      void main() {
-        float r = length(vUv);
-        if (r > 1.0) discard;
-        float a = atan(vUv.y, vUv.x);
-        float swirl = sin(a * 5.0 - uTime * 3.4 + r * 9.0) * 0.5 + 0.5;
-        float swirl2 = sin(a * 3.0 + uTime * 2.1 - r * 12.0) * 0.5 + 0.5;
-        float core = smoothstep(0.65, 0.0, r);
-        float edge = smoothstep(1.0, 0.72, r);
-        float rim = smoothstep(0.68, 0.92, r) * smoothstep(1.0, 0.9, r);
-        vec3 col = mix(uC1, uC2, swirl * 0.65 + swirl2 * 0.35);
-        col = mix(col, uC3, core * 0.85 + rim * 0.9);
-        float alpha = edge * (0.58 + 0.38 * swirl + 0.35 * core);
-        gl_FragColor = vec4(col * (1.2 + core * 0.9), clamp(alpha, 0.0, 0.96));
-      }
-    `
-  }), CLS.fx);
-}
-
-function buildPortalGateway(
-  parent: THREE.Object3D,
-  x: number, y: number, z: number, ry: number,
-  colors: [number, number, number],
-  withBeam = false
-): PortalVisual {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  g.rotation.y = ry;
-  parent.add(g);
-
-  const step1 = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 3.05, 0.24, 8), DM.obsidian);
-  step1.position.y = 0.12; step1.receiveShadow = true; g.add(step1);
-  const step2 = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.35, 0.20, 8), DM.castleTrim);
-  step2.position.y = 0.32; step2.receiveShadow = true; g.add(step2);
-
-  for (const sx of [-1.8, 1.8]) {
-    addPropBox(g, 0.74, 4.4, 0.74, DM.obsidian, sx, 0.3, 0, true);
-    addPropBox(g, 1.0, 0.36, 1.0, DM.castleWall, sx, 4.65, 0, true);
-    const rune = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.7, 0.78), tagMat(M(colors[1], { emissive: colors[1], emissiveIntensity: 2.1 }), CLS.light));
-    rune.position.set(sx, 2.45, 0); g.add(rune);
-  }
-  addPropBox(g, 5.3, 0.62, 0.96, DM.obsidian, 0, 4.95, 0, true);
-  addPropBox(g, 4.3, 0.34, 0.78, DM.castleWall, 0, 5.55, 0, false);
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.35), tagMat(M(colors[2], { emissive: colors[1], emissiveIntensity: 2.7 }), CLS.light));
-  gem.position.set(0, 5.32, 0.5); g.add(gem);
-
-  const vortexMat = makePortalVortexMat(colors[0], colors[1], colors[2]);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.62, 32), vortexMat);
-  disc.position.set(0, 2.45, 0); g.add(disc);
-
-  const ringMat = tagMat(M(colors[2], { emissive: colors[1], emissiveIntensity: 2.2, metalness: 0.55, roughness: 0.22 }), CLS.light);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.66, 0.06, 8, 32), ringMat);
-  ring.position.set(0, 2.45, 0); g.add(ring);
-
-  for (const sx of [-2.65, 2.65]) {
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.20, 0.6, 8), DM.iron);
-    bowl.position.set(sx, 0.58, 0.68); g.add(bowl);
-    const fl = new THREE.Mesh(new THREE.OctahedronGeometry(0.25), tagMat(M(colors[2], { emissive: colors[1], emissiveIntensity: 2.8 }), CLS.light));
-    fl.position.set(sx, 1.0, 0.68); fl.scale.set(0.85, 1.4, 0.85); g.add(fl);
-  }
-
-  let beam: THREE.Mesh | undefined;
-  if (withBeam) {
-    const beamMat = tagMat(new THREE.MeshBasicMaterial({
-      color: colors[1], transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
-    }), CLS.fx);
-    beam = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.5, 24, 16, 1, true), beamMat);
-    beam.position.set(0, 12.2, 0);
-    g.add(beam);
-  }
-
-  return { group: g, vortexMat, ring, beam, wx: x, wy: y, wz: z };
 }
 
 // ------------------------------------------------------------ Overworld Portal Lifecycle (spawn / close / respawn)
@@ -495,8 +405,7 @@ let overworldPortal: PortalVisual | null = null;
 
 function destroyOverworldPortal() {
   if (overworldPortal) {
-    scene.remove(overworldPortal.group);
-    overworldPortal.vortexMat.dispose();
+    overworldPortal.dispose();
     overworldPortal = null;
   }
   removeColliders(OVERWORLD_PORTAL_OWNER);
@@ -533,7 +442,7 @@ export function spawnOverworldPortal(_initial = false, announce = true) {
   activeVariant = pickNextVariant();
   const { spot, boss, archetype } = activeVariant;
   const y = groundY(spot.x, spot.z);
-  overworldPortal = buildPortalGateway(scene, spot.x, y, spot.z, spot.ry, boss.portalColors, true);
+  overworldPortal = buildPortalGateway(scene, spot.x, y, spot.z, spot.ry, 'overworld', boss.portalColors);
   const c = Math.cos(spot.ry), s = Math.sin(spot.ry);
   for (const sx of [-1.8, 1.8]) {
     addCollider({ x: spot.x + sx * c, z: spot.z - sx * s, r: 0.68 }, OVERWORLD_PORTAL_OWNER);
@@ -548,8 +457,9 @@ export function spawnOverworldPortal(_initial = false, announce = true) {
     const dir = compassDir(dx, dz);
     sfx.taiko(1.1);
     sfx.chime(true);
+    const title = boss.hardPortal ? 'PORTAL ROJO · DIFÍCIL' : `NUEVO ${portalName(boss).toUpperCase()}`;
     showMsg(
-      `✦ NUEVO PORTAL DE MAZMORRA ✦\n${archetype.name} en ${spot.label} (${dir} · ${dist} m)\nJefe: ${KINDS[boss.kind].name} · Míralo en el mapa (N)`,
+      `✦ ${title} ✦\n${archetype.name} en ${spot.label} (${dir} · ${dist} m)\nJefe: ${KINDS[boss.kind].name} · Míralo en el mapa (N)`,
       4.8
     );
   }
@@ -568,6 +478,9 @@ const dungeonColliderSpecs: ColliderSpec[] = [];
 
 function disposeDungeonGeometry() {
   resetDungeonFire();
+  entrancePortal?.dispose();
+  victoryPortal?.dispose();
+  entrancePortal = victoryPortal = null;
   if (dungeonGroup) {
     scene.remove(dungeonGroup);
     dungeonGroup.traverse(o => {
@@ -576,8 +489,6 @@ function disposeDungeonGeometry() {
     });
     dungeonGroup = null;
   }
-  if (entrancePortal) { entrancePortal.vortexMat.dispose(); entrancePortal = null; }
-  if (victoryPortal) { victoryPortal.vortexMat.dispose(); victoryPortal = null; }
   dungeonLightSpecs.length = 0;
   dungeonColliderSpecs.length = 0;
 }
@@ -698,7 +609,6 @@ function buildDungeonGeometry() {
   }
 
   // 4) Entrance / Retreat Portal
-  entrancePortal = buildPortalGateway(g, ENTRANCE_PORTAL_LOCAL.x, 0, ENTRANCE_PORTAL_LOCAL.z, Math.PI, boss.portalColors, false);
   dungeonLightSpecs.push({ x: OX, y: 2.5, z: OZ + ENTRANCE_PORTAL_LOCAL.z, color: boss.lightColor, intensity: 6.5, distance: 16, decay: 1.4 });
   buildBrazier(g, -7.2, 0, 4, OX, OZ, dungeonLightSpecs);
   buildBrazier(g, 7.2, 0, 4, OX, OZ, dungeonLightSpecs);
@@ -773,11 +683,11 @@ function buildDungeonGeometry() {
   buildBannerStand(g, bx - 7.2, by + 0.5, daisCenterZ - 2.5, 0, true);
   buildBannerStand(g, bx + 7.2, by + 0.5, daisCenterZ - 2.5, 0, true);
 
-  // Victory Return Portal (hidden until the current Boss falls!)
-  victoryPortal = buildPortalGateway(g, victoryPortalLocal.x, by + 0.5, victoryPortalLocal.z, 0, [0x146648, 0x4ef5a8, 0xfff2a6], true);
-  victoryPortal.group.visible = false;
-
   shadowTree(g);
+  entrancePortal = buildPortalGateway(g, ENTRANCE_PORTAL_LOCAL.x, 0, ENTRANCE_PORTAL_LOCAL.z, Math.PI, 'retreat', boss.portalColors);
+  // The victory portal stays hidden until the boss falls.
+  victoryPortal = buildPortalGateway(g, victoryPortalLocal.x, by + 0.5, victoryPortalLocal.z, 0, 'victory', PORTAL_PALETTES.victory);
+  victoryPortal.group.visible = false;
 }
 
 // ------------------------------------------------------------ Dungeon Run State & Encounters
@@ -838,17 +748,18 @@ function rollDungeonSubBosses(archetype: DungeonArchetype) {
   return subBosses;
 }
 
-/** Builds a large, highly variable enemy squad (7–12 foes!) tailored to room depth & theme. */
+/** Builds a variable enemy squad tailored to each room's depth and theme. */
 function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossPreset, subBoss?: EnemyKind): { kinds: EnemyKind[]; elite?: EnemyKind } {
+  const extraFoes = boss.hardPortal ? RED_PORTAL_COMBAT.reinforcements : 0;
   if (sp.bossRoom) {
     const extraPool: EnemyKind[] = ['espectro', 'duelista', 'piromante', 'hechicero', 'sombra', 'escudero', 'guadanero'];
-    const extras = [pickFrom(extraPool), pickFrom(extraPool)];
-    if (Math.random() < 0.65) extras.push(pickFrom(extraPool));
+    const count = 2 + Number(Math.random() < 0.65) + extraFoes;
+    const extras = Array.from({ length: count }, () => pickFrom(extraPool));
     return { kinds: [boss.kind, ...boss.escort, ...extras] };
   }
 
   const depth = Math.min(1, Math.abs(sp.lz) / 340);
-  const targetCount = Math.round(7 + depth * 4 + Math.random() * 2); // 7–12 enemies per room!
+  const targetCount = Math.round(7 + depth * 4 + Math.random() * 2) + extraFoes;
 
   const hasBeasts = sp.kinds.some(k => k === 'arana' || k === 'escorpion');
   const hasUndead = sp.kinds.some(k => k === 'espectro' || k === 'coloso' || k === 'piromante');
@@ -896,6 +807,7 @@ function populateDungeonRun() {
   const { archetype, boss, mirrorX } = currentInterior();
   const mx = (v: number) => (mirrorX ? -v : v);
   const threat = equipmentThreat();
+  const combatScale = boss.hardPortal ? RED_PORTAL_COMBAT : undefined;
   const subBosses = rollDungeonSubBosses(archetype);
 
   for (const sc of archetype.secretChests) {
@@ -924,6 +836,7 @@ function populateDungeonRun() {
       elite: rolled.elite,
       tier,
       threat,
+      combatScale,
       kinds,
       roster: kinds.slice(),
       active: false,
@@ -945,7 +858,7 @@ function populateDungeonRun() {
     if (Math.abs(cz) < 18) continue;
     if (run.camps.some(c => Math.hypot(c.x - (OX + cx), c.z - (OZ + cz)) < 22)) continue;
     const pool = cor.theme === 'cave' ? SWARM_POOLS.cave : SWARM_POOLS.chaos;
-    const n = 4 + Math.floor(Math.random() * 4); // 4–7 ambushers per corridor
+    const n = 4 + Math.floor(Math.random() * 4) + (combatScale?.reinforcements ?? 0);
     const kinds: EnemyKind[] = Array.from({ length: n }, () => pickFrom(pool));
     run.camps.push({
       x: OX + cx,
@@ -955,6 +868,7 @@ function populateDungeonRun() {
       size: kinds.length,
       tier: 0.46 + Math.min(0.25, Math.abs(cz) / 1000),
       threat,
+      combatScale,
       kinds,
       roster: kinds.slice(),
       active: false,
@@ -1077,7 +991,7 @@ function startInteriorSession(isKuro: boolean) {
   showMsg(
     isKuro
       ? `✦ INTERIOR DEL CASTILLO KURO ✦\nExplora las alas del torreón, vence a sus 4 jefes y desafía al Señor Kuro`
-      : `✦ MAZMORRA: ${archetype.name.toUpperCase()} ✦\nExplora sus pasillos y cofres · Jefe final: ${KINDS[boss.kind].name}`,
+      : `✦ ${archetype.name.toUpperCase()}${boss.hardPortal ? ' · DIFÍCIL' : ''} ✦\nExplora sus pasillos y cofres · Jefe final: ${KINDS[boss.kind].name}`,
     4.5
   );
 }
@@ -1172,20 +1086,11 @@ export function resetDungeon() {
 let nearPortal: 'enter' | 'enterKuro' | 'retreat' | 'victory' | null = null;
 let roomScanT = 0;
 
-function animatePortal(p: PortalVisual | null, dt: number) {
-  if (!p || !p.group.visible) return;
-  p.vortexMat.uniforms.uTime.value = state.time;
-  p.ring.rotation.z += dt * 0.9;
-  if (p.beam) {
-    (p.beam.material as THREE.MeshBasicMaterial).opacity = 0.14 + 0.06 * Math.sin(state.time * 2.6);
-  }
-}
-
 export function updateDungeon(dt: number) {
-  animatePortal(overworldPortal, dt);
+  overworldPortal?.update(state.time);
   if (state.inDungeon) {
-    animatePortal(entrancePortal, dt);
-    animatePortal(victoryPortal, dt);
+    entrancePortal?.update(state.time);
+    if (victoryPortal?.group.visible) victoryPortal.update(state.time);
     updateDungeonFire(state.time);
   }
 
@@ -1209,11 +1114,11 @@ export function updateDungeon(dt: number) {
       return;
     }
     if (overworldPortalOpen && !nearPortal) {
-      const { spot, archetype } = activeVariant;
+      const { spot, archetype, boss } = activeVariant;
       const d = Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z);
       if (d < 3.6 && !state.dead) {
         nearPortal = 'enter';
-        state.prompt = `[ E ] Cruzar el portal · ${archetype.name}`;
+        state.prompt = `[ E ] ${portalName(boss)} · ${archetype.name}${boss.hardPortal ? ' · Difícil' : ''}`;
       }
     }
     return;
@@ -1294,6 +1199,7 @@ export function dungeonStatus() {
   return {
     isKuro: inKuroCastle,
     name: archetype.name,
+    hard: !!boss.hardPortal,
     bossName: KINDS[boss.kind].name,
     zone: dungeonZoneName(),
     clearedRooms,
@@ -1312,7 +1218,7 @@ export function dungeonHud(): string {
   const s = dungeonStatus();
   if (!s) return '';
   const bar = '#'.repeat(s.clearedRooms) + '-'.repeat(Math.max(0, s.totalRooms - s.clearedRooms));
-  const title = s.isKuro ? 'CASTILLO KURO · INTERIOR' : `MAZMORRA · ${s.name.toUpperCase()}`;
+  const title = s.isKuro ? 'CASTILLO KURO · INTERIOR' : `MAZMORRA · ${s.name.toUpperCase()}${s.hard ? ' · DIFÍCIL' : ''}`;
   const bossInfo = s.totalBosses > 1
     ? `jefes ${s.bossesDefeated}/${s.totalBosses} · final: ${s.bossName}`
     : `jefe final: ${s.bossName}`;

@@ -282,7 +282,9 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
       ctx.font = `bold ${Math.round(fs * 0.85)}px ${FONT}`;
       ctx.textAlign = 'left';
       ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
-      const lbl = `portal: ${dPortal.name.toLowerCase()}`;
+      const lbl = dPortal.hard
+        ? 'portal rojo · difícil'
+        : `${dPortal.label.toLowerCase()}: ${dPortal.name.toLowerCase()}`;
       ctx.strokeText(lbl, dx + fs * 0.8, dy);
       ctx.fillText(lbl, dx + fs * 0.8, dy);
     }

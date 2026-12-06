@@ -6,6 +6,7 @@
 // 11 combat chambers (~65+ enemies), 3 elite mini-bosses, and 4 major interior bosses
 // culminating in the 3-phase battle against Señor Kuro in the Trono del Torreón Carmesí.
 import { place } from './map';
+import { PORTAL_PALETTES, type PortalPalette } from './portal-art';
 import type { Chest, EnemyKind } from './types';
 
 export interface GridRoom {
@@ -54,7 +55,8 @@ export interface DungeonArchetype {
 export interface BossPreset {
   kind: EnemyKind;
   escort: EnemyKind[];
-  portalColors: [number, number, number];
+  portalColors: PortalPalette;
+  hardPortal?: boolean;
   colorHex: string;
   lightColor: number;
 }
@@ -68,7 +70,7 @@ export function kuroKeepDoorPos() {
 export const KURO_CASTLE_BOSS: BossPreset = {
   kind: 'kuro',
   escort: ['escudero', 'duelista', 'espectro', 'tambor'],
-  portalColors: [0x4a0810, 0xe82838, 0xffd27a],
+  portalColors: PORTAL_PALETTES.kuro,
   colorHex: '#ff525e',
   lightColor: 0xff3c38
 };

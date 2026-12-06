@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101218">
+  <meta name="color-scheme" content="dark">
+  <title>Portales · Ronin ASCII</title>
+  <link rel="stylesheet" href="./portals.css">
+</head>
+<body>
+  <main>
+    <aside aria-labelledby="gallery-title">
+      <header>
+        <p class="brand">RONIN ASCII</p>
+        <h1 id="gallery-title">Portales</h1>
+      </header>
+      <nav aria-label="Diseños de portal">
+        <button type="button" data-role="white" aria-pressed="true">Portal blanco <small>Dificultad estándar</small></button>
+        <button type="button" data-role="red" aria-pressed="false">Portal rojo <small>Dificultad alta</small></button>
+        <button type="button" data-role="overworld" aria-pressed="false">Torii fracturado <small>Otras entradas de mazmorra</small></button>
+        <button type="button" data-role="retreat" aria-pressed="false">Umbral de repliegue <small>Salida desde el interior</small></button>
+        <button type="button" data-role="victory" aria-pressed="false">Arco de jade <small>Regreso tras derrotar al jefe</small></button>
+      </nav>
+      <section class="specimen" aria-label="Materiales y variantes">
+        <p id="materials">Piedra blanca tallada, molduras plateadas y un velo de luz.</p>
+        <label id="palette-label" for="palette">Paleta del jefe</label>
+        <select id="palette">
+          <option value="senorCripta">Señor de la Cripta</option>
+          <option value="enma">Enma</option>
+          <option value="yukiOnna">Yuki-onna</option>
+          <option value="kagutsuchi">Kagutsuchi</option>
+          <option value="shuten">Shuten</option>
+          <option value="daimyoHueso">Daimyō de Hueso</option>
+          <option value="kuro">Señor Kuro</option>
+        </select>
+      </section>
+      <a class="game" href="../../">Abrir juego local <span aria-hidden="true">↗</span></a>
+    </aside>
+    <section id="stage" aria-label="Modelo interactivo del portal">
+      <div class="stage-tools">
+        <div class="segmented" role="group" aria-label="Modo de render">
+          <button type="button" data-view="3d" aria-pressed="true">3D</button>
+          <button type="button" data-view="ascii" aria-pressed="false">ASCII</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Ángulo inicial">
+          <button type="button" data-angle="front" aria-pressed="false">Frente</button>
+          <button type="button" data-angle="quarter" aria-pressed="true">¾</button>
+        </div>
+      </div>
+      <p class="orbit-hint">Arrastra para girar · Desplaza para acercar</p>
+    </section>
+  </main>
+  <script type="module" src="./portals.js"></script>
+</body>
+</html>

@@ -289,7 +289,7 @@ function updateTHud() {
   const m = dng ? null : liberationStatus();
   r.mission.hidden = !dng && !m;
   if (dng) {
-    r.mTitle.textContent = dng.isKuro ? 'CASTILLO KURO · INTERIOR' : `MAZMORRA · ${dng.name.toUpperCase()}`;
+    r.mTitle.textContent = dng.isKuro ? 'CASTILLO KURO · INTERIOR' : `MAZMORRA · ${dng.name.toUpperCase()}${dng.hard ? ' · DIFÍCIL' : ''}`;
     r.mBar.max = Math.max(1, dng.totalRooms);
     r.mBar.value = dng.clearedRooms;
     const bossTxt = dng.returnPortalOpen
