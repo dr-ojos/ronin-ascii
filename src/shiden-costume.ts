@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { HangingCloth, type Capsule } from './cloth';
+import { ARMORED_HILT_RADIUS } from './armored-grip';
+import { spray, type SprayOpts } from './particles';
 import { BLADE_PROFILE, mesh, openCyl } from './samurai';
 import type { TailoredPalette } from './jin-outfit';
 import { weather } from './weathering';
@@ -124,9 +126,11 @@ function shidenKnot(color: number) {
   group.add(fixedStrip(red, [[-0.029, -0.01, 0.017], [-0.019, 0.011, -0.009], [0.01, 0.014, -0.016],
     [0.035, -0.005, -0.009]], 0.047, -0.42));
 
+  const tailMaterial = red.clone();
+  tailMaterial.userData.glyphRest = true;
   const tail = (path: number[][], width: number, twist: number) => {
     const cloth = new HangingCloth({
-      cols: TAIL_COLS, rows: TAIL_ROWS, closed: false, material: red,
+      cols: TAIL_COLS, rows: TAIL_ROWS, closed: false, material: tailMaterial,
       gravity: 2.6, drape: 26, drapeMoving: 13, drag: 3.6, rest: stripRest(path, width, twist, true)
     });
     cloth.mesh.name = 'shiden-plume-tail';
@@ -470,9 +474,43 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
   grip.material = binding;
   guard.material = collar.material = fittings;
   guard.scale.set(1.38, 1, 0.84);
+  const wrapThickness = 0.0025;
   for (let i = 0; i < 8; i++) {
-    const wrap = mesh(new THREE.TorusGeometry(0.0167, 0.0028, 5, 14), binding, hilt, 0, 0, -0.113 + i * 0.031);
+    const wrap = mesh(new THREE.TorusGeometry(ARMORED_HILT_RADIUS - wrapThickness, wrapThickness, 5, 14), binding, hilt, 0, 0, -0.113 + i * 0.031);
     wrap.rotation.y = (i % 2 ? 1 : -1) * 0.40;
   }
   return hilt;
+}
+
+/** ASCII vapor rises from the shoulder and waist plates and drifts in world space. */
+export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, waist: THREE.Object3D) {
+  const origin = new THREE.Vector3(), outward = new THREE.Vector3(), drift = new THREE.Vector3();
+  const opts: SprayOpts = {
+    gravity: -0.52, life: 1.46, drag: 0.984, grow: 0.20, flutter: 0.21,
+    jitter: 0.12, drift, noFloor: true, color2: 0x00cde8
+  };
+  let credit = 20, nextPort = 0;
+
+  return (dt: number, moving: number, charging: boolean) => {
+    if (dt <= 0) return;
+    credit += dt * (43 + moving * 15 + (charging ? 20 : 0));
+    if (credit < 1) return;
+
+    const yaw = root.rotation.y, size = root.scale.x;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const rear = (0.21 + moving * 0.45) * size;
+    while (credit >= 1) {
+      credit -= 1;
+      const port = nextPort++ % 5, low = port === 4;
+      const side = port % 2 ? -1 : 1;
+      outward.set(cos * side, 0, -sin * side);
+      (low ? waist : shoulders).getWorldPosition(origin);
+      origin.addScaledVector(outward, (low ? 0.13 : 0.24) * size);
+      origin.x -= sin * 0.18 * size;
+      origin.y += (low ? 0.09 : 0.13) * size;
+      origin.z -= cos * 0.18 * size;
+      drift.set(-sin * rear, (low ? 0.27 : 0.56) * size, -cos * rear).addScaledVector(outward, 0.21 * size);
+      spray('vapor', origin, 0x8ffbff, 1, 0.31 * size, (low ? 0.051 : 0.066) * size, opts);
+    }
+  };
 }

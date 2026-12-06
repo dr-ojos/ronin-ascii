@@ -275,11 +275,12 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       const across = index.clone().sub(pinky).normalize();
       const handAxis = center.clone().sub(wrist).normalize();
       const back = new V().crossVectors(handAxis, across).normalize();
+      if (back.dot(P(digit('Thumb', 2)).sub(middle)) > 0) back.negate();
       const width = index.distanceTo(pinky);
       const palmRows = [
         [-0.13, 0.28, 0.016], [0.07, 0.31, 0.018], [0.29, 0.41, 0.022],
-        [0.55, 0.51, 0.024], [0.80, 0.57, 0.022], [0.98, 0.54, 0.017],
-        [1.07, 0.45, 0.011], [1.10, 0.39, 0.004],
+        [0.55, 0.51, 0.022], [0.80, 0.55, 0.021], [0.98, 0.51, 0.016],
+        [1.04, 0.45, 0.009], [1.09, 0.38, 0.002],
       ];
       patch(palmRows.length, 23, (i, u) => {
         const [t, spread, depth] = palmRows[i], a = TAU * u;
@@ -289,12 +290,24 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
         if (i > 3) point.addScaledVector(handAxis, Math.cos(a) * 0.011 * (i - 3) / 4);
         return [point, [hand], palette.forearm, 0.81 + 0.15 * Math.cos(a - 0.9) + 0.038 * Math.sin(3 * a)];
       });
+      // Sewn leather reinforcement over the back of the hand, clear of the finger joints.
+      const padding = [
+        [0.21, 0.17, 0.019], [0.33, 0.28, 0.024], [0.58, 0.40, 0.026],
+        [0.80, 0.40, 0.024], [0.90, 0.27, 0.021],
+      ];
+      patch(padding.length, 12, (i, u) => {
+        const [along, spread, rise] = padding[i], edge = 2 * u - 1;
+        const point = wrist.clone().lerp(center, along - 0.027 * edge)
+          .addScaledVector(across, width * spread * edge)
+          .addScaledVector(back, rise - 0.007 * edge * edge);
+        return [point, [hand], palette.cuff, 0.79 + 0.22 * Math.sin(Math.PI * u) + 0.07 * Math.sin(i)];
+      });
       for (const [d, name] of digitNames.entries()) {
         const b = [1, 2, 3, 4].map(n => digit(name, n));
         const joints = b.map(P), direction = joints[3].clone().sub(joints[0]).normalize();
         const normal = back.clone().addScaledVector(direction, -back.dot(direction)).normalize();
         const cross = new V().crossVectors(direction, normal).normalize();
-        const radius = [0.016, 0.016, 0.015, 0.011, 0.019][d];
+        const radius = [0.015, 0.016, 0.015, 0.011, 0.016][d];
         const rings = [-0.27, 0, 0.28, 0.67, 0.93, 1.11, 1.43, 1.83, 2.05, 2.46, 2.74, 2.86, 2.90];
         patch(rings.length, 12, (i, u) => {
           const t = rings[i], segment = Math.max(0, Math.floor(t));

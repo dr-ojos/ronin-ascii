@@ -2,7 +2,7 @@
 // character per cell), with a finer character grid for the actors and light-aware contours.
 import * as THREE from 'three';
 import { renderer, DPR } from './renderer';
-import { asciiGrid, BLADE_SHEEN_ALPHA, BLADE_SPARK_ALPHA, CLS, COMBAT_FX_LAYER, FLOWER_GLYPHS } from './materials';
+import { asciiGrid, BLADE_SHEEN_ALPHA, BLADE_SPARK_ALPHA, CLS, COMBAT_FX_LAYER, FLOWER_GLYPHS, VAPOR_GLYPH_ALPHA } from './materials';
 import { flareUniforms, MAX_FLARES, projectFlares } from './flare';
 import { surfaceGlyphs } from './surface-glyphs';
 import { finishWorld } from './world-effects';
@@ -660,13 +660,13 @@ const postMat = new THREE.ShaderMaterial({
         gl_FragColor = vec4(col, 1.0);
         return;
       }
+      vec4 surface = texelFetch(tScene, ivec2(fc / uRes * vec2(textureSize(tScene, 0))), 0);
       if (mask(fc) > 0.5) {
         // inside a silhouette: the surface letters, or small grid characters over a solid cel-shaded backing
         col = uSurf > 0.5 ? surfaceInk(grade(uActorExp * texture2D(tScene, fc / uRes).rgb)) : max(actor, actorBacking(fc));
       } else {
         layer(tCells, tFont, uCell, uGlyph, uGrid, fc, true, et, es);
         col = max(mix(et, es, 0.25), actor);
-        vec4 surface = texelFetch(tScene, ivec2(fc / uRes * vec2(textureSize(tScene, 0))), 0);
         if (abs(surface.a - ${CLS.grassBlade.toFixed(2)}) < 0.002) {
           vec3 gcol = grade(surface.rgb) * 0.70;
           if (uMode < 0.5 && uRain > 0.001) gcol = mix(gcol, mix(vec3(luma(gcol)), gcol, 0.80) * vec3(0.76, 0.96, 1.12), uRain);
@@ -688,6 +688,10 @@ const postMat = new THREE.ShaderMaterial({
         float litSide = length(g) > 0.01 ? smoothstep(-0.15, 0.6, dot(normalize(-g), uLight)) : 0.0;
         // deep dark halo on the shadow side, a lighter one where the moon hits (so the bright rim pops)
         col *= 1.0 - near * mix(0.95, 0.6, litSide);
+      }
+      // Vapor already drew a small character here. Keep those strokes through the screen grid.
+      if (abs(surface.a - ${VAPOR_GLYPH_ALPHA.toFixed(2)}) < 0.002) {
+        col = max(col, surfaceInk(grade(surface.rgb)));
       }
       // rain ambient grade before lantern glow so warm lanterns pop against the cool wet night
       if (uMode < 0.5 && uRain > 0.001) {

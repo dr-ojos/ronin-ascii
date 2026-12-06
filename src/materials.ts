@@ -7,6 +7,7 @@ export const M = (color: THREE.ColorRepresentation, o: THREE.MeshStandardMateria
 // material class goes into the alpha channel; the ASCII pass picks a glyph ramp per class
 export const CLS = { grass: 0.1, grassBlade: 0.12, ground: 0.2, wood: 0.3, foliage: 0.4, foliageLeaf: 0.42, light: 0.5, actor: 0.6, fx: 0.7, water: 0.8, sky: 1.0 };
 export const BLADE_SPARK_ALPHA = 0.75;
+export const VAPOR_GLYPH_ALPHA = 0.73;
 export const BLADE_SHEEN_ALPHA = 0.66;
 /** Layer for combat VFX: rendered with the world in 3D/ASCII modes, isolated into an ASCII pass in Hybrid mode */
 export const COMBAT_FX_LAYER = 2;

@@ -7,7 +7,7 @@ import { createWeaponModels } from './weapon-models';
 import { mangaFinish, type BodyPaint } from './manga-art';
 import { oniCostume, type OniLook } from './oni-costume';
 import { rewear } from './weathering';
-import { finishShidenCloth, shidenArmor, shidenHead, shidenPalette, shidenSword } from './shiden-costume';
+import { finishShidenCloth, shidenArmor, shidenHead, shidenPalette, shidenSword, shidenVapor } from './shiden-costume';
 import type { EnemyAnimStyle, EnemyModel, WeaponForm } from './types';
 
 export interface HumanLook {
@@ -47,6 +47,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     tailored.visible = true;
     costumeGeometries.add(tailored.geometry);
     finishShidenCloth(tailored.material);
+    tailored.material.userData.glyphYUp = true;
   }
 
   // ---- not the hero: off with the face, the hats, the scarf and the cuirass
@@ -150,7 +151,10 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       else if (role === 'lacquer' || m.color.getHex() === VERMILION) m.color.copy(armor);
       else if (role === 'mask') { m.color.copy(mask); m.emissive.set(aura); m.emissiveIntensity = 0.12; }
       // Shader hooks aren't carried over by Material.clone().
-      if (shiden && m.userData.wear) rewear(m);
+      if (shiden) {
+        m.userData.glyphIn3d = true;
+        if (m.userData.wear) rewear(m);
+      }
       copies.set(o.material, m);
       flash.push({ m, e: m.emissive.clone(), i: m.emissiveIntensity });
     }
@@ -164,6 +168,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
 
   const torsoCapsule = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.18 };
   const colliders = [torsoCapsule];
+  const vapor = shiden ? shidenVapor(root, B.Spine2, B.Hips) : undefined;
   let t = Math.random() * 10, last: 'windup' | 'strike' | 'idle' = 'idle', combo = 0, chain = 0, p = 0, settle = 0;
   /** the player's move that fits each enemy attack: lunges are the heavy (iai) cut, spins the full turn */
   const pick = (style: EnemyAnimStyle | undefined) => {
@@ -198,6 +203,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       B.Hips.getWorldPosition(torsoCapsule.b);
       torsoCapsule.r = 0.18 * root.scale.x;
       helmet.update(dt, o.dazed ? 0 : o.speed ?? o.moving * 5, colliders, root.position.y + 0.03);
+      vapor?.(dt, o.dazed ? 0 : o.moving, !o.dazed && o.state !== 'idle');
     }
   }
   function setFlash(f: number) {

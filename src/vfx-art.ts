@@ -377,6 +377,21 @@ export const smokeTex = makeCanvasTex(64, 64, (ctx, w, h) => {
   }
 });
 
+const VAPOR_GLYPHS = "~:..'-+*";
+export const VAPOR_GLYPH_COUNT = VAPOR_GLYPHS.length;
+
+/** A separate atlas cell for each printable vapor mote. */
+export const vaporTex = makeCanvasTex(32 * VAPOR_GLYPH_COUNT, 32, (ctx, w, h) => {
+  const cell = w / VAPOR_GLYPH_COUNT;
+  ctx.font = 'bold 27px "Courier New", Courier, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  [...VAPOR_GLYPHS].forEach((ch, i) => {
+    const { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = ctx.measureText(ch);
+    ctx.fillText(ch, (i + 0.5) * cell, (h + ascent - descent) / 2);
+  });
+});
+
 /** Shared ring-and-glyph seal drawing for the elemental ground seals */
 function drawSeal(ctx: CanvasRenderingContext2D, w: number, h: number, kanji: string, petals: (r: number) => void) {
   const cx = w / 2, cy = h / 2, R = w * 0.46;

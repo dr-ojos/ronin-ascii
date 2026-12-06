@@ -372,6 +372,9 @@ function install(mat: THREE.MeshStandardMaterial) {
   // glowing pieces (the blade, auras) stay solid light; everything else wears letters on its surface
   const e = mat.emissive, glow = Math.max(e.r, e.g, e.b) * mat.emissiveIntensity;
   const glyphs = !mat.transparent && glow < 0.8 && !mat.userData.noGlyphs;
+  const glyphOptions = {
+    rest: !!mat.userData.glyphRest, in3d: !!mat.userData.glyphIn3d, yUp: !!mat.userData.glyphYUp
+  };
   const hasElemFx = !!mat.userData.playerElemFx;
   const illustrated = !!mat.userData.illustrated;
   const illustratedFace = !!mat.userData.illustratedFace;
@@ -421,9 +424,9 @@ function install(mat: THREE.MeshStandardMaterial) {
             outgoingLight = diffuseColor.rgb * 0.53 + min(outgoingLight * 0.20, diffuseColor.rgb * 0.26);
           } else ${form}`
           : form) + '\n#include <opaque_fragment>');
-    if (glyphs) glyphShader(sh, sub, !!mat.userData.glyphRest);
+    if (glyphs) glyphShader(sh, sub, glyphOptions);
   };
-  mat.customProgramCacheKey = () => prevKey() + '|manga2' + (illustratedFace ? '|ink-face' : illustrated ? '|ink' : '') + (paint ? '-' + paint.kind : '') + (hasElemFx ? '|elemfx' : '') + (glyphs ? '|glyph' + sub + (mat.userData.glyphRest ? 'r' : '') : '');
+  mat.customProgramCacheKey = () => prevKey() + '|manga2' + (illustratedFace ? '|ink-face' : illustrated ? '|ink' : '') + (paint ? '-' + paint.kind : '') + (hasElemFx ? '|elemfx' : '') + (glyphs ? '|glyph' + sub + (glyphOptions.rest ? 'r' : '') + (glyphOptions.in3d ? '3d' : '') + (glyphOptions.yUp ? 'y' : '') : '');
   mat.needsUpdate = true;
 }
 
