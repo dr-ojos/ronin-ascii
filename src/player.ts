@@ -25,6 +25,8 @@ import { player, state, keys } from './state';
 import { angDiff } from './utils';
 import { reactToOniHit } from './enemy-reactions';
 import { cameraKick, cameraPunch, hitShake } from './hit-feel';
+import { spawnJinComboCut } from './vfx-art';
+import { spray } from './particles';
 
 import type { WeaponForm } from './types';
 
@@ -272,6 +274,18 @@ export function updatePlayer(dt: number) {
         const reach = move.reach + weaponReach(w);
         const hit = sweep ? { ...strike, arc: Math.PI, offset: 0 } : strike;
         strikeWith(w, hit, reach * (combined ? 1.2 : 1), player.combo >= 2, combined ? 1.5 : sweep ? 0.8 : 1);
+        if (w.jinBlade && attackKind === 'light' && player.combo < 3) {
+          const final = i === move.strikes.length - 1;
+          spawnJinComboCut(player.pos, player.face, player.combo, i, final);
+          const rising = player.combo === 1, finishing = player.combo === 2 && final;
+          const sin = Math.sin(player.face), cos = Math.cos(player.face);
+          const crest = player.pos.clone().add(tmp.set(sin * 1.27, rising ? 1.44 : 1.05, cos * 1.27));
+          const lateral = (i % 2 ? -1 : 1) * (rising ? 0.9 : 2.9);
+          spray('vapor', crest, 0x79faff, finishing ? 30 : 14, finishing ? 4.1 : 2.35, 0.051,
+            { color2: 0x00b3f0, life: 0.58, gravity: rising ? -2.0 : 2.8, noFloor: true,
+              drift: tmp.set(sin * 1.1 + cos * lateral, rising ? 2.8 : 0.18, cos * 1.1 - sin * lateral) });
+          if (finishing) cameraKick(sin, cos, 0.8);
+        }
         if (sweep && i === 0) impactRing(player.pos, w.glow, reach);
         if (strike.quake || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9));
         if (i === move.strikes.length - 1) player.hitDone = true;

@@ -34,6 +34,7 @@ export interface AvatarInput {
   land?: number;           // 0..1 landing recovery settle
   weaponForm: WeaponForm;
   jinBlade?: boolean;
+  jinPortrait?: boolean;
   showWeapon?: boolean;
   look?: number;           // head turn towards the nearest oni (radians)
   /** combo 0..2 = K chain, 3 = L heavy attack */

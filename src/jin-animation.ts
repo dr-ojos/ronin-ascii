@@ -9,9 +9,9 @@ const Z = new THREE.Vector3(0, 0, 1);
 const swordIdle = key([-0.27, 0.93, 0.12], [-0.36, -0.31, 0.89], [0, -1, 0]);
 const swordRun = key([-0.27, 1.02, 0.15], [-0.10, 0.40, 0.91], [0, -1, 0]);
 const swordDash = key([-0.28, 1.03, 0.23], [-0.13, 0.30, 0.94], [0, -1, 0]);
-const highRight = key([-0.30, 1.49, 0.09], [-0.16, 0.76, -0.63], [0, -0.2, 1]);
+const highRight = key([-0.35, 1.54, 0.06], [-0.27, 0.78, -0.56], [0, -0.2, 1]);
 const acrossLow = key([0.13, 0.98, 0.32], [0.78, -0.49, 0.39], [0, -1, 0]);
-const returnHigh = key([-0.23, 1.38, 0.29], [-0.53, 0.78, 0.35], [0, -0.35, 1]);
+const returnHigh = key([-0.21, 1.62, 0.27], [-0.36, 0.91, 0.20], [0, -0.35, 1]);
 const draw = key([0.13, 0.97, 0.12], [0.86, 0.10, 0.50], [0, -1, 0]);
 
 const swordAttacks: Attack[] = [
@@ -34,6 +34,7 @@ const swordAttacks: Attack[] = [
       [0.73, acrossLow], [1, swordIdle]],
     twist: [[0, 0], [0.18, -0.38], [0.50, 0.11], [0.72, 0.30], [1, 0]],
     lean: [[0, 0], [0.24, 0.08], [0.58, 0.14], [1, 0]],
+    rise: [[0, 0], [0.18, 0], [0.43, 0.24], [0.55, 0.22], [0.82, 0], [1, 0]],
     spin: [[0, 0], [0.18, 0], [0.75, TAU], [1, TAU]]
   }, {
     keys: [[0, swordIdle], [0.27, draw],
@@ -58,7 +59,7 @@ function daggers(side: -1 | 1) {
   const finish = key([-side * 0.08, 0.98, 0.32], [-side * 0.70, -0.45, 0.55], [0, -1, 0]);
   const low = key([side * 0.34, 0.91, 0.05], [side * 0.54, -0.56, -0.62], [0, 0, 1]);
   const riseCut = key([side * 0.13, 1.24, 0.41], [-side * 0.23, 0.53, 0.81], [-side * 0.3, 0, -1]);
-  const high = key([side * 0.07, 1.48, 0.28], [-side * 0.38, 0.91, 0.16], [0, 0, -1]);
+  const high = key([side * 0.08, 1.59, 0.29], [-side * 0.33, 0.93, 0.15], [0, 0, -1]);
   const cross = key([-side * 0.075, left ? 1.14 : 1.29, 0.40], [-side * 0.76, -0.05, 0.65], [0, -1, 0]);
   const spread = key([side * 0.40, left ? 1.19 : 1.13, 0.21], [side * 0.87, -0.08, 0.48], [0, -1, 0]);
   const tuck = key([side * 0.20, 1.11, 0.18], [side * 0.43, 0.54, 0.72], [0, 0, -1]);
@@ -80,7 +81,8 @@ function daggers(side: -1 | 1) {
   const attacks: Attack[] = [alternating(!left, false), alternating(left, true), {
     keys: [[0, idle], [0.23, left ? low : wind], [0.49, cross], [0.70, spread], [1, idle]],
     twist: [[0, 0], [0.23, -0.18], [0.49, 0.13], [0.70, 0.27], [1, 0]],
-    lean: [[0, 0], [0.23, -0.09], [0.49, 0.25], [0.70, 0.12], [1, 0]]
+    lean: [[0, 0], [0.23, 0.16], [0.49, 0.08], [0.70, 0.25], [1, 0]],
+    rise: [[0, 0], [0.2, 0], [0.46, 0.29], [0.63, 0.16], [0.75, 0], [1, 0]]
   }, {
     keys: [[0, idle], [0.17, tuck], [0.34, spread], [0.46, left ? tuck : spread],
       [0.52, spread], [0.59, left ? spread : tuck], [0.66, spread], [0.74, overhead], [0.82, plunge],

@@ -6,9 +6,9 @@ import { scene } from './renderer';
 import { CLS, VAPOR_GLYPH_ALPHA, markCombatFx, tagMat } from './materials';
 import { groundY } from './terrain';
 import { rnd } from './utils';
-import { emberTex, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
+import { emberTex, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
 
-export type ParticleKind = 'glow' | 'ember' | 'petal' | 'smoke' | 'vapor';
+export type ParticleKind = 'glow' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'jinGlyph';
 
 export interface SprayOpts {
   /** downward pull in m/s² (negative: the particles rise, like embers or smoke). Default 9 */
@@ -35,21 +35,22 @@ export interface SprayOpts {
   noFloor?: boolean;
 }
 
-const MAX: Record<ParticleKind, number> = { glow: 3600, ember: 3600, petal: 2400, smoke: 1400, vapor: 240 };
+const MAX: Record<ParticleKind, number> = { glow: 3600, ember: 3600, petal: 2400, smoke: 1400, vapor: 240, jinGlyph: 128 };
 
 // Each mote usually holds its glyph. A brief, unsynchronised glitch swaps the character
 // and nudges a scanline perpendicular to the particle's world-space drift.
-const VAPOR_GLYPH = /* glsl */`
+const particleGlyph = (count: number, crisp: boolean) => /* glsl */`
   float tick = floor(uVaporClock * 13.0 + vRot * 7.0);
   float noise = fract(sin(tick * 41.73 + vRot * 139.13) * 43758.54);
   float glitch = step(0.89, noise);
   vec2 uv = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y);
   uv.x += glitch * 0.18 * (step(0.55, uv.y) * 2.0 - 1.0);
-  float index = floor(fract(vRot * 0.75) * ${VAPOR_GLYPH_COUNT.toFixed(1)});
-  index = mod(index + glitch * (1.0 + floor(fract(noise * 43.1) * 5.0)), ${VAPOR_GLYPH_COUNT.toFixed(1)});
+  float index = floor(fract(vRot * 0.75) * ${count.toFixed(1)});
+  index = mod(index + glitch * (1.0 + floor(fract(noise * 43.1) * 5.0)), ${count.toFixed(1)});
   if (uv.x <= 0.05 || uv.x >= 0.95) discard;
-  float glyph = texture2D(map, vec2((index + uv.x) / ${VAPOR_GLYPH_COUNT.toFixed(1)}, uv.y)).a;
-  float flicker = 0.67 + 0.33 * sin(uVaporClock * 12.0 + vRot * 9.0);
+  float glyph = texture2D(map, vec2((index + uv.x) / ${count.toFixed(1)}, uv.y)).a;
+  ${crisp ? 'glyph = smoothstep(0.23, 0.58, glyph);' : ''}
+  float flicker = ${crisp ? '1.0' : '0.67 + 0.33 * sin(uVaporClock * 12.0 + vRot * 9.0)'};
   float intensity = diffuseColor.a * glyph * (flicker + 0.92 * glitch);
   if (intensity < 0.025) discard;
   // Add premultiplied light while retaining an exact tag for the final ASCII composite.
@@ -73,8 +74,9 @@ class Pool {
   constructor(kind: ParticleKind, tex: THREE.Texture) {
     const n = this.max = MAX[kind];
     this.smoke = kind === 'smoke';
-    const vapor = kind === 'vapor';
+    const crisp = kind === 'jinGlyph', vapor = kind === 'vapor' || crisp;
     const vaporClock = this.vaporClock = vapor ? { value: 0 } : undefined;
+    const glyphFragment = vapor ? particleGlyph(crisp ? JIN_AURA_GLYPH_COUNT : VAPOR_GLYPH_COUNT, crisp) : '';
     this.pos = new Float32Array(n * 3); this.col = new Float32Array(n * 4); this.size = new Float32Array(n); this.rot = new Float32Array(n);
     this.vel = new Float32Array(n * 3); this.base = new Float32Array(n * 4);
     this.life = new Float32Array(n); this.maxLife = new Float32Array(n); this.baseSize = new Float32Array(n);
@@ -96,7 +98,7 @@ class Pool {
       sh.vertexShader = 'attribute float aSize;\nattribute float aRot;\nvarying float vRot;\n' + sh.vertexShader
         .replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;\n\tvRot = aRot;');
       sh.fragmentShader = 'varying float vRot;\n' + (vapor ? 'uniform float uVaporClock;\n' : '')
-        + sh.fragmentShader.replace('#include <map_particle_fragment>', vapor ? VAPOR_GLYPH : /* glsl */`
+        + sh.fragmentShader.replace('#include <map_particle_fragment>', vapor ? glyphFragment : /* glsl */`
         vec2 pc = gl_PointCoord - 0.5;
         float cr = cos(vRot), sr = sin(vRot);
         pc = mat2(cr, -sr, sr, cr) * pc;
@@ -193,6 +195,7 @@ let pools: Record<ParticleKind, Pool> | null = null;
 const getPools = () => pools ??= {
   glow: new Pool('glow', softGlowTex), ember: new Pool('ember', emberTex),
   petal: new Pool('petal', petalSpriteTex), smoke: new Pool('smoke', smokeTex), vapor: new Pool('vapor', vaporTex),
+  jinGlyph: new Pool('jinGlyph', jinAuraGlyphTex),
 };
 
 const _c1 = new THREE.Color(), _c2 = new THREE.Color();
@@ -205,7 +208,15 @@ export function spray(kind: ParticleKind, pos: THREE.Vector3, color: THREE.Color
 
 export function updateParticles(dt: number) {
   if (!pools) return;
-  for (const p of Object.values(pools)) p.update(dt);
+  for (const [kind, p] of Object.entries(pools)) if (kind !== 'jinGlyph') p.update(dt);
+}
+
+/** The title animates this aura while gameplay particles are paused. */
+export function updateJinAuraGlyphs(dt: number, visible: boolean) {
+  const aura = pools?.jinGlyph;
+  if (!aura) return;
+  if (visible) aura.update(dt);
+  else if (aura.count) aura.clear();
 }
 
 export function clearParticles() {

@@ -1,34 +1,48 @@
 import * as THREE from 'three';
-import { headAsset, jinHeadAsset } from './assets';
+import { headAsset, jinHead } from './assets';
 import { realHead } from './real-head';
+import { mangaFinish } from './manga-art';
+import { CLS, tagTree } from './materials';
+import { ACTOR_LAYER } from './ascii';
 
 // A drawn cloth opening around the eyes, fitted in Jin's head units.
 export function buildJinHead() {
   const group = new THREE.Group();
   group.userData.part = 'head-monarca';
-  if (jinHeadAsset) {
-    const face = jinHeadAsset.clone();
-    const hair = face.getObjectByName('Hair');
-    if (hair) hair.visible = false;
-    face.traverse(part => {
-      const mesh = part as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-      if (mesh.isMesh && mesh !== hair) Object.assign(mesh.material.userData, { asciiSkin: true, fineGlyphs: true });
-    });
-    group.add(face);
-  } else if (headAsset) {
-    group.add(realHead({ hair: 0x181d24, tint: 0xe5c6ab }).group);
-  } else {
+  const fallback = headAsset ? realHead({ hair: 0x181d24, tint: 0xe5c6ab }).group : new THREE.Group();
+  if (!headAsset) {
     const face = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), new THREE.MeshStandardMaterial({ color: 0xad8269 }));
     face.scale.set(1.58, 2.21, 1.83);
     face.position.set(0, 1.42, 0.18);
-    group.add(face);
+    fallback.add(face);
   }
+  group.add(fallback);
+  void jinHead.then(asset => {
+    if (!asset) return;
+    const face = asset.clone();
+    face.name = 'jin-rostro-detallado';
+    const hair = face.getObjectByName('Hair');
+    hair?.removeFromParent();
+    face.traverse(part => {
+      const mesh = part as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+      if (!mesh.isMesh) return;
+      mesh.material = mesh.material.clone();
+      Object.assign(mesh.material.userData, { asciiSkin: true, fineGlyphs: true });
+      mesh.layers.enable(ACTOR_LAYER);
+    });
+    mangaFinish(face);
+    tagTree(face, CLS.actor);
+    fallback.removeFromParent();
+    group.add(face);
+  });
 
   const cloth = new THREE.MeshStandardMaterial({ color: 0x171b24, roughness: 0.94, side: THREE.DoubleSide });
   const veil = new THREE.MeshStandardMaterial({ color: 0x11151c, roughness: 0.96, side: THREE.DoubleSide });
   const stitch = new THREE.MeshStandardMaterial({ color: 0x394952, roughness: 0.9 });
   const tie = new THREE.MeshStandardMaterial({ color: 0x2a222c, roughness: 0.9, side: THREE.DoubleSide });
-  for (const mat of [cloth, veil, stitch, tie]) Object.assign(mat.userData, { illustrated: true, fineGlyphs: true });
+  const shell = new THREE.MeshStandardMaterial({ color: 0x232d38, metalness: 0.48, roughness: 0.52, side: THREE.DoubleSide });
+  const visorLight = new THREE.MeshBasicMaterial({ color: 0x19dff4, toneMapped: false });
+  for (const mat of [cloth, veil, stitch, tie, shell]) Object.assign(mat.userData, { illustrated: true, fineGlyphs: true });
   type Ring = [height: number, width: number, front: number, back: number];
   const brow: Ring = [2.10, 2.16, 2.56, 2.96];
   const cheek: Ring = [1.23, 2.12, 2.93, 2.68];
@@ -75,6 +89,15 @@ export function buildJinHead() {
   knot.scale.set(0.36, 0.27, 0.28);
   group.add(knot);
   for (const side of [-1, 1]) {
+    const temple = side * 1.07;
+    const shellRows: Ring[] = [[0.08, 1.91, 2.52, 2.55], [0.68, 2.11, 2.93, 2.66],
+      [1.25, 2.22, 3.00, 2.76], [2.09, 2.26, 2.71, 3.07], [2.73, 2.24, 2.75, 3.11], [3.03, 2.18, 2.73, 3.07]];
+    panel('jin-placa-visor', shellRows, temple - 0.15, temple + 0.18, shell);
+    const points = shellRows.map((row, i) => ringPoint(row, temple + side * (0.02 + i * 0.013)).add(new THREE.Vector3(0, 0, 0.045)));
+    const visor = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 18, 0.041, 5), visorLight);
+    visor.name = 'jin-linea-visor';
+    visor.layers.enable(ACTOR_LAYER);
+    group.add(visor);
     const center = new THREE.CatmullRomCurve3([
       knot.position.clone(), new THREE.Vector3(0.40 + 0.34 * side, 1.17, -2.94),
       new THREE.Vector3(0.43 + 0.55 * side, 0.48, -3.58), new THREE.Vector3(0.50 + 0.59 * side, -0.49 + 0.20 * side, -3.83),

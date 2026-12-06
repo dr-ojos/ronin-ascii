@@ -1114,68 +1114,6 @@ export function buildVagabundoOutfit(setId: string, ctx: ArmorBuildCtx) {
 }
 
 // ============================================================ 5. SIGNATURE ATMOSPHERIC AURAS
-// A wisp is a narrow, curling sheet with a feathered edge and a thinner filament peeling away.
-function vaporMap() {
-  return makeCanvasTex(96, 192, (ctx, w, h) => {
-    const pixels = ctx.createImageData(w, h);
-    for (let y = 0; y < h; y++) {
-      const t = 1 - (y + 0.5) / h;
-      const envelope = Math.pow(Math.sin(t * Math.PI), 0.82);
-      const centre = 0.48 + 0.14 * Math.sin(t * 6 - 0.7) + t * t * 0.13 * Math.sin(11 * t);
-      const width = 0.038 + 0.085 * t + 0.035 * Math.sin(t * 4);
-      for (let x = 0; x < w; x++) {
-        const dx = (x + 0.5) / w - centre, q = dx / width;
-        const filament = (dx - t * 0.22) / (0.026 + t * 0.045);
-        const density = envelope * (0.60 * Math.exp(-q * q) + 0.20 * Math.exp(-q * q * 0.23)
-          + t * 0.54 * Math.exp(-filament * filament));
-        const i = (y * w + x) * 4;
-        pixels.data.set([162, 255, 250, Math.round(255 * Math.min(1, density))], i);
-      }
-    }
-    ctx.putImageData(pixels, 0, 0);
-  }, true, false);
-}
-
-const vaporSources = [
-  [-0.185, 0.14, -0.055], [0.185, 0.16, -0.060],
-  [-0.145, -0.02, 0.035], [0.145, -0.075, 0.020],
-  [-0.145, -0.22, -0.050], [0.155, -0.25, -0.090],
-  [-0.092, 0.08, -0.145], [0.090, 0.045, -0.145],
-  [-0.045, -0.015, -0.02, 0], [0.045, -0.015, -0.02, 1],
-  [-0.045, -0.13, -0.025, 2], [0.045, -0.13, -0.025, 3]
-] as const;
-
-export function buildShadowMonarchAura() {
-  const g = new THREE.Group(), map = vaporMap();
-  g.name = 'shadow-monarch';
-  for (const _ of vaporSources) {
-    const material = tagMat(new THREE.SpriteMaterial({ map, color: 0x12dffd, transparent: true,
-      opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
-    g.add(new THREE.Sprite(material));
-  }
-  g.visible = false;
-  return g;
-}
-
-const wispOrigin = new THREE.Vector3();
-export function updateShadowMonarchAura(g: THREE.Group, t: number, limbs: readonly THREE.Object3D[]) {
-  for (let i = 0; i < vaporSources.length; i++) {
-    const wisp = g.children[i] as THREE.Sprite;
-    const [x, y, z, limb] = vaporSources[i];
-    const life = (t * (0.48 + 0.038 * (i % 4)) + i * 0.38197) % 1;
-    const fade = Math.sin(Math.PI * life), side = Math.sign(x);
-    wispOrigin.set(0, 0, 0);
-    if (limb !== undefined) g.worldToLocal(limbs[limb].getWorldPosition(wispOrigin));
-    wisp.position.copy(wispOrigin);
-    wisp.position.x += x + side * (life * 0.078 + Math.sin(t * 1.7 + i) * 0.016);
-    wisp.position.y += y + life * (limb === undefined ? 0.26 : 0.14);
-    wisp.position.z += z - life * life * 0.072;
-    wisp.scale.set(0.09 + life * 0.105, 0.14 + life * 0.24, 1);
-    wisp.material.rotation = -side * (0.14 + life * 0.31) + Math.sin(t * 1.2 + i) * 0.10;
-    wisp.material.opacity = (0.43 + 0.06 * (i % 3)) * fade * fade;
-  }
-}
-
 /**
  * Vagabond Atmospheric Ink-Wind Aura:
  * Tasteful, subtle drifting sumi-e dust/ink motes swirling lazily in the wind around Musashi.

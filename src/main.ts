@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import './assets';   // first: shows "cargando..." while the character model loads
 import { renderer, scene, camera } from './renderer';
-import { renderWorld } from './world-effects';
-import { cellMat, renderAscii, renderHybrid, resizeAscii, fitActorGrid } from './ascii';
+import { renderWorld, worldSceneDepth } from './world-effects';
+import { cellMat, renderAscii, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
+import { renderJinOutline } from './jin-outline';
 import { updateOutfit } from './outfit';
 import { updateSparks } from './katana-fx';
 import { displayedWeapon } from './weapons';
@@ -75,6 +76,7 @@ function frame() {
     else renderAscii(scene, camera);
   }
   else renderWorld();
+  if (state.cls === 'monarca' && !state.dead) renderJinOutline(sam, state.viewMode === '3d' ? worldSceneDepth : asciiSceneDepth);
 }
 
 addEventListener('resize', () => {

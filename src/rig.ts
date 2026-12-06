@@ -1216,14 +1216,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       katanaAnimation.blendWeapon(tPos, tQ, s, LOW, ky);
     }
     const k = showingWeapon || ((form === 'katana' || jin) && atk) ? 1 : 1 - Math.exp(-dt * (jin ? 24 : atk ? 32 : 18));
-    if (form === 'dual') {
-      if (previousForm !== 'dual') rightGrip.copy(jin ? katana.position : tPos);
+    if (jin || form === 'dual') {
+      // The displayed hilt is pinned to the palm below; keep that correction out of the next IK target.
+      if (jin !== wasJin || previousForm !== form) rightGrip.copy(jin ? katana.position : tPos);
       katana.position.copy(rightGrip.lerp(tPos, k));
     } else katana.position.lerp(tPos, k);
     if (jin) {
       if (atk) jinRightRotation.rotateTowards(tQ, dt * 32);
       else jinRightRotation.slerp(tQ, k);
-      katana.quaternion.copy(jinRightRotation);
+      katana.quaternion.copy(jinRightRotation.normalize());
     } else katana.quaternion.slerp(tQ, k);
     katana.updateMatrixWorld(true);
     if (form === 'dual') {
@@ -1238,7 +1239,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         if (!wasJin || previousForm !== form) jinLeftRotation.copy(tQ);
         if (atk) jinLeftRotation.rotateTowards(tQ, dt * 32);
         else jinLeftRotation.slerp(tQ, k);
-        offhand.quaternion.copy(jinLeftRotation);
+        offhand.quaternion.copy(jinLeftRotation.normalize());
       } else offhand.quaternion.slerp(tQ, k);
       offhand.updateMatrixWorld(true);
     }
@@ -1253,18 +1254,18 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     } else if (jin) {
       const dual = form === 'dual';
       const cutWeight = Math.sin(p * Math.PI);
-      const correction = (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
+      const correction = s.jinPortrait ? 1 : (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
       const squeeze = 0.84 + 0.14 * cutWeight;
-      const rollStep = dt * 9;
+      const rollStep = dt * 4;
       const elbowWidth = dual ? 1 - 0.55 * (s.dash ? 1 : L.move) * (1 - cutWeight) : 1;
       jinCarryElbow.copy(jinElbowR).x *= elbowWidth;
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, dual ? 0 : 0.02,
-        rightPalm, jinCarryElbow, rightHandData, correction, true, squeeze, rollStep);
+        rightPalm, jinCarryElbow, rightHandData, correction, true, s.jinPortrait ? undefined : squeeze, rollStep);
       guideJinElbow(B.RightArm, B.RightForeArm);
       if (dual) {
         jinCarryElbow.copy(jinElbowL).x *= elbowWidth;
         gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, jinCarryElbow,
-          leftHandData, correction, true, squeeze, rollStep);
+          leftHandData, correction, true, s.jinPortrait ? undefined : squeeze, rollStep);
         guideJinElbow(B.LeftArm, B.LeftForeArm);
         if (jinCarryWeight > 0.001) carryJinBlade(B.LeftForeArm, B.LeftHand, offhand, leftPalm, leftHandData, 0);
       } else {

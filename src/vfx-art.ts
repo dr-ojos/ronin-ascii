@@ -3,7 +3,7 @@
 // 100% compatible with the ASCII pass via tagMat(..., CLS.fx).
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { CLS, tagMat } from './materials';
+import { CLS, markCombatFx, tagMat } from './materials';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
 
@@ -378,19 +378,24 @@ export const smokeTex = makeCanvasTex(64, 64, (ctx, w, h) => {
 });
 
 const VAPOR_GLYPHS = "~:..'-+*";
+const JIN_AURA_GLYPHS = "<>[]+=/#";
 export const VAPOR_GLYPH_COUNT = VAPOR_GLYPHS.length;
 
-/** A separate atlas cell for each printable vapor mote. */
-export const vaporTex = makeCanvasTex(32 * VAPOR_GLYPH_COUNT, 32, (ctx, w, h) => {
-  const cell = w / VAPOR_GLYPH_COUNT;
-  ctx.font = 'bold 27px "Courier New", Courier, monospace';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#fff';
-  [...VAPOR_GLYPHS].forEach((ch, i) => {
-    const { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = ctx.measureText(ch);
-    ctx.fillText(ch, (i + 0.5) * cell, (h + ascent - descent) / 2);
+function particleGlyphAtlas(glyphs: string) {
+  return makeCanvasTex(32 * glyphs.length, 32, (ctx, _w, h) => {
+    ctx.font = 'bold 27px "Courier New", Courier, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    [...glyphs].forEach((ch, i) => {
+      const { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent } = ctx.measureText(ch);
+      ctx.fillText(ch, (i + 0.5) * 32, (h + ascent - descent) / 2);
+    });
   });
-});
+}
+
+export const vaporTex = particleGlyphAtlas(VAPOR_GLYPHS);
+export const jinAuraGlyphTex = particleGlyphAtlas(JIN_AURA_GLYPHS);
+export const JIN_AURA_GLYPH_COUNT = JIN_AURA_GLYPHS.length;
 
 /** Shared ring-and-glyph seal drawing for the elemental ground seals */
 function drawSeal(ctx: CanvasRenderingContext2D, w: number, h: number, kanji: string, petals: (r: number) => void) {
@@ -1225,6 +1230,116 @@ function disposeVfxProp(p: VfxProp) {
   scene.remove(p.obj);
   for (const m of p.mats) m.dispose();
   if (p.geos) for (const g of p.geos) g.dispose();
+}
+
+function jinCutMaterial(profile: number) {
+  return tagMat(new THREE.ShaderMaterial({
+    uniforms: {
+      uAge: { value: 0 },
+      uProfile: { value: profile },
+      tGlyphs: { value: vaporTex },
+    },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      varying vec2 vUv;
+      uniform sampler2D tGlyphs;
+      uniform float uAge, uProfile;
+
+      float edge(float distanceFromCut, float width) {
+        return 1. - smoothstep(width * 0.25, width, distanceFromCut);
+      }
+      void main() {
+        float x = vUv.x;
+        float taper = smoothstep(0., .16, x) * (1. - smoothstep(.78, 1., x));
+        float reveal = 1. - smoothstep(.40 + 3.6 * uAge, .57 + 3.6 * uAge, x);
+        float fade = 1. - smoothstep(.12, 1., uAge);
+        float bend = x * (1. - x);
+        float fracture = (fract(x * 11. + .15) - .5) * .075;
+        float spine = .48 + bend * .66 - .11 * x;
+        if (uProfile == 1.) spine = .29 + .47 * x + .48 * bend;
+        if (uProfile == 2.) spine = .47 + .39 * bend - .12 * x;
+        if (uProfile == 3.) spine = .49 + fracture + sin(x * 23.) * .071;
+        float d = vUv.y - spine;
+        float core = edge(abs(d), (.012 + .022 * taper)) * taper;
+        float slit = edge(abs(d + .031), .040) * taper * taper;
+        float echo = edge(abs(d - .078 + x * .045), .016) * taper * taper;
+        if (uProfile == 1.) {
+          echo += edge(abs(d + .115 - x * .056), .016) * taper * .86;
+        }
+        float bands = step(.22, fract(x * 18. + .4));
+        float narrow = edge(abs(d), .105) * taper;
+        vec2 grid = vec2(x * 21., d * 6.5 + .5 + uAge * .6);
+        float cell = mod(floor(grid.x) * 5., ${VAPOR_GLYPH_COUNT.toFixed(1)});
+        vec2 g = fract(grid);
+        float glyph = texture2D(tGlyphs, vec2((cell + g.x) / ${VAPOR_GLYPH_COUNT.toFixed(1)}, g.y)).a;
+        glyph *= narrow * smoothstep(.15, .56, uAge);
+        float burn = max(core, .27 * slit);
+        vec3 color = vec3(.08, .89, 1.) * burn + vec3(.0, .38, .81) * (echo * bands + narrow * .19);
+        color += vec3(.33, .97, 1.) * core * pow(1. - uAge, 5.) + vec3(.12, .68, 1.) * glyph;
+        float a = max(burn, max(echo * bands, glyph)) * reveal * fade;
+        if (a < .025) discard;
+        gl_FragColor = vec4(color, min(1., a));
+      }
+    `,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, toneMapped: false,
+  }), CLS.fx);
+}
+
+/** A razor slash, a climbing fan of cuts, and a cross that fractures along the ground. */
+export function spawnJinComboCut(origin: THREE.Vector3, yaw: number, combo: number, strike: number, finalStrike: boolean) {
+  const g = new THREE.Group();
+  g.name = ['jin-corte-diagonal', 'jin-corte-ascendente', 'jin-corte-cruzado'][combo];
+  const side = strike % 2 ? -1 : 1;
+  const blade = jinCutMaterial(combo);
+  const mats = [blade];
+  for (const hand of combo === 2 ? [-1, 1] : [side]) {
+    const slash = new THREE.Mesh(PLANE, blade);
+    if (combo === 0) {
+      slash.position.set(.14 * hand, 1.17, 1.03);
+      slash.rotation.set(.35, -.51 * hand, -.40 * hand);
+      slash.scale.set(3.64, 1.43, 1);
+    } else if (combo === 1) {
+      slash.position.set(.34 * hand, 1.24, 1.06);
+      slash.rotation.set(-.27, .56 * hand, .91 * hand);
+      slash.scale.set(2.95, 1.66, 1);
+    } else {
+      slash.position.set(.04 * hand, 1.16, 1.40 + hand * .22);
+      slash.rotation.set(.39, .26 * hand, hand * .65);
+      slash.scale.set(3.98, 1.48, 1);
+    }
+    g.add(slash);
+  }
+  if (combo === 2 && finalStrike) {
+    const cracks = new THREE.Group();
+    const fissure = jinCutMaterial(3);
+    mats.push(fissure);
+    for (const [x, z, length, angle] of [[-.67, 1.22, 2.05, -.36], [0, 1.62, 3.26, -.15], [.79, 1.29, 2.42, .36]]) {
+      const crack = new THREE.Mesh(PLANE, fissure);
+      const wx = origin.x + Math.cos(yaw) * x + Math.sin(yaw) * z;
+      const wz = origin.z - Math.sin(yaw) * x + Math.cos(yaw) * z;
+      crack.position.set(x, surfaceY(wx, wz) - origin.y + .085, z);
+      crack.rotation.set(-Math.PI / 2, 0, angle);
+      crack.scale.set(length, .50, 1);
+      cracks.add(crack);
+    }
+    g.add(cracks);
+  }
+  const life = combo === 2 ? .37 : combo === 1 ? .31 : .25;
+  g.rotation.y = yaw;
+  g.position.copy(origin);
+  addVfxProp(markCombatFx(g), mats, life, (p, dt) => {
+    const age = p.t / life;
+    blade.uniforms.uAge.value = age;
+    if (mats[1]) mats[1].uniforms.uAge.value = Math.max(0, age - .12) / .88;
+    if (combo === 1) g.position.y += 2.1 * (1 - age) * dt;
+  });
 }
 
 /** Midpoint-displacement jagged lightning polyline between `a` and `b` */

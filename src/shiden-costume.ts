@@ -504,7 +504,7 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
 }
 
 /** ASCII vapor rises from the shoulder and waist plates and drifts in world space. */
-export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, waist: THREE.Object3D, glyphScale = 1) {
+export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, waist: THREE.Object3D) {
   const origin = new THREE.Vector3(), outward = new THREE.Vector3(), drift = new THREE.Vector3();
   const opts: SprayOpts = {
     gravity: -0.52, life: 1.46, drag: 0.984, grow: 0.20, flutter: 0.21,
@@ -531,7 +531,7 @@ export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, wai
       origin.y += (low ? 0.09 : 0.13) * size;
       origin.z -= cos * 0.18 * size;
       drift.set(-sin * rear, (low ? 0.27 : 0.56) * size, -cos * rear).addScaledVector(outward, 0.21 * size);
-      spray('vapor', origin, 0x8ffbff, 1, 0.31 * size, (low ? 0.051 : 0.066) * size * glyphScale, opts);
+      spray('vapor', origin, 0x8ffbff, 1, 0.31 * size, (low ? 0.051 : 0.066) * size, opts);
     }
   };
 }

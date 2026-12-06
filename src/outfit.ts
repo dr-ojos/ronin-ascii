@@ -24,11 +24,11 @@ import {
   type NewClassId
 } from './class-armor';
 import {
-  buildVagabundoOutfit, buildShadowMonarchAura, buildVagabondAura,
-  updateShadowMonarchAura, updateVagabondAura, vagabondHakamaPBR, vagabondKimonoPBR
+  buildVagabundoOutfit, buildVagabondAura, updateVagabondAura, vagabondHakamaPBR, vagabondKimonoPBR
 } from './hero-models';
 import { makeFresnelShellMat, softGlowTex, anamorphicFlareTex } from './vfx-art';
-import { finishShidenCloth, shidenArmor, shidenVapor } from './shiden-costume';
+import { finishShidenCloth, shidenArmor } from './shiden-costume';
+import { spray, updateJinAuraGlyphs, type SprayOpts } from './particles';
 
 const V = THREE.Vector3;
 const TAU = Math.PI * 2;
@@ -932,6 +932,11 @@ sets.set(MONARCA, []);
   rearTrim.name = 'jin-lineas-espalda';
   const cyan = new THREE.MeshStandardMaterial({ color: 0x14717b, emissive: 0x12dcf5, emissiveIntensity: 1.72, roughness: 0.9 });
   cyan.userData.fineGlyphs = true;
+  function lightStrip(group: THREE.Group, points: THREE.Vector3[], radius: number) {
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 18, radius, 6), cyan));
+  }
+  const frontTrim = new THREE.Group();
+  frontTrim.name = 'jin-circuito-frontal';
   for (const sign of [-1, 1]) {
     const lines = [
       [[0.035, -0.022, -0.088], [0.062, -0.070, -0.106], [0.121, -0.123, -0.107],
@@ -941,11 +946,17 @@ sets.set(MONARCA, []);
       [[0.027, -0.285, -0.120], [0.023, -0.324, -0.121], [0.017, -0.351, -0.122]],
     ];
     for (const [i, line] of lines.entries()) {
-      const curve = new THREE.CatmullRomCurve3(line.map(([x, y, z]) => neck.clone().add(new V(sign * x * width, y, z))));
-      rearTrim.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 18, i === 0 ? 0.0035 : 0.0025, 6), cyan));
+      lightStrip(rearTrim, line.map(([x, y, z]) => neck.clone().add(new V(sign * x * width, y, z))), i === 0 ? 0.0035 : 0.0025);
     }
+    const breast = [[0.113, -0.030, 0.118], [0.124, -0.098, 0.158], [0.106, -0.176, 0.173],
+      [0.071, -0.219, 0.180], [0.069, -0.253, 0.178], [0.090, -0.301, 0.163], [0.115, -0.370, 0.137]];
+    lightStrip(frontTrim, breast.map(([x, y, z]) => neck.clone().add(new V(sign * x * width, y, z))), 0.0042);
+    const node = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 5, 16), cyan);
+    node.position.copy(neck).add(new V(sign * 0.117 * width, -0.393, 0.134));
+    frontTrim.add(node);
   }
   hang(MONARCA, bones.Spine2 ? 'Spine2' : 'Spine1', rearTrim);
+  hang(MONARCA, bones.Spine2 ? 'Spine2' : 'Spine1', frontTrim);
   if (!tunic) {
     belt.position.copy(hips).add(new V(0, 0.035, 0));
     belt.scale.set(width, 1, 1);
@@ -960,6 +971,19 @@ sets.set(MONARCA, []);
     plate.position.copy(arm).lerp(elbow, 0.10).add(new V(sign * 0.020, 0, 0.016));
     plate.rotation.set(0, sign * 0.53, sign * -0.37);
     hang(MONARCA, side + 'Arm', plate);
+    if (tunic) {
+      const thigh = P(side + 'UpLeg'), knee = P(side + 'Leg');
+      const upperLeg = new THREE.Group();
+      upperLeg.name = 'jin-circuito-muslo-' + side;
+      const path = [[0.19, 0.068, 0.078], [0.31, 0.075, 0.066], [0.48, 0.063, 0.069], [0.64, 0.052, 0.066], [0.81, 0.043, 0.056]];
+      lightStrip(upperLeg, path.map(([t, x, z]) => thigh.clone().lerp(knee, t).add(new V(sign * x, 0, z))), 0.0038);
+      hang(MONARCA, side + 'UpLeg', upperLeg);
+      const upperArm = new THREE.Group();
+      upperArm.name = 'jin-circuito-brazo-' + side;
+      lightStrip(upperArm, [[0.30, 0.062], [0.49, 0.066], [0.66, 0.060], [0.84, 0.056]].map(([t, z]) =>
+        arm.clone().lerp(elbow, t).add(new V(0, 0.019, z))), 0.0029);
+      hang(MONARCA, side + 'Arm', upperArm);
+    }
     const bracer = guard(false);
     bracer.name = 'jin-brazal-' + side;
     bracer.position.copy(elbow).lerp(P(side + 'Hand'), 0.69);
@@ -973,8 +997,43 @@ sets.set(MONARCA, []);
     hang(MONARCA, side + 'Leg', shin);
   }
 }
-const emitJinVapor = shidenVapor(root, bones.Spine2 ?? bones.Spine1, bones.Hips, 0.85);
-const jinAuraLimbs = [bones.LeftForeArm, bones.RightForeArm, bones.LeftLeg, bones.RightLeg];
+const jinAuraPorts = [
+  ...['Left', 'Right'].flatMap(side => {
+    const sign = Math.sign(P(side + 'Arm').x);
+    return [
+      { bone: bones[side + 'Arm'], side: sign, x: 0.075, y: 0.036, z: -0.018 },
+      { bone: bones[side + 'ForeArm'], side: sign, x: 0.055, y: -0.058, z: 0.012 },
+      { bone: bones[side + 'Leg'], side: sign, x: 0.068, y: -0.101, z: -0.016 },
+      { bone: bones.Hips, side: sign, x: 0.160, y: 0.031, z: -0.032 },
+    ];
+  })
+];
+const jinGlyphOrigin = new V(), jinGlyphVelocity = new V();
+const jinGlyphOpts: SprayOpts = {
+  drag: 0.958, gravity: 0.40, life: 0.63, jitter: 0.049, noFloor: true,
+  color2: 0x00baf7, drift: jinGlyphVelocity
+};
+let jinGlyphClock = 0, jinGlyphPort = 0;
+
+function emitJinAura(dt: number) {
+  if (dt <= 0) return;
+  jinGlyphClock -= dt;
+  const yaw = root.rotation.y, sin = Math.sin(yaw), cos = Math.cos(yaw), scale = root.scale.x;
+  const moving = state.playing ? player.moving : 0;
+  while (jinGlyphClock <= 0) {
+    const port = jinAuraPorts[jinGlyphPort++ % jinAuraPorts.length];
+    const side = port.side, x = side * port.x;
+    port.bone.getWorldPosition(jinGlyphOrigin);
+    jinGlyphOrigin.x += (cos * x + sin * port.z) * scale;
+    jinGlyphOrigin.y += port.y * scale;
+    jinGlyphOrigin.z += (cos * port.z - sin * x) * scale;
+    const forward = -0.18 - moving * 0.88;
+    jinGlyphVelocity.set(cos * side * 1.19 + sin * forward, jinGlyphPort % 3 === 0 ? 0.69 : -0.16,
+      -sin * side * 1.19 + cos * forward).multiplyScalar(scale);
+    spray('jinGlyph', jinGlyphOrigin, 0x22edff, jinGlyphPort % 3 === 0 ? 4 : 3, 0.44 * scale, 0.073 * scale, jinGlyphOpts);
+    jinGlyphClock += 0.075 - moving * 0.02;
+  }
+}
 sets.set(VAGABUNDO, []);
 buildVagabundoOutfit(VAGABUNDO, { bones, P, rigChest, rigWaist, overlay, hang });
 
@@ -987,11 +1046,6 @@ for (const a of ARMORS) {
   if (auraKind) auras.set(a.id, buildAura(auraKind));
 }
 {
-  const sm = buildShadowMonarchAura();
-  sm.position.copy(P('Spine1'));
-  root.add(sm);
-  bones.Spine1.attach(sm);
-  auras.set(MONARCA, sm);
   const vg = buildVagabondAura();
   root.add(vg);
   auras.set(VAGABUNDO, vg);
@@ -1190,14 +1244,13 @@ export function updateOutfit(dt = 0) {
       p.pivot.rotation.x += (target - p.pivot.rotation.x) * 0.35;
     }
   }
+  const jinVisible = state.cls === 'monarca' && !state.dead;
+  if (jinVisible && root.visible) emitJinAura(dt);
+  else if (!jinVisible) jinGlyphClock = 0;
+  updateJinAuraGlyphs(dt, jinVisible);
   const g = activeAura;
   if (!g) return;
   const t = state.time;
-  if (g.name === 'shadow-monarch') {
-    updateShadowMonarchAura(g, t, jinAuraLimbs);
-    if (state.playing && !state.dead && root.visible) emitJinVapor(dt, player.moving, player.attackT >= 0);
-    return;
-  }
   if (g.name === 'vagabond-ink') { updateVagabondAura(g, t); return; }
   if (g.name === 'lightning') {
     // 8 jagged 3D lightning bolts erupting directly from shoulders, torso, and robe hem into the air

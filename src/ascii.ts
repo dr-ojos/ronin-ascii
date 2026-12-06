@@ -10,9 +10,9 @@ import { finishWorld } from './world-effects';
 export const bufSize = new THREE.Vector2();
 renderer.getDrawingBufferSize(bufSize);
 const RT_SCALE = bufSize.x * bufSize.y > 4e6 ? 0.6 : 1;
-const sceneDepth = new THREE.DepthTexture(bufSize.x * RT_SCALE, bufSize.y * RT_SCALE, THREE.UnsignedIntType);
-const rt = new THREE.WebGLRenderTarget(bufSize.x * RT_SCALE, bufSize.y * RT_SCALE, { type: THREE.HalfFloatType, depthTexture: sceneDepth });
-const fxRT = new THREE.WebGLRenderTarget(bufSize.x * RT_SCALE, bufSize.y * RT_SCALE, { type: THREE.HalfFloatType, depthTexture: sceneDepth });
+export const asciiSceneDepth = new THREE.DepthTexture(bufSize.x * RT_SCALE, bufSize.y * RT_SCALE, THREE.UnsignedIntType);
+const rt = new THREE.WebGLRenderTarget(bufSize.x * RT_SCALE, bufSize.y * RT_SCALE, { type: THREE.HalfFloatType, depthTexture: asciiSceneDepth });
+const fxRT = new THREE.WebGLRenderTarget(bufSize.x * RT_SCALE, bufSize.y * RT_SCALE, { type: THREE.HalfFloatType, depthTexture: asciiSceneDepth });
 
 // Real text-mode output: the screen is a grid of small cells and every cell holds ONE printable
 // ASCII character (0x20-0x7E) in ONE colour, on black. Glyphs are drawn larger than their cell
@@ -99,7 +99,7 @@ let densityIdx = 2;
 const maskRT = new THREE.WebGLRenderTarget(bufSize.x, bufSize.y, { format: THREE.RedFormat });
 const maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
 maskMat.onBeforeCompile = shader => {
-  shader.uniforms.uSceneDepth = { value: sceneDepth };
+  shader.uniforms.uSceneDepth = { value: asciiSceneDepth };
   shader.uniforms.uMaskSize = { value: bufSize };
   // Use the actor's local slope to allow for sampling between texels when the scene is downscaled.
   const slopeMargin = RT_SCALE < 1 ? 0.5 / RT_SCALE : 0;
@@ -137,7 +137,7 @@ export const cellMat = new THREE.ShaderMaterial({
     uHybridFx: { value: 0 }, uActorExp: { value: 1.8 },
     uLight: { value: new THREE.Vector2(0, 1) },  // moonlight direction on screen (unit, pixels, y up)
     // ---- relief engine: the scene's depth buffer rebuilt into view-space positions and normals
-    tDepth: { value: sceneDepth }, uProjInv: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uProjScale: { value: new THREE.Vector2(1, 1) },
+    tDepth: { value: asciiSceneDepth }, uProjInv: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uProjScale: { value: new THREE.Vector2(1, 1) },
     uViewRot: { value: new THREE.Matrix3() },    // view -> world rotation (for the sky term)
     uMoonW: { value: new THREE.Vector3(0, 1, 0) }, uMoonV: { value: new THREE.Vector3(0, 0, 1) },   // moon direction, world / view
     uExposure: { value: 2.25 },                    // environment exposure (the figures keep their own)
