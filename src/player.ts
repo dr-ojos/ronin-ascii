@@ -25,7 +25,7 @@ import { player, state, keys } from './state';
 import { angDiff } from './utils';
 import { reactToOniHit } from './enemy-reactions';
 import { cameraKick, cameraPunch, hitShake } from './hit-feel';
-import { spawnJinComboCut } from './vfx-art';
+import { spawnJinCircularTrail, spawnJinComboCut } from './vfx-art';
 import { spray } from './particles';
 
 import type { WeaponForm } from './types';
@@ -286,7 +286,21 @@ export function updatePlayer(dt: number) {
               drift: tmp.set(sin * 1.1 + cos * lateral, rising ? 2.8 : 0.18, cos * 1.1 - sin * lateral) });
           if (finishing) cameraKick(sin, cos, 0.8);
         }
-        if (sweep && i === 0) impactRing(player.pos, w.glow, reach);
+        if (sweep && i === 0) {
+          if (w.jinBlade) {
+            spawnJinCircularTrail(player.pos.clone(), player.face, reach);
+            const pulse = new THREE.Vector3();
+            for (let port = 0; port < 16; port++) {
+              const a = player.face + port * Math.PI / 8;
+              const x = Math.sin(a), z = Math.cos(a);
+              pulse.set(player.pos.x + x * reach * .79, player.pos.y + .83, player.pos.z + z * reach * .79);
+              spray('jinGlyph', pulse, 0x39faff, 2, .66, .065, {
+                color2: 0x00adf6, life: .78, gravity: .38, drag: .980, jitter: .15, noFloor: true,
+                drift: tmp.set(x * 1.65 + z * .54, .44, z * 1.65 - x * .54),
+              });
+            }
+          } else impactRing(player.pos, w.glow, reach);
+        }
         if (strike.quake || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9));
         if (i === move.strikes.length - 1) player.hitDone = true;
       }

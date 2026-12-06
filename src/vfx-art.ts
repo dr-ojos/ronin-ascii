@@ -1232,6 +1232,63 @@ function disposeVfxProp(p: VfxProp) {
   if (p.geos) for (const g of p.geos) g.dispose();
 }
 
+/** An expanding wake left by the blade. Older sections spread wider and break into glyphs. */
+export function spawnJinCircularTrail(origin: THREE.Vector3, yaw: number, reach: number) {
+  const material = tagMat(new THREE.ShaderMaterial({
+    uniforms: { uAge: { value: 0 }, tGlyphs: { value: jinAuraGlyphTex } },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      ${NOISE_GLSL}
+      varying vec2 vUv;
+      uniform sampler2D tGlyphs;
+      uniform float uAge;
+      void main() {
+        vec2 p = 2. * vUv - 1.;
+        float turn = fract(atan(p.x, p.y) / 6.2831853 + .86);
+        float radius = length(p);
+        float head = min(1.04, .25 + uAge * 3.8);
+        float reveal = 1. - smoothstep(head - .09, head, turn);
+        float fade = 1. - smoothstep(.16, 1., uAge);
+        float wake = max(0., uAge - turn * .21);
+        float spread = .057 + .14 * sqrt(wake);
+        float outer = .58 + .35 * (1. - exp(-2.4 * wake));
+        float grain = vnoise(p * 18. + vec2(uAge * 3.7, -uAge * 2.2));
+        float ribbons = vnoise(p * 9. + vec2(-uAge * 1.8, uAge * 4.));
+        float d = radius - outer + (grain - .5) * spread * .44;
+        float diffuse = 1. - smoothstep(.025, 1., abs(d) / spread);
+        float wakeInk = diffuse * (.26 + .74 * ribbons) * (.38 + .62 * grain);
+        float blade = (1. - smoothstep(.006, .043, abs(d))) * (1. - smoothstep(.02, .34, wake));
+        vec2 grid = vec2(turn * 56., (d + wake * .067) * 15. + .5);
+        float cell = mod(floor(grid.x) * 5., ${JIN_AURA_GLYPH_COUNT.toFixed(1)});
+        float glyph = texture2D(tGlyphs, vec2((cell + fract(grid.x)) / ${JIN_AURA_GLYPH_COUNT.toFixed(1)}, fract(grid.y))).a;
+        glyph *= diffuse * smoothstep(.08, .34, wake);
+        float intensity = (wakeInk * .97 + blade * .43 + glyph * .65) * fade * reveal;
+        if (intensity < .02) discard;
+        vec3 color = mix(vec3(.0, .64, 1.), vec3(.17, 1., 1.), max(blade, glyph));
+        gl_FragColor = vec4(color, min(1., intensity));
+      }
+    `,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false,
+  }), CLS.fx);
+  const trail = new THREE.Mesh(PLANE, material);
+  trail.name = 'jin-barrido-estela';
+  trail.position.copy(origin);
+  trail.position.y += 0.83;
+  trail.rotation.set(-Math.PI / 2, 0, yaw, 'YXZ');
+  trail.scale.setScalar(reach * 2.6);
+  addVfxProp(markCombatFx(trail), [material], .62, p => {
+    const age = p.t / p.life;
+    material.uniforms.uAge.value = age;
+    trail.position.y = origin.y + .83 - .18 * age;
+  });
+}
+
 function jinCutMaterial(profile: number) {
   return tagMat(new THREE.ShaderMaterial({
     uniforms: {
