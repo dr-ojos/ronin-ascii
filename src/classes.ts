@@ -63,7 +63,7 @@ export const CLASSES: Record<ClassId, CharacterClass> = {
   },
   monarca: {
     id: 'monarca', name: 'Jin', kanji: '影君', address: 'Jin', wanderer: 'un cazador solitario entre las sombras',
-    desc: 'cazador de sombras · abrigo índigo y vapor cian · no cambia armadura (solo armas) · empieza con Colmillos de Kasaka, Clones Espectrales y Danza de los Mil Tajos',
+    desc: 'ninja de las sombras · capucha, placas oscuras y aura ASCII cian · no cambia armadura (solo armas) · empieza con Colmillos de Kasaka, Clones Espectrales y Danza de los Mil Tajos',
     hp: 140, guard: 0.24, run: 1.12, dash: 0.72,
     fixedArmor: true, garbName: 'Abrigo de Sombras',
     forms: ['katana', 'spear', 'broad', 'dual', 'odachi', 'rapier', 'cleaver'], weapon: 'dagas-kasaka', spareWeapon: 'filo-carmesi-jin', technique: 'espectros', technique2: 'tajos'

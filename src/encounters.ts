@@ -1,7 +1,8 @@
-// Encounters in the open world, no waves:
+// Encounters in the open world:
 //  - camps: the strong ones at the named places, and many small ones in the wilds (landmarks.ts),
 //  - patrols: small groups walking the roads back and forth,
 //  - ambushes: now and then, out in the wilds, a group waiting a little ahead of you.
+//  - mass attacks: a large group of common foes closing in from three directions.
 //  - hunters: every few minutes a wandering sub-boss (Rōnin Maldito, Hannya, Yama-uba, Shiden, Gōriki)
 //    appears on its own close to you, with a column of light and a roar, and comes straight for you.
 //  - temple guardians: a boss in the courtyard of the Templo del Rayo; beat it to earn the lightning.
@@ -44,6 +45,8 @@ const SAFE_R = 75;        // nothing attacks you around the shrine you start at
 const BOSS_CAMPS = 0.28;  // extra chance that a camp of the wilds (past tier 0.3) is led by a boss
 const BOSS_PATROLS = 0.5; // chance that a patrol away from the shrine (past tier 0.3) is led by a boss
 const BOSS_AMBUSH = 0.2;  // chance that an ambush away from the shrine (past tier 0.35) is led by a boss
+const MASS_ATTACK_LEASH = 65;
+const SCAN_INTERVAL = 0.25;
 
 export const camps: Camp[] = [];
 
@@ -84,7 +87,7 @@ function prepareRoster(c: Camp) {
   // A squad that has taken casualties keeps its survivors and stats until it is cleared.
   if (previous && c.roster.length !== c.size) return;
   c.threat = threat;
-  if (previous?.rank === threat.rank || threat.rank === 0) return;
+  if (c.massAttack || previous?.rank === threat.rank || threat.rank === 0) return;
 
   c.roster = c.kinds.slice();
   if (c.wildlife) {
@@ -304,6 +307,7 @@ export function reset() {
   resetDungeon();
   discovered.clear(); discovered.add('claro');
   ambushT = rnd(20, 35);
+  massAttackT = rnd(45, 75);
   hunterT = rnd(HUNTER_FIRST[0], HUNTER_FIRST[1]); lastHunter = undefined;
 }
 
@@ -325,6 +329,58 @@ function tryAmbush() {
     for (const e of enemies) if (e.camp === c) e.state = 'chase';
     sfx.roar({}); showMsg('¡ EMBOSCADA !', 1.4);
   }
+  return true;
+}
+
+// ------------------------------------------------------------ mass attacks
+let massAttackT = 60;
+function tryMassAttack(px: number, pz: number) {
+  if (camps.some(c => c.roster.length && (c.massAttack || Math.hypot(c.x - px, c.z - pz) < (c.worldEvent ? 95 : 50)))) return false;
+  const nearbyPlaces = PLACES.filter(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 30);
+  if (nearbyPlaces.some(p => Math.hypot(p.x - px, p.z - pz) < p.r + 15)) return false;
+
+  const tier = Math.min(1, Math.hypot(px, pz) / WORLD_R);
+  const count = 12 + Math.floor(4 * tier) + Math.floor(rnd(0, 6));
+  const spots: P2[] = [];
+  const angle = rnd(0, Math.PI * 2);
+  for (let i = 0; i < count; i++) {
+    const flank = angle + (i % 3) * Math.PI * 2 / 3;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const a = flank + rnd(-0.85, 0.85), distance = rnd(16, 30);
+      const x = px + Math.sin(a) * distance, z = pz + Math.cos(a) * distance;
+      if (Math.hypot(x, z) > WORLD_R - 6 || inLake(x, z, 3) || lineDist(x, z, RIVER) < RIVER.width / 2 + 3) continue;
+      if (nearbyPlaces.some(p => Math.hypot(p.x - x, p.z - z) < p.r) || !isFree(x, z, 1.3)) continue;
+      if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 2.4)) continue;
+      const point = { x, z };
+      collide(point, 0.7);
+      if (point.x !== x || point.z !== z) continue;
+      spots.push([x, z]);
+      break;
+    }
+    if (spots.length <= i) return false;
+  }
+
+  // Keep the bulk of the group in melee, even in regions with more ranged enemies.
+  let ranged = 0;
+  const kinds = roster(count, tier, false).map(kind => {
+    if (KINDS[kind].reach <= 6) return kind;
+    if (ranged++ < 4) return kind;
+    return Math.random() < 0.5 ? 'oni' : 'ashigaru';
+  });
+  const camp = makeCamp(px, pz, kinds, 10, { temp: true, massAttack: true, active: true, leash: MASS_ATTACK_LEASH });
+  // Apply equipment scaling without upgrading any of the common foes in this roster.
+  prepareRoster(camp);
+  camps.push(camp);
+  for (const [i, kind] of camp.roster.entries()) {
+    const [x, z] = spots[i];
+    spawnEnemy(camp, kind, x, z);
+    const enemy = enemies[enemies.length - 1];
+    enemy.g.rotation.y = Math.atan2(px - x, pz - z);
+    enemy.state = 'chase';
+    enemy.t = rnd(0.6, 1.4);
+  }
+  sfx.waveStart(false);
+  showMsg(`¡ ATAQUE MASIVO !\n${count} enemigos te rodean`, 2.5);
   return true;
 }
 
@@ -363,7 +419,7 @@ function tryHunter() {
   return false;
 }
 
-let scan = 0;
+let scan = SCAN_INTERVAL;
 export function updateEncounters(dt: number) {
   updateScore(dt);
   updateLoot(dt);
@@ -382,9 +438,11 @@ export function updateEncounters(dt: number) {
   }
   // which groups should have their oni out (checked a few times a second)
   if ((scan -= dt) <= 0) {
-    scan = 0.25;
+    const elapsed = SCAN_INTERVAL - scan;
+    scan = SCAN_INTERVAL;
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+      if (c.massAttack && (!c.active || d > c.leash + 4)) { deactivate(c); continue; }
       const busy = enemies.some(e => e.camp === c && e.state !== 'idle' && e.state !== 'return');
       if (!c.roster.length) {
         if (c.active) c.active = false;
@@ -396,11 +454,20 @@ export function updateEncounters(dt: number) {
       } else if (!c.active && d < SPAWN_R && Math.hypot(c.x, c.z) > SAFE_R) activate(c);
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
-    // nothing around for a while? an ambush (paused during a colossal world event)
     const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && !activeWorldEvent() && (ambushT -= 0.25) <= 0) ambushT = tryAmbush() ? rnd(28, 50) : rnd(4, 8);
-    // and every few minutes out in the wilds, a sub-boss comes hunting (it waits while you fight)
-    if (!fighting && !activeWorldEvent() && !state.dead && (hunterT -= 0.25) <= 0) hunterT = tryHunter() ? rnd(HUNTER_EVERY[0], HUNTER_EVERY[1]) : rnd(5, 10);
+    if (!fighting && !state.dead) {
+      const { x, z } = player.pos;
+      if (!state.indoors && player.moving >= 0.5 && Math.hypot(x, z) > SAFE_R + MASS_ATTACK_LEASH + 4
+        && (massAttackT -= elapsed) <= 0) {
+        const started = tryMassAttack(x, z);
+        massAttackT = started ? rnd(90, 150) : rnd(4, 8);
+        if (started) return;
+      }
+      if (!activeWorldEvent()) {
+        if ((ambushT -= SCAN_INTERVAL) <= 0) ambushT = tryAmbush() ? rnd(28, 50) : rnd(4, 8);
+        if ((hunterT -= SCAN_INTERVAL) <= 0) hunterT = tryHunter() ? rnd(HUNTER_EVERY[0], HUNTER_EVERY[1]) : rnd(5, 10);
+      }
+    }
   }
   // heal slowly when nobody is fighting you and you have not been hit for a while
   const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');

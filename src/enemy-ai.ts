@@ -728,14 +728,15 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
   const eliteLast = camp.elite && camp.chest?.state === 'sealed';
   const hunterLast = !!camp.hunter && camp.elite === last;
   const bonus = camp.boss ? POINTS.bossCamp : eliteLast || hunterLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;
-  addPoints(bonus, camp.hunter ? 'subjefe errante' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia');
+  const label = camp.massAttack ? 'ataque repelido' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia';
+  addPoints(bonus, camp.hunter ? 'subjefe errante' : label);
   player.hp = Math.min(player.maxHp, player.hp + (hunterLast ? 35 : 20));
   sfx.taiko(1.1);
   if (hunterLast) {
     showMsg(`¡ ${KINDS[last].name.toUpperCase()} ABATIDO !\n+${bonus}  ·  +35 vida${relicName ? `\n✦ Ha soltado: ${relicName}` : ''}`, 2.6);
     return;
   }
-  const title = (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : camp.temp ? '— EMBOSCADA SUPERADA —' : camp.route ? '— PATRULLA ABATIDA —' : '— GUARIDA LIMPIA —';
+  const title = (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : `— ${label.toUpperCase()} —`;
   const chest = camp.chest && camp.chest.state === 'sealed' ? '\nel cofre se ha abierto' : '';
   const drop = relicName ? `\n✦ Ha soltado: ${relicName}` : '';
   if (camp.chest) unseal(camp.chest);

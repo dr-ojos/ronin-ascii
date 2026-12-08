@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import './assets';   // first: shows "cargando..." while the character model loads
 import { renderer, scene, camera } from './renderer';
-import { renderWorld } from './world-effects';
-import { cellMat, renderAscii, renderHybrid, resizeAscii, fitActorGrid } from './ascii';
+import { renderWorld, worldSceneDepth } from './world-effects';
+import { cellMat, renderAscii, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
+import { renderJinOutline } from './jin-outline';
 import { updateOutfit } from './outfit';
 import { updateSparks } from './katana-fx';
 import { displayedWeapon } from './weapons';
@@ -46,7 +47,7 @@ function frame() {
   setSunsetLighting(state.viewMode !== 'ascii');
   const weapon = displayedWeapon();
   animSamurai(dt, weapon.form ?? 'katana', weapon.jinBlade);
-  updateOutfit();
+  updateOutfit(dt);
   updateSparks(dt, !state.dead);
   updateWorld();
   updateRain(dt);
@@ -64,16 +65,18 @@ function frame() {
   syncQuality();
   setDetailedSurfaces(state.viewMode !== 'ascii');
   setActorAscii(state.viewMode !== '3d');
+  // Size the surface letters by the projected height, including figures with glyphs in 3D.
+  const fr = sam.root.position;
+  _a.set(fr.x, fr.y, fr.z).project(camera); _b.set(fr.x, fr.y + 1.8, fr.z).project(camera);
+  const tall = Math.abs(_b.y - _a.y) * 0.5 * renderer.domElement.height;
+  fitGlyphs(tall);
   if (state.viewMode !== '3d') {
-    // how tall the ronin stands on screen sizes the characters' letters (ascii.ts)
-    const fr = sam.root.position;
-    _a.set(fr.x, fr.y, fr.z).project(camera); _b.set(fr.x, fr.y + 1.8, fr.z).project(camera);
-    const tall = Math.abs(_b.y - _a.y) * 0.5 * renderer.domElement.height;
-    fitActorGrid(tall); fitGlyphs(tall);
+    fitActorGrid(tall);
     if (state.viewMode === 'hybrid') renderHybrid(scene, camera);
     else renderAscii(scene, camera);
   }
   else renderWorld();
+  if (state.cls === 'monarca' && !state.dead) renderJinOutline(sam, state.viewMode === '3d' ? worldSceneDepth : asciiSceneDepth);
 }
 
 addEventListener('resize', () => {

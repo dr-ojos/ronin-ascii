@@ -482,6 +482,7 @@ function expireEvent() {
 export function updateWorldEvents(dt: number) {
   if (!state.playing || state.dead) return;
   if (!active) {
+    if (camps.some(c => c.massAttack && c.active && c.roster.length)) return;
     // Only tick down the timer while roaming outside the starting clearing
     if (Math.hypot(player.pos.x, player.pos.z) > SAFE_R - 15) {
       nextEventT -= dt;

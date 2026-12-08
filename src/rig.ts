@@ -15,6 +15,7 @@ import { realHead, realMenpoGeometry, SCAN } from './real-head';
 import { buildVagabundoHead } from './hero-models';
 import { buildJinHead } from './jin-head';
 import { jinClothes, type TailoredOutfit } from './jin-outfit';
+import { armoredGrip, ARMORED_HAND_SCALE } from './armored-grip';
 import { headAsset } from './assets';
 import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
@@ -641,16 +642,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const knuckle = P(prefix + 'HandMiddle1').lerp(P(prefix + 'HandRing1'), 0.35);
     const thumbPad = P(prefix + 'HandThumb2');
     const palmWorld = knuckle.clone().lerp(thumbPad, 0.28);
-    const anatomical = tailoredOutfit?.armorFit === true;
-    const palmInward = new V();
-    if (anatomical) {
-      const transverse = P(prefix + 'HandIndex1').sub(P(prefix + 'HandPinky1')).normalize();
-      const longitudinal = knuckle.clone().sub(P(prefix + 'Hand')).normalize();
-      palmInward.crossVectors(longitudinal, transverse).normalize();
-      if (palmInward.dot(thumbPad.clone().sub(knuckle)) < 0) palmInward.negate();
-      palmWorld.copy(knuckle).addScaledVector(longitudinal, -0.016).addScaledVector(palmInward, 0.019);
-    }
-    const palmCenter = wrist.worldToLocal(palmWorld);
+    const armored = tailoredOutfit?.armorFit ? armoredGrip(B, prefix) : undefined;
+    const palmCenter = armored?.palmCenter ?? wrist.worldToLocal(palmWorld);
     const flex = new V(0, 0, 1), oppose = new V(0, prefix === 'Left' ? 1 : -1, 0);
     const fingers = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap((digit, digitIndex) =>
       [1.05, 1.15, 0.72].map((angle, i) => {
@@ -659,31 +652,21 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         const rest = joint.quaternion.clone();
         const closed = rest.clone().multiply(new Q().setFromAxisAngle(flex, angle));
         const jinClosed = rest.clone().multiply(new Q().setFromAxisAngle(flex, angle * [0.77, 0.93, 1, 1.07][digitIndex]));
-        if (anatomical) {
-          const current = P(name + (i + 2)).sub(P(name + (i + 1))).normalize();
-          const hinge = current.cross(palmInward).normalize().applyQuaternion(joint.getWorldQuaternion(new Q()).invert());
-          const curled = [1.24, 1.57, 0.97][i] * [0.90, 1, 1.03, 1.08][digitIndex];
-          jinClosed.copy(rest).multiply(new Q().setFromAxisAngle(hinge, curled));
-          closed.copy(jinClosed);
-        }
+        const fitted = armored?.closed.get(joint);
+        if (fitted) { closed.copy(fitted); jinClosed.copy(fitted); }
         return { joint, rest, closed, jinClosed };
       })
     );
-    for (const [i, angle] of [0.72, 0.38].entries()) {
+    for (const [i, angle] of [0.72, 0.38, 0].entries()) {
       const joint = B[prefix + 'HandThumb' + (i + 1)];
       const rest = joint.quaternion.clone();
+      const fitted = armored?.closed.get(joint);
+      if (i === 2 && !fitted) continue;
       fingers.push({
         joint, rest,
-        closed: rest.clone().multiply(new Q().setFromAxisAngle(oppose, angle)),
-        jinClosed: rest.clone().multiply(new Q().setFromAxisAngle(oppose, i === 0 ? 0.54 : 0.49))
+        closed: fitted ?? rest.clone().multiply(new Q().setFromAxisAngle(oppose, angle)),
+        jinClosed: fitted ?? rest.clone().multiply(new Q().setFromAxisAngle(oppose, i === 0 ? 0.54 : 0.49))
       });
-      if (tailoredOutfit?.armorFit && i === 0) {
-        const from = P(prefix + 'HandThumb2').sub(P(prefix + 'HandThumb1')).normalize();
-        const to = P(prefix + 'HandIndex1').lerp(P(prefix + 'HandMiddle1'), 0.36).sub(P(prefix + 'HandThumb1')).normalize();
-        const local = joint.getWorldQuaternion(new Q()).invert();
-        const closure = new Q().setFromUnitVectors(from.applyQuaternion(local), to.applyQuaternion(local));
-        fingers[fingers.length - 1].jinClosed.copy(rest).multiply(new Q().slerp(closure, 0.79));
-      }
     }
     return { palmCenter, fingers, roll: 0 };
   }
@@ -820,6 +803,80 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       sword.updateMatrixWorld(true);
     }
   }
+  const hiltPoint = new V(), swingAxis = new V(), bladeAxis = new V(), armAxis = new V();
+  const lastShaft = new V(), aimShaft = new V(), hiltGuide = new V();
+  const lastWrist = new Q(), wristGuide = new Q(), fistBasis = rightPalm.clone().invert();
+  let gripReady = false;
+  function seatArmoredSword(dt: number) {
+    const gripZ = 0.054;
+    const forearm = B.RightForeArm, wrist = B.RightHand;
+    if (gripReady) hiltGuide.lerp(katana.position, 1 - Math.exp(-dt * 29));
+    else hiltGuide.copy(katana.position);
+    hiltPoint.set(0, 0, gripZ).applyQuaternion(katana.quaternion).add(hiltGuide);
+    body.localToWorld(hiltPoint);
+    katana.updateWorldMatrix(true, false);
+    bladeAxis.setFromMatrixColumn(katana.matrixWorld, 2).normalize();
+
+    function alignWithForearm(final: boolean) {
+      wrist.getWorldPosition(armAxis).sub(forearm.getWorldPosition(hand)).normalize();
+      const shaftAlongArm = bladeAxis.dot(armAxis);
+      aimShaft.copy(bladeAxis).addScaledVector(armAxis, -shaftAlongArm);
+
+      // Close to the arm axis the sword has no reliable sideways direction.
+      // Continue the last aim in the current body's frame to avoid a half-turn at that point.
+      crossAxis.copy(lastShaft).applyQuaternion(bq);
+      crossAxis.addScaledVector(armAxis, -crossAxis.dot(armAxis));
+      if (crossAxis.lengthSq() < 0.025) {
+        crossAxis.set(1, 0, 0).transformDirection(katana.matrixWorld);
+        crossAxis.addScaledVector(armAxis, -crossAxis.dot(armAxis));
+      }
+      crossAxis.normalize();
+      if (aimShaft.lengthSq() > 0.025) {
+        aimShaft.normalize();
+        swingAxis.crossVectors(crossAxis, aimShaft);
+        const turn = Math.atan2(swingAxis.dot(armAxis), crossAxis.dot(aimShaft));
+        const limit = final ? dt * 13 : Math.PI;
+        crossAxis.applyAxisAngle(armAxis, clamp(turn, -limit, limit));
+      }
+
+      // The angle between handle and forearm can vary without exceeding wrist flexion.
+      const tilt = clamp(shaftAlongArm, -0.42, 0.42);
+      crossAxis.multiplyScalar(Math.sqrt(1 - tilt * tilt)).addScaledVector(armAxis, tilt);
+      palmAxis.copy(armAxis).addScaledVector(crossAxis, -armAxis.dot(crossAxis)).normalize();
+      fistNormal.crossVectors(palmAxis, crossAxis).normalize();
+      gripWorld.setFromRotationMatrix(gripMatrix.makeBasis(palmAxis, crossAxis, fistNormal)).multiply(rightPalm);
+    }
+
+    alignWithForearm(false);
+    wrist.getWorldScale(gripScale);
+    wristTarget.copy(hiltPoint).sub(hand.copy(rightHandData.palmCenter).multiply(gripScale).applyQuaternion(gripWorld));
+    ik2(B.RightArm, forearm, wrist, wristTarget, pole.copy(jinElbowR).applyQuaternion(bq));
+    alignWithForearm(true);
+    wristGuide.copy(bq).invert().multiply(gripWorld);
+    if (gripReady) lastWrist.rotateTowards(wristGuide, dt * 22);
+    else lastWrist.copy(wristGuide);
+    gripReady = true;
+    gripWorld.copy(bq).multiply(lastWrist);
+
+    // Recover the shaft from the actual, eased hand pose, including during the dash transition.
+    wristGuide.copy(gripWorld).multiply(fistBasis);
+    palmAxis.set(1, 0, 0).applyQuaternion(wristGuide);
+    crossAxis.set(0, 1, 0).applyQuaternion(wristGuide);
+    fistNormal.set(0, 0, 1).applyQuaternion(wristGuide);
+    lastShaft.copy(crossAxis).applyQuaternion(gripParent.copy(bq).invert());
+    wrist.parent!.getWorldQuaternion(gripParent).invert();
+    wrist.quaternion.copy(gripParent.multiply(gripWorld));
+    wrist.updateMatrixWorld(true);
+
+    // Seat the blade on the palm after the arm solve, even at the ends of the reach.
+    _curQ.setFromRotationMatrix(gripMatrix.makeBasis(fistNormal.negate(), palmAxis.negate(), crossAxis));
+    katana.quaternion.copy(gripParent.copy(bq).invert().multiply(_curQ));
+    wrist.localToWorld(wristPoint.copy(rightHandData.palmCenter)).addScaledVector(crossAxis, -gripZ * root.scale.z);
+    katana.position.copy(body.worldToLocal(wristPoint));
+    katana.updateMatrixWorld(true);
+    for (const { joint, closed } of rightHandData.fingers) joint.quaternion.copy(closed);
+  }
+
   let previousForm: AvatarInput['weaponForm'] = 'katana';
   let wasJin = false;
   const jinRightRotation = new Q(), jinLeftRotation = new Q();
@@ -1055,8 +1112,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const L = locomotion(dt, atk, spinning);
     mixer.update(dt);
     if (tailoredOutfit?.armorFit) {
-      B.RightHand.scale.setScalar(0.80);
-      B.LeftHand.scale.setScalar(0.80);
+      B.RightHand.scale.setScalar(ARMORED_HAND_SCALE);
+      B.LeftHand.scale.setScalar(ARMORED_HAND_SCALE);
     }
     const carryTarget = jin && !atk && !s.dash ? L.move : 0;
     jinCarryWeight = jin
@@ -1159,14 +1216,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       katanaAnimation.blendWeapon(tPos, tQ, s, LOW, ky);
     }
     const k = showingWeapon || ((form === 'katana' || jin) && atk) ? 1 : 1 - Math.exp(-dt * (jin ? 24 : atk ? 32 : 18));
-    if (form === 'dual') {
-      if (previousForm !== 'dual') rightGrip.copy(jin ? katana.position : tPos);
+    if (jin || form === 'dual') {
+      // The displayed hilt is pinned to the palm below; keep that correction out of the next IK target.
+      if (jin !== wasJin || previousForm !== form) rightGrip.copy(jin ? katana.position : tPos);
       katana.position.copy(rightGrip.lerp(tPos, k));
     } else katana.position.lerp(tPos, k);
     if (jin) {
       if (atk) jinRightRotation.rotateTowards(tQ, dt * 32);
       else jinRightRotation.slerp(tQ, k);
-      katana.quaternion.copy(jinRightRotation);
+      katana.quaternion.copy(jinRightRotation.normalize());
     } else katana.quaternion.slerp(tQ, k);
     katana.updateMatrixWorld(true);
     if (form === 'dual') {
@@ -1181,7 +1239,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         if (!wasJin || previousForm !== form) jinLeftRotation.copy(tQ);
         if (atk) jinLeftRotation.rotateTowards(tQ, dt * 32);
         else jinLeftRotation.slerp(tQ, k);
-        offhand.quaternion.copy(jinLeftRotation);
+        offhand.quaternion.copy(jinLeftRotation.normalize());
       } else offhand.quaternion.slerp(tQ, k);
       offhand.updateMatrixWorld(true);
     }
@@ -1196,18 +1254,18 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     } else if (jin) {
       const dual = form === 'dual';
       const cutWeight = Math.sin(p * Math.PI);
-      const correction = (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
+      const correction = s.jinPortrait ? 1 : (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
       const squeeze = 0.84 + 0.14 * cutWeight;
-      const rollStep = dt * 9;
+      const rollStep = dt * 4;
       const elbowWidth = dual ? 1 - 0.55 * (s.dash ? 1 : L.move) * (1 - cutWeight) : 1;
       jinCarryElbow.copy(jinElbowR).x *= elbowWidth;
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, dual ? 0 : 0.02,
-        rightPalm, jinCarryElbow, rightHandData, correction, true, squeeze, rollStep);
+        rightPalm, jinCarryElbow, rightHandData, correction, true, s.jinPortrait ? undefined : squeeze, rollStep);
       guideJinElbow(B.RightArm, B.RightForeArm);
       if (dual) {
         jinCarryElbow.copy(jinElbowL).x *= elbowWidth;
         gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, jinCarryElbow,
-          leftHandData, correction, true, squeeze, rollStep);
+          leftHandData, correction, true, s.jinPortrait ? undefined : squeeze, rollStep);
         guideJinElbow(B.LeftArm, B.LeftForeArm);
         if (jinCarryWeight > 0.001) carryJinBlade(B.LeftForeArm, B.LeftHand, offhand, leftPalm, leftHandData, 0);
       } else {
@@ -1223,20 +1281,16 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       if (jinCarryWeight > 0.001) carryJinBlade(B.RightForeArm, B.RightHand, katana, rightPalm, rightHandData, dual ? 0 : 0.02);
       leftW = 0;
     } else if (tailoredOutfit?.armorFit && form === 'katana') {
-      const squeeze = 0.94;
-      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0.047,
-        rightPalm, jinElbowR, rightHandData, 1, true, squeeze, dt * 9);
-
-      // The lead hand carries the sword. The other hand closes around the rear of the hilt during a cut.
-      const support = atk ? THREE.MathUtils.smoothstep(p, 0.04, 0.19)
-        * (1 - THREE.MathUtils.smoothstep(p, 0.72, 0.94)) : 0;
-      if (support > 0.001) {
-        gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, katana, -0.072,
-          leftPalm, jinElbowL, leftHandData, support);
-      }
-      for (const { joint, rest, jinClosed } of leftHandData.fingers) {
-        joint.quaternion.slerpQuaternions(rest, jinClosed, 0.48 + 0.48 * support);
-      }
+      seatArmoredSword(dt);
+      // The free hand counterbalances the cut instead of reaching for a hilt across the body.
+      const freeHand = jinFreeHand(s, phase, L.move, L.runW, wristTarget);
+      const counter = atk ? Math.sin(Math.PI * p) : 0;
+      freeHand.x += 0.15 * counter;
+      freeHand.y = (freeHand.y + 0.14 * counter) * ky;
+      freeHand.z -= counter * (0.11 + 0.10 * Math.abs(twist));
+      body.localToWorld(freeHand);
+      ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, freeHand, pole.copy(jinElbowL).applyQuaternion(bq), 0.62);
+      for (const { joint, rest, closed } of leftHandData.fingers) joint.quaternion.slerpQuaternions(rest, closed, 0.31 + 0.10 * counter);
       leftW = 0;
     } else if (form === 'dual') {
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, POLE_R, rightHandData, 1, true);

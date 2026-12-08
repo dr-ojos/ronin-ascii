@@ -1,137 +1,118 @@
-// Jin's VRoid head with a sculpted fallback, mounted in the hero rig's head units.
 import * as THREE from 'three';
-import { headAsset, jinHeadAsset } from './assets';
+import { headAsset, jinHead } from './assets';
 import { realHead } from './real-head';
+import { mangaFinish } from './manga-art';
+import { CLS, tagTree } from './materials';
+import { ACTOR_LAYER } from './ascii';
 
-const TAU = 2 * Math.PI;
-const V = THREE.Vector3;
-/** Compact roots, swept layers and loose tips following the head's curved surface. */
-function sweptHair() {
-  const positions: number[] = [],
-    colors: number[] = [],
-    indices: number[] = [];
-  const root = new THREE.Color(0x161923);
-  const shade = new THREE.Color(0x1d2431);
-  const light = new THREE.Color(0x48586d);
-  const tint = new THREE.Color();
-  const mix = THREE.MathUtils.lerp;
-
-  function scalp(angle: number, pitch: number, lift: number) {
-    const r = Math.sin(pitch);
-    const crown = Math.sin(pitch * 2) * (0.057 * Math.sin(3.1 * angle + 0.7) + 0.043 * Math.sin(5.2 * angle));
-    return new V(
-      0.07 * Math.cos(pitch) + (1.91 + lift + crown) * Math.sin(angle) * r,
-      2.04 + (2.08 + lift * 0.7) * Math.cos(pitch) + crown * 0.8,
-      -0.075 + (2.13 + lift + crown) * Math.cos(angle) * r,
-    );
-  }
-
-  function patch(rows: number, cols: number, sample: (t: number, u: number) => void) {
-    const start = positions.length / 3;
-    for (let row = 0; row <= rows; row++) {
-      for (let col = 0; col <= cols; col++) {
-        sample(row / rows, col / cols);
-        if (row < rows && col < cols) {
-          const p = start + row * (cols + 1) + col,
-            q = p + cols + 1;
-          indices.push(p, q, p + 1, p + 1, q, q + 1);
-        }
-      }
-    }
-  }
-
-  // The short base stops above the visible fringe. Long sections overlap it from the crown down.
-  patch(24, 72, (t, u) => {
-    const angle = (u - 0.5) * TAU;
-    const front = Math.max(0, Math.cos(angle));
-    const temple = 0.13 * Math.exp(-((Math.abs(angle) - 1.44) ** 2) / 0.15);
-    const edge = 0.039 * Math.sin(angle * 9) + 0.030 * Math.sin(angle * 15 + 0.5);
-    const pitch = t * (1.92 - 0.68 * front - temple + edge * (1 - front));
-    const point = scalp(angle, pitch, 0.017 + t * 0.035);
-    const grain = 0.12 + 0.1 * Math.sin(angle * 28 + t * 4.1);
-    tint.copy(root).lerp(shade, grain * Math.sin(Math.PI * 0.8 * t));
-    positions.push(point.x, point.y, point.z);
-    colors.push(tint.r, tint.g, tint.b);
-  });
-
-  // Start angle/pitch, tip angle/pitch, width and bend of each lock. The longer fringe is off-centre.
-  const locks: [number, number, number, number, number, number][] = [
-    [-0.94, 0.6, -1.43, 1.72, 0.26, -0.04],
-    [-0.65, 0.55, -1.09, 1.61, 0.29, -0.08],
-    [-0.41, 0.38, -0.83, 1.58, 0.32, -0.11],
-    [-0.22, 0.26, -0.58, 1.63, 0.34, -0.1],
-    [0.06, 0.2, -0.31, 1.68, 0.32, -0.07],
-    [0.19, 0.24, -0.06, 1.82, 0.34, -0.06],
-    [0.31, 0.3, 0.22, 1.77, 0.31, 0.06],
-    [0.52, 0.39, 0.44, 1.56, 0.32, 0.11],
-    [0.68, 0.52, 0.7, 1.6, 0.29, 0.12],
-    [0.87, 0.56, 0.95, 1.54, 0.29, 0.09],
-    [1.08, 0.62, 1.24, 1.6, 0.26, 0.08],
-    [1.34, 0.69, 1.50, 1.69, 0.29, 0.04],
-    [1.57, 0.65, 1.72, 1.80, 0.29, 0.10],
-    [1.82, 0.61, 2.03, 1.93, 0.27, 0.14],
-    [2.02, 0.65, 2.35, 1.94, 0.25, 0.09],
-    [-1.26, 0.65, -1.52, 1.73, 0.27, -0.04],
-    [-1.52, 0.64, -1.77, 1.82, 0.26, -0.08],
-    [-1.78, 0.65, -2.08, 1.91, 0.27, -0.10],
-  ];
-
-  for (const [angle0, pitch0, angle1, pitch1, width, bend] of locks) {
-    patch(22, 10, (t, u) => {
-      const span = Math.sin(Math.PI * t);
-      const cross = 2 * u - 1;
-      const across = (0.18 + 0.82 * Math.sin(Math.PI * t ** 0.83)) * (1 - t) ** 0.35;
-      const angle = mix(angle0, angle1, t) + bend * span + cross * width * across;
-      const pitch = mix(pitch0, pitch1, t) - 0.085 * cross * span;
-      const roll = (1 - cross * cross) * span;
-      const point = scalp(angle, pitch, 0.021 + 0.085 * t + 0.075 * roll);
-      const band = Math.exp(-(((t - 0.41 + cross * 0.1) / 0.16) ** 2));
-      const strand = Math.max(0, Math.sin(29 * u + t * 2 + angle0));
-      tint.copy(root).lerp(shade, 0.3 + roll * 0.45);
-      tint.lerp(light, band * (0.12 + 0.47 * strand ** 3) * (0.42 + 0.58 * roll));
-      positions.push(point.x, point.y, point.z);
-      colors.push(tint.r, tint.g, tint.b);
-    });
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: THREE.DoubleSide });
-  material.userData.illustrated = true;
-  return new THREE.Mesh(geo, material);
-}
-
+// A drawn cloth opening around the eyes, fitted in Jin's head units.
 export function buildJinHead() {
   const group = new THREE.Group();
   group.userData.part = 'head-monarca';
-  if (jinHeadAsset) {
-    const face = jinHeadAsset.clone();
-    face.traverse((part) => {
+  const fallback = headAsset ? realHead({ hair: 0x181d24, tint: 0xe5c6ab }).group : new THREE.Group();
+  if (!headAsset) {
+    const face = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), new THREE.MeshStandardMaterial({ color: 0xad8269 }));
+    face.scale.set(1.58, 2.21, 1.83);
+    face.position.set(0, 1.42, 0.18);
+    fallback.add(face);
+  }
+  group.add(fallback);
+  void jinHead.then(asset => {
+    if (!asset) return;
+    const face = asset.clone();
+    face.name = 'jin-rostro-detallado';
+    const hair = face.getObjectByName('Hair');
+    hair?.removeFromParent();
+    face.traverse(part => {
       const mesh = part as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
       if (!mesh.isMesh) return;
-      const isHair = mesh.name === 'Hair';
-      mesh.material.userData.asciiSkin = !isHair;
-      mesh.material.userData.illustrated = true;
-      mesh.material.userData.illustratedFace = mesh.name === 'AdultFace' || mesh.name === 'NeckAndCranium';
-      const facialDetail = !isHair && !mesh.material.userData.illustratedFace;
-      if (facialDetail) mesh.material.userData.noGlyphs = true;
+      mesh.material = mesh.material.clone();
+      Object.assign(mesh.material.userData, { asciiSkin: true, fineGlyphs: true });
+      mesh.layers.enable(ACTOR_LAYER);
     });
+    mangaFinish(face);
+    tagTree(face, CLS.actor);
+    fallback.removeFromParent();
     group.add(face);
-    return group;
-  } else if (headAsset) {
-    group.add(realHead({ hair: 0x171821, tint: 0xe7c8ae }).group);
-  } else {
-    const fallback = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 20, 16),
-      new THREE.MeshStandardMaterial({ color: 0xad8269 }),
+  });
+
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x171b24, roughness: 0.94, side: THREE.DoubleSide });
+  const veil = new THREE.MeshStandardMaterial({ color: 0x11151c, roughness: 0.96, side: THREE.DoubleSide });
+  const stitch = new THREE.MeshStandardMaterial({ color: 0x394952, roughness: 0.9 });
+  const tie = new THREE.MeshStandardMaterial({ color: 0x2a222c, roughness: 0.9, side: THREE.DoubleSide });
+  const shell = new THREE.MeshStandardMaterial({ color: 0x232d38, metalness: 0.48, roughness: 0.52, side: THREE.DoubleSide });
+  const visorLight = new THREE.MeshBasicMaterial({ color: 0x19dff4, toneMapped: false });
+  for (const mat of [cloth, veil, stitch, tie, shell]) Object.assign(mat.userData, { illustrated: true, fineGlyphs: true });
+  type Ring = [height: number, width: number, front: number, back: number];
+  const brow: Ring = [2.10, 2.16, 2.56, 2.96];
+  const cheek: Ring = [1.23, 2.12, 2.93, 2.68];
+  const slit = 1.10;
+  const ringPoint = ([y, width, front, back]: Ring, a: number) => {
+    const c = Math.cos(a);
+    return new THREE.Vector3(
+      width * Math.sin(a), y + 0.12 * (1 - c) + 0.036 * Math.sin(5 * a),
+      (c >= 0 ? front : back) * c - (c >= 0 ? 0.08 * c * Math.sin(3 * a) : 0),
     );
-    fallback.scale.set(1.55, 2.32, 1.63);
-    fallback.position.y = 1.64;
-    group.add(fallback);
+  };
+  function panel(name: string, rows: Ring[], from: number, to: number, material: THREE.Material) {
+    const positions: number[] = [], indices: number[] = [], cols = 48;
+    for (let i = 0; i < rows.length; i++) for (let j = 0; j <= cols; j++) {
+      const a = THREE.MathUtils.lerp(from, to, j / cols);
+      positions.push(...ringPoint(rows[i], a).toArray());
+      if (i < rows.length - 1 && j < cols) {
+        const k = i * (cols + 1) + j;
+        indices.push(k, k + 1, k + cols + 1, k + 1, k + cols + 2, k + cols + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const part = new THREE.Mesh(geo, material);
+    part.name = name;
+    group.add(part);
   }
-  group.add(sweptHair());
+
+  panel('jin-capucha', [brow, [2.48, 2.15, 2.63, 2.98], [2.96, 2.11, 2.62, 2.97],
+    [3.48, 1.99, 2.49, 2.90], [3.77, 1.59, 1.95, 2.45], [3.99, 0.98, 1.23, 1.58],
+    [4.16, 0.39, 0.47, 0.8], [4.25, 0.015, 0.02, 0.15]], 0, Math.PI * 2, cloth);
+  panel('jin-sienes', [cheek, [1.66, 2.15, 2.69, 2.84], brow], slit, Math.PI * 2 - slit, cloth);
+  panel('jin-mascara', [[-1.93, 1.54, 1.44, 2.11], [-1.46, 1.43, 1.79, 2.18],
+    [-0.7, 1.58, 2.13, 2.40], [0.04, 1.84, 2.46, 2.47], [0.74, 2.03, 2.85, 2.53], cheek], 0, Math.PI * 2, veil);
+  for (const ring of [brow, cheek]) {
+    const points = Array.from({ length: 17 }, (_, i) => ringPoint(ring, THREE.MathUtils.lerp(-slit, slit, i / 16)));
+    const seam = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, 0.047, 5), stitch);
+    group.add(seam);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), tie);
+  knot.position.set(0.36, 1.47, -2.72);
+  knot.scale.set(0.36, 0.27, 0.28);
+  group.add(knot);
+  for (const side of [-1, 1]) {
+    const temple = side * 1.07;
+    const shellRows: Ring[] = [[0.08, 1.91, 2.52, 2.55], [0.68, 2.11, 2.93, 2.66],
+      [1.25, 2.22, 3.00, 2.76], [2.09, 2.26, 2.71, 3.07], [2.73, 2.24, 2.75, 3.11], [3.03, 2.18, 2.73, 3.07]];
+    panel('jin-placa-visor', shellRows, temple - 0.15, temple + 0.18, shell);
+    const points = shellRows.map((row, i) => ringPoint(row, temple + side * (0.02 + i * 0.013)).add(new THREE.Vector3(0, 0, 0.045)));
+    const visor = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 18, 0.041, 5), visorLight);
+    visor.name = 'jin-linea-visor';
+    visor.layers.enable(ACTOR_LAYER);
+    group.add(visor);
+    const center = new THREE.CatmullRomCurve3([
+      knot.position.clone(), new THREE.Vector3(0.40 + 0.34 * side, 1.17, -2.94),
+      new THREE.Vector3(0.43 + 0.55 * side, 0.48, -3.58), new THREE.Vector3(0.50 + 0.59 * side, -0.49 + 0.20 * side, -3.83),
+    ]);
+    const positions: number[] = [], indices: number[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10, p = center.getPoint(t), w = THREE.MathUtils.lerp(0.19, 0.03, t);
+      positions.push(p.x - w, p.y + 0.13 * t, p.z, p.x + w, p.y - 0.11 * t, p.z + 0.10 * t);
+      if (i < 10) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    group.add(new THREE.Mesh(geo, tie));
+  }
   return group;
 }

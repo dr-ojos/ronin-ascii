@@ -20,6 +20,7 @@ import { buildMesas } from './mesas';
 import { buildTemples } from './temple-grounds';
 import { player, state } from './state';
 import { rnd } from './utils';
+import { kuroOpeningLightWeight } from './kuro-castle';
 import { sfx } from './sfx';
 import { buildDrift, updateDrift, updateWaterWeather } from './water';
 
@@ -111,9 +112,9 @@ scene.add(keyLight);
 const sky = new THREE.Group(); scene.add(sky);
 const sunsetDomeMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { uSunDir: { value: SUNSET_DIR }, uRain: { value: 0 } },
+  uniforms: { uSunDir: { value: SUNSET_DIR }, uRain: { value: 0 }, uKuroMist: { value: 0 } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `varying vec3 vDir; uniform vec3 uSunDir; uniform float uRain; void main(){
+  fragmentShader: `varying vec3 vDir; uniform vec3 uSunDir; uniform float uRain, uKuroMist; void main(){
     vec3 d = normalize(vDir); float h = d.y;
     vec3 col = mix(vec3(0.60, 0.66, 0.72), vec3(0.84, 0.80, 0.72), smoothstep(-0.08, 0.03, h));
     col = mix(col, vec3(0.34, 0.56, 0.84), smoothstep(0.03, 0.22, h));
@@ -127,6 +128,8 @@ const sunsetDomeMat = new THREE.ShaderMaterial({
     storm = mix(storm, vec3(0.14, 0.21, 0.29), smoothstep(0.18, 0.72, h));
     storm += pow(sun, 4.0) * vec3(0.16, 0.18, 0.20);
     col = mix(col, storm, uRain * 0.88);
+    vec3 dusk = mix(vec3(0.18, 0.24, 0.32), vec3(0.040, 0.071, 0.13), smoothstep(-0.06, 0.48, h));
+    col = mix(col, dusk, uKuroMist);
     gl_FragColor = vec4(col, 1.0);
   }`
 });
@@ -207,8 +210,39 @@ const ATMOS = {
     exposure: 1.0
   }
 };
+const KURO_OPENING = {
+  moon: new THREE.Color(0xb1c9ef),
+  hemi: new THREE.Color(0x7789a5),
+  ground: new THREE.Color(0x27232b),
+  rim: new THREE.Color(0xa4cfff),
+  key: new THREE.Color(0xc6def0),
+  bg: new THREE.Color(0x171e2a),
+  fog: new THREE.Color(0x303b4c),
+  skyline: new THREE.Color(0x252e3c)
+};
 let atmosRain = -1;
 let dungeonAtmos = 0; // 0 = overworld, 1 = portal dungeon, 2 = kuro castle interior
+let kuroLightWeight = 0;
+
+function gradeKuroOpening(weight: number, interior: boolean) {
+  const lerp = THREE.MathUtils.lerp;
+  moonLight.color.lerp(KURO_OPENING.moon, weight);
+  moonLight.intensity = lerp(moonLight.intensity, interior ? 1.27 : 2.7, weight);
+  hemiLight.color.lerp(KURO_OPENING.hemi, weight);
+  hemiLight.groundColor.lerp(KURO_OPENING.ground, weight);
+  hemiLight.intensity = lerp(hemiLight.intensity, interior ? 1.23 : 1.34, weight);
+  rimLight.color.lerp(KURO_OPENING.rim, weight);
+  rimLight.intensity = lerp(rimLight.intensity, interior ? 2.05 : 2.25, weight);
+  keyLight.color.lerp(KURO_OPENING.key, weight);
+  keyLight.intensity = lerp(keyLight.intensity, interior ? 3.55 : 3.7, weight);
+  renderer.toneMappingExposure = lerp(renderer.toneMappingExposure, 1.06, weight);
+  (scene.background as THREE.Color).lerp(KURO_OPENING.bg, weight);
+  if (scene.fog instanceof THREE.FogExp2) {
+    scene.fog.color.lerp(KURO_OPENING.fog, weight);
+    scene.fog.density = lerp(scene.fog.density, interior ? 0.0205 : 0.0195, weight);
+  }
+}
+
 function applyDungeonAtmosphere() {
   const kuro = state.inDungeon && state.inKuroCastle;
   dungeonAtmos = kuro ? 2 : 1;
@@ -247,6 +281,7 @@ function applyDungeonAtmosphere() {
       scene.fog.density = 0.019;
     }
   }
+  if (kuro) gradeKuroOpening(kuroLightWeight, true);
   scene.environment = nightEnv;
 }
 function applyAtmosphere(r: number) {
@@ -278,6 +313,11 @@ function applyAtmosphere(r: number) {
   sunsetDomeMat.uniforms.uRain.value = r;
   starsMat.opacity = 1 - r * 0.92;
   stars.visible = !sunsetMode && starsMat.opacity > 0.05;
+  sunsetDomeMat.uniforms.uKuroMist.value = kuroLightWeight;
+  if (kuroLightWeight > 0) {
+    gradeKuroOpening(kuroLightWeight, false);
+    (skyline.material as THREE.MeshBasicMaterial).color.lerp(KURO_OPENING.skyline, kuroLightWeight);
+  }
 }
 
 let sunsetMode = false;
@@ -523,9 +563,11 @@ updateChunks(player.pos.x, player.pos.z, 99);
 /** per frame: stream forest chunks, hide far landmarks, hand the lantern lights to the nearest lanterns */
 export function updateWorld() {
   const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 2 : 1) : 0;
-  if (wantAtmos !== dungeonAtmos) {
-    if (wantAtmos) applyDungeonAtmosphere();
-    else { scene.environment = sunsetMode ? sunsetEnv : nightEnv; applyAtmosphere(state.rainAmt); }
+  const nextKuroWeight = kuroOpeningLightWeight();
+  if (wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight) {
+    if (dungeonAtmos && !wantAtmos) scene.environment = sunsetMode ? sunsetEnv : nightEnv;
+    kuroLightWeight = nextKuroWeight;
+    applyAtmosphere(state.rainAmt);
   }
   if (!state.inDungeon) {
     updateChunks(player.pos.x, player.pos.z, 1);
@@ -594,8 +636,10 @@ export function updateRain(dt: number) {
 
 // petals follow the player area
 export function updatePetals(dt: number) {
-  petals.visible = !state.inDungeon;
-  if (state.inDungeon) return;
+  const count = state.inDungeon ? 0 : Math.round(PETALS * (1 - kuroLightWeight));
+  petals.visible = count > 0;
+  if (!count) return;
+  petalGeo.setDrawRange(0, count);
   for (let i = 0; i < PETALS; i++) {
     const j = i * 3, s = petalSeed[i];
     petalPos[j] += (Math.sin(state.time * 0.9 + s) * 0.6 + 0.5) * dt;

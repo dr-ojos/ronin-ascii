@@ -18,7 +18,6 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Barrido circular', 'J'],
     ['Golpe combinado', 'K + L'],
     ['Golpe fuerte', 'L'],
-    ['Cambiar de arma', 'Q'],
     ['Usar la técnica principal', 'O'],
     ['Usar la técnica secundaria', 'P'],
     ['Cambiar técnica principal / secundaria', '⇧O / ⇧P'],

@@ -51,9 +51,11 @@ const view = new THREE.WebGLRenderTarget(1, 1, {
 });
 const drawingSize = new THREE.Vector2();
 
+export const worldSceneDepth = view.depthTexture!;
+
 export function renderWorld() {
   renderer.getDrawingBufferSize(drawingSize);
-  view.setSize(drawingSize.x, drawingSize.y);
+  if (view.width !== drawingSize.x || view.height !== drawingSize.y) view.setSize(drawingSize.x, drawingSize.y);
   renderer.setRenderTarget(view);
   renderer.render(scene, camera);
   finishWorld(view, true);

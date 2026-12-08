@@ -14,6 +14,7 @@ import { angDiff } from './utils';
 import { shopRoninPos, shopRoninFacing, shopStageActive } from './shop-stage';
 import { mangaFinish } from './manga-art';
 import { createWeaponModels } from './weapon-models';
+import { attackPose } from './attack-timing';
 import type { WeaponForm } from './types';
 
 export const sam = rigGltf ? createRealSamurai(rigGltf) : createSamurai();
@@ -54,9 +55,14 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     if (en) push[i].set(en.g.position.x, en.g.position.z, 1.3 * en.scale, 0); else push[i].set(-999, -999, 0.001, 0);
   }
   const trading = shopStageActive();
-  const posingJin = state.showcase && !state.menu && state.cls === 'monarca';
+  const showcase = state.showcase && !state.menu;
+  const idlePreview = trading || showcase;
+  if (showcase) {
+    sam.root.visible = true;
+    sam.root.rotation.z = 0;
+  }
   sam.root.position.copy(trading ? shopRoninPos : player.pos);
-  let facing = posingJin ? state.yaw + 0.28 : player.face;
+  let facing = showcase && state.cls === 'monarca' ? state.yaw + 0.28 : player.face;
   if (trading) facing = shopRoninFacing - 0.15 + 0.19 * Math.sin(state.time * 0.83);
   sam.root.rotation.y = facing;
   let look = 0, best = 12;
@@ -65,14 +71,14 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     if (d < best) { best = d; look = angDiff(Math.atan2(dx, dz), player.face); }
   }
   sam.update(dt, {
-    time: state.time, moving: trading ? 0 : player.moving, walk: player.walk,
-    showWeapon: trading, weaponForm, jinBlade,
-    dash: !trading && player.dashT > 0,
-    jumpY: trading ? 0 : player.jumpY,
-    vy: trading ? 0 : player.vy,
-    land: trading ? 0 : Math.min(1, player.landT / 0.16),
-    look: !trading && !posingJin && Math.abs(look) < 1.6 ? look : 0,
-    attack: !trading && player.attackT >= 0 ? { combo: player.combo, p: player.attackT / player.attackDur } : null
+    time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
+    showWeapon: trading, weaponForm, jinBlade, jinPortrait: showcase && state.cls === 'monarca',
+    dash: !idlePreview && player.dashT > 0,
+    jumpY: idlePreview ? 0 : player.jumpY,
+    vy: idlePreview ? 0 : player.vy,
+    land: idlePreview ? 0 : Math.min(1, player.landT / 0.16),
+    look: !idlePreview && Math.abs(look) < 1.6 ? look : 0,
+    attack: !idlePreview && player.attackT >= 0 ? { combo: player.combo, p: attackPose(player.attackT / player.attackDur) } : null
   });
   placeMoonShadow(sam.root.position);
 }

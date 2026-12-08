@@ -233,13 +233,6 @@ export function equip(id: string) {
   state.weapon = id;
   applyWeapon();
 }
-/** Q: the next blade you own */
-export function cycleWeapon() {
-  if (state.owned.length < 2) return null;
-  const list = WEAPONS.filter(w => owns(w.id)), i = list.findIndex(w => w.id === state.weapon);
-  equip(list[(i + 1) % list.length].id);
-  return weapon();
-}
 /** a new run (or another class): the weapon your class starts with and every blade already won (vault.ts) */
 export function resetWeapons() {
   const { weapon: id, spareWeapon } = cls(), v = readVault();

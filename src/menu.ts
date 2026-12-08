@@ -323,7 +323,7 @@ export function menuKey(e: KeyboardEvent) {
     const focused = document.activeElement;
     if (c === 'ArrowUp' || c === 'KeyW') { moveInTab(-1); e.preventDefault(); }
     else if (c === 'ArrowDown' || c === 'KeyS') { moveInTab(1); e.preventDefault(); }
-    else if (c === 'ArrowLeft' || c === 'KeyA' || c === 'KeyQ') { if (!e.repeat || c.startsWith('Arrow')) switchTab(-1); e.preventDefault(); }
+    else if (c === 'ArrowLeft' || c === 'KeyA') { if (!e.repeat || c.startsWith('Arrow')) switchTab(-1); e.preventDefault(); }
     else if (c === 'ArrowRight' || c === 'KeyD') { if (!e.repeat || c.startsWith('Arrow')) switchTab(1); e.preventDefault(); }
     else if (/^Digit[1-9]$/.test(c)) { switchTab(Number(c.slice(5)) - 1, true); e.preventDefault(); }
     else if (c === 'Home' || c === 'End') {

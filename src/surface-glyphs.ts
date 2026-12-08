@@ -20,7 +20,11 @@ const SETS = [
   // metal / lacquer: hard strokes
   ".-:=_'.-:=_'.-:=", "=+|/\\ilt17ji=+|/", "#H$%&8@MNWE#H$%E",
   // skin: round letters
-  ".,:o.,:o.,:o.,:o", "coaeoucanoeaucoe", "OQ0@GDCOQ0@GDBO8"
+  ".,:o.,:o.,:o.,:o", "coaeoucanoeaucoe", "OQ0@GDCOQ0@GDBO8",
+  // Shiden's woven fabric: low strokes, diagonal threads, then denser stitching.
+  ".,:;'~.,:;'~.,:;", "~:;x~:;x~:;x~:;x", "x+*%x+*%x+*%x+*%",
+  // Shiden's iron: straight score marks, angled faces and hard highlights.
+  ".-:=_.-:=_.-:=_.", "-=+|/\\<>-=+|/\\<>", "#%XH#%XH#%XH#%XH"
 ];
 for (const s of SETS) if (s.length !== COLS) throw new Error('glyph set must have ' + COLS + ' letters: ' + s);
 const ROWS = SETS.length;
@@ -65,7 +69,7 @@ const VERT = /* glsl */`
 #else
   vGlyphP = position * gS; vGlyphN = normal;
 #endif
-#ifdef USE_SKINNING
+#if defined(USE_SKINNING) && !defined(GLYPH_Y_UP)
   // the mocap bodies are modelled Z-up: turn them Y-up like everything else
   vGlyphP = vec3(vGlyphP.x, vGlyphP.z, -vGlyphP.y); vGlyphN = vec3(vGlyphN.x, vGlyphN.z, -vGlyphN.y);
 #endif
@@ -76,22 +80,42 @@ const FRAG = /* glsl */`
 #ifndef PIXEL_CLS
   float pixelCls = 0.0;
 #endif
-// the 3D view (T) shows the figures plainly: no letters on them; Hybrid and ASCII modes print letters
-if (uSurfGlyph > 0.5 && uActorAscii > 0.5) {
+// Figures with their own ASCII finish keep it in 3D. The classic character grid still
+// takes over in the modes that use it.
+#ifdef GLYPH_IN_3D
+if (uActorAscii < 0.5 || uSurfGlyph > 0.5) {
+#else
+if (uActorAscii > 0.5 && uSurfGlyph > 0.5) {
+#endif
   // pick the plane the surface faces most, so the letters stand upright on it
   vec3 n = abs(vGlyphN), P = vGlyphP;
   vec2 q; float face;
   if (n.x > n.y && n.x > n.z) { q = vec2(-P.z * sign(vGlyphN.x), P.y); face = 0.0; }
   else if (n.z > n.y) { q = vec2(P.x * sign(vGlyphN.z), P.y); face = 1.0; }
   else { q = P.xz; face = 2.0; }
-  vec2 g = q / vec2(uGlyphH * 0.58, uGlyphH);
+  float glyphH = uGlyphH;
+#if defined(GLYPH_FINE)
+  glyphH = clamp(uGlyphH * 0.66, 0.027, 0.068);
+#elif defined(GLYPH_IN_3D)
+  glyphH = 0.078;
+#endif
+  vec2 g = q / vec2(glyphH * 0.58, glyphH);
   vec2 cell = floor(g), f = g - cell;
   float lum = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));
-  float L = 1.0 - exp(-lum * 2.6);                                     // 0..1, compressed like the eye
+#ifdef GLYPH_IN_3D
+  // The dark armour still needs enough ink to resolve at the encounter distance.
+  float L = 1.0 - exp(-lum * 5.2);
+  float band = L < 0.065 ? 0.0 : L < 0.26 ? 1.0 : 2.0;
+#else
+  float L = 1.0 - exp(-lum * 2.6);
   float band = L < 0.16 ? 0.0 : L < 0.46 ? 1.0 : 2.0;
+#endif
   float sub = GLYPH_SUB;
   if (pixelCls > 0.63) sub = 2.0;                                      // painted skin on the body
   else if (pixelCls > 0.61) sub = 1.0;                                 // embroidered trim reads as metal
+#if defined(GLYPH_IN_3D) && !defined(GLYPH_FINE)
+  sub = 3.0 + min(sub, 1.0);
+#endif
   float h = fract(sin(dot(cell + face * 37.17, vec2(12.9898, 78.233))) * 43758.5453);
   float idx = floor(h * ${COLS.toFixed(1)});
   vec2 fi = mix(vec2(0.03), vec2(0.97), f);
@@ -100,24 +124,65 @@ if (uSurfGlyph > 0.5 && uActorAscii > 0.5) {
   float ink = textureGrad(tGlyphs, auv, dFdx(g) * k, dFdy(g) * k).r;
   ink = smoothstep(0.18, 0.62, ink);
   vec3 tint = outgoingLight / max(max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), 1e-3);
+#ifdef GLYPH_IN_3D
+  vec3 letter = mix(tint, vec3(0.63, 0.87, 1.0), 0.13) * (0.055 + 0.57 * L);
+#else
   vec3 letter = mix(tint, vec3(1.0), 0.18 + 0.5 * L * L) * (0.12 + 1.25 * L);
+#endif
   // a far oni's letters shrink below a few pixels: fade back to its plain shading instead of shimmering
   float cellPx = 1.0 / max(fwidth(g.y), 1e-4);
   // between the strokes the surface sinks; the brighter it is lit, the deeper, so a sunlit kasa still reads as letters
   vec3 backing = outgoingLight * mix(0.14, 0.045, L);
-  outgoingLight = mix(outgoingLight, mix(backing, letter, ink), smoothstep(2.5, 5.0, cellPx));
+#ifdef GLYPH_IN_3D
+  backing = mix(backing, outgoingLight, 0.15);
+#endif
+#ifdef GLYPH_FINE
+  backing = max(backing, outgoingLight * 0.42);
+  letter = mix(outgoingLight, letter, GLYPH_SUB > 1.5 ? 0.26 : 0.70);
+#ifndef GLYPH_LUMINOUS
+  if (GLYPH_SUB < 1.5) {
+    float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+    float contour = smoothstep(0.68, 0.99, rim);
+    vec3 cyan = vec3(0.003, 0.66, 0.91);
+    backing += cyan * contour * 0.055;
+    letter += cyan * contour * (0.28 + 0.42 * h);
+  }
+#endif
+#endif
+#ifdef GLYPH_LUMINOUS
+  backing = outgoingLight * 0.43;
+  letter = outgoingLight * 1.18;
+#endif
+#ifdef GLYPH_FINE
+  float coverage = smoothstep(1.6, 3.5, cellPx);
+#else
+  float coverage = smoothstep(2.5, 5.0, cellPx);
+#endif
+  outgoingLight = mix(outgoingLight, mix(backing, letter, ink), coverage);
 }
 `;
 
-/** install the surface letters on a figure material (inside its onBeforeCompile) */
-export function glyphShader(sh: THREE.WebGLProgramParametersWithUniforms, sub: number, rest = false) {
+interface GlyphOptions {
+  rest: boolean;
+  in3d: boolean;
+  yUp: boolean;
+  fine: boolean;
+  luminous: boolean;
+}
+
+/** Installs the surface letters on a figure material inside onBeforeCompile. */
+export function glyphShader(sh: THREE.WebGLProgramParametersWithUniforms, sub: number, options: GlyphOptions) {
   Object.assign(sh.uniforms, surfaceGlyphs, { uDetailedSurfaces: detailedSurfaces });
   sh.vertexShader = 'varying vec3 vGlyphP; varying vec3 vGlyphN;\n'
-    + (rest ? '#define GLYPH_REST\nattribute vec3 glyphRest; attribute vec3 glyphRestN;\n' : '')
+    + (options.rest ? '#define GLYPH_REST\nattribute vec3 glyphRest; attribute vec3 glyphRestN;\n' : '')
+    + (options.yUp ? '#define GLYPH_Y_UP\n' : '')
     + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT);
   sh.fragmentShader = `varying vec3 vGlyphP; varying vec3 vGlyphN;
 uniform float uSurfGlyph; uniform float uActorAscii; uniform float uDetailedSurfaces; uniform float uGlyphH; uniform sampler2D tGlyphs;
 #define GLYPH_SUB ${sub.toFixed(1)}
+${options.in3d ? '#define GLYPH_IN_3D' : ''}
+${options.fine ? '#define GLYPH_FINE' : ''}
+${options.luminous ? '#define GLYPH_LUMINOUS' : ''}
 ` + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG + '#include <opaque_fragment>');
 }
 

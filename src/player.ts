@@ -25,6 +25,10 @@ import { player, state, keys } from './state';
 import { angDiff } from './utils';
 import { reactToOniHit } from './enemy-reactions';
 import { cameraKick, cameraPunch, hitShake } from './hit-feel';
+import { spawnJinCircularTrail, spawnJinComboCut } from './vfx-art';
+import { spray } from './particles';
+import { kuroOpeningCombat } from './kuro-castle';
+import { setAttackImpacts } from './attack-timing';
 
 import type { WeaponForm } from './types';
 
@@ -155,6 +159,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   player.attackT = 0; player.hitDone = false;
   const move = moves[w.form ?? 'katana'][player.combo];
   player.attackDur = move.duration * weaponSpeed(w);
+  setAttackImpacts(move.strikes.map(s => s.at));
   if (move.air) player.invuln = Math.max(player.invuln, player.attackDur * 0.6);
   // brief air hang when striking mid-jump
   if (player.jumpY > 0.05) player.vy = Math.max(player.vy, 2.2);
@@ -271,9 +276,38 @@ export function updatePlayer(dt: number) {
         if (i) sfx.swing({ power: 0.7, pan: strike.offset ?? 0 });
         const reach = move.reach + weaponReach(w);
         const hit = sweep ? { ...strike, arc: Math.PI, offset: 0 } : strike;
+        const compactEffects = kuroOpeningCombat();
         strikeWith(w, hit, reach * (combined ? 1.2 : 1), player.combo >= 2, combined ? 1.5 : sweep ? 0.8 : 1);
-        if (sweep && i === 0) impactRing(player.pos, w.glow, reach);
-        if (strike.quake || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9));
+        if (w.jinBlade && attackKind === 'light' && player.combo < 3) {
+          const final = i === move.strikes.length - 1;
+          spawnJinComboCut(player.pos, player.face, player.combo, i, final, compactEffects ? 0.71 : 1);
+          const rising = player.combo === 1, finishing = player.combo === 2 && final;
+          const sin = Math.sin(player.face), cos = Math.cos(player.face);
+          const crest = player.pos.clone().add(tmp.set(sin * 1.27, rising ? 1.44 : 1.05, cos * 1.27));
+          const lateral = (i % 2 ? -1 : 1) * (rising ? 0.9 : 2.9);
+          const mistCount = compactEffects ? (finishing ? 12 : 6) : (finishing ? 30 : 14);
+          spray('vapor', crest, 0x79faff, mistCount, finishing ? 4.1 : 2.35, 0.051,
+            { color2: 0x00b3f0, life: compactEffects ? 0.28 : 0.58, gravity: rising ? -2.0 : 2.8, noFloor: true,
+              drift: tmp.set(sin * 1.1 + cos * lateral, rising ? 2.8 : 0.18, cos * 1.1 - sin * lateral) });
+          if (finishing) cameraKick(sin, cos, 0.8);
+        }
+        if (sweep && i === 0) {
+          if (w.jinBlade) {
+            spawnJinCircularTrail(player.pos.clone(), player.face, reach, compactEffects ? 0.68 : 1);
+            const pulse = new THREE.Vector3();
+            const count = compactEffects ? 10 : 16;
+            for (let port = 0; port < count; port++) {
+              const a = player.face + port * 2 * Math.PI / count;
+              const x = Math.sin(a), z = Math.cos(a);
+              pulse.set(player.pos.x + x * reach * .79, player.pos.y + .83, player.pos.z + z * reach * .79);
+              spray('jinGlyph', pulse, 0x39faff, compactEffects ? 1 : 2, .66, .065, {
+                color2: 0x00adf6, life: compactEffects ? .42 : .78, gravity: .38, drag: .980, jitter: .15, noFloor: true,
+                drift: tmp.set(x * 1.65 + z * .54, .44, z * 1.65 - x * .54),
+              });
+            }
+          } else impactRing(player.pos, w.glow, reach);
+        }
+        if (strike.quake || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
         if (i === move.strikes.length - 1) player.hitDone = true;
       }
     }
@@ -284,9 +318,9 @@ export function updatePlayer(dt: number) {
 }
 
 /** a heavy landing: a ring of dust and light runs along the ground and the camera shakes */
-function quake(at: THREE.Vector3) {
+function quake(at: THREE.Vector3, compactEffects: boolean) {
   impactRing(at, 0xffd9a0, 4.2);
-  burst(at.clone().setY(at.y + 0.2), 0xc9b38a, 46, 6, 0.16);
+  burst(at.clone().setY(at.y + 0.2), 0xc9b38a, compactEffects ? 18 : 46, compactEffects ? 4 : 6, 0.16);
   burst(at.clone().setY(at.y + 0.4), 0xffffff, 18, 4, 0.12);
   state.shake = Math.max(state.shake, 0.65);
   sfx.taiko(0.8);

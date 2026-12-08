@@ -34,6 +34,7 @@ export interface AvatarInput {
   land?: number;           // 0..1 landing recovery settle
   weaponForm: WeaponForm;
   jinBlade?: boolean;
+  jinPortrait?: boolean;
   showWeapon?: boolean;
   look?: number;           // head turn towards the nearest oni (radians)
   /** combo 0..2 = K chain, 3 = L heavy attack */
@@ -173,8 +174,10 @@ export interface Camp {
   /** patrols walk a road: their home moves along it */
   route?: [number, number][];
   routeT?: number;
-  /** ambushes are one-off camps that vanish once cleared or left behind */
+  /** one-off encounters that vanish once cleared or left behind */
   temp?: boolean;
+  /** a large group of common enemies that surrounds the player in the wilds */
+  massAttack?: boolean;
   /** a wandering sub-boss that came hunting you on its own (encounters.ts) */
   hunter?: boolean;
   /** camps with a chest at their centre (opened once cleared) */

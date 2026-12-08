@@ -30,7 +30,7 @@ import {
   type ColliderSpec, type LightSpec
 } from './dungeon-art';
 import {
-  KURO_CASTLE_ARCHETYPE, KURO_CASTLE_BOSS, kuroKeepDoorPos,
+  KURO_CASTLE_ARCHETYPE, KURO_CASTLE_BOSS, KURO_FIRST_HALL_END, kuroKeepDoorPos,
   type BossPreset, type DungeonArchetype, type GridRoom
 } from './kuro-castle';
 import type { Camp, Chest, EnemyKind } from './types';
@@ -553,7 +553,8 @@ function buildDungeonGeometry() {
     const z0 = r.gz0 * CELL - CELL / 2, z1 = r.gz1 * CELL + CELL / 2;
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const y = r.theme === 'boss' ? 1.4 : 0;
-    const mat = r.theme === 'cave' ? DM.caveFloor : r.theme === 'boss' ? DM.bossFloor : DM.stoneFloor;
+    const kuroOpening = inKuroCastle && r.gx0 <= 0 && r.gx1 >= 0 && r.gz0 * CELL > KURO_FIRST_HALL_END;
+    const mat = kuroOpening ? DM.kuroFloor : r.theme === 'cave' ? DM.caveFloor : r.theme === 'boss' ? DM.bossFloor : DM.stoneFloor;
     addPropBox(g, w + 0.25, 0.75, d + 0.25, mat, cx, y - 0.75, cz, false);
   }
 
@@ -597,19 +598,28 @@ function buildDungeonGeometry() {
       dungeonColliderSpecs.push({ rect: [OX + wx - halfX, OX + wx + halfX, OZ + wz - halfZ, OZ + wz + halfZ] });
 
       // Mount path-guiding fire torches along tall walls at regular intervals to light every corridor & room
-      if (!isBridge && !dir.lowForCam && ((Math.abs(gx * 3 + gz * 5) % 4) === 0)) {
+      const kuroOpening = inKuroCastle && Math.abs(cx) <= 20 && cz >= KURO_FIRST_HALL_END;
+      const torchSlot = kuroOpening ? alongZ && (gz === -3 || gz === -5 || gz === -9)
+        : (Math.abs(gx * 3 + gz * 5) % 4) === 0;
+      if (!isBridge && !dir.lowForCam && torchSlot) {
         const twx = OX + wx - dir.dx * 0.65, twz = OZ + wz - dir.dz * 0.65;
         const tooClose = dungeonLightSpecs.some(l => Math.hypot(l.x - twx, l.z - twz) < 9.5);
         if (!tooClose) {
           const isArcane = room.theme === 'boss' || gz <= -55;
-          buildWallTorch(g, wx, y0, wz, -dir.dx, -dir.dz, OX, OZ, dungeonLightSpecs, isArcane);
+          buildWallTorch(g, wx, y0, wz, -dir.dx, -dir.dz, OX, OZ, dungeonLightSpecs, isArcane, kuroOpening);
         }
       }
     }
   }
 
   // 4) Entrance / Retreat Portal
-  dungeonLightSpecs.push({ x: OX, y: 2.5, z: OZ + ENTRANCE_PORTAL_LOCAL.z, color: boss.lightColor, intensity: 6.5, distance: 16, decay: 1.4 });
+  dungeonLightSpecs.push({ x: OX, y: 2.5, z: OZ + ENTRANCE_PORTAL_LOCAL.z, color: boss.lightColor,
+    intensity: inKuroCastle ? 3.6 : 6.5, distance: inKuroCastle ? 8 : 16, decay: 1.4 });
+  if (inKuroCastle) {
+    // Cool fill between the paired sconces. Keep the center of the combat floor free of fixtures.
+    dungeonLightSpecs.push({ x: OX, y: 5.2, z: OZ - 22, color: 0xb5c9ee, intensity: 15, distance: 15, decay: 1.3 });
+    dungeonLightSpecs.push({ x: OX, y: 6.5, z: OZ - 35, color: 0xa3bcde, intensity: 17, distance: 18, decay: 1.35 });
+  }
   buildBrazier(g, -7.2, 0, 4, OX, OZ, dungeonLightSpecs);
   buildBrazier(g, 7.2, 0, 4, OX, OZ, dungeonLightSpecs);
   buildBannerStand(g, -7.6, 0, -6, Math.PI / 2);
@@ -619,8 +629,10 @@ function buildDungeonGeometry() {
   for (const p of archetype.props) {
     const px = mx(p.x), py = p.y ?? 0, pz = p.z;
     const ry = mirrorX ? -(p.ry ?? 0) : (p.ry ?? 0);
-    if (p.kind === 'carpet') addPropBox(g, p.w ?? 4, 0.04, p.d ?? 16, DM.carpet, px, py, pz, false);
-    else if (p.kind === 'arch') buildStoneArchway(g, px, py, pz, p.w ?? 9.6, !!p.alongZ, !!p.obsidian);
+    if (p.kind === 'carpet') {
+      const mat = inKuroCastle && pz >= KURO_FIRST_HALL_END ? DM.kuroCarpet : DM.carpet;
+      addPropBox(g, p.w ?? 4, 0.04, p.d ?? 16, mat, px, py, pz, false);
+    } else if (p.kind === 'arch') buildStoneArchway(g, px, py, pz, p.w ?? 9.6, !!p.alongZ, !!p.obsidian);
     else if (p.kind === 'brazier') buildBrazier(g, px, py, pz, OX, OZ, dungeonLightSpecs, !!p.violet);
     else if (p.kind === 'banner') buildBannerStand(g, px, py, pz, ry, !!p.violet);
     else if (p.kind === 'column') buildColumn(g, px, py, pz, OX, OZ, dungeonColliderSpecs, p.h ?? 4.8, p.r ?? 0.85, !!p.obsidian);

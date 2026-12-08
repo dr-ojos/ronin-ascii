@@ -5,8 +5,10 @@
 // Central Keep: Puente del Foso & Salón del Consejo Oscuro), 3 secret treasure vaults,
 // 11 combat chambers (~65+ enemies), 3 elite mini-bosses, and 4 major interior bosses
 // culminating in the 3-phase battle against Señor Kuro in the Trono del Torreón Carmesí.
+import { MathUtils } from 'three';
 import { place } from './map';
 import { PORTAL_PALETTES, type PortalPalette } from './portal-art';
+import { DUNGEON_ORIGIN, player, state } from './state';
 import type { Chest, EnemyKind } from './types';
 
 export interface GridRoom {
@@ -63,8 +65,35 @@ export interface BossPreset {
 
 /** World coordinates of the interactive Keep Doors on Castle Kuro's south facade. */
 export function kuroKeepDoorPos() {
-  const pl = place('castillo');
-  return { x: pl.x, z: pl.z + 12.2, returnX: pl.x, returnZ: pl.z + 16.5 };
+  return { x: kuroSite.x, z: kuroSite.z + 12.2, returnX: kuroSite.x, returnZ: kuroSite.z + 16.5 };
+}
+
+const kuroSite = place('castillo');
+export const KURO_TORII_Z = 29;
+export const KURO_FIRST_HALL_END = -50;
+
+function kuroCourtyardWeight(x: number, z: number) {
+  const approach = z - kuroSite.z;
+  return (1 - MathUtils.smoothstep(Math.abs(x - kuroSite.x), 12, 31))
+    * MathUtils.smoothstep(approach, 8, 17) * (1 - MathUtils.smoothstep(approach, 45, 57));
+}
+
+export function kuroCourtyardFraming(x: number, z: number) {
+  return kuroCourtyardWeight(x, z) * MathUtils.smoothstep(z - kuroSite.z, 17, KURO_TORII_Z);
+}
+
+export function kuroOpeningLightWeight() {
+  if (!state.inDungeon) return kuroCourtyardWeight(player.pos.x, player.pos.z);
+  if (!state.inKuroCastle) return 0;
+  return (1 - MathUtils.smoothstep(Math.abs(player.pos.x - DUNGEON_ORIGIN.x), 21, 33))
+    * MathUtils.smoothstep(player.pos.z - DUNGEON_ORIGIN.z, -63, KURO_FIRST_HALL_END);
+}
+
+export function kuroOpeningCombat() {
+  return state.inDungeon
+    ? state.inKuroCastle && Math.abs(player.pos.x - DUNGEON_ORIGIN.x) <= 22
+      && player.pos.z - DUNGEON_ORIGIN.z >= KURO_FIRST_HALL_END
+    : kuroCourtyardWeight(player.pos.x, player.pos.z) > 0.5;
 }
 
 export const KURO_CASTLE_BOSS: BossPreset = {

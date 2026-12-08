@@ -123,6 +123,26 @@ const flagstone = /* glsl */`
   diffuseColor.rgb = mix(slate, vec3(0.084, 0.094, 0.041), lichen * 0.74);
   relief = mineral - 0.18 * crack;
 `;
+const wornPaving = /* glsl */`
+  vec2 ground = vSurfacePosition.xz;
+  vec2 grid = ground / vec2(1.46, 1.15);
+  float row = floor(grid.y);
+  grid.x = grid.x * (0.88 + 0.26 * cellVariation(vec2(row, -3.0))) + mod(row, 2.0) * 0.5;
+  float block = cellVariation(floor(grid));
+  float joint = stoneJoint(grid + (tex.rg - 0.5) * 0.031, 0.10);
+  float face = 1.0 - smoothstep(-0.030, max(0.012, fwidth(joint)), joint);
+  float wear = (1.0 - smoothstep(0.65, 2.65, abs(ground.x - vPavingCentre) + (stain - 0.5) * 0.72))
+    * smoothstep(0.48, 0.95, worldNormal.y);
+  float runoff = texture2D(uSurfaceTile, ground * 0.093 + vec2(0.22, 0.45)).r;
+  float damp = smoothstep(0.35, 0.75, 0.49 * stain + 0.16 * grit + 0.35 * runoff);
+  float moss = damp * (1.0 - wear) * (1.0 - face);
+  vec3 slate = diffuseColor.rgb * (0.77 + block * 0.23 + stain * 0.13 + wear * 0.18 - damp * 0.16);
+  vec3 mortar = mix(slate * 0.47, vec3(0.047, 0.061, 0.029), moss * 0.87);
+  float topFace = smoothstep(0.42, 0.89, worldNormal.y);
+  diffuseColor.rgb = mix(slate * (0.81 - damp * 0.18), mix(mortar, slate, face), topFace);
+  roughnessFactor = mix(roughnessFactor, 0.45, wear * face * 0.86);
+  relief = 0.42 * mix(0.85, face, topFace) + grit * mix(0.21, 0.05, wear);
+`;
 const paper = /* glsl */`
   float fibres = texture2D(uSurfaceTile, vSurfacePosition.xy * vec2(1.1, 0.52)).b;
   float paperAge = smoothstep(0.33, 0.72, stain * 0.73 + fibres * 0.27);
@@ -193,6 +213,7 @@ const finishes = {
   lane: { scale: 0.65, stretch: 1, bump: 0.024, height: 'grit', color: '', roughness: 0.95, shader: DIRT },
   pavers: { scale: 0.62, stretch: 1, bump: 0.027, height: 'mineral', color: '', roughness: 0.76, sunGlow: 0.26, shader: PAVERS },
   flagstone: { scale: 0.55, stretch: 1, bump: 0.022, height: 'mineral', color: '', roughness: 0.74, sunGlow: 0.28, shader: flagstone },
+  wornPaving: { scale: 0.41, stretch: 1, bump: 0.013, height: 'mineral', color: '', roughness: 0.82, shader: wornPaving },
   tiles: { scale: 0.45, stretch: 1, bump: 0.016, height: 'mineral', color: '', roughness: 0.42, metalness: 0.22, sunGlow: 0.65, shader: TILES },
   sweptTiles: { scale: 0.45, stretch: 1, bump: 0.018, height: 'mineral', color: '', roughness: 0.40, metalness: 0.24, sunGlow: 0.68, shader: SWEPT_TILES },
   thatch: { scale: 0.43, stretch: 1, bump: 0.013, height: 'grit', color: '', roughness: 0.82, sunGlow: 0.36, shader: THATCH },
@@ -209,7 +230,8 @@ const finishes = {
 /** what the buildings show in the text view, where the detailed finishes above are switched off */
 const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
   tiles: ASCII_TILES(false), sweptTiles: ASCII_TILES(true), clay: ASCII_MOTTLE, thatch: ASCII_THATCH,
-  siding: ASCII_SIDING, plaster: ASCII_PLASTER, masonry: ASCII_MASONRY, wood: ASCII_WOOD, boards: ASCII_WOOD, stone: ASCII_MOTTLE
+  siding: ASCII_SIDING, plaster: ASCII_PLASTER, masonry: ASCII_MASONRY, wood: ASCII_WOOD, boards: ASCII_WOOD,
+  stone: ASCII_MOTTLE, wornPaving: ASCII_MOTTLE
 };
 
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
@@ -221,7 +243,8 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
   const finishMetal = finish.metalness ?? 0;
   const finishVarying = style === 'sweptTiles' ? 'varying vec2 vRoofPanelPosition;\n'
     : style === 'bark' ? 'varying float vBarkHeight;\n'
-    : style === 'leafBlade' ? 'varying vec2 vBambooUv;\n' : '';
+    : style === 'leafBlade' ? 'varying vec2 vBambooUv;\n'
+    : style === 'wornPaving' ? 'varying float vPavingCentre;\n' : '';
   mat.onBeforeCompile = (sh, renderer) => {
     compile.call(mat, sh, renderer);
     sh.uniforms.uDetailedSurfaces = detailedSurfaces;
@@ -245,6 +268,7 @@ ${style === 'bark' ? 'attribute float aBarkHeight;\n' : ''}` + sh.vertexShader
         ${style === 'sweptTiles' ? 'vRoofPanelPosition = position.xz;' : ''}
         ${style === 'bark' ? 'vBarkHeight = aBarkHeight;' : ''}
         ${style === 'leafBlade' ? 'vBambooUv = uv;' : ''}
+        ${style === 'wornPaving' ? 'vPavingCentre = modelMatrix[3].x;' : ''}
         vSurfacePosition = vec3(0.0);
         if (uDetailedSurfaces > 0.5 || ${ascii ? 'true' : 'false'}) {
           vec4 surfacePosition = vec4(position, 1.0);

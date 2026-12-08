@@ -17,7 +17,7 @@ import { tryTalkTemple } from './temples';
 import { tryTalk } from './shop';
 import { menuKey } from './menu';
 import { inventoryButton, toggleInventory } from './inventory';
-import { cycleWeapon, resetWeapons, weapon } from './weapons';
+import { resetWeapons } from './weapons';
 import { resetArmor } from './armor';
 import { dressUp } from './outfit';
 import { sfx } from './sfx';
@@ -28,7 +28,6 @@ import { toggleLevelMenu } from './level-menu';
 import { startRun } from './progression';
 import { toggleInfo } from './info';
 import { resetTeleport, tryTeleportToShop } from './teleport';
-import { weaponDisplayName } from './weapon-upgrades';
 
 /** camera heading when photo mode was switched on */
 let photoYaw = 0;
@@ -108,10 +107,6 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyV') tryDash();
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
-  if (!e.repeat && e.code === 'KeyQ' && state.playing && !state.dead) {
-    const w = cycleWeapon();
-    showMsg(w ? `— ${weaponDisplayName(w)} —` : `solo tienes ${weaponDisplayName(weapon())} · Masa vende más en la casa del santuario`, w ? 1.2 : 2.2);
-  }
   if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryTeleportToShop();
   if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
   if (!e.repeat && e.code === 'KeyZ') pressKi();

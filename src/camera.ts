@@ -2,6 +2,8 @@
 // moonlight direction used by the ASCII pass for lit / shadowed contours.
 import * as THREE from 'three';
 import { camera } from './renderer';
+import { kuroCourtyardFraming } from './kuro-castle';
+import { updateKuroGatehouseView } from './structures';
 import { bufSize, cellMat } from './ascii';
 import { nearBlockers, moonDir, keyLight } from './world';
 import { formKey } from './manga-art';
@@ -16,6 +18,7 @@ const camTarget = new THREE.Vector3();
 const shopRight = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const camRay = new THREE.Raycaster();
+const gameFov = camera.fov;
 /** snap the camera target immediately to the player (used after teleports so the camera never whips across the map) */
 export function snapCamera() {
   camTarget.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
@@ -27,9 +30,20 @@ export function updateCamera(dt: number) {
   // photo mode close up (F + wheel): the camera comes down to eye level and frames the face
   const close = state.photo ? THREE.MathUtils.clamp((5 - state.photoDist) / 3, 0, 1) : 0;
   camTarget.lerp(tmp.set(player.pos.x, player.pos.y + (state.photo || dress ? 1.3 + 0.3 * close : 1.5), player.pos.z), Math.min(1, dt * 10));
+  const cine = state.photo || dress ? null : cineCam();
+  const courtyard = !state.inDungeon && !state.photo && !dress && !state.menu
+    ? kuroCourtyardFraming(camTarget.x, camTarget.z)
+      * THREE.MathUtils.smoothstep(state.camDistUser, 8, 17)
+      * THREE.MathUtils.smoothstep(cine?.dist ?? 1, 0.76, 1)
+    : 0;
   const narrowShop = state.menu === 'shop' && !state.photo && innerWidth <= 680;
   const zoom = narrowShop ? Math.min(0.66, camera.aspect * 1.2) : 1;
-  if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
+  const fov = gameFov + courtyard * 6;
+  if (camera.zoom !== zoom || camera.fov !== fov) {
+    camera.zoom = zoom;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
   if (shopStageActive() && !state.photo) {
     camera.position.copy(shopCameraPos);
     const halfHeight = camera.position.distanceTo(shopFocus) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / zoom;
@@ -44,13 +58,13 @@ export function updateCamera(dt: number) {
     return;
   }
   // a technique's cinematic pushes the camera in, a little lower (cinematic.ts)
-  const cine = state.photo || dress ? null : cineCam();
   const focus = state.photo || dress ? null : bossFocus();
   const fw = focus ? focus.weight : 0;
-  const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : dress ? 0.32 : state.pitch + (cine?.pitch ?? 0);
-  const pt = THREE.MathUtils.lerp(basePt, 0.22, fw), cp = Math.cos(pt);
   // inside Masa's shop the camera comes in closer (its roof is hidden, shop.ts)
   const camDist = (state.photo ? state.photoDist : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw);
+  const pitch = THREE.MathUtils.lerp(state.pitch, 0.40, courtyard);
+  const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : dress ? 0.32 : pitch + (cine?.pitch ?? 0);
+  const pt = THREE.MathUtils.lerp(basePt, 0.22, fw), cp = Math.cos(pt);
   camera.position.set(
     camTarget.x + Math.sin(state.yaw) * cp * camDist,
     camTarget.y + Math.sin(pt) * camDist,
@@ -77,10 +91,14 @@ export function updateCamera(dt: number) {
     lookTarget.copy(camTarget).lerp(tmp.set(focus.pos.x, focus.pos.y + 3.1, focus.pos.z), fw * 0.78);
     camera.lookAt(lookTarget);
   } else {
-    camera.lookAt(camTarget);
+    lookTarget.copy(camTarget);
+    lookTarget.z -= courtyard * 11.5;
+    lookTarget.y += courtyard * 0.65;
+    camera.lookAt(lookTarget);
   }
   if (cine?.roll) camera.rotateZ(cine.roll);   // a slight Dutch angle while a technique or boss reveal plays
   if (!state.photo && !dress) applyCameraFeel(camera, trauma);
+  updateKuroGatehouseView(camera.position, camTarget);
 }
 
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();

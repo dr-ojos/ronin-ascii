@@ -13,6 +13,8 @@ import { displayedWeapon, tipZ, type Weapon } from './weapons';
 import { player, state } from './state';
 import { rnd } from './utils';
 import { shopStageActive } from './shop-stage';
+import { kuroOpeningCombat } from './kuro-castle';
+import { attackPose } from './attack-timing';
 
 // soft personal glow + a cold light that rides on the blade
 const samGlow = new THREE.PointLight(0xffe6c0, 0.8, 3.6, 2);
@@ -804,9 +806,11 @@ function pushKey(keys: TrailPt[], b: THREE.Vector3, t: THREE.Vector3, age: numbe
   if (keys.length > TRAIL_KEYS) keys.pop();
 }
 function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: boolean, swing: number,
-  base: THREE.Vector3, tip: THREE.Vector3, lastBase: THREE.Vector3, lastTip: THREE.Vector3) {
+  base: THREE.Vector3, tip: THREE.Vector3, lastBase: THREE.Vector3, lastTip: THREE.Vector3, compact: boolean) {
   const { points: keys, streak, vapour } = track;
-  const vLife = VAPOUR_LIFE * (0.7 + 0.3 * trailK), sLife = STREAK_LIFE * (0.8 + 0.2 * trailK);
+  const vLife = VAPOUR_LIFE * (0.7 + 0.3 * trailK) * (compact ? 0.51 : 1);
+  const sLife = STREAK_LIFE * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
+  const vapourBrightness = compact ? 0.56 : 1;
   for (const s of keys) s.age += dt;
   while (keys.length && keys[keys.length - 1].age > vLife) keys.pop();
   if (emit && fight > 0.5 && swing > 0.12) {
@@ -841,7 +845,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     vapour.pos[j] = b.x + dx * 0.25 + wob; vapour.pos[j + 1] = b.y + dy * 0.25 + rise * 0.5; vapour.pos[j + 2] = b.z + dz * 0.25 - wob;
     vapour.pos[j + 3] = t.x + dx * spread + wob; vapour.pos[j + 4] = t.y + rise; vapour.pos[j + 5] = t.z + dz * spread - wob;
     vapour.uv[uj] = av; vapour.uv[uj + 1] = 0; vapour.uv[uj + 2] = av; vapour.uv[uj + 3] = 1;
-    const fv = Math.pow(Math.max(0, 1 - av), 1.55) * kk * 0.3 * (0.6 + 0.4 * trailK) * Math.min(1, age / 0.06 + 0.25) * (hiRes ? 1.25 : 1);
+    const fv = Math.pow(Math.max(0, 1 - av), 1.55) * kk * 0.3 * (0.6 + 0.4 * trailK) * Math.min(1, age / 0.06 + 0.25) * (hiRes ? 1.25 : 1) * vapourBrightness;
     vapour.col[j] = CG.r * fv * 0.1; vapour.col[j + 1] = CG.g * fv * 0.1; vapour.col[j + 2] = CG.b * fv * 0.1;
     vapour.col[j + 3] = CG.r * fv; vapour.col[j + 4] = CG.g * fv; vapour.col[j + 5] = CG.b * fv;
   };
@@ -923,7 +927,7 @@ export function updateSparks(dt: number, emit: boolean) {
   swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   // on at once with the cut, off a moment after it (so the last arc of the cut still finishes its trail)
   const cutting = !staged && player.attackT >= 0;
-  const progress = cutting ? player.attackT / player.attackDur : 0;
+  const progress = cutting ? attackPose(player.attackT / player.attackDur) : 0;
   const rightCut = w.jinBlade ? jinSweep(dual, player.combo, progress) : 1;
   const leftCut = w.jinBlade ? jinSweep(dual, player.combo, progress, true) : 1;
   fight = cutting ? 1 : Math.max(0, fight - dt * 6);
@@ -936,7 +940,8 @@ export function updateSparks(dt: number, emit: boolean) {
   trailU.uRasterScale.value = DPR;
   if (displaying || changed) rightTrail.points.length = 0;
   trailU.uT.value += dt;
-  updateTrail(rightTrail, dt, emit, swingS * rightCut, bladeBase, bladeTip, prevBase, prevTip);
+  const compactTrail = kuroOpeningCombat();
+  updateTrail(rightTrail, dt, emit, swingS * rightCut, bladeBase, bladeTip, prevBase, prevTip, compactTrail);
   prevTip.copy(bladeTip); prevBase.copy(bladeBase);
   if (displaying || changed || !dual) leftTrail.points.length = 0;
   if (dual) {
@@ -944,7 +949,7 @@ export function updateSparks(dt: number, emit: boolean) {
     sam.offhand.localToWorld(leftTip.set(0, endY, end));
   }
   const leftSwing = dual && !staged && !changed ? Math.min(1, leftTip.distanceTo(leftPrevTip) / (12 * dt)) : 0;
-  updateTrail(leftTrail, dt, emit && dual, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip);
+  updateTrail(leftTrail, dt, emit && dual, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip, compactTrail);
   leftPrevBase.copy(leftBase); leftPrevTip.copy(leftTip);
   // running (and not fighting) the blade is carried low and behind: its glow would read as a white
   // trail, so it goes quiet — plain steel, no halo — and the ronin sheds a few motes of light instead

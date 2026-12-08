@@ -2,6 +2,7 @@
 // with flickering dynamic path lighting, and detailed architectural / cavern prop kits for the dungeons.
 import * as THREE from 'three';
 import { M, CLS, tagMat } from './materials';
+import { surfaceMaterial } from './surfaces';
 
 function seeded(seed: number) {
   let s = seed >>> 0;
@@ -329,6 +330,7 @@ const carpetTex = buildCarpetTex();
 
 export const DM = {
   stoneFloor: tagMat(M(0x949cb2, { map: castleFloorTex.map, bumpMap: castleFloorTex.bump, bumpScale: 0.11, roughnessMap: castleFloorTex.rough, roughness: 0.9, metalness: 0.08 }), CLS.ground),
+  kuroFloor: tagMat(surfaceMaterial(M(0x535962, { roughness: 0.92 }), 'wornPaving'), CLS.ground),
   caveFloor: tagMat(M(0x84809c, { map: caveTex.map, bumpMap: caveTex.bump, bumpScale: 0.16, roughnessMap: caveTex.rough, roughness: 0.95, flatShading: true }), CLS.ground),
   bossFloor: tagMat(M(0xa494c4, { map: obsidianTex.map, bumpMap: obsidianTex.bump, bumpScale: 0.09, roughnessMap: obsidianTex.rough, roughness: 0.62, metalness: 0.28 }), CLS.ground),
   castleWall: tagMat(M(0x9aa2b8, { map: castleWallTex.map, bumpMap: castleWallTex.bump, bumpScale: 0.15, roughnessMap: castleWallTex.rough, roughness: 0.92 }), CLS.ground),
@@ -336,6 +338,7 @@ export const DM = {
   obsidian: tagMat(M(0x1b172c, { bumpMap: obsidianTex.bump, bumpScale: 0.05, roughness: 0.34, metalness: 0.42 }), CLS.ground),
   caveRock: tagMat(M(0x827e9a, { map: caveTex.map, bumpMap: caveTex.bump, bumpScale: 0.20, roughnessMap: caveTex.rough, roughness: 0.96, flatShading: true }), CLS.ground),
   carpet: tagMat(M(0xdcc4c4, { map: carpetTex, roughness: 0.9 }), CLS.wood),
+  kuroCarpet: tagMat(M(0xab8383, { map: carpetTex, roughness: 0.96 }), CLS.wood),
   bannerRed: tagMat(M(0x8e1922, { roughness: 0.88, side: THREE.DoubleSide }), CLS.wood),
   bannerViolet: tagMat(M(0x4a1d78, { roughness: 0.88, side: THREE.DoubleSide }), CLS.wood),
   wood: tagMat(M(0x4a3122, { roughness: 0.9 }), CLS.wood),
@@ -608,18 +611,42 @@ export function buildCaveWallSeg(
 }
 
 /** Wall-mounted wrought-iron path torch with real animated fire & warm flickering path light. */
+let sootMat: THREE.MeshBasicMaterial | undefined;
+function torchSoot() {
+  return sootMat ??= tagMat(new THREE.MeshBasicMaterial({
+    color: 0x130f12, transparent: true, opacity: 0.66, depthWrite: false,
+    map: makeTex(64, (ctx, size) => {
+      const cloud = ctx.createRadialGradient(size * 0.5, size * 0.74, 1, size * 0.5, size * 0.62, size * 0.49);
+      cloud.addColorStop(0, 'rgba(255,255,255,0.95)');
+      cloud.addColorStop(0.54, 'rgba(255,255,255,0.36)');
+      cloud.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = cloud;
+      ctx.fillRect(0, 0, size, size);
+    })
+  }), CLS.ground);
+}
+
 export function buildWallTorch(
   parent: THREE.Object3D,
   lx: number, y0: number, lz: number,
   nx: number, nz: number,
   ox: number, oz: number,
   lights: LightSpec[],
-  violet = false
+  violet = false,
+  weatheredWall = false
 ) {
   const g = new THREE.Group();
-  const tx = lx + nx * 0.55, tz = lz + nz * 0.55;
+  const inset = weatheredWall ? 1.14 : 0.55;
+  const tx = lx + nx * inset, tz = lz + nz * inset;
   g.position.set(tx, y0 + 2.15, tz);
   parent.add(g);
+  if (weatheredWall) {
+    const soot = new THREE.Mesh(new THREE.PlaneGeometry(0.70, 1.46), torchSoot());
+    soot.name = 'kuro-torch-soot';
+    soot.rotation.y = Math.atan2(nx, nz);
+    soot.position.set(lx + nx * 0.986, y0 + 3.45, lz + nz * 0.986);
+    parent.add(soot);
+  }
 
   // Iron wall bracket plate & angled arm
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, 0.12), DM.iron);
@@ -646,9 +673,9 @@ export function buildWallTorch(
     x: ox + tx + nx * 0.35,
     y: y0 + 2.65,
     z: oz + tz + nz * 0.35,
-    color: violet ? 0xbd62ff : 0xff8c32,
-    intensity: violet ? 7.8 : 8.5,
-    distance: 21,
+    color: violet ? 0xbd62ff : weatheredWall ? 0xffb45e : 0xff8c32,
+    intensity: violet ? 7.8 : weatheredWall ? 11.5 : 8.5,
+    distance: weatheredWall ? 13.5 : 21,
     decay: 1.28,
     flicker: 0.95
   });
