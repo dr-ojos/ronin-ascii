@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>UAL clips preview</title>
+<style>html,body{margin:0;background:#2a2f3a;overflow:hidden}canvas{display:block}#lbl{position:fixed;top:8px;left:8px;color:#eee;font:13px monospace;white-space:pre}</style>
+</head><body><div id="lbl"></div>
+<script type="module">
+// Quaternius Universal Animation Library viewer: ?f=UAL2_Standard&clip=Sword_Regular_A&t=0.3 (t = frozen time, omit to play)
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x56606e);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(3, 5, 4); scene.add(sun);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 50);
+const yaw = +(q.get('yaw') ?? 0.6), dist = +(q.get('d') ?? 4.2);
+camera.position.set(Math.sin(yaw) * dist, 1.3, Math.cos(yaw) * dist); camera.lookAt(0, 1.0, 0);
+const grid = new THREE.GridHelper(6, 12, 0x888888, 0x666666); scene.add(grid);
+const gltf = await new GLTFLoader().loadAsync(`/tools/ual-source/${q.get("f") ?? "UAL2_Standard"}.glb`);
+const model = gltf.scene; scene.add(model);
+const mixer = new THREE.AnimationMixer(model);
+const clip = gltf.animations.find(a => a.name === (q.get('clip') ?? 'Sword_Regular_A')) ?? gltf.animations[0];
+const action = mixer.clipAction(clip); action.play();
+const frozen = q.has('t') ? +q.get('t') : null;
+window.__info = { clips: gltf.animations.map(a => a.name), clip: clip.name, dur: clip.duration };
+document.getElementById('lbl').textContent = `${clip.name}  ${clip.duration.toFixed(2)}s` + (frozen !== null ? `  t=${frozen}` : '');
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  if (frozen !== null) mixer.setTime(frozen); else mixer.update(clock.getDelta());
+  renderer.render(scene, camera);
+});
+</script></body></html>
