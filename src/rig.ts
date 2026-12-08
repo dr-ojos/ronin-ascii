@@ -615,9 +615,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   for (const o of halos) o.castShadow = o.receiveShadow = false;   // halos stay out of the figure's mask: they glow around it
 
   const ky = ((lArm.y + rArm.y) / 2) / 1.39;
-  // relaxed one-handed samurai carry: arm natural at the right hip, blade angled cleanly forward and down
-  const LOW = key([-0.25, 0.89, 0.18], [-0.10, -0.44, 0.89], [0, -1, 0]);
-  const LOW_RUN = key([-0.26, 0.92, 0.12], [-0.15, -0.38, 0.91], [0, -1, 0]);
+  // chūdan-no-kamae: both fists a forearm in front of the navel, the blade rising ~30° towards
+  // the opponent's throat, edge down. On the run the guard sinks and flattens (~17°).
+  const LOW = key([-0.05, 0.98, 0.32], [0.05, 0.5, 0.86], [0, -1, 0]);
+  const LOW_RUN = key([-0.09, 0.95, 0.28], [0.02, 0.3, 0.95], [0, -1, 0]);
   const tPos = new V(), tQ = new Q(), hand = new V(), pole = new V(), bq = new Q();
   const POLE_R = new V(-0.48 * side, -0.76, -0.44).normalize(), POLE_L = new V(0.48 * side, -0.76, -0.44).normalize();
   const jinElbowR = new V(-0.24 * side, -0.82, -0.55).normalize();
@@ -700,6 +701,28 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 
   const _curQ = new Q();
   const forearmDirection = new V(), wristRoll = new Q();
+  const swordWorld = new Q(), hiltAxis = new V(), gripPoint = new V(), armDir = new V(), elbowAt = new V();
+  const acrossArm = new V(), slantAxis = new V();
+  /** how far the fist may sit askew on the wrap (radians); the wrist takes the rest */
+  const FIST_SLANT = 0.38;
+  /** Orient the fist from the forearm instead of the blade: the back of the hand continues the
+   *  forearm, the fist rolls around the handle (hiltAxis) and slants on it by up to FIST_SLANT. */
+  function alignFistWithForearm(forearm: THREE.Object3D, wrist: THREE.Object3D, neutral: THREE.Quaternion) {
+    wrist.getWorldPosition(armDir).sub(forearm.getWorldPosition(elbowAt));
+    if (armDir.lengthSq() < 1e-8) return;
+    armDir.normalize();
+    // the part of the handle that runs across the forearm: a fist around it needs no wrist bend
+    acrossArm.copy(hiltAxis).addScaledVector(armDir, -armDir.dot(hiltAxis));
+    if (acrossArm.lengthSq() < 1e-4) return;   // handle along the forearm: keep the blade's frame
+    acrossArm.normalize();
+    const askew = Math.acos(clamp(acrossArm.dot(hiltAxis), -1, 1));
+    crossAxis.copy(hiltAxis);
+    slantAxis.crossVectors(hiltAxis, acrossArm);
+    if (askew > 1e-4 && slantAxis.lengthSq() > 1e-10) crossAxis.applyAxisAngle(slantAxis.normalize(), Math.min(askew, FIST_SLANT));
+    palmAxis.copy(armDir).addScaledVector(crossAxis, -armDir.dot(crossAxis)).normalize();
+    fistNormal.crossVectors(palmAxis, crossAxis).normalize();
+    gripWorld.setFromRotationMatrix(gripMatrix.makeBasis(palmAxis, crossAxis, fistNormal)).multiply(neutral);
+  }
   const carryCurrent = new V(), carryAxis = new V();
   const carryBasis = new Q();
   let jinCarryWeight = 0;
@@ -754,21 +777,33 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     squeeze?: number,
     rollStep = 0
   ) {
-    // Align hand cleanly to the weapon's own orthonormal frame:
-    //   crossAxis = weapon +Z (pinky -> index -> blade tip)
-    //   palmAxis  = weapon -Y (wrist -> knuckles -> cutting edge)
-    // Guarantees natural ergonomic wrist angles on BOTH left & right hands across every weapon form!
-    sword.getWorldQuaternion(gripWorld);
-    crossAxis.set(0, 0, 1).applyQuaternion(gripWorld).normalize();
-    palmAxis.set(0, -1, 0).applyQuaternion(gripWorld).normalize();
+    // The fist closes around the handle (crossAxis = weapon +Z, pinky -> index -> blade tip).
+    // First pass: knuckles towards the cutting edge (weapon -Y), the weapon's own frame.
+    sword.getWorldQuaternion(swordWorld);
+    hiltAxis.set(0, 0, 1).applyQuaternion(swordWorld).normalize();
+    crossAxis.copy(hiltAxis);
+    palmAxis.set(0, -1, 0).applyQuaternion(swordWorld).normalize();
     fistNormal.crossVectors(palmAxis, crossAxis).normalize();
     gripWorld.setFromRotationMatrix(gripMatrix.makeBasis(palmAxis, crossAxis, fistNormal)).multiply(neutral);
 
     // Solve 2-bone arm IK targeting the wrist position that places the curled palm dead-center on the hilt at gripZ
-    sword.localToWorld(wristTarget.set(0, 0, gripZ));
+    sword.localToWorld(gripPoint.set(0, 0, gripZ));
     wrist.getWorldScale(gripScale);
-    wristTarget.sub(hand.copy(data.palmCenter).multiply(gripScale).applyQuaternion(gripWorld));
-    ik2(upper, forearm, wrist, wristTarget, pole.copy(elbowPole).applyQuaternion(bq), weight);
+    const reach = () => {
+      wristTarget.copy(gripPoint).sub(hand.copy(data.palmCenter).multiply(gripScale).applyQuaternion(gripWorld));
+      ik2(upper, forearm, wrist, wristTarget, pole.copy(elbowPole).applyQuaternion(bq), weight);
+    };
+    reach();
+    if (squeeze === undefined) {
+      // A wrist only bends so far: roll the fist around the handle until the back of the hand
+      // continues the forearm, let the fist sit a little askew on the wrap, and leave the
+      // remaining angle to the wrist. Two passes settle the arm on the rolled fist.
+      for (let pass = 0; pass < 2; pass++) {
+        alignFistWithForearm(forearm, wrist, neutral);
+        reach();
+      }
+      alignFistWithForearm(forearm, wrist, neutral);
+    }
 
     if (squeeze !== undefined) {
       // Keep the direction of the blade, but give the wrist some roll around the handle
