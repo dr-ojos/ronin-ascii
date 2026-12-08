@@ -10,6 +10,7 @@ import { TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
 import { HALF, SIZE, WORLD_R, MASK_RES, groundMask, groundAt, seeded, treeBlocked } from './map';
 import type { Collider, XZ } from './types';
 import { waterMaterial } from './water';
+import { EzRng, growSkeleton, sakuraOptions, cedarOptions, type EzOptions } from './ez-tree';
 
 /** what world.ts hands to the landscape builder */
 export interface NatureCtx {
@@ -317,9 +318,46 @@ const GEO = (() => {
 const PINK = [0xf4b3c8, 0xe993b1, 0xfcd6e2, 0xd97a9e, 0xf7c4d4];
 const GREEN = [0x1d3b27, 0x24452c, 0x2d5233, 0x183322];
 
+// ------------------------------------------------------------ EZ-Tree skeletons
+/** sakura and cypress grow from EZ-Tree skeletons; ?arboles-a-mano in the URL brings back the hand-made ones */
+export const EZ_TREES = !new URLSearchParams(location.search).has('arboles-a-mano');
+interface EzTemplate { bark: THREE.BufferGeometry; leaves: { p: THREE.Vector3; d: THREE.Vector3; s: number }[]; trunk: number; height: number }
+/** a few variants of one species, grown once at its own seeds (never from the world's random source) */
+function ezTemplates(make: (seed: number) => EzOptions, seeds: number[], height: [number, number], barkCols: number[], lite: boolean): EzTemplate[] {
+  const prev = rng.f;
+  const out = seeds.map(seed => {
+    const r = new EzRng(seed * 7 + 1); rng.f = () => r.random();
+    const sk = growSkeleton(make(seed)), H = rnd(height[0], height[1]), k = H / sk.height, col = pick(barkCols);
+    const geos: THREE.BufferGeometry[] = [];
+    for (const b of sk.branches) for (let i = 0; i + 1 < b.sections.length; i++) {
+      const a = b.sections[i], c = b.sections[i + 1], r0 = a.radius * k, r1 = Math.max(c.radius * k, 0.004);
+      if (r0 < (lite ? 0.03 : 0.012) && b.level > 0) continue;   // twigs thinner than a pencil hide under the canopy (far forest: a thumb)
+      const s = a.origin.clone().multiplyScalar(k), e = c.origin.clone().multiplyScalar(k);
+      if (s.distanceToSquared(e) < 1e-6) continue;
+      geos.push(tube(s, e, r0, r1, Math.max(3, Math.min(lite ? 6 : 8, b.segments - (lite ? 2 : 0))), col, 0));
+    }
+    const bark = mergeGeometries(geos)!; geos.forEach(g => g.dispose());
+    const leaves = sk.leaves.map(l => ({ p: l.origin.clone().multiplyScalar(k).addScaledVector(l.dir, l.size * k * 0.5), d: l.dir, s: l.size * k }));
+    return { bark, leaves, trunk: sk.branches[0].sections[0].radius * k, height: H };
+  });
+  rng.f = prev;
+  return out;
+}
+const ezCache = new Map<string, EzTemplate[]>();
+/** the variants of a species; the streamed forest (lite) gets lighter bark from the same skeletons */
+const ezSpecies = (kind: 'sakura' | 'cedar', lite: boolean) => {
+  const key = kind + (lite ? '-lite' : '');
+  let t = ezCache.get(key);
+  if (!t) ezCache.set(key, t = kind === 'sakura'
+    ? ezTemplates(sakuraOptions, [11, 23, 37, 41, 58, 64], [5.2, 7], [0x4a2f29, 0x52342c, 0x3f2824], lite)
+    : ezTemplates(cedarOptions, [3, 17, 29, 46, 52], [9, 13], [0x3d2c24, 0x45322a], lite));
+  return t;
+};
+
 // ------------------------------------------------------------ the kit: grows trees anywhere on the terrain
 export interface KitOpts {
   lite: boolean;                                  // streamed chunks: fewer, larger, low-poly canopy blobs
+  ez?: boolean;                                   // grow sakura and cypress from EZ-Tree skeletons (default: EZ_TREES)
   addCollider(c: Collider): void;
   onPath(x: number, z: number): boolean;          // no fallen petals here
 }
@@ -356,8 +394,46 @@ export function createKit(o: KitOpts) {
     }
   }
 
+  // ---- EZ-Tree species: the template's bark, plus one canopy spray at every leaf of the skeleton
+  function ezPlace(x: number, z: number, tpls: EzTemplate[], barkCol: number) {
+    gy = groundY(x, z);
+    const t = pick(tpls), k = rnd(0.88, 1.12);
+    const m = new THREE.Matrix4().compose(new V(x, gy - 0.08, z), new THREE.Quaternion().setFromAxisAngle(UP, R() * TAU), new V(k, k, k));
+    bark.push(t.bark.clone().applyMatrix4(m));
+    roots(new V(x, gy, z), t.trunk * k * 0.9, barkCol);
+    o.addCollider({ x, z, r: Math.max(0.3, t.trunk * k * 1.3) });
+    const H = t.height * k, mid = gy + H * 0.62, step = o.lite ? 2 : 1;
+    const leaves = t.leaves.filter((_, i) => i % step === 0).map(l => {
+      const p = l.p.clone().applyMatrix4(m);
+      return { p, s: l.s * k * (o.lite ? 1.3 : 1), h: (p.y - gy) / H, u: new V(p.x - x, p.y - mid, p.z - z) };   // half the sprays, each bigger
+    });
+    return { leaves, H, k };
+  }
+  function ezSakura(x: number, z: number) {
+    const { leaves, k } = ezPlace(x, z, ezSpecies('sakura', o.lite), 0x4a2f29);
+    for (const l of leaves) {
+      const shade = (0.6 + 0.4 * l.h) * moonLit(l.u);
+      blossoms.add(l.p, l.s * rnd(1.7, 2.5) * qs, undefined, R() < 0.07 ? ao(0xffffff, shade) : ao(pick(PINK), shade));
+      if (R() < 0.05) petalSources.push(l.p);
+    }
+    for (let i = 0; i < cnt(140); i++) {
+      const a = rnd(0, TAU), r = Math.sqrt(R()) * 4.6 * k;
+      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (o.onPath(px, pz)) continue;
+      petals.add(new V(px, groundY(px, pz) + 0.05, pz), rnd(0.8, 1.4) * qs, 0, pick(PINK), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + rnd(-0.3, 0.3), 0, rnd(0, TAU))));
+    }
+  }
+  function ezCedar(x: number, z: number) {
+    const { leaves } = ezPlace(x, z, ezSpecies('cedar', o.lite), 0x3d2c24);
+    for (const l of leaves) {
+      const s = l.s * rnd(2.0, 2.8) * qs;
+      needles.add(l.p, new V(s, s * 0.55, s), undefined, ao(pick([0x1a3321, 0x203c28, 0x27472e]), (0.5 + 0.45 * l.h) * moonLit(l.u)));
+    }
+  }
+
   function sakura(x: number, z: number) {
     gy = groundY(x, z);
+    if (o.ez ?? EZ_TREES) return ezSakura(x, z);
     const k = rnd(0.85, 1.25), tips: THREE.Vector3[] = [], weeping = R() < 0.3;
     const barkCol = pick([0x4a2f29, 0x52342c, 0x3f2824]);
     const branch = (s: THREE.Vector3, d: THREE.Vector3, len: number, r: number, depth: number): void => {
@@ -435,6 +511,7 @@ export function createKit(o: KitOpts) {
     o.addCollider({ x, z, r: 0.4 * k });
   }
   function cypress(x: number, z: number) {
+    if (o.ez ?? EZ_TREES) return ezCedar(x, z);
     gy = groundY(x, z);
     const H = rnd(8, 12.5), base = rnd(1.3, 1.9), barkCol = 0x3d2c24;
     roots(new V(x, gy, z), 0.2, barkCol);
@@ -597,6 +674,8 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
   addMesh(lotus.build(false), CLS.foliage);
 
   const kit = createKit({ lite: false, addCollider, onPath });
+  // grow the far-forest variants now (~0.1 s), not as a hitch when the first chunk streams in
+  if (EZ_TREES) { ezSpecies('sakura', true); ezSpecies('cedar', true); }
   // ---------------- mossy rocks (incl. the pond rim)
   for (let i = 0; i < 22; i++) { const a = (i / 22) * TAU + rnd(-0.1, 0.1), r = POND.r * (1 + Math.sin(a * 3) * 0.08 + Math.sin(a * 7 + 1) * 0.05) + rnd(0.05, 0.35); kit.rock(POND.x + Math.cos(a) * r, POND.z - Math.sin(a) * r, rnd(0.25, 0.55), false); }
   for (let i = 0; i < 26; i++) { const s = free(8, 44, 2); if (s) kit.rock(s[0], s[1], rnd(0.35, 1.2)); }

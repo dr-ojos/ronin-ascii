@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Trees preview: hand-made vs EZ-Tree</title>
+<style>html,body{margin:0;background:#1a1f2a;overflow:hidden}canvas{display:block}
+.lbl{position:fixed;top:10px;color:#e8e2d0;font:14px monospace;background:#0008;padding:4px 8px}</style>
+</head><body><div class="lbl" style="left:10px">antes (a mano)</div><div class="lbl" style="right:10px">EZ-Tree</div>
+<script type="module">
+// ?only=sakura|cypress  &cx/cy/cz camera  &tx/ty target  &ry turn every tree
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { renderer, scene, camera } from '/src/renderer.ts';
+import '/src/structures.ts';   // enter the modules' import cycle at structures, so water.ts is ready before structures needs it
+import { createKit, wind } from '/src/nature.ts';
+import { groundY } from '/src/terrain.ts';
+const q = new URLSearchParams(location.search);
+const only = q.get('only');
+scene.background = new THREE.Color(0x2a3550);
+scene.fog = new THREE.Fog(0x2a3550, 60, 140);
+scene.add(new THREE.HemisphereLight(0xc8d4ff, 0x40382c, 1.1));
+const moon = new THREE.DirectionalLight(0xdfe6ff, 2.4); moon.position.set(-25, 40, 30); moon.castShadow = true;
+Object.assign(moon.shadow.camera, { left: -40, right: 40, top: 30, bottom: -10 }); moon.shadow.mapSize.set(2048, 2048);
+scene.add(moon);
+const OX = 0, OZ = 70;   // an open stretch south of the shrine
+const g0 = groundY(OX, OZ);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), new THREE.MeshStandardMaterial({ color: 0x3a4a30, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(OX, g0 - 0.02, OZ); ground.receiveShadow = true; scene.add(ground);
+const species = only ? [only] : ['sakura', 'sakura', 'sakura', 'cypress', 'cypress'];
+for (const [ez, side] of [[false, -1], [true, 1]]) {
+  const kit = createKit({ lite: q.has('lite'), ez, addCollider() {}, onPath: () => false });
+  species.forEach((s, i) => {
+    const x = OX + side * (5 + i * 7.5), z = OZ + (i % 2) * 3;
+    kit[s](x, z);
+  });
+  for (const { mesh } of kit.build()) scene.add(mesh);
+}
+// the ground under the trees follows the real terrain, so lift the plane to the lowest trunk
+camera.position.set(OX + +(q.get('cx') ?? 0), g0 + +(q.get('cy') ?? 7), OZ + +(q.get('cz') ?? 46));
+const ctl = new OrbitControls(camera, renderer.domElement);
+ctl.target.set(OX + +(q.get('tx') ?? 0), g0 + +(q.get('ty') ?? 5), OZ); ctl.update();
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+window.__prev = { scene, camera, ctl, renderer };
+renderer.shadowMap.enabled = true;
+const t0 = performance.now();
+renderer.setAnimationLoop(() => { wind.uTime.value = (performance.now() - t0) / 1000; renderer.render(scene, camera); });
+</script></body></html>
