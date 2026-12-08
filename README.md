@@ -24,7 +24,7 @@ npm run preview    # servir dist/ para probarla
 - Tienda y aspecto: `shop.ts` la tienda de Masa dentro del santuario del inicio (se entra por la puerta; el tejado se oculta),
   `weapons.ts` armas (cada una con su color, halo, estela y chispas en `katana-fx.ts`), `armor.ts` armaduras (`outfit.ts` las viste: peto, hombreras, casco y auras), `menu.ts` menús, `custom.ts` + `look.ts` personalizar al ronin (se guarda en el navegador).
   `state.ts` guarda el estado compartido y `types.ts` los tipos comunes.
-- `src/samurai.ts` y `src/rig.ts`: personajes (procedural y con esqueleto de mocap); `nature.ts`: paisaje; `audio.ts`: sonido.
+- `src/samurai.ts` y `src/rig.ts`: personajes (procedural y con esqueleto de mocap); `nature.ts`: paisaje (los cerezos y los cedros crecen con el algoritmo de ramas de [EZ-Tree](https://github.com/dgreenheck/ez-tree) en `ez-tree.ts`; `?arboles-a-mano` en la URL vuelve a los de antes, y `tools/preview/trees.html` los compara); `audio.ts`: sonido.
 - Mundo abierto (~1,4 km de lado, cerrado por montañas):
   - `map.ts`: el plano (lugares, caminos, lago, río y puentes, biomas del bosque, máscaras de hierba).
   - `terrain.ts`: relieve (colinas, explanadas bajo cada lugar, cuenca del lago, montañas del borde).
