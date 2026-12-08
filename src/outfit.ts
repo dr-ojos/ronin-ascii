@@ -29,6 +29,7 @@ import {
 import { makeFresnelShellMat, softGlowTex, anamorphicFlareTex } from './vfx-art';
 import { finishShidenCloth, shidenArmor } from './shiden-costume';
 import { spray, updateJinAuraGlyphs, type SprayOpts } from './particles';
+import { buildGlyphHalo, type GlyphHalo } from './glyph-halo';
 
 const V = THREE.Vector3;
 const TAU = Math.PI * 2;
@@ -744,9 +745,10 @@ function buildAura(kind: AuraKind) {
     const outer = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.86, 64), fxMat(0xcce8ff, 0.22));
     outer.rotation.x = -Math.PI / 2; outer.position.y = 0.038; outer.name = 'outer'; g.add(outer);
   } else {
-    // Hachiman's blessing: a golden halo behind the head, a ring of light at the feet
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.025, 6, 40), fxMat(0xffd040, 0.85)); halo.name = 'halo'; g.add(halo);
-    const disc = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.4, 40), fxMat(0xffb020, 0.25)); disc.name = 'disc'; g.add(disc);
+    // Hachiman's blessing: a diffuse halo of golden glyphs behind the head that sheds glitching letters
+    // (glyph-halo.ts), over a faint warm bloom, and a ring of light at the feet
+    const bloom = fxSprite(softGlowTex, 0xffb020, 0.2, 1.15); bloom.name = 'bloom'; bloom.position.set(0, 1.62, -0.28); g.add(bloom);
+    g.userData.glyphHalo = buildGlyphHalo(g, new V(0, 1.62, -0.24));
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 48), fxMat(0xffc830, 0.5)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; ring.name = 'ring'; g.add(ring);
   }
   g.visible = false; root.add(g);
@@ -1340,9 +1342,10 @@ export function updateOutfit(dt = 0) {
     ring.material.opacity = 0.55 + Math.sin(t * 2.6) * 0.18;
     outer.material.opacity = 0.18 + Math.sin(t * 2.6) * 0.08;
   } else {
-    const halo = g.getObjectByName('halo')!, disc = g.getObjectByName('disc')!, ring = g.getObjectByName('ring')! as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    for (const o of [halo, disc]) o.position.set(0, 1.78, -0.26);
-    halo.rotation.z = t * 0.6;
+    const ring = g.getObjectByName('ring')! as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    (g.userData.glyphHalo as GlyphHalo).update(dt, t);
+    const bloom = g.getObjectByName('bloom') as THREE.Sprite;
+    bloom.material.opacity = 0.16 + Math.sin(t * 1.7) * 0.05;
     ring.rotation.z = t * 0.8; ring.scale.setScalar(1 + Math.sin(t * 2) * 0.06);
     ring.material.opacity = 0.35 + Math.sin(t * 2) * 0.15;
   }

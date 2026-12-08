@@ -396,6 +396,10 @@ function particleGlyphAtlas(glyphs: string) {
 export const vaporTex = particleGlyphAtlas(VAPOR_GLYPHS);
 export const jinAuraGlyphTex = particleGlyphAtlas(JIN_AURA_GLYPHS);
 export const JIN_AURA_GLYPH_COUNT = JIN_AURA_GLYPHS.length;
+/** Hachiman's halo of letters, from the faintest dust to the densest mark (glyph-halo.ts) */
+const HALO_GLYPHS = ".:+=*x%#";
+export const haloGlyphTex = particleGlyphAtlas(HALO_GLYPHS);
+export const HALO_GLYPH_COUNT = HALO_GLYPHS.length;
 
 /** Shared ring-and-glyph seal drawing for the elemental ground seals */
 function drawSeal(ctx: CanvasRenderingContext2D, w: number, h: number, kanji: string, petals: (r: number) => void) {
