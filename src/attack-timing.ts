@@ -11,11 +11,11 @@ export function setAttackImpacts(at: readonly number[]) { impacts = at; }
 const PUNCH = 1;
 // wind-up: reach the guard fast and settle (to SETTLE of the way at RAISED), creep to TENSE
 // while the body holds, then snap into the blow over the last stretch
-const RAISED = 0.55, SETTLE = 0.62, COIL = 0.8, TENSE = 0.7;
+const RAISED = 0.4, SETTLE = 0.6, COIL = 0.86, TENSE = 0.68;
 /** part of the gap between two strikes spent frozen on the first one */
-const LINK_HOLD = 0.25;
+const LINK_HOLD = 0.32;
 /** part of the recovery spent frozen on the last impact */
-const RECOVER_HOLD = 0.35;
+const RECOVER_HOLD = 0.5;
 
 const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
 const easeIn = (x: number) => x * x;

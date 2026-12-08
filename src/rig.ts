@@ -31,6 +31,8 @@ export type { OniLook } from './oni-costume';
 const V = THREE.Vector3, Q = THREE.Quaternion, TAU = Math.PI * 2;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const UP = new V(0, 1, 0);
+/** where Jin's rear hand closes on the hilt for two-handed cuts (blade space, metres) */
+const JIN_LEFT_GRIP_Z = -0.10;
 
 // ------------------------------------------------------------ bone helpers
 const _q1 = new Q(), _q2 = new Q(), _qd = new Q(), _parentFromSpace = new THREE.Matrix4();
@@ -1269,29 +1271,34 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         guideJinElbow(B.LeftArm, B.LeftForeArm);
         if (jinCarryWeight > 0.001) carryJinBlade(B.LeftForeArm, B.LeftHand, offhand, leftPalm, leftHandData, 0);
       } else {
+        // both hands on the hilt for every cut; the free hand only while the blade is carried
+        leftW += ((atk ? 1 : 0) - leftW) * (1 - Math.exp(-dt * 18));
         const freeHand = jinFreeHand(s, phase, L.move, L.runW, wristTarget);
         freeHand.y *= ky;
         body.localToWorld(freeHand);
-        const leftGuide = (0.76 - L.move * 0.25) * (1 - jinCarryWeight);
+        const leftGuide = (0.76 - L.move * 0.25) * (1 - jinCarryWeight) * (1 - leftW);
         if (leftGuide > 0.001) ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, freeHand, pole.copy(jinElbowL).applyQuaternion(bq), leftGuide);
         guideJinElbow(B.LeftArm, B.LeftForeArm);
         const curl = 0.31 + L.move * 0.13 - cutWeight * 0.12;
         for (const { joint, rest, jinClosed } of leftHandData.fingers) joint.quaternion.slerpQuaternions(rest, jinClosed, curl);
+        if (leftW > 0.01) gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, katana, JIN_LEFT_GRIP_Z,
+          leftPalm, jinElbowL, leftHandData, leftW);
       }
       if (jinCarryWeight > 0.001) carryJinBlade(B.RightForeArm, B.RightHand, katana, rightPalm, rightHandData, dual ? 0 : 0.02);
-      leftW = 0;
+      if (dual) leftW = 0;
     } else if (tailoredOutfit?.armorFit && form === 'katana') {
       seatArmoredSword(dt);
-      // The free hand counterbalances the cut instead of reaching for a hilt across the body.
-      const freeHand = jinFreeHand(s, phase, L.move, L.runW, wristTarget);
-      const counter = atk ? Math.sin(Math.PI * p) : 0;
-      freeHand.x += 0.15 * counter;
-      freeHand.y = (freeHand.y + 0.14 * counter) * ky;
-      freeHand.z -= counter * (0.11 + 0.10 * Math.abs(twist));
-      body.localToWorld(freeHand);
-      ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, freeHand, pole.copy(jinElbowL).applyQuaternion(bq), 0.62);
-      for (const { joint, rest, closed } of leftHandData.fingers) joint.quaternion.slerpQuaternions(rest, closed, 0.31 + 0.10 * counter);
-      leftW = 0;
+      // The katana is held with both hands: the rear hand closes below the lead one, and only
+      // lets go to swing free while dashing.
+      leftW += ((s.dash && !atk ? 0 : 1) - leftW) * (1 - Math.exp(-dt * 18));
+      if (leftW < 0.99) {
+        const freeHand = jinFreeHand(s, phase, L.move, L.runW, wristTarget);
+        freeHand.y *= ky;
+        body.localToWorld(freeHand);
+        ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, freeHand, pole.copy(jinElbowL).applyQuaternion(bq), 0.62 * (1 - leftW));
+        for (const { joint, rest, closed } of leftHandData.fingers) joint.quaternion.slerpQuaternions(rest, closed, 0.31);
+      }
+      if (leftW > 0.01) gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, katana, -0.072, leftPalm, jinElbowL, leftHandData, leftW);
     } else if (form === 'dual') {
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, POLE_R, rightHandData, 1, true);
       gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, POLE_L, leftHandData, 1, true);
@@ -1300,7 +1307,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       const leftGripZ = leftGripOffset(form, katana.position.z);
       const pinRight = form === 'katana' && !atk;
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, rightGripZ, rightPalm, POLE_R, rightHandData, 1, pinRight);
-      leftW += ((atk || grip ? 1 : 0) - leftW) * (1 - Math.exp(-dt * 18));
+      leftW += ((atk || grip || (form === 'katana' && !s.dash) ? 1 : 0) - leftW) * (1 - Math.exp(-dt * 18));
       if (grip || leftW > 0.01) {
         gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, leftWeapon, leftGripZ, leftPalm, POLE_L, leftHandData, grip ? 1 : leftW, false);
       }
