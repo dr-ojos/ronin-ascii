@@ -1,5 +1,5 @@
 // Blades sold by Masa, the smith of Kiri (shop.ts). Each one cuts differently: damage, reach, speed and
-// a gift of its own. The sōhei's staves are here too: each class only wields its own forms (classes.ts). Bought with mon; like the chest upgrades, they are lost when you fall.
+// a gift of its own. The sōhei's staves are here too: each class only wields its own forms (classes.ts). Bought with mon, which are kept in the vault from run to run (vault.ts).
 // player.ts reads the current blade through the helpers below; applyWeapon() reshapes the katana mesh.
 import { bladeMat, showWeaponModel } from './avatar';
 import { BLADE_PROFILE } from './samurai';
@@ -241,6 +241,7 @@ export function resetWeapons() {
   state.weapon = v.weapon && state.owned.includes(v.weapon) ? v.weapon : id;
   state.weaponLevels = { ...(v.weaponLevels ?? {}) };
   state.weaponXp = { ...(v.weaponXp ?? {}) };
+  state.mon = v.mon ?? 0;   // the purse is kept from run to run too (vault.ts)
   applyWeapon();
   vaultReady();
 }

@@ -37,4 +37,5 @@ export function updateScore(dt: number) {
   if (state.streakT > 0) { state.streakT -= dt; if (state.streakT <= 0) breakStreak(); }
 }
 
-export function resetScore() { state.score = 0; state.mon = 0; state.kills = 0; state.campsCleared = 0; state.gainT = 0; breakStreak(); }
+/** a new run: the score starts again; the mon stay in the purse (vault.ts keeps them, weapons.ts restores them) */
+export function resetScore() { state.score = 0; state.kills = 0; state.campsCleared = 0; state.gainT = 0; breakStreak(); }
