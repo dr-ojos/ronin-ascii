@@ -3,6 +3,7 @@ import { onPlayerHit, spirit } from './battle';
 import { bossHit, damageTaken } from './boss-mechanics';
 import * as THREE from 'three';
 import { sam } from './avatar';
+import { impactStroke } from './combat-strokes';
 import { sparkBurst } from './katana-fx';
 import { enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
@@ -28,89 +29,9 @@ import { cameraKick, cameraPunch, hitShake } from './hit-feel';
 import { spawnJinCircularTrail, spawnJinComboCut } from './vfx-art';
 import { spray } from './particles';
 import { kuroOpeningCombat } from './kuro-castle';
-import { setAttackImpacts } from './attack-timing';
-
-import type { WeaponForm } from './types';
-
-/** `daze`: seconds the oni struck stays dazed (the sōhei's staff), scaled by the weapon's own `daze` */
-interface Strike { at: number; arc: number; power: number; offset?: number; quake?: boolean; daze?: number }
-interface Move {
-  duration: number; reach: number; strikes: readonly Strike[];
-  /** forward speed (m/s) while the move carries you, and when (attack progress) */
-  lunge: number; lungeAt?: readonly [number, number];
-  /** leaps (weapon-poses.ts `rise`): untouchable while in the air */
-  air?: boolean;
-}
-// Each weapon has a chain of three cuts on K (index 0..2) and its own heavy attack on L (index 3).
-// Strike times match the impact keyframes of the animations (samurai.ts, weapon-poses.ts).
-const doubleCut = (first: number): Move => ({
-  duration: 0.52, lunge: 3.2, reach: 2.7, strikes: [
-    { at: 0.36, arc: 1.13, offset: first * 0.23, power: 0.62 },
-    { at: 0.60, arc: 1.13, offset: -first * 0.23, power: 0.61 }
-  ]
-});
-const moves: Record<WeaponForm, readonly [Move, Move, Move, Move]> = {
-  katana: [
-    { duration: 0.38, lunge: 3, reach: 2.8, strikes: [{ at: 0.45, arc: 1.35, power: 1 }] },                    // kesa-giri
-    { duration: 0.4, lunge: 3, reach: 2.8, strikes: [{ at: 0.43, arc: 1.35, power: 1.05 }] },                   // kiriage
-    { duration: 0.55, lunge: 3, reach: 3.3, strikes: [{ at: 0.5, arc: Math.PI, power: 1.8 }] },                // full turn
-    { duration: 0.78, lunge: 15, lungeAt: [0.3, 0.46], reach: 3.4, strikes: [{ at: 0.45, arc: 1.25, power: 2.6 }] }  // iai
-  ],
-  spear: [
-    { duration: 0.42, lunge: 3.8, reach: 2.8, strikes: [{ at: 0.41, arc: 0.40, power: 1 }] },
-    { duration: 0.5, lunge: 3.4, reach: 2.8, strikes: [{ at: 0.28, arc: 0.40, power: 0.65 }, { at: 0.52, arc: 0.40, power: 0.75 }] },
-    { duration: 0.59, lunge: 2.1, reach: 2.9, strikes: [{ at: 0.48, arc: 1.55, power: 1.62 }] },
-    { duration: 0.95, lunge: 12, lungeAt: [0.62, 0.76], reach: 3.1,
-      strikes: [{ at: 0.36, arc: Math.PI, power: 0.9 }, { at: 0.72, arc: 0.42, power: 2.3 }] }
-  ],
-  broad: [
-    { duration: 0.46, lunge: 2.2, reach: 2.85, strikes: [{ at: 0.52, arc: 1.57, power: 1 }] },
-    { duration: 0.46, lunge: 2.2, reach: 2.85, strikes: [{ at: 0.52, arc: 1.57, power: 1 }] },
-    { duration: 0.7, lunge: 1.5, reach: 3.2, strikes: [{ at: 0.52, arc: Math.PI, power: 2 }] },
-    { duration: 0.92, lunge: 7, lungeAt: [0.14, 0.5], reach: 3.4, air: true, strikes: [{ at: 0.55, arc: Math.PI, power: 2.9, quake: true }] }
-  ],
-  dual: [
-    doubleCut(-1), doubleCut(1),
-    { duration: 0.62, lunge: 3.2, reach: 2.9, strikes: [{ at: 0.49, arc: 1.7, power: 1.2 }, { at: 0.7, arc: 1.7, power: 0.7 }] },
-    { duration: 1.05, lunge: 5, lungeAt: [0.16, 0.7], reach: 2.9, air: true, strikes: [
-      { at: 0.34, arc: Math.PI, power: 0.55 }, { at: 0.5, arc: Math.PI, power: 0.55 }, { at: 0.66, arc: Math.PI, power: 0.55 },
-      { at: 0.82, arc: Math.PI, power: 1.4, quake: true }] }
-  ],
-  // the bō: wide swings, an overhead blow and the wheel; every blow dazes the oni it lands on
-  staff: [
-    { duration: 0.46, lunge: 2.8, reach: 3.0, strikes: [{ at: 0.48, arc: 1.45, power: 0.95, daze: 0.45 }] },
-    { duration: 0.46, lunge: 2.8, reach: 3.0, strikes: [{ at: 0.48, arc: 1.45, power: 0.95, daze: 0.45 }] },
-    { duration: 0.62, lunge: 2.4, reach: 3.2, strikes: [{ at: 0.54, arc: 0.9, power: 1.7, daze: 1.2 }] },
-    { duration: 1.0, lunge: 4, lungeAt: [0.55, 0.7], reach: 3.3, strikes: [
-      { at: 0.3, arc: Math.PI, power: 0.8, daze: 0.5 }, { at: 0.72, arc: Math.PI, power: 2.2, quake: true, daze: 1.8 }] }
-  ],
-  // odachi: long sweeping rising draw, wide horizontal sweep, lunging overhead cleave, and 360 horizon crescent
-  odachi: [
-    { duration: 0.48, lunge: 3.0, reach: 3.1, strikes: [{ at: 0.48, arc: 1.55, power: 1.05 }] },
-    { duration: 0.50, lunge: 2.6, reach: 3.25, strikes: [{ at: 0.46, arc: 1.9, power: 1.15 }] },
-    { duration: 0.64, lunge: 6.5, lungeAt: [0.22, 0.54], reach: 3.4, strikes: [{ at: 0.54, arc: 1.3, power: 1.95 }] },
-    { duration: 0.92, lunge: 11, lungeAt: [0.22, 0.56], reach: 3.6, strikes: [
-      { at: 0.42, arc: Math.PI, power: 1.2 }, { at: 0.62, arc: Math.PI, power: 1.8 }] }
-  ],
-  // rapier: ultra-fast piercing thrusts, flick + thrust, triple needle flurry, and a blinding lightning dash-skewer
-  rapier: [
-    { duration: 0.34, lunge: 5.5, reach: 3.0, strikes: [{ at: 0.38, arc: 0.48, power: 0.95 }] },
-    { duration: 0.46, lunge: 4.5, reach: 3.0, strikes: [
-      { at: 0.30, arc: 1.1, power: 0.62 }, { at: 0.58, arc: 0.48, power: 0.78 }] },
-    { duration: 0.58, lunge: 4.0, reach: 3.1, strikes: [
-      { at: 0.26, arc: 0.52, power: 0.55 }, { at: 0.48, arc: 0.52, power: 0.62 }, { at: 0.70, arc: 0.52, power: 0.88 }] },
-    { duration: 0.84, lunge: 18, lungeAt: [0.26, 0.50], reach: 3.5, strikes: [
-      { at: 0.44, arc: 0.58, power: 2.1 }, { at: 0.70, arc: 1.45, power: 1.1 }] }
-  ],
-  // cleaver (zanbato): brutal earth-scraping uppercut, seismic vertical slam, 360 colossal cleave, and leaping earth hammer
-  cleaver: [
-    { duration: 0.52, lunge: 2.0, reach: 3.0, strikes: [{ at: 0.52, arc: 1.45, power: 1.15 }] },
-    { duration: 0.56, lunge: 2.4, reach: 3.1, strikes: [{ at: 0.54, arc: 1.15, power: 1.35, quake: true }] },
-    { duration: 0.76, lunge: 1.6, reach: 3.4, strikes: [{ at: 0.54, arc: Math.PI, power: 2.2 }] },
-    { duration: 1.06, lunge: 6.5, lungeAt: [0.16, 0.58], reach: 3.6, air: true, strikes: [
-      { at: 0.34, arc: Math.PI, power: 0.9 }, { at: 0.68, arc: Math.PI, power: 3.1, quake: true, daze: 1.4 }] }
-  ]
-};
+import { stepTravel } from './attack-timing';
+import type { AttackKind } from './types';
+import { moves, type Move, type Strike } from './combat-moves';
 
 const JUMP_VEL = 9.4;
 const GRAVITY = 26;
@@ -141,8 +62,15 @@ export function tryJump() {
 }
 
 // K / click chain the current weapon's three cuts; L is the weapon's own heavy attack.
-type AttackKind = 'light' | 'heavy' | 'combined' | 'sweep';
-let attackKind: AttackKind = 'light';
+let queued: AttackKind | undefined;
+export function clearAttackQueue() { queued = undefined; }
+
+// Only the last deliberate input is stored. Never cut off the final strike
+// of a flurry or the landing of a leap to begin the next move.
+function chainTime(kind: AttackKind, move: Move) {
+  const cancel = kind === 'heavy' || kind === 'combined' ? 0.85 : 0.6;
+  return player.attackDur * Math.max(cancel, move.strikes[move.strikes.length - 1].at + 0.06);
+}
 
 export function tryAttack(kind: AttackKind = 'light') {
   const combined = kind === 'combined';
@@ -150,16 +78,23 @@ export function tryAttack(kind: AttackKind = 'light') {
   const sweep = kind === 'sweep';
   if (player.dancing) return;
   const w = weapon();
-  if (player.attackT >= 0 && (player.attackT < player.attackDur * (heavy ? 0.85 : 0.6) || (w.form === 'dual' && !player.hitDone))) return;
+  if (player.attackT >= 0) {
+    const current = moves[w.form ?? 'katana'][player.combo];
+    const remaining = chainTime(kind, current) - player.attackT;
+    if (remaining > 0) {
+      if (remaining <= 0.145) queued = kind;
+      return;
+    }
+  }
+  clearAttackQueue();
   const chained = player.attackT >= 0 || state.time - player.lastAttackEnd < 0.55;
   if (heavy) player.combo = 3;
   else if (sweep) player.combo = 2;
   else player.combo = chained && player.combo < 2 ? player.combo + 1 : 0;
-  attackKind = kind;
+  player.attackKind = kind;
   player.attackT = 0; player.hitDone = false;
   const move = moves[w.form ?? 'katana'][player.combo];
   player.attackDur = move.duration * weaponSpeed(w);
-  setAttackImpacts(move.strikes.map(s => s.at));
   if (move.air) player.invuln = Math.max(player.invuln, player.attackDur * 0.6);
   // brief air hang when striking mid-jump
   if (player.jumpY > 0.05) player.vy = Math.max(player.vy, 2.2);
@@ -170,7 +105,6 @@ export function tryAttack(kind: AttackKind = 'light') {
   if (sweep) showMsg('¡ BARRIDO CIRCULAR !', 0.9);
   else if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
-  sfx.swing({ power: combined ? 2 : heavy ? 1.6 : player.combo === 2 ? 1.35 : 1, pan: heavy ? 0 : player.combo === 1 ? 0.3 : -0.3 });
   if (combined) showMsg('¡ GOLPE COMBINADO !', 0.9);
 }
 export function tryDash() {
@@ -180,6 +114,7 @@ export function tryDash() {
   const mv = moveInput();
   if (mv.lengthSq() < 0.01) mv.set(Math.sin(player.face), 0, Math.cos(player.face));
   player.dashDir.copy(mv.normalize()); player.dashT = 0.2; player.dashCd = 0.75 * dashCdMult(); player.invuln = 0.3;
+  clearAttackQueue();
   player.snareT = 0;
   if (airborne) { player.airDashUsed = true; player.vy = Math.max(0, player.vy * 0.25); }
   player.face = Math.atan2(mv.x, mv.z);
@@ -258,27 +193,42 @@ export function updatePlayer(dt: number) {
   sam.root.rotation.y = player.face;
   rimLight.position.set(player.pos.x - Math.sin(state.yaw) * 8, player.pos.y + 5, player.pos.z - Math.cos(state.yaw) * 8); rimLight.target.position.copy(player.pos);
 
+  if (player.attackT <= 0 || player.dancing) {
+    clearAttackQueue();
+    if (player.hitDone) player.attackKind = 'light';
+  }
   if (player.attackT >= 0) {
     const previous = player.attackT / player.attackDur;
     player.attackT += dt;
     const p = Math.min(1, player.attackT / player.attackDur);
     const w = weapon(), move = moves[w.form ?? 'katana'][player.combo];
-    const combined = attackKind === 'combined';
-    const sweep = attackKind === 'sweep';
+    const combined = player.attackKind === 'combined';
+    const sweep = player.attackKind === 'sweep';
     const [from, to] = move.lungeAt ?? [0.2, 0.55];
-    if (p > from && p < to && !player.dancing && !sweep) {
-      player.pos.x += Math.sin(player.face) * move.lunge * dt;
-      player.pos.z += Math.cos(player.face) * move.lunge * dt;
+    const travel = move.lunge * player.attackDur * (stepTravel(p, from, to) - stepTravel(previous, from, to));
+    if (travel > 0 && !player.dancing && !sweep) {
+      player.pos.x += Math.sin(player.face) * travel;
+      player.pos.z += Math.cos(player.face) * travel;
       collide(player.pos, 0.45);
     }
     if (!player.hitDone) {
-      for (const [i, strike] of move.strikes.entries()) if (previous <= strike.at && p > strike.at) {
-        if (i) sfx.swing({ power: 0.7, pan: strike.offset ?? 0 });
+      for (const [i, strike] of move.strikes.entries()) {
+        // Start the whoosh on release. Even on a long wind-up the sound
+        // peaks at the strike, and hitstop delays the next sound with it.
+        const release = Math.max(i ? move.strikes[i - 1].at : 0, strike.at - 0.13 / player.attackDur);
+        if (previous <= release && p > release) {
+          const heavy = player.combo === 3;
+          sfx.swing({
+            power: i ? 0.7 : combined ? 2 : heavy ? 1.6 : player.combo === 2 ? 1.35 : 1,
+            pan: strike.offset ?? (heavy ? 0 : player.combo === 1 ? 0.3 : -0.3)
+          });
+        }
+        if (previous >= strike.at || p < strike.at) continue;
         const reach = move.reach + weaponReach(w);
         const hit = sweep ? { ...strike, arc: Math.PI, offset: 0 } : strike;
         const compactEffects = kuroOpeningCombat();
         strikeWith(w, hit, reach * (combined ? 1.2 : 1), player.combo >= 2, combined ? 1.5 : sweep ? 0.8 : 1);
-        if (w.jinBlade && attackKind === 'light' && player.combo < 3) {
+        if (w.jinBlade && player.attackKind === 'light' && player.combo < 3) {
           const final = i === move.strikes.length - 1;
           spawnJinComboCut(player.pos, player.face, player.combo, i, final, compactEffects ? 0.71 : 1);
           const rising = player.combo === 1, finishing = player.combo === 2 && final;
@@ -307,14 +257,15 @@ export function updatePlayer(dt: number) {
             }
           } else impactRing(player.pos, w.glow, reach);
         }
-        if (strike.quake || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
+        if ((strike.quake && !sweep) || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
         if (i === move.strikes.length - 1) player.hitDone = true;
       }
     }
-    if (p >= 1) { player.attackT = -1; player.lastAttackEnd = state.time; attackKind = 'light'; }
+    if (queued && player.attackT >= chainTime(queued, move)) tryAttack(queued);
+    else if (p >= 1) { player.attackT = -1; player.lastAttackEnd = state.time; player.attackKind = 'light'; }
   }
   // blink while invulnerable
-  sam.root.visible = !(player.invuln > 0 && player.dashT <= 0 && Math.floor(state.time * 20) % 2 === 0);
+  sam.root.visible = !(player.invuln > 0 && player.dashT <= 0 && player.attackT < 0 && Math.floor(state.time * 20) % 2 === 0);
 }
 
 /** a heavy landing: a ring of dust and light runs along the ground and the camera shakes */
@@ -354,7 +305,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     provoke(en);
     const push = heavy ? 12 : strike.power < 0.9 ? 4 : 8;
     en.knock.copy(tmp.normalize()).multiplyScalar(push / (en.big || blocked ? 3 : 1));
-    if (!blocked) reactToOniHit(en, en.knock, heavy ? 1.25 : crit ? 1.05 : 0.75);
+    reactToOniHit(en, en.knock, blocked ? 0.35 : heavy ? 1.25 : crit ? 1.05 : 0.75);
     // the victim vibrates along the cut through the hitstop (bosses and big ones barely budge)
     hitShake(en, tmp.x, tmp.z, (blocked ? 0.04 : heavy ? 0.15 : crit ? 0.13 : strike.power < 0.9 ? 0.07 : 0.1) / (en.big ? 2 : 1));
     if (guarding && heavy) {
@@ -369,12 +320,12 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
       staggerEnemy(en, daze);
       if (daze > 0.9) burst(new THREE.Vector3(en.g.position.x, en.g.position.y + 2 * en.scale, en.g.position.z), 0xffe27a, 10, 1.6, 0.1);
     } else if ((en.state === 'windup' || en.state === 'charge') && !en.big) staggerEnemy(en, 0.5);
-    burst(new THREE.Vector3(en.g.position.x, en.g.position.y + 1.3 * en.scale, en.g.position.z), blocked ? 0xffd889 : 0xffffff, 18, 5, 0.12);
-    if (crit) {
-      const at = new THREE.Vector3(en.g.position.x, en.g.position.y + 1.4 * en.scale, en.g.position.z);
-      burst(at, 0xffc23a, 34, 7.5, 0.15); impactRing(en.g.position, 0xffc23a, 2.2);
-    }
-    sparkBurst(new THREE.Vector3(en.g.position.x, en.g.position.y + 1.25 * en.scale, en.g.position.z).lerp(player.pos.clone().setY(player.pos.y + 1.25), 0.35), heavy ? 14 : 9, heavy ? 5.5 : 4.5);
+    const contact = en.g.position.clone().addScaledVector(tmp, -Math.min(0.36 * en.scale, d * 0.4));
+    contact.y += Math.min(1.25 * en.scale, 1.65);
+    const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8 : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
+    impactStroke(contact, heading, slope, w.fx.glow, (heavy ? 1.24 : 1) * (kuroOpeningCombat() ? 0.78 : 1), !!blocked, crit);
+    if (crit) impactRing(en.g.position, 0xffc23a, 2.2);
+    sparkBurst(contact, crit ? 14 : heavy ? 9 : 5, heavy ? 5.5 : 4.5);
   }
   const struck = hitChests(player.pos.x, player.pos.z, heading, reach, strike.arc === Math.PI, strike.arc);
   if (struck && !hits) { state.hitStop = 0.05; state.shake = Math.max(state.shake, 0.15); sfx.hit({ heavy: false, pan: 0, count: 1 }); }
@@ -384,8 +335,9 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
   if (chg) charge(chg * hits);
   gainWeaponXp((heavy ? 6 : 4) * hits, w, () => applyWeapon());
   chargeRanged(0.035 * hits);
-  // light / normal / heavy freeze ≈ 3 / 4-5 / 7 frames, a little longer when the cut goes through a crowd
-  state.hitStop = (heavy ? 0.11 : strike.power < 0.9 ? 0.045 : 0.07) + (crits ? 0.05 : 0) + Math.min(0.04, (hits - 1) * 0.015);
+  // Short accents on the way through a flurry, full stop on the finisher.
+  const stop = strike.power < 0.9 ? 0.032 : heavy ? 0.088 : 0.055;
+  state.hitStop = Math.max(state.hitStop, stop + (crits ? 0.026 : 0) + Math.min(0.022, (hits - 1) * 0.008));
   if (crits) { state.gain = '¡ CRÍTICO !'; state.gainT = 0.9; }
   state.shake = Math.max(state.shake, heavy ? 0.35 : strike.power < 0.9 ? 0.12 : 0.2);
   // the camera rides the weight of the cut: a jolt along it, and a punch-in on the heavy and critical ones

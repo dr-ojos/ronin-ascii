@@ -9,13 +9,30 @@ export function key(p: Vec3, d: Vec3, e: Vec3): Pose {
   return { pos: new THREE.Vector3(...p), q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)) };
 }
 
+// Shape-preserving cubic interpolation. Carry momentum through a key on
+// a continuous arc, with zero velocity at reversals and deliberate holds.
+function slope(a: number, b: number) { return a * b > 0 ? 2 * a * b / (a + b) : 0; }
+function curve(a: number, b: number, c: number, d: number, t: number, before: number, after: number) {
+  const span = c - b;
+  const start = slope((b - a) * before, span), end = slope(span, (d - c) * after);
+  return b + t * (start + t * (3 * span - 2 * start - end + t * (start + end - 2 * span)));
+}
+
 export function sampleKeys(keys: Attack['keys'], p: number, outPos: THREE.Vector3, outQ: THREE.Quaternion) {
   let i = 0;
   while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
   const [t0, a] = keys[i], [t1, b] = keys[i + 1];
-  const t = THREE.MathUtils.smoothstep(p, t0, t1);
-  outPos.lerpVectors(a.pos, b.pos, t);
-  outQ.slerpQuaternions(a.q, b.q, t);
+  const prev = keys[i - 1], next = keys[i + 2], h = t1 - t0;
+  const t = THREE.MathUtils.clamp((p - t0) / h, 0, 1);
+  const before = prev ? h / (t0 - prev[0]) : 0, after = next ? h / (next[0] - t1) : 0;
+  const u = prev?.[1].pos ?? a.pos, v = next?.[1].pos ?? b.pos;
+  outPos.set(
+    curve(u.x, a.pos.x, b.pos.x, v.x, t, before, after),
+    curve(u.y, a.pos.y, b.pos.y, v.y, t, before, after),
+    curve(u.z, a.pos.z, b.pos.z, v.z, t, before, after)
+  );
+  const ease = !prev || !next ? 0.82 : 0.36;
+  outQ.slerpQuaternions(a.q, b.q, THREE.MathUtils.lerp(t, t * t * (3 - 2 * t), ease));
 }
 
 export function sampleScalar(keys: [number, number][], p: number) {
@@ -23,7 +40,9 @@ export function sampleScalar(keys: [number, number][], p: number) {
   while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
   const [t0, a] = keys[i], [t1, b] = keys[i + 1];
   const t = THREE.MathUtils.clamp((p - t0) / Math.max(1e-4, t1 - t0), 0, 1);
-  return THREE.MathUtils.lerp(a, b, t * t * (3 - 2 * t));
+  const prev = keys[i - 1], next = keys[i + 2], h = t1 - t0;
+  return curve(prev?.[1] ?? a, a, b, next?.[1] ?? b, t,
+    prev ? h / (t0 - prev[0]) : 0, next ? h / (next[0] - t1) : 0);
 }
 
 interface Grip {
@@ -35,6 +54,28 @@ interface Grip {
 }
 
 const TAU = Math.PI * 2;
+
+// J is a dedicated level sweep, including on forms whose K3 is a stab,
+// crossed cut or overhead slam. Both hands stay in the same rotating frame.
+function circularCut(side: number, dual: boolean): Attack {
+  const ready = key([side * 0.24, 1.04, 0.19], [side * 0.65, 0.21, 0.74], [0, -1, 0]);
+  const wind = key([side * 0.32, 1.16, 0.13], [side * 0.98, 0.14, -0.16], [0, -1, 0]);
+  const open = key([side * (dual ? 0.48 : 0.21), 1.03, dual ? 0.16 : 0.42],
+    [side * (dual ? 0.98 : 0.72), -0.08, dual ? 0.19 : 0.69], [-side, 0, 1]);
+  const release = key([side * (dual ? 0.38 : 0.08), 1.18, 0.36], [side * 0.52, 0.13, 0.84], [-side, -0.3, 0]);
+  return {
+    keys: [[0, ready], [0.18, wind], [0.34, open], [0.64, open], [0.81, release], [1, ready]],
+    twist: [[0, 0], [0.18, -0.59], [0.41, -0.16], [0.71, 0.43], [1, 0]],
+    spin: [[0, 0], [0.16, 0], [0.82, TAU], [1, TAU]],
+    lean: [[0, 0], [0.19, 0.22], [0.47, 0.1], [0.74, 0.24], [1, 0]],
+    rise: [[0, 0], [0.2, 0], [0.45, 0.14], [0.65, 0.09], [0.78, 0], [1, 0]]
+  };
+}
+const sweep = circularCut(-1, false), sweepR = circularCut(-1, true), sweepL = circularCut(1, true);
+export function sweepMove(s: AvatarInput, left = false) {
+  if (!s.attack?.sweep) return undefined;
+  return s.weaponForm === 'dual' ? (left ? sweepL : sweepR) : sweep;
+}
 
 // ------------------------------------------------------------ yari
 // K1 a straight thrust · K2 two quick jabs, the second a little higher · K3 a wide sweep with the shaft

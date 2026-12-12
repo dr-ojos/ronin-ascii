@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { canvas } from './renderer';
 import { changeDensity } from './ascii';
 import { toggleSurfaceGlyphs } from './surface-glyphs';
-import { tryAttack, tryDash, tryJump } from './player';
+import { clearAttackQueue, tryAttack, tryDash, tryJump } from './player';
 import { reset } from './encounters';
 import { tryOpen } from './loot';
 import { tryUseDungeonPortal } from './dungeon';
@@ -64,6 +64,7 @@ function pressAttackKey(key: AttackKey) {
 
 /** let go of every held key: the ronin stops instead of running on by himself */
 function releaseKeys() {
+  clearAttackQueue();
   clearPendingAttack();
   for (const k in keys) keys[k] = false;
 }
@@ -154,7 +155,12 @@ addEventListener('keydown', e => {
   if (state.bigMap && !state.menu) { if (plus) zoomBigMap(1); if (minus) zoomBigMap(-1); }
   else { if (plus) changeDensity(-1); if (minus) changeDensity(1); }
 });
-addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyZ') releaseKi(); if (isMeta(e)) releaseKeys(); });
+addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (pendingAttack?.key === e.code) flushAttackKey();
+  if (e.code === 'KeyZ') releaseKi();
+  if (isMeta(e)) releaseKeys();
+});
 // camera is fixed: the mouse no longer rotates the view
 addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {

@@ -1,5 +1,6 @@
 // Wandering sub-bosses use the player's skeleton, clothing, weapon grips and combat animation.
 // Enemy AI chooses the attack style and timing. Each hunter supplies its own costume and colours.
+import { moves } from './combat-moves';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { createRealSamurai } from './rig';
@@ -31,8 +32,6 @@ export interface HumanLook {
 }
 
 const WHITE = new THREE.Color(0xffffff);
-/** share of the windup spent in the player's anticipation keys; the strike plays the rest */
-const COCK = 0.4;
 
 const HERO_PARTS = new Set(['hat', 'head-default', 'mask', 'hood', 'douli', 'gat']);
 const SHIDEN_LAYERS = new Set(['waist', 'shoulder', 'footwrap', 'wrapping', 'robe', 'sleeves', 'scarf']);
@@ -180,9 +179,14 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     t += dt;
     if (o.state === 'windup' && last !== 'windup') { combo = pick(o.style); p = 0; }
     const prog = THREE.MathUtils.clamp(o.progress ?? 0, 0, 1);
+    // Hunters use the same keyed poses as the player. Land the first
+    // contact on the AI damage frame, even for the short dual-blade opener.
+    const contact = moves[look.form][combo].strikes[0].at;
     if (o.dazed) p = 0;
-    else if (o.state === 'windup') p = COCK * prog * prog;
-    else if (o.state === 'strike') p = Math.max(p, COCK + (1 - COCK) * prog);
+    else if (o.state === 'windup') p = contact * (prog < 0.78
+      ? 0.57 * THREE.MathUtils.smoothstep(prog, 0, 0.78)
+      : 0.57 + 0.43 * ((prog - 0.78) / 0.22) ** 2);
+    else if (o.state === 'strike') p = Math.max(p, contact + (1 - contact) * prog);
     else if (last !== 'idle') settle = 0.18;   // let the cut finish before the guard comes back
     if (o.state === 'idle') settle = Math.max(0, settle - dt);
     const attacking = !o.dazed && (o.state !== 'idle' || settle > 0);

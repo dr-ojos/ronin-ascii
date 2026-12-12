@@ -14,7 +14,7 @@ const reactions = new WeakMap<Enemy, HitReaction>();
 
 /** Register at the actual damage frame, keeping the direction in world space. */
 export function reactToOniHit(enemy: Enemy, direction: XZ, strength: number) {
-  if (enemy.kind !== 'oni') return;
+  if (!enemy.model) return;
   let reaction = reactions.get(enemy);
   if (!reaction) {
     reaction = {
@@ -24,7 +24,7 @@ export function reactToOniHit(enemy: Enemy, direction: XZ, strength: number) {
     reactions.set(enemy, reaction);
   }
   const carry = reaction.strength * Math.exp(-reaction.age * 12) * 0.2;
-  reaction.strength = THREE.MathUtils.clamp(strength + carry, 0.35, 1.4);
+  reaction.strength = THREE.MathUtils.clamp(strength + carry, 0.35, 1.4) * (enemy.big ? 0.52 : 1);
   reaction.age = 0;
   reaction.hp = enemy.hp;
   reaction.direction.set(direction.x, 0, direction.z);
@@ -34,7 +34,7 @@ export function reactToOniHit(enemy: Enemy, direction: XZ, strength: number) {
 
 /** Observe other damage sources too, using their knockback when one is available. */
 export function oniHitPose(enemy: Enemy, dt: number, attacker: XZ): EnemyHitPose | undefined {
-  if (enemy.kind !== 'oni') return;
+  if (!enemy.model) return;
   let reaction = reactions.get(enemy);
   if (enemy.hp < (reaction?.hp ?? enemy.maxHp)) {
     const lost = (reaction?.hp ?? enemy.maxHp) - enemy.hp;

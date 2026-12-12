@@ -14,6 +14,7 @@ import { angDiff } from './utils';
 import { shopRoninPos, shopRoninFacing, shopStageActive } from './shop-stage';
 import { mangaFinish } from './manga-art';
 import { createWeaponModels } from './weapon-models';
+import { moves } from './combat-moves';
 import { attackPose } from './attack-timing';
 import type { WeaponForm } from './types';
 
@@ -72,13 +73,16 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
   }
   sam.update(dt, {
     time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
-    showWeapon: trading, weaponForm, jinBlade, jinPortrait: showcase && state.cls === 'monarca',
+    showWeapon: trading, style: state.cls, weaponForm, jinBlade, jinPortrait: showcase && state.cls === 'monarca',
     dash: !idlePreview && player.dashT > 0,
     jumpY: idlePreview ? 0 : player.jumpY,
     vy: idlePreview ? 0 : player.vy,
     land: idlePreview ? 0 : Math.min(1, player.landT / 0.16),
     look: !idlePreview && Math.abs(look) < 1.6 ? look : 0,
-    attack: !idlePreview && player.attackT >= 0 ? { combo: player.combo, p: attackPose(player.attackT / player.attackDur) } : null
+    attack: !idlePreview && player.attackT >= 0 ? {
+      combo: player.combo, sweep: player.attackKind === 'sweep',
+      p: attackPose(player.attackT / player.attackDur, moves[weaponForm][player.combo])
+    } : null
   });
   placeMoonShadow(sam.root.position);
 }

@@ -14,7 +14,8 @@ import { player, state } from './state';
 import { rnd } from './utils';
 import { shopStageActive } from './shop-stage';
 import { kuroOpeningCombat } from './kuro-castle';
-import { attackPose } from './attack-timing';
+import { moves } from './combat-moves';
+import { attackPose, cutWindow } from './attack-timing';
 
 // soft personal glow + a cold light that rides on the blade
 const samGlow = new THREE.PointLight(0xffe6c0, 0.8, 3.6, 2);
@@ -663,7 +664,7 @@ const leftBase = new THREE.Vector3(), leftTip = new THREE.Vector3(), leftPrevBas
 // · the vapour: wider and fainter, it lingers, rises, spreads and breaks into twinkling grains.
 // Drawn with different glyph ramps in the ASCII pass: the streak with the bright light ramp, the vapour with
 // the sky ramp ( . ' ` * + ), so a cut reads as a sharp stroke dissolving into dust.
-const TRAIL_N = 280, TRAIL_KEYS = 64, STREAK_LIFE = 0.2, VAPOUR_LIFE = 0.6;
+const TRAIL_N = 280, TRAIL_KEYS = 64, STREAK_LIFE = 0.2, VAPOUR_LIFE = 0.42;
 let trailK = 1;
 interface TrailPt { b: THREE.Vector3; t: THREE.Vector3; age: number; k: number }
 const blend = {
@@ -754,10 +755,16 @@ function ribbon(cls: number, grains: boolean) {
             diffuseColor.rgb = rgb;` : `
             // Hi-res ASCII-inspired cutting streak: razor-hot leading edge + crisp micro-glyph wake with glitch slices
             if (f < 0.018) discard;
-            float lead = smoothstep(0.18, 0.0, vTrailUv.x) * smoothstep(0.15, 0.85, vTrailUv.y);
+            float lead = (1.0 - smoothstep(0.0, 0.18, vTrailUv.x)) * smoothstep(0.15, 0.85, vTrailUv.y);
+            // Two calligraphic lines hug the tip. Keep a strip of negative
+            // space between the hot edge and its fractured glyph wash.
+            float radial = vTrailUv.y;
+            float rim = smoothstep(0.86, 0.94, radial) * (1.0 - smoothstep(0.96, 1.0, radial));
+            float hairline = 1.0 - smoothstep(0.0, 0.027, abs(radial - 0.72));
+            float ink = (rim + hairline * 0.6) * (1.0 - smoothstep(0.32, 0.86, vTrailUv.x));
             float lvl = clamp(f * 2.1 + lead * 0.45, 0.0, 0.99);
             float mark = asciiMark(lp, lvl, fract(ch * 13.3));
-            float keep = max(mark, lead * 0.92);
+            float keep = max(ink, max(mark * 0.81, lead * 0.78) * (1.0 - smoothstep(0.54, 0.83, radial)));
             if (keep < 0.12) discard;
             vec3 rgb = diffuseColor.rgb * (1.85 + 0.75 * lead);
             // white-hot highlight on the brightest ASCII strokes & leading edge
@@ -766,7 +773,7 @@ function ribbon(cls: number, grains: boolean) {
               vec3 chroma = lp.x > 0.5 ? vec3(1.3, 0.88, 0.75) : vec3(0.7, 1.05, 1.35);
               rgb *= chroma * 1.25;
             }
-            diffuseColor.rgb = rgb * keep;`}
+            diffuseColor.rgb = rgb * keep + diffuseColor.rgb * ink * 2.1;`}
           } else {
             ${grains ? `// vapour: the fainter the ribbon, the more it breaks into twinkling grains
             vec2 g = floor(gl_FragCoord.xy / 3.0);
@@ -845,7 +852,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     vapour.pos[j] = b.x + dx * 0.25 + wob; vapour.pos[j + 1] = b.y + dy * 0.25 + rise * 0.5; vapour.pos[j + 2] = b.z + dz * 0.25 - wob;
     vapour.pos[j + 3] = t.x + dx * spread + wob; vapour.pos[j + 4] = t.y + rise; vapour.pos[j + 5] = t.z + dz * spread - wob;
     vapour.uv[uj] = av; vapour.uv[uj + 1] = 0; vapour.uv[uj + 2] = av; vapour.uv[uj + 3] = 1;
-    const fv = Math.pow(Math.max(0, 1 - av), 1.55) * kk * 0.3 * (0.6 + 0.4 * trailK) * Math.min(1, age / 0.06 + 0.25) * (hiRes ? 1.25 : 1) * vapourBrightness;
+    const fv = Math.pow(Math.max(0, 1 - av), 1.55) * kk * 0.3 * (0.6 + 0.4 * trailK) * Math.min(1, age / 0.06 + 0.25) * (hiRes ? 0.93 : 0.85) * vapourBrightness;
     vapour.col[j] = CG.r * fv * 0.1; vapour.col[j + 1] = CG.g * fv * 0.1; vapour.col[j + 2] = CG.b * fv * 0.1;
     vapour.col[j + 3] = CG.r * fv; vapour.col[j + 4] = CG.g * fv; vapour.col[j + 5] = CG.b * fv;
   };
@@ -927,11 +934,14 @@ export function updateSparks(dt: number, emit: boolean) {
   swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   // on at once with the cut, off a moment after it (so the last arc of the cut still finishes its trail)
   const cutting = !staged && player.attackT >= 0;
-  const progress = cutting ? attackPose(player.attackT / player.attackDur) : 0;
-  const rightCut = w.jinBlade ? jinSweep(dual, player.combo, progress) : 1;
-  const leftCut = w.jinBlade ? jinSweep(dual, player.combo, progress, true) : 1;
+  const move = moves[w.form ?? 'katana'][player.combo];
+  const progress = cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
+  const edge = cutting ? cutWindow(progress, move) : 0;
+  const sweep = cutting && player.attackKind === 'sweep';
+  const rightCut = sweep ? edge : w.jinBlade || dual ? jinSweep(dual, player.combo, progress) : edge;
+  const leftCut = !dual ? 0 : sweep ? edge : jinSweep(true, player.combo, progress, true);
   fight = cutting ? 1 : Math.max(0, fight - dt * 6);
-  const heatTarget = w.jinBlade ? Math.max(rightCut, dual ? leftCut : 0) : cutting ? 1 : swing * 0.6 * fight;
+  const heatTarget = Math.max(rightCut, leftCut);
   const swingF = swingS * fight * rightCut;   // blade speed that counts: the cut's, never the run's
   bladeHeat += (heatTarget - bladeHeat) * Math.min(1, dt * 10);
   const hiRes = state.viewMode === '3d';

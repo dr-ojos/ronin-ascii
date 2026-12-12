@@ -570,6 +570,7 @@ export function updateEnemies(dt: number) {
     } else if (en.state === 'windup') {
       if (en.t <= 0 && en.attack) executeMove(en, en.attack);
       else if (en.t <= 0) {
+        en.strikeT = 0.24;
         en.swings++;
         if (en.kind === 'tengu') {
           // a fan of three arrows, and every third time a wide one of five
@@ -623,7 +624,7 @@ export function updateEnemies(dt: number) {
     const hit = oniHitPose(en, dt, player.pos);
     if (en.model) {
       en.move += ((walk > 0 ? 1 : 0) - en.move) * Math.min(1, dt * 8);
-      const strike = def.moves ? en.strikeT > 0 || en.state === 'charge' : en.state === 'recover' && en.t > 0.45;
+      const strike = en.strikeT > 0 || en.state === 'charge';
       // derive fluid choreography style from the active attack shape & boss weapon
       let style: EnemyAnimStyle | undefined;
       if (en.attack) {
@@ -633,11 +634,14 @@ export function updateEnemies(dt: number) {
         else if (mv.shape === 'arc' && mv.angle >= Math.PI * 0.95 && (!def.beast && (def.look.weapon === 'sword' || def.look.weapon === 'scythe'))) style = 'spin';
         else if (mv.shape === 'arc' && mv.angle < Math.PI * 0.95 && (!def.beast && (def.look.weapon === 'sword' || def.look.weapon === 'scythe' || def.look.weapon === 'spear'))) style = 'sweep';
         else style = 'overhead';
-      } else if (!def.beast && (def.look.weapon === 'sword' || def.look.weapon === 'scythe')) {
-        style = 'sweep';
+      } else if (!def.moves && !def.beast) {
+        style = def.look.weapon === 'spear' ? 'charge'
+          : def.look.weapon === 'sword' || def.look.weapon === 'scythe' ? 'sweep' : 'overhead';
       }
+      // Once executeMove clears the warning, keep the style selected on wind-up.
+      const windup = en.attack?.windup ?? en.windup * (ranged ? 1 : slamming ? 1.25 : combo ? 0.55 : 1);
       const progress = wind
-        ? 1 - Math.max(0, en.t) / Math.max(0.01, en.attack ? en.attack.windup : en.windup)
+        ? 1 - Math.max(0, en.t) / Math.max(0.01, windup)
         : strike ? 1 - Math.max(0, en.strikeT) / 0.24 : 0;
       const lookYaw = fighting ? angDiff(Math.atan2(tmp.x, tmp.z), g.rotation.y) : 0;
       en.model.update(dt, {

@@ -1,8 +1,14 @@
 import * as THREE from 'three';
-import type { Attack, AvatarInput, Pose } from './types';
+import type { Attack, AvatarInput, Pose, WeaponForm } from './types';
 import { sampleScalar } from './weapon-poses';
 
-/** Per-avatar transitions, shared by the mocap rig and the procedural fallback. */
+const { lerp, smoothstep } = THREE.MathUtils;
+const mass: Record<WeaponForm, number> = {
+  katana: 1, dual: 0.76, spear: 0.94, staff: 1.08, broad: 1.26, odachi: 1.16, rapier: 0.68, cleaver: 1.4
+};
+const pose = (): Pose => ({ pos: new THREE.Vector3(), q: new THREE.Quaternion() });
+
+/** Full-body attack transitions, shared by the mocap rig and the procedural fallback. */
 export class KatanaAnimation {
   twist = 0;
   lean = 0;
@@ -12,54 +18,75 @@ export class KatanaAnimation {
   hipsYaw = 0;
   settle = 0;
   shift = 0;
+  bank = 0;
   started = false;
   private combo = -1;
   private progress = 1;
-  private entryPosition = new THREE.Vector3();
-  private entryRotation = new THREE.Quaternion();
+  private entry = [pose(), pose()];
+  private entryTwist = 0;
+  private entryLean = 0;
+  private entrySpin = 0;
   private restPosition = new THREE.Vector3();
   private recoveryFrom = 0.78;
 
-  update(dt: number, input: AvatarInput, move: Attack | undefined, weapon: THREE.Object3D) {
-    const attack = input.weaponForm === 'katana' && !input.showWeapon ? input.attack : null;
+  update(dt: number, input: AvatarInput, move: Attack | undefined, weapon: THREE.Object3D, offhand: THREE.Object3D) {
+    const attack = input.showWeapon ? null : input.attack;
     const p = THREE.MathUtils.clamp(attack?.p ?? 0, 0, 1);
     this.started = !!attack && (attack.combo !== this.combo || p < this.progress);
     if (this.started) {
-      this.entryPosition.copy(weapon.position);
-      this.entryRotation.copy(weapon.quaternion);
+      this.entry[0].pos.copy(weapon.position);
+      this.entry[0].q.copy(weapon.quaternion);
+      this.entry[1].pos.copy(offhand.position);
+      this.entry[1].q.copy(offhand.quaternion);
+      this.entryTwist = this.twist;
+      this.entryLean = this.lean;
+      this.entrySpin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
     }
     this.combo = attack?.combo ?? -1;
     this.progress = p;
     this.recoveryFrom = move?.keys[move.keys.length - 2][0] ?? 0.78;
-    const blend = 1 - Math.exp(-Math.max(0, dt) * 32);
-    this.twist = THREE.MathUtils.lerp(this.twist, attack && move ? sampleScalar(move.twist, p) : 0, blend);
-    this.lean = THREE.MathUtils.lerp(this.lean, attack && move?.lean ? sampleScalar(move.lean, p) : 0, blend);
-    const spin = attack && move?.spin ? sampleScalar(move.spin, p) : 0;
-    this.spin += Math.atan2(Math.sin(spin - this.spin), Math.cos(spin - this.spin)) * blend;
-    if (!attack) this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
-    this.dash = THREE.MathUtils.lerp(this.dash, Number(input.dash), 1 - Math.exp(-Math.max(0, dt) * 24));
+    const blend = 1 - Math.exp(-dt * 32);
+    const entry = smoothstep(p, 0, 0.18);
+    const weight = mass[input.weaponForm];
+    const quick = input.style === 'xia' || input.style === 'monarca';
+    const rooted = input.style === 'vagabundo' || input.style === 'sohei';
+    const turn = input.style === 'hwarang' ? 1.18 : rooted ? 0.94 : 1;
+    if (attack && move) {
+      // Lead with the pelvis, then let the shoulders and hands travel through.
+      // Sample turns unwrapped, so fast spins never reverse at a low frame rate.
+      this.twist = lerp(this.entryTwist, sampleScalar(move.twist, p) * turn, entry);
+      this.lean = lerp(this.entryLean, move.lean ? sampleScalar(move.lean, p) : 0, entry);
+      this.spin = (move.spin ? sampleScalar(move.spin, p) : 0) + this.entrySpin * (1 - entry);
+      const ahead = sampleScalar(move.twist, Math.min(1, p + 0.055)) * turn;
+      this.hipsYaw = lerp(this.twist, ahead, entry) * (quick ? 0.26 : 0.36);
+    } else {
+      this.twist *= 1 - blend;
+      this.lean *= 1 - blend;
+      this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin)) * (1 - blend);
+      this.hipsYaw *= 1 - blend;
+    }
+    this.dash = lerp(this.dash, Number(input.dash), 1 - Math.exp(-dt * 24));
     const grounded = !input.dash && !input.showWeapon && (input.jumpY ?? 0) < 0.02 && (input.vy ?? 0) <= 0;
-    const pivot = attack?.combo === 2
-      ? THREE.MathUtils.smoothstep(p, 0.18, 0.30) * (1 - THREE.MathUtils.smoothstep(p, 0.78, 0.94)) : 0;
-    const iaiLunge = attack?.combo === 3
-      ? THREE.MathUtils.smoothstep(p, 0.26, 0.32) * (1 - THREE.MathUtils.smoothstep(p, 0.46, 0.58)) : 0;
-    const weight = attack && grounded
-      ? THREE.MathUtils.smoothstep(p, 0, 0.16) * (1 - THREE.MathUtils.smoothstep(p, 0.78, 1)) * (1 - pivot) * (1 - iaiLunge) : 0;
-    this.brace = THREE.MathUtils.lerp(this.brace, weight, blend);
-    this.hipsYaw = this.twist * 0.28;
-    this.settle = -0.045 * this.brace;
-    this.shift = this.hipsYaw * 0.10 * this.brace;
+    const rise = move?.rise ? sampleScalar(move.rise, p) : 0;
+    const drive = this.combo === 3 || (input.weaponForm === 'odachi' && this.combo === 2);
+    const plant = grounded && attack && !move?.spin && !drive
+      ? smoothstep(p, 0, 0.16) * (1 - smoothstep(p, 0.72, 1)) : 0;
+    this.brace = lerp(this.brace, plant, blend) * (1 - smoothstep(rise, 0, 0.08));
+    const load = attack && grounded ? Math.sin(Math.PI * p) * (1 - smoothstep(rise, 0, 0.1)) : 0;
+    const sink = (rooted ? 0.079 : quick ? 0.069 : 0.057) * weight;
+    this.settle = lerp(this.settle, -load * (sink + Math.max(0, this.lean) * 0.09), blend);
+    this.shift = lerp(this.shift, load * this.twist * (quick ? 0.16 : 0.11), blend);
+    this.bank = lerp(this.bank, -this.twist * (quick ? 0.24 : 0.16) * load, blend);
   }
 
-  blendWeapon(position: THREE.Vector3, rotation: THREE.Quaternion, input: AvatarInput, rest: Pose, heightScale = 1) {
-    if (input.weaponForm !== 'katana' || !input.attack || input.showWeapon) return;
-    // A chained cut starts at the actual previous grip, then meets its keyed path
-    // before the impact. Capture once so this stays independent of frame rate.
-    const entry = THREE.MathUtils.smoothstep(input.attack.p, 0, 0.20);
+  blendWeapon(position: THREE.Vector3, rotation: THREE.Quaternion, input: AvatarInput, rest: Pose, heightScale = 1, left = false) {
+    if (!input.attack || input.showWeapon) return;
+    const entry = this.entry[left ? 1 : 0];
+    const blend = smoothstep(input.attack.p, 0, 0.18);
     this.restPosition.copy(rest.pos);
     this.restPosition.y *= heightScale;
-    const recovery = THREE.MathUtils.smoothstep(input.attack.p, this.recoveryFrom, 1);
-    position.lerp(this.restPosition, recovery).lerp(this.entryPosition, 1 - entry);
-    rotation.slerp(rest.q, recovery).slerp(this.entryRotation, 1 - entry);
+    const recovery = smoothstep(input.attack.p, this.recoveryFrom, 1);
+    position.lerp(this.restPosition, recovery).lerp(entry.pos, 1 - blend);
+    rotation.slerp(rest.q, recovery).slerp(entry.q, 1 - blend);
   }
 }

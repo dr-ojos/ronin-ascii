@@ -1,41 +1,36 @@
-// Timing of the player's cuts: the avatar holds the wind-up, snaps through the swing and freezes
-// on the impact before recovering. It remaps attack progress, so every channel (weapon keys,
-// twist, lean, spin, rise, blade trails) follows the same rhythm. Impact times stay fixed points,
-// so the blade still meets the target exactly when player.ts resolves the hit.
+// The same clock drives the body, both hands and the trails. Only a real hit
+// stops time (main.ts). Keep all damage frames fixed even on multi-hit moves.
+import type { Move } from './combat-moves';
 
-/** impact times (attack progress 0..1) of the move in progress, set by player.ts */
-let impacts: readonly number[] = [];
-export function setAttackImpacts(at: readonly number[]) { impacts = at; }
-
-/** 0 = the keyframes' own timing, 1 = full hold/snap */
-const PUNCH = 1;
-// wind-up: reach the guard fast and settle (to SETTLE of the way at RAISED), creep to TENSE
-// while the body holds, then snap into the blow over the last stretch
-const RAISED = 0.4, SETTLE = 0.6, COIL = 0.86, TENSE = 0.68;
-/** part of the gap between two strikes spent frozen on the first one */
-const LINK_HOLD = 0.32;
-/** part of the recovery spent frozen on the last impact */
-const RECOVER_HOLD = 0.5;
-
-const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
-const easeIn = (x: number) => x * x;
-
-function windUp(u: number) {
-  if (u < RAISED) return SETTLE * easeOut(u / RAISED);
-  if (u < COIL) return SETTLE + (TENSE - SETTLE) * (u - RAISED) / (COIL - RAISED);
-  return TENSE + (1 - TENSE) * easeIn((u - COIL) / (1 - COIL));
-}
-const link = (u: number) => u < LINK_HOLD ? 0 : Math.pow((u - LINK_HOLD) / (1 - LINK_HOLD), 1.6);
-const recover = (u: number) => u < RECOVER_HOLD ? 0 : easeOut((u - RECOVER_HOLD) / (1 - RECOVER_HOLD));
-
-/** the progress the avatar should show at raw attack progress `p` */
-export function attackPose(p: number, at: readonly number[] = impacts) {
-  if (p <= 0 || p >= 1 || !at.length || PUNCH <= 0) return p;
+export function attackPose(p: number, { strikes }: Move) {
+  if (p <= 0 || p >= 1 || !strikes.length) return p;
   let from = 0, i = 0;
-  while (i < at.length && p > at[i]) from = at[i++];
-  const to = i < at.length ? at[i] : 1;
-  if (to <= from) return p;
+  while (i < strikes.length && p > strikes[i].at) from = strikes[i++].at;
+  const to = strikes[i]?.at ?? 1;
+  if (to <= from || p === to) return p;
   const u = (p - from) / (to - from);
-  const shaped = i === 0 ? windUp(u) : i === at.length ? recover(u) : link(u);
-  return from + (to - from) * (u + (shaped - u) * PUNCH);
+  // Gather quickly, load the stance, accelerate through contact. Match
+  // velocities on both sides of each strike, with less easing between hits.
+  const speed = i === 0 ? 0.76 : 0.36;
+  const offset = i === strikes.length
+    ? 0.36 * u * (1 - u)
+    : (speed + (0.36 - speed) * u) * Math.sin(2 * Math.PI * u) / (2 * Math.PI);
+  return from + (to - from) * (u + offset);
+}
+
+/** Exposure of the edge around each cut, including the release after contact. */
+export function cutWindow(p: number, { strikes }: Move) {
+  let weight = 0;
+  for (const { at } of strikes) {
+    const delta = p - at;
+    const u = Math.min(1, Math.max(0, 1.6 - Math.abs(delta) / (delta < 0 ? 0.14 : 0.17)));
+    weight = Math.max(weight, u * u * (3 - 2 * u));
+  }
+  return weight;
+}
+
+/** Integral of a drive that eases in and brakes at the end of the step. */
+export function stepTravel(p: number, from: number, to: number) {
+  const u = Math.min(1, Math.max(0, (p - from) / (to - from)));
+  return (to - from) * u * u * (3 - 2 * u);
 }

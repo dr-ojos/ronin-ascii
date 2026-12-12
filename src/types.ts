@@ -6,6 +6,7 @@ import type { EquipmentThreat } from './equipment-threat';
 import type { TechniqueId } from './techniques';
 
 export type Vec3 = [number, number, number];
+export type AttackKind = 'light' | 'heavy' | 'combined' | 'sweep';
 export type WeaponForm = 'katana' | 'spear' | 'broad' | 'dual' | 'staff' | 'odachi' | 'rapier' | 'cleaver';
 
 /** katana pose in body space */
@@ -33,12 +34,13 @@ export interface AvatarInput {
   vy?: number;             // vertical velocity (m/s)
   land?: number;           // 0..1 landing recovery settle
   weaponForm: WeaponForm;
+  style?: import('./classes').ClassId;
   jinBlade?: boolean;
   jinPortrait?: boolean;
   showWeapon?: boolean;
   look?: number;           // head turn towards the nearest oni (radians)
   /** combo 0..2 = K chain, 3 = L heavy attack */
-  attack: { combo: number; p: number } | null;
+  attack: { combo: number; p: number; sweep?: boolean } | null;
 }
 /** the player's samurai, procedural (samurai.ts) or mocap-rigged (rig.ts) */
 export interface Avatar {
