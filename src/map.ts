@@ -100,33 +100,42 @@ export function riverBankOffset(along: number, side: number): number {
   return THREE.MathUtils.clamp(o, -2.0, 2.0);
 }
 
+// Anchor the eastern spur and the pavilion to the same irregular shoreline.
+const lake = LAKES[0];
+const shoreAngle = Math.atan2(140 - lake.z, -245 - lake.x);
+const shoreRadius = lakeRadius(lake, shoreAngle) + 6;
+export const PAVILION = {
+  x: lake.x + Math.cos(shoreAngle) * shoreRadius, z: lake.z + Math.sin(shoreAngle) * shoreRadius,
+  facing: -shoreAngle - Math.PI / 2
+};
+
 const ROAD_CTRL: P2[][] = [
-  [[0, 7], [0, 40], [22, 110], [85, 195], [150, 255], [175, 350], [125, 455], [110, 470]],          // sur: cerezos y cementerio
-  [[3, 9], [25, 14], [70, 5], [150, -60], [215, -110]],                                             // este: aldea
-  [[70, 5], [95, -90], [80, -260], [62, -420], [60, -478]],                                         // norte: castillo
-  [[-3, 9], [-25, 14], [-80, 25], [-170, 70], [-245, 140]],                                         // oeste: lago
-  [[-80, 25], [-120, -60], [-190, -170], [-240, -238]],                                             // pagoda
-  [[-262, -298], [-200, -420], [-60, -505], [2, -530]],                                             // pagoda - castillo
-  [[262, -110], [320, 0], [360, 150], [392, 238]],                                                  // aldea - bambú - torii
+  [[0, 9], [1, 24], [-1, 46], [22, 110], [85, 195], [150, 255], [175, 350], [138, 455], [135, 480], [132, 506], [122, 513], [110, 513]],  // sur: cerezos y cementerio
+  [[0, 9], [25, 14], [48, 10], [70, 5], [150, -60], [215, -110], [230, -121]],                      // este: aldea
+  [[70, 5], [95, -90], [80, -260], [62, -420], [60, -499]],                                         // norte: castillo
+  [[0, 9], [-7, 8], [-15, 5], [-23, 8], [-33, 16], [-80, 25], [-170, 70], [-245, 140], [PAVILION.x, PAVILION.z]],  // oeste: lago
+  [[-80, 25], [-120, -60], [-190, -170], [-240, -238], [-250, -248], [-250, -260]],                 // pagoda
+  [[-258, -282], [-262, -298], [-200, -420], [-60, -505], [2, -530]],                               // pagoda - castillo
+  [[250, -121], [262, -110], [320, 0], [360, 150], [392, 238]],                                     // aldea - bambú - torii
   [[150, 255], [260, 260], [330, 210], [360, 150]],                                                 // cerezos - bambú
   [[-300, 108], [-370, 85], [-440, 75], [-492, 64]],                                                // lago - campamento
   [[-240, -238], [-330, -170], [-420, -110], [-480, -20], [-515, 30]],                              // pagoda - campamento
-  [[-262, 232], [-160, 330], [0, 420], [85, 478]],                                                  // lago - cementerio
-  [[290, -140], [420, -190], [560, -235], [680, -255], [712, -260]],                                // aldea - pueblo (puerta oeste)
-  [[400, 240], [520, 120], [650, -30], [790, -120], [820, -152]],                                   // torii - pueblo (puerta sur)
-  [[928, -260], [1010, -80], [990, 250], [820, 560], [520, 730], [270, 610], [128, 500]],           // pueblo - llanura - cementerio
+  [[-262, 232], [-160, 330], [0, 420], [85, 478], [84, 500], [95, 512], [110, 513]],                // lago - cementerio
+  [[253, -131], [290, -140], [420, -190], [560, -235], [680, -255], [715, -260]],                   // aldea - pueblo (puerta oeste)
+  [[392, 238], [520, 120], [650, -30], [790, -120], [820, -155]],                                   // torii - pueblo (puerta sur)
+  [[925, -260], [938, -258], [1010, -80], [990, 250], [820, 560], [520, 730], [270, 610], [132, 506]],  // pueblo - llanura - cementerio
   [[-200, -420], [-300, -580], [-430, -700], [-525, -738], [-560, -748]]                            // hacia las ruinas de Takamori
 ];
-export const ROADS: Line[] = ROAD_CTRL.map(c => ({ pts: smoothLine(c, 2), width: 2.8 }));
+export const ROADS: Line[] = ROAD_CTRL.map(c => ({ pts: smoothLine(c, 2), width: 3.8 }));
 /** the stone stairway of the thousand torii (also a road) */
-export const TORII_PATH: Line = { pts: smoothLine([[392, 238], [410, 280], [440, 330], [462, 368]], 1.5), width: 2.8 };
+export const TORII_PATH: Line = { pts: smoothLine([[392, 238], [410, 280], [440, 330], [468, 385]], 1.5), width: 2.8 };
 const TEMPLE_ROADS: P2[][] = [
   [[-120, -60], [-138, -65], [-159, -72]],
   [[150, -60], [180, -44], [201, -26], [216, -21]],
   [[150, 255], [137, 259], [119, 272]],
   [[352, -165], [348, -225], [345, -283]],
 ];
-export const TEMPLE_PATHS: Line[] = TEMPLE_ROADS.map(points => ({ pts: smoothLine(points, 2), width: 2.8 }));
+export const TEMPLE_PATHS: Line[] = TEMPLE_ROADS.map(points => ({ pts: smoothLine(points, 2), width: 3.3 }));
 ROADS.push(TORII_PATH, ...TEMPLE_PATHS);
 
 // ------------------------------------------------------------ canyon paths (built by canyons.ts)
@@ -471,6 +480,20 @@ export function buildMasks() {
     for (let x = bx; x < bx + 32; x += 4) for (let z = bz; z < bz + 32; z += 4) if (rockyGround(x + 2, z + 2)) g.fillRect(x - 0.4, z - 0.4, 4.8, 4.8);
   }
   groundMask = new Uint8Array(g.getImageData(0, 0, MASK_RES, MASK_RES).data);
+
+  // Spare alpha channel: a graduated verge. Keep the walkable road mask intact.
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#000'; g.fillRect(-HALF, -HALF, SIZE, SIZE);
+  for (const [pad, shade] of [[4.8, '#414141'], [2.8, '#999999'], [1.0, '#ffffff']] as const) {
+    g.strokeStyle = shade;
+    for (const r of ROADS) drawLine(g, r.pts, r.width + pad);
+  }
+  // Read strips to avoid a second 36 MiB allocation during world creation.
+  for (let y = 0; y < MASK_RES; y += 128) {
+    const verge = g.getImageData(0, y, MASK_RES, Math.min(128, MASK_RES - y)).data;
+    const start = y * MASK_RES * 4;
+    for (let i = 0; i < verge.length; i += 4) groundMask[start + i + 3] = verge[i];
+  }
 
   const t = canvasFor(TREE_RES);
   t.strokeStyle = t.fillStyle = '#fff';

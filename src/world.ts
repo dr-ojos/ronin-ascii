@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderer, scene } from './renderer';
 import { M, CLS, tagMat, tagTree, shadowTree, box } from './materials';
-import { buildNature } from './nature';
+import { buildNature, fallingPetalMaterial } from './nature';
 import { preset } from './quality';
 import { addCollider, isFree } from './physics';
 import { addLight, updateLights } from './lights';
@@ -12,7 +12,8 @@ import { buildTerrainMesh, buildSkyline } from './terrain';
 import { buildStructures, updateStructures, blockers, floors, MT } from './structures';
 import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceMaterial } from './surfaces';
 import { updateChunks, chunkBlockers } from './chunks';
-import { buildMasks } from './map';
+import { buildMasks, place } from './map';
+import { buildWaysides, dressGate } from './waysides';
 import { buildLandmarks } from './landmarks';
 import { buildSettlements } from './settlements';
 import { buildCanyons } from './canyons';
@@ -366,6 +367,7 @@ buildSettlements();   // the town of Asagiri and the ruins of Takamori
 buildCanyons();       // winding paths between walls of rock in the rocky country
 buildMesas();         // plateaus with cliffs, some with a stone ramp up
 buildTemples();
+buildWaysides();
 buildLandmarks();   // oni camps and corners of the wilds
 buildDrift();       // leaves riding the river, petals on the lake
 buildMasks();
@@ -394,7 +396,7 @@ function wornFlagstone(width: number, depth: number, index: number) {
 // stone path + gravel courtyard
 {
   const slab = tagMat(surfaceMaterial(M(0x5c5e66, { roughness: 0.32, metalness: 0.15 }), 'flagstone'), CLS.ground);
-  for (let z = 6.2, i = 0; z > -15.5; z -= rnd(0.85, 1.0), i++) {
+  for (let z = 4.65, i = 0; z > -15.5; z -= rnd(0.85, 1.0), i++) {
     const w = rnd(1.9, 2.4), d = rnd(0.65, 0.8);
     const b = box(w, 0.08, d, slab);
     addRoundedSurface(b, wornFlagstone(w, d, i));
@@ -416,6 +418,7 @@ function wornFlagstone(width: number, depth: number, index: number) {
   const top2 = box(6.0, 0.25, 0.45, red); top2.position.y = 4.22; g.add(top2);
   const nuki = box(5.4, 0.22, 0.3, red); nuki.position.y = 3.55; g.add(nuki);
   const gaku = box(0.25, 0.55, 0.2, blk); gaku.position.y = 3.9; g.add(gaku);
+  dressGate(g);
   scene.add(shadowTree(g)); camBlockers.push(g);
   const fire = tagMat(M(0xffb050, { emissive: 0xff9530, emissiveIntensity: 2.4 }), CLS.light);
   for (const sx of [-3.8, 3.8]) {
@@ -590,7 +593,7 @@ const PETALS = 700;
 const petalPos = new Float32Array(PETALS * 3), petalSeed = new Float32Array(PETALS);
 for (let i = 0; i < PETALS; i++) { petalPos.set([rnd(-22, 22), rnd(0, 12), rnd(-22, 22)], i * 3); petalSeed[i] = Math.random() * 10; }
 const petalGeo = new THREE.BufferGeometry(); petalGeo.setAttribute('position', new THREE.BufferAttribute(petalPos, 3));
-const petals = new THREE.Points(petalGeo, tagMat(new THREE.PointsMaterial({ color: 0xffc2d8, size: 0.13 }), CLS.foliage));
+const petals = new THREE.Points(petalGeo, fallingPetalMaterial(0xffc2d8, 0.13));
 petals.frustumCulled = false; scene.add(petals);
 
 tagTree(scene, CLS.ground); // anything left untagged
@@ -634,9 +637,15 @@ export function updateRain(dt: number) {
   rainGeo.attributes.position.needsUpdate = true;
 }
 
+const valley = place('cerezos'), shrine = place('claro'), grove = place('bambu');
+const bambooLeaf = new THREE.Color(0xd1c466);
 // petals follow the player area
 export function updatePetals(dt: number) {
-  const count = state.inDungeon ? 0 : Math.round(PETALS * (1 - kuroLightWeight));
+  const nearby = (p: typeof valley) => 1 - THREE.MathUtils.smoothstep(
+    Math.hypot(player.pos.x - p.x, player.pos.z - p.z), p.r * 0.48, p.r * 1.24);
+  const intensity = 0.12 + 0.88 * nearby(valley) + 0.46 * nearby(shrine);
+  petals.material.color.setHex(0xffb5d0).lerp(bambooLeaf, nearby(grove));
+  const count = state.inDungeon ? 0 : Math.round(PETALS * intensity * (1 - kuroLightWeight));
   petals.visible = count > 0;
   if (!count) return;
   petalGeo.setDrawRange(0, count);

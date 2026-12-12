@@ -253,3 +253,42 @@ export function grassTuft() {
   parts.forEach(part => part.dispose());
   return geometry;
 }
+
+/** Five cupped petals around a raised heart, a slim stalk and three pointed leaves. */
+export function vergeFlower() {
+  const pos: number[] = [], idx: number[] = [], colors: number[] = [];
+  function vertex(x: number, y: number, z: number, c: number) {
+    pos.push(x, y, z); colors.push(...new THREE.Color(c).toArray());
+    return pos.length / 3 - 1;
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = i * TAU / 3, dx = Math.sin(a), dz = Math.cos(a);
+    const k = vertex(dx * 0.009, -0.18, dz * 0.009, 0x253413);
+    vertex(dx * 0.005, 0.47, dz * 0.005, 0x879343);
+    const next = (k + 2) % 6;
+    idx.push(k, next, k + 1, next, next + 1, k + 1);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.4, dx = Math.sin(a), dz = Math.cos(a), y = i * 0.09;
+    const k = vertex(0, y, 0, 0x344922);
+    vertex(0.1 * dx - dz * 0.032, y + 0.10, 0.1 * dz + dx * 0.032, 0x718434);
+    vertex(0.2 * dx, y + 0.17, 0.2 * dz, 0xa7b34a);
+    vertex(0.1 * dx + dz * 0.032, y + 0.10, 0.1 * dz - dx * 0.032, 0x617436);
+    idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const centre = vertex(0, 0.5, 0, 0xffbb2a);
+  for (let i = 0; i < 5; i++) {
+    const a = i * TAU / 5;
+    const k = vertex(Math.sin(a) * 0.031, 0.47, Math.cos(a) * 0.031, 0xffc84f);
+    for (const [turn, r, h] of [[0.14, 0.097, 0.50], [0.58, 0.122, 0.516], [1.12, 0.095, 0.50]]) {
+      vertex(Math.sin(a + turn) * r, h, Math.cos(a + turn) * r, 0xfffaff);
+    }
+    const next = i < 4 ? k + 4 : centre + 1;
+    idx.push(centre, k, next, k, k + 1, k + 2, k, k + 2, next, next, k + 2, k + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}

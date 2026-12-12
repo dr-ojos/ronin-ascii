@@ -13,7 +13,7 @@ import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY, lakeLevel } from './terrain';
 import { riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
-import { ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, FOOTPRINTS, lakeRadius, lineDist, place, seeded, type P2, type Line } from './map';
+import { ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
 import { KURO_TORII_Z } from './kuro-castle';
 
@@ -68,14 +68,13 @@ function roadMaterial() {
         if (length(fromPond) < pondRadius(fromPond * vec2(1.0, -1.0))) discard;
         float edge = min(vMapUv.x, 1.0 - vMapUv.x);
         vec3 wear = texture2D(uSurfaceTile, vSurfacePosition.xz * 0.27).rgb;
-        roadFringe = 0.012 + smoothstep(0.33, 0.74, wear.r) * 0.129 + wear.g * 0.028;
+        roadFringe = 0.008 + smoothstep(0.33, 0.74, wear.r) * 0.094 + wear.g * 0.021;
         if (edge < roadFringe) discard;
       }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', `
       if (uDetailedSurfaces > 0.5) {
-        float clearEdge = 1.0 - smoothstep(22.0, 34.0, length(vSurfacePosition.xz - vec2(0.0, 10.0)));
         float bank = min(vMapUv.x, 1.0 - vMapUv.x) - roadFringe;
-        float fringe = clearEdge * (1.0 - smoothstep(0.015, 0.17, bank));
+        float fringe = 1.0 - smoothstep(0.004, 0.092, bank);
         float cover = texture2D(uSurfaceTile, vSurfacePosition.xz * 0.32).r;
         vec3 verge = vec3(0.039, 0.064, 0.026) * (0.62 + 0.59 * cover);
         diffuseColor.rgb = mix(diffuseColor.rgb, verge, fringe * 0.67);
@@ -85,9 +84,9 @@ function roadMaterial() {
     // rain soaks the road dark and glossy, then puddles gather in the low spots and the cart ruts,
     // pocked by raindrops and reflecting the moon; they shrink again as it dries (weatherUniforms.uWet)
     Object.assign(sh.uniforms, { uWTime: wind.uTime, uRip: rippleUniforms.uRip }, weatherUniforms);
-    sh.vertexShader = 'varying vec3 vRoadWp;\n' + sh.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\nvRoadWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = `#define PIXEL_CLS\nfloat pixelCls = 0.0;\nvarying vec3 vRoadWp;\n${WATER_GLSL}\n` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.vertexShader = 'attribute float aPaving; varying float vPaving; varying vec3 vRoadWp;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\nvPaving = aPaving; vRoadWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `#define PIXEL_CLS\nfloat pixelCls = 0.0;\nvarying float vPaving; varying vec3 vRoadWp;\n${WATER_GLSL}\n` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if (uWet > 0.01) {
         vec2 p = vRoadWp.xz; float across = vMapUv.x;
         float rut = max(1.0 - smoothstep(0.0, 0.1, abs(across - 0.3)), 1.0 - smoothstep(0.0, 0.1, abs(across - 0.7)));
@@ -282,10 +281,25 @@ export function ribbon(line: Line, width: number, mat: THREE.Material, lift: num
 }
 function buildRoads() {
   const c = new THREE.Color();
-  for (const road of ROADS) ribbon(road, road.width, MT.road, 0.05, (x, z) => {
-    const v = 0.5 + Math.sin(x * 1.7 + z * 0.9) * 0.08 + Math.sin(x * 0.37 - z * 1.3) * 0.08;
-    return c.setRGB(0.3 * v, 0.29 * v, 0.31 * v);
-  });
+  const approaches = ['claro', 'aldea', 'castillo', 'pueblo', 'pagoda', 'inari'].map(place);
+  for (const [i, road] of ROADS.entries()) {
+    // A slight separation prevents two road surfaces flickering at a fork.
+    const columns = 3;
+    const mesh = ribbon(road, road.width, MT.road, 0.038 + (i % 11) * 0.0014, (x, z) => {
+      const v = 0.5 + Math.sin(x * 1.7 + z * 0.9) * 0.08 + Math.sin(x * 0.37 - z * 1.3) * 0.08;
+      return c.setRGB(0.3 * v, 0.29 * v, 0.31 * v);
+    }, columns);
+    const paving = new Float32Array(mesh.geometry.attributes.position.count);
+    for (const [j, [x, z]] of road.pts.entries()) {
+      let strength = road === TORII_PATH || TEMPLE_PATHS.includes(road) ? 1 : road.width > 3 ? 0.39 : 0;
+      for (const p of approaches) {
+        const d = Math.hypot(x - p.x, z - p.z);
+        strength = Math.max(strength, 1 - THREE.MathUtils.smoothstep(d, p.r * 0.58, p.r + 16));
+      }
+      paving.fill(strength, j * (columns + 1), (j + 1) * (columns + 1));
+    }
+    mesh.geometry.setAttribute('aPaving', new THREE.BufferAttribute(paving, 1));
+  }
   // stone lanterns every ~38 m, alternating sides; none inside places, on bridges or by the lake
   const lanterns = new THREE.Group(); lanterns.name = 'road-lanterns';
   let side = 1;
@@ -296,7 +310,7 @@ function buildRoads() {
       const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1;
       const x = x0 - dz / l * side * (road.width / 2 + 1.3), z = z0 + dx / l * side * (road.width / 2 + 1.3);
       side = -side;
-      if (Math.hypot(x, z) < 70 || BRIDGES.some(b => Math.hypot(b.x - x, b.z - z) < 14) || lineDist(x, z, RIVER) < 8) continue;
+      if (approaches.some(p => Math.hypot(x - p.x, z - p.z) < p.r + 6) || Math.hypot(x, z) < 70 || BRIDGES.some(b => Math.hypot(b.x - x, b.z - z) < 14) || lineDist(x, z, RIVER) < 8) continue;
       if (LAKES.some(lk => Math.hypot(lk.x - x, lk.z - z) < lk.R * 1.25)) continue;
       if (ROADS.some(r => r !== road && lineDist(x, z, r) < r.width / 2 + 0.8)) continue;
       stoneLantern(lanterns, x, groundY(x, z), z, x, z, 0.95);
@@ -307,6 +321,17 @@ function buildRoads() {
 }
 
 // ------------------------------------------------------------ water: lake, river, bridges
+const pavilionRoof = new THREE.Group();
+const roofRay = new THREE.Raycaster();
+const sight = new THREE.Vector3();
+export function updatePavilionView(camera: THREE.Vector3, target: THREE.Vector3) {
+  if (Math.hypot(target.x - PAVILION.x, target.z - PAVILION.z) > 45) { pavilionRoof.visible = true; return; }
+  // Cut the roof away only when the camera looks through it at the traveller.
+  roofRay.far = sight.subVectors(target, camera).length();
+  roofRay.set(camera, sight.normalize());
+  pavilionRoof.visible = roofRay.intersectObject(pavilionRoof, true).length === 0;
+}
+
 function buildWater() {
   LAKES.forEach((l, li) => {
     const y = lakeLevel[li] - 0.15, N = 160, shape = new THREE.Shape();
@@ -335,15 +360,37 @@ function buildWater() {
     const ta = 2.6, tr = lakeRadius(l, ta) * 0.55;
     torii(g, l.x + Math.cos(ta) * tr, y - 0.4, l.z + Math.sin(ta) * tr, -ta + Math.PI / 2, 1.5);
     // a pavilion on the shore where the road arrives
-    const pa = Math.atan2(140 - l.z, -245 - l.x), pr = lakeRadius(l, pa) + 6, px = l.x + Math.cos(pa) * pr, pz = l.z + Math.sin(pa) * pr;
-    const pav = new THREE.Group(); pav.position.set(px, groundY(px, pz), pz); pav.rotation.y = -pa - Math.PI / 2; g.add(pav);
+    const { x: px, z: pz } = PAVILION;
+    const pav = new THREE.Group(); pav.position.set(px, groundY(px, pz), pz); pav.rotation.y = PAVILION.facing; g.add(pav);
     box(pav, 6.4, 0.45, 6.4, MT.stone, 0, 0, 0);
     for (const sx of [-2.6, 2.6]) for (const sz of [-2.6, 2.6]) post(pav, 0.16, 3, MT.red, sx, 0.45, sz);
-    pyr(pav, 8.2, 2.6, 8.2, MT.roof, 0, 3.4, 0);
-    box(pav, 7, 0.25, 7, MT.red, 0, 3.25, 0);
-    hangingLantern(pav, 0, 2.6, 0, 0.8);
+    pav.add(pavilionRoof);
+    pyr(pavilionRoof, 8.2, 2.6, 8.2, MT.roof, 0, 3.4, 0);
+    box(pavilionRoof, 7, 0.25, 7, MT.red, 0, 3.25, 0);
+    for (const side of [-1, 1]) hangingLantern(pavilionRoof, side * 2.22, 2.94, -2.65, 0.8);
     addLight({ x: px, y: pav.position.y + 2.6, z: pz, color: 0xff8a3a, intensity: 6, distance: 14, decay: 1.4 });
-    solidBox(px, pz, 6.4, 6.4, pav.rotation.y, true);
+    FOOTPRINTS.rects.push([px, pz, 6.4, 6.4, pav.rotation.y]);
+    for (const sx of [-2.6, 2.6]) for (const sz of [-2.6, 2.6]) {
+      const [x, z] = toWorld(px, pz, pav.rotation.y, sx, sz);
+      addCollider({ x, z, r: 0.22 });
+      post(pav, 0.25, 0.32, MT.black, sx, 0.45, sz);
+    }
+    for (const side of [-1, 1]) {
+      box(pav, 3.8, 0.22, 0.55, MT.stone, 0, 0, side * 3.47);
+      box(pav, 0.17, 0.14, 5.3, MT.woodL, side * 2.6, 1.16, 0);
+      for (let k = -2; k <= 2; k++) post(pav, 0.055, 0.74, MT.red, side * 2.6, 0.45, k);
+      const [ax, az] = toWorld(px, pz, pav.rotation.y, side * 2.6, -2.6);
+      const [bx, bz] = toWorld(px, pz, pav.rotation.y, side * 2.6, 2.6);
+      addCollider({ seg: [ax, az, bx, bz], r: 0.10 });
+    }
+    const cs = Math.cos(pav.rotation.y), sn = Math.sin(pav.rotation.y);
+    floors.push((x, z) => {
+      const dx = x - px, dz = z - pz;
+      if (Math.abs(dx) > 5 || Math.abs(dz) > 5) return null;
+      const u = Math.abs(dx * cs - dz * sn), v = Math.abs(dx * sn + dz * cs);
+      if (u < 3.2 && v < 3.2) return pav.position.y + 0.45;
+      return u < 1.9 && v < 3.75 ? pav.position.y + 0.22 : null;
+    });
     for (const s of [-1, 1]) {
       const [lx, lz] = toWorld(px, pz, pav.rotation.y, 4.6 * s, 4.5);
       stoneLantern(g, lx, groundY(lx, lz), lz, lx, lz);
@@ -441,19 +488,29 @@ function buildVillage() {
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 40), MT.pavers); plaza.rotation.x = -Math.PI / 2; plaza.position.set(pl.x, y + 0.06, pl.z); plaza.receiveShadow = true; g.add(plaza);
   disc(pl.x, pl.z, 15.5);
   const well = new THREE.Group(); well.position.set(pl.x, y, pl.z); g.add(well);
-  add(well, G.cyl, MT.stone, 0, 0.45, 0, 2.2, 0.9, 2.2);
+  const lining = new THREE.CylinderGeometry(1, 1, 0.8, 24, 1, true);
+  const innerWall = tagMat(M(0x363741, { side: THREE.DoubleSide }), CLS.ground);
+  add(well, lining, innerWall, 0, 0.45, 0, 1, 1, 1);
+  const pool = tagMat(M(0x0f3034, { metalness: 0.56, roughness: 0.12 }), CLS.water);
+  add(well, G.cyl, pool, 0, 0.41, 0, 2.01, 0.05, 2.01);
+  const wall = new THREE.InstancedMesh(G.box, MT.stone, 36);
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < 36; i++) {
+    const row = Math.floor(i / 12), a = (i + row * 0.5) * TAU / 12;
+    m.makeRotationY(a).scale(new THREE.Vector3(0.55, 0.277, row === 2 ? 0.37 : 0.29));
+    wall.setMatrixAt(i, m.setPosition(Math.sin(a), 0.21 + row * 0.29, Math.cos(a)));
+    wall.setColorAt(i, new THREE.Color().setScalar(0.61 + 0.35 * Math.sin(i * 3.73)));
+  }
+  well.add(wall);
+  const axle = add(well, G.cyl, MT.woodL, 0, 1.81, 0, 0.15, 2.36, 0.15);
+  axle.rotation.z = Math.PI / 2;
+  post(well, 0.018, 0.83, MT.thatch, 0, 0.98, 0);
+  post(well, 0.21, 0.32, MT.woodL, 0, 0.68, 0);
+  for (const h of [0.71, 0.95]) post(well, 0.22, 0.032, MT.black, 0, h, 0);
+  for (const sx of [-1.05, 1.05]) hangingLantern(well, sx, 1.99, 0.78, 0.55);
   for (const s of [-1, 1]) post(well, 0.08, 2.4, MT.wood, s * 0.9, 0, 0);
   pyr(well, 2.6, 0.9, 2, MT.roof, 0, 2.3, 0);
   addCollider({ x: pl.x, z: pl.z, r: 1.3 });
-  const ring: THREE.Vector3[] = [];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU + 0.2, x = pl.x + Math.cos(a) * 13, z = pl.z + Math.sin(a) * 13;
-    post(g, 0.1, 3.6, MT.wood, x, y, z); addCollider({ x, z, r: 0.2 }); ring.push(new THREE.Vector3(x, y + 3.4, z));
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = ring[i], b = ring[(i + 1) % 8];
-    for (let k = 1; k < 5; k++) { const t = k / 5, s = Math.sin(t * Math.PI) * 0.7; hangingLantern(g, a.x + (b.x - a.x) * t, a.y - s, a.z + (b.z - a.z) * t, 0.42); }
-  }
   addLight({ x: pl.x, y: y + 3, z: pl.z, color: 0xff9040, intensity: 8, distance: 22, decay: 1.3, flicker: 0.4 });
   // houses facing the plaza, keeping the roads clear
   let made = 0;
@@ -669,7 +726,7 @@ function buildToriiPath() {
   });
   for (const im of [pillar, top, beam]) { im.computeBoundingSphere(); im.castShadow = im.receiveShadow = true; scene.add(im); }
   const [sx, sz] = pts[0];
-  for (const s2 of [-1, 1]) { const x = sx + s2 * 3, z = sz - 2; const lg = new THREE.Group(); stoneLantern(lg, x, groundY(x, z), z, x, z, 1.15); shadowTree(lg); scene.add(lg); }
+  for (const s2 of [-1, 1]) { const x = sx + s2 * 3.6, z = sz + 1.45; const lg = new THREE.Group(); stoneLantern(lg, x, groundY(x, z), z, x, z, 1.15); shadowTree(lg); scene.add(lg); }
   // summit shrine with its fox guardians
   const pl = place('inari'), g = new THREE.Group(), y = pl.level!;
   g.position.set(pl.x, y, pl.z);
@@ -740,15 +797,16 @@ function buildCemetery() {
   // a lantern at the end of every other row + a little hall at the back
   for (let row = -4; row <= 4; row += 2) for (const sx of [-1.5, 1.5]) stoneLantern(g, sx, 0, row * 3.2, pl.x + sx, pl.z + row * 3.2, 0.8, row % 4 === 0);
   miniShrine(g, 0, 0, -22, 0, 0.6); solidBox(pl.x, pl.z - 22, 6, 4.2, 0);
-  // jizo statues with red bibs
-  for (let i = 0; i < 7; i++) {
-    const x = -9 + i * 3, z = 17;
+  // Leave the central aisle open between the two groups of jizo.
+  for (const x of [-10, -7, -4, 4, 7, 10]) {
+    const z = 17;
     add(g, G.cyl, MT.stone, x, 0.4, z, 0.6, 0.8, 0.6); add(g, G.sphere, MT.stone, x, 1.0, z, 0.45, 0.45, 0.45);
     add(g, G.cyl, MT.red, x, 0.7, z + 0.05, 0.66, 0.2, 0.6);
     addCollider({ x: pl.x + x, z: pl.z + z, r: 0.4 });
   }
-  const court = new THREE.Mesh(new THREE.PlaneGeometry(4, 50), MT.gravel); court.rotation.x = -Math.PI / 2; court.position.y = 0.03; g.add(court);
-  FOOTPRINTS.rects.push([pl.x, pl.z, 4, 50, 0]);
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(4, 44), tagMat(surfaceMaterial(M(0x646574), 'wornPaving'), CLS.ground)); court.rotation.x = -Math.PI / 2;
+  court.position.set(0, 0.03, 0.5); g.add(court);
+  FOOTPRINTS.rects.push([pl.x, pl.z + 0.5, 4, 44, 0]);
   site(g, pl.x, pl.z, 35);
 }
 

@@ -56,6 +56,24 @@ export const DIRT = /* glsl */`
   diffuseColor.rgb = mix(mix(earth, chips, gravel * (0.63 + shoulder * 0.24)), vec3(0.047, 0.061, 0.023), moss * 0.77);
   relief = 0.22 * grit * (1.0 - rut * 0.6) + gravel * 0.38 + 0.16 * stain - rut * 0.21;
   #ifdef WORN_TRACK
+    // Staggered courses follow the curve. Out in the country only small islands
+    // of the original paving rise above the mud, with loose chips at the sides.
+    vec2 course = vec2(across * 4.0, vMapUv.y * 6.0) + (stones.rg - 0.5) * vec2(0.16, 0.12);
+    float row = floor(course.y);
+    course.x *= 0.81 + 0.45 * cellVariation(vec2(row, 8.0));
+    course.x += mod(row, 2.0) * 0.5 + cellVariation(vec2(row, -6.0)) * 0.35;
+    float block = cellVariation(floor(course));
+    float joint = stoneJoint(course, 0.14 + 0.17 * block);
+    float face = 1.0 - smoothstep(-0.042, 0.012 + min(0.1, fwidth(joint)), joint);
+    float edgeLoss = smoothstep(0.18, 0.42, abs(across) + 0.12 * (weather.g - 0.5));
+    float buried = 0.54 * weather.r + 0.20 * stain + 0.26 * block + 0.37 * edgeLoss;
+    float exposed = smoothstep(0.08, 0.29, vPaving - buried + 0.22);
+    float laidStone = exposed * face;
+    vec3 slate = mix(vec3(0.084, 0.079, 0.071), vec3(0.207, 0.209, 0.194), block);
+    slate *= 0.67 + 0.60 * mineral + 0.14 * weather.g - 0.20 * damp;
+    diffuseColor.rgb *= 1.13 - exposed * 0.68 - rut * 0.23;
+    diffuseColor.rgb = mix(diffuseColor.rgb, slate, laidStone);
+    relief = mix(relief, 0.45 * face + 0.13 * mineral, exposed);
     vec3 bank = texture2D(uSurfaceTile, ground * 0.34 + vec2(0.31, 0.62)).rgb;
     vec3 soil = mix(vec3(0.019, 0.013, 0.007), vec3(0.049, 0.036, 0.017), smoothstep(0.25, 0.77, bank.r));
     soil *= 0.76 + 0.51 * smoothstep(0.28, 0.77, bank.g);

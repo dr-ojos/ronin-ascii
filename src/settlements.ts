@@ -27,7 +27,8 @@ const MAT = {
   wisp: tagMat(M(0x9ff0ff, { emissive: 0x6fd8ff, emissiveIntensity: 2.2 }), CLS.light),
   noren: [0x1c2a4a, 0x7a1c16, 0x2e4a2a, 0xd8d0b8].map(c => tagMat(surfaceMaterial(M(c, { roughness: 1, side: THREE.DoubleSide }), 'cloth'), CLS.wood)),
   awning: [0xb3261e, 0xe8e0cc, 0x3a5a8a, 0xc08a2a].map(c => tagMat(surfaceMaterial(M(c, { roughness: 1, side: THREE.DoubleSide }), 'cloth'), CLS.wood)),
-  crate: tagMat(M(0x7a5a3a, { roughness: 1 }), CLS.wood)
+  crate: tagMat(surfaceMaterial(M(0x7a5a3a, { roughness: 1 }), 'boards'), CLS.wood),
+  produce: [0xd95614, 0x7e9c33, 0xb02923].map(c => tagMat(M(c, { roughness: 0.64 }), CLS.foliage))
 };
 /** gable roof: triangular prism, base 1 x 1 at y = 0, apex at y = 1, ridge along local z */
 const PRISM = (() => {
@@ -126,12 +127,34 @@ function cottage(p: Obj, x: number, y: number, z: number, ry: number, w: number,
   if (R() < 0.4) { const b = add(g, G.cyl, MT.woodL, w / 2 + 0.8, 0.6, d / 2 - 0.4, 0.7, 0.8, 0.7); void b; }
   solidBox(wx, wz, w + 0.6, d + 0.6, ry);
 }
-function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number) {
+function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number, cloth?: THREE.Material) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
   for (const sx of [-1.3, 1.3]) for (const sz of [-0.9, 0.9]) post(g, 0.06, 2.2, MT.woodL, sx, 0, sz);
   box(g, 2.8, 0.12, 1.9, MT.woodL, 0, 0.85, 0);
-  const aw = add(g, G.plane, pick(MAT.awning), 0, 2.3, 0.2, 3.2, 2.4, 1); aw.rotation.x = -Math.PI / 2 + 0.3;
-  for (let i = 0; i < 4; i++) box(g, rnd(0.35, 0.6), rnd(0.25, 0.45), rnd(0.35, 0.5), R() < 0.5 ? MAT.crate : MT.woodL, rnd(-1, 1), 0.97, rnd(-0.6, 0.6));
+  const canvas = cloth ?? pick(MAT.awning);
+  const aw = add(g, G.plane, canvas, 0, 2.3, 0.2, 3.2, 2.4, 1); aw.rotation.x = -Math.PI / 2 + 0.3;
+  box(g, 3.25, 0.09, 0.10, MT.wood, 0, 1.92, 1.31);
+  for (let k = -2; k <= 2; k++) {
+    add(g, G.plane, canvas, k * 0.62, 1.75, 1.34, 0.59, 0.38, 1);
+    add(g, G.plane, MT.cloth, k * 0.62, 1.61, 1.35, 0.59, 0.039, 1);
+  }
+  hangingLantern(g, -1.34, 1.52, 1.35, 0.46);
+  if (cloth === undefined) {
+    for (let i = 0; i < 4; i++) box(g, rnd(0.35, 0.6), rnd(0.25, 0.45), rnd(0.35, 0.5), R() < 0.5 ? MAT.crate : MT.woodL, rnd(-1, 1), 0.97, rnd(-0.6, 0.6));
+  } else {
+    // Three trays with a raised lip and a row of stacked goods behind them.
+    for (let i = 0; i < 3; i++) {
+      const u = (i - 1) * 0.82;
+      box(g, 0.76, 0.15, 0.7, MAT.crate, u, 0.97, 0.43);
+      box(g, 0.79, 0.09, 0.05, MT.woodL, u, 1.08, 0.77);
+      box(g, 0.68, 0.36 + 0.12 * (i % 2), 0.54, MT.woodL, u, 0.97, -0.48);
+      const fruit = MAT.produce[(i + Math.round(Math.abs(wx))) % 3];
+      for (let f = 0; f < 6; f++) {
+        add(g, G.sphere, fruit, u + (f % 3 - 1) * 0.22, 1.18, 0.3 + Math.floor(f / 3) * 0.24, 0.21, 0.2, 0.21);
+      }
+    }
+  }
+  for (const h of [0.1, 0.66]) add(g, G.cyl, MT.black, 1.8, h, 0.6, 0.63, 0.06, 0.63);
   add(g, G.cyl, MAT.crate, 1.8, 0.4, 0.6, 0.6, 0.8, 0.6);
   addCollider({ x: wx, z: wz, r: 1.6 });
 }
@@ -401,4 +424,12 @@ function buildRuins() {
 export function buildSettlements() {
   buildTown();
   buildRuins();
+  // Kiri's traders occupy the sides of the plaza. Leave the three approaches
+  // and a broad ring around the well clear for passing through and fighting.
+  const kiri = place('aldea'), market = new THREE.Group();
+  for (const [i, angle] of [1.43, 1.86, 3.1, 3.87, 4.29, 5.06, 5.49].entries()) {
+    const x = kiri.x + Math.cos(angle) * 9.9, z = kiri.z + Math.sin(angle) * 9.9;
+    marketStall(market, x, kiri.level! + 0.06, z, Math.atan2(kiri.x - x, kiri.z - z), x, z, MAT.awning[i % 4]);
+  }
+  site(bake(market), kiri.x, kiri.z, 14);
 }

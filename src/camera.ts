@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { camera } from './renderer';
 import { kuroCourtyardFraming } from './kuro-castle';
-import { updateKuroGatehouseView } from './structures';
+import { updateKuroGatehouseView, updatePavilionView } from './structures';
 import { bufSize, cellMat } from './ascii';
 import { nearBlockers, moonDir, keyLight } from './world';
 import { formKey } from './manga-art';
@@ -99,6 +99,7 @@ export function updateCamera(dt: number) {
   if (cine?.roll) camera.rotateZ(cine.roll);   // a slight Dutch angle while a technique or boss reveal plays
   if (!state.photo && !dress) applyCameraFeel(camera, trauma);
   updateKuroGatehouseView(camera.position, camTarget);
+  updatePavilionView(camera.position, camTarget);
 }
 
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();

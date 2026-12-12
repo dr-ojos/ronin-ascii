@@ -121,17 +121,38 @@ export function buildTerrainMesh() {
   return mesh;
 }
 
-/** far mountain silhouettes on the horizon: a ring that travels with the camera (like the moon) */
+/** Three ridges in one draw, fading into the same mist as the distant trees. */
 export function buildSkyline() {
-  const N = 220, R = 238, pos: number[] = [], idx: number[] = [];
-  for (let i = 0; i <= N; i++) {
-    const a = (i / N) * Math.PI * 2, h = 14 + fbm(Math.cos(a) * 3 + 9, Math.sin(a) * 3, 4) * 44 + Math.pow(fbm(Math.cos(a) * 9, Math.sin(a) * 9, 2), 3) * 30;
-    pos.push(Math.cos(a) * R, -40, Math.sin(a) * R, Math.cos(a) * R, h, Math.sin(a) * R);
-    if (i < N) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+  const n = 420, pos: number[] = [], haze: number[] = [], idx: number[] = [];
+  for (let layer = 0; layer < 3; layer++) {
+    const radius = 236 - 28 * layer;
+    for (let i = 0; i <= n; i++) {
+      const a = i * Math.PI * 2 / n, x = Math.cos(a), z = Math.sin(a);
+      const ridge = fbm(x * 5 + 11 * layer, z * 5 - 17 * layer, 5);
+      const crags = fbm(x * 23, z * 23 + 7 * layer, 3);
+      const h = (0.052 + ridge * ridge * 0.31 + crags * 0.062) * (1 - layer * 0.29);
+      const k = pos.length / 3;
+      for (const height of [-0.25, 0, h * 0.48, h]) {
+        pos.push(x * radius, height * radius, z * radius);
+        const relief = THREE.MathUtils.smoothstep(height, 0.005, 0.072) * (0.70 + 0.30 * crags);
+        haze.push(1 - (0.22 + 0.24 * layer) * relief);
+      }
+      if (i < n) for (let j = k; j < k + 3; j++) idx.push(j, j + 4, j + 1, j + 1, j + 4, j + 5);
+    }
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const mat = new THREE.MeshBasicMaterial({ color: 0x141b33, fog: false, side: THREE.DoubleSide });
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aHaze', new THREE.Float32BufferAttribute(haze, 1));
+  geo.setIndex(idx);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x141b33, depthWrite: false, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = 'attribute float aHaze; varying float vHaze;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vHaze = aHaze;');
+    sh.fragmentShader = 'varying float vHaze;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `
+      #ifdef USE_FOG
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, vHaze);
+      #endif`);
+  };
   const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = -1;
   return m;
 }

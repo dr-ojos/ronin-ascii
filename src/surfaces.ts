@@ -1,5 +1,6 @@
 // Materials and rounded geometry for the direct 3D view.
 import * as THREE from 'three';
+import { MEADOW_PALETTE, meadowMap } from './landscape';
 import { seeded } from './map';
 import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
 
@@ -247,6 +248,7 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
     : style === 'wornPaving' ? 'varying float vPavingCentre;\n' : '';
   mat.onBeforeCompile = (sh, renderer) => {
     compile.call(mat, sh, renderer);
+    if (style === 'terrain') sh.uniforms.uMeadow = meadowMap;
     sh.uniforms.uDetailedSurfaces = detailedSurfaces;
     sh.uniforms.uSurfaceTile = { value: texture ??= surfaceTexture() };
     sh.uniforms.uSunDir = sunsetSunDir;
@@ -281,6 +283,7 @@ ${style === 'bark' ? 'attribute float aBarkHeight;\n' : ''}` + sh.vertexShader
 ${smoothVarying}${finishVarying}
 uniform float uDetailedSurfaces;
 uniform sampler2D uSurfaceTile;
+${style === 'terrain' ? MEADOW_PALETTE : ''}
 uniform vec3 uSunDir;
 ${photos ? 'uniform sampler2D uGroundColor; uniform sampler2D uGroundDetail; uniform float uGroundReady;' : ''}
 
@@ -325,7 +328,7 @@ ${ascii ? ASCII_HELPERS : ''}
       ${style === 'boulder' ? `float moss = smoothstep(0.44, 0.92, worldNormal.y * 0.76 + stain * 0.50);
         diffuseColor.rgb = mix(vec3(0.108, 0.115, 0.132), vec3(0.042, 0.084, 0.029), moss);` : ''}
       ${finish.color ? `diffuseColor.rgb *= ${finish.color};` : ''}
-      ${style === 'terrain' ? `vec3 turf = mix(vec3(0.010, 0.072, 0.022), vec3(0.028, 0.145, 0.038), stain);
+      ${style === 'terrain' ? `vec3 turf = meadowAt(vSurfacePosition.xz).rgb * (0.36 + 0.44 * stain);
         turf = mix(turf, vec3(0.016, 0.062, 0.020), smoothstep(0.55, 0.92, 1.0 - grit) * 0.30);
         diffuseColor.rgb = mix(turf * (0.78 + 0.44 * grit), diffuseColor.rgb, smoothstep(0.1, 0.75, vRock));` : ''}
       ${style === 'boards' ? `float joint = abs(fract(board + 0.5) - 0.5);
@@ -338,9 +341,9 @@ ${ascii ? ASCII_HELPERS : ''}
       vec2 groundDetail = texture2D(uGroundDetail, groundUv).rg;
       float photoWeight = uGroundReady * smoothstep(0.35, 0.8, worldNormal.y);
       ${style === 'terrain' ? `photoWeight *= 1.0 - smoothstep(0.1, 0.75, vRock);
-      groundColor = mix(groundColor * vec3(0.55, 0.75, 0.40), diffuseColor.rgb, 0.45);`
+      groundColor = mix(groundColor * vec3(0.52, 0.69, 0.49), diffuseColor.rgb, 0.67);`
         : style === 'pavers' ? 'groundColor *= 0.84 + 0.24 * stain;'
-        : 'photoWeight *= 0.38;'}
+        : style === 'track' ? 'photoWeight *= 0.27 * (1.0 - laidStone);' : 'photoWeight *= 0.38;'}
       diffuseColor.rgb = mix(diffuseColor.rgb, groundColor, photoWeight);
       relief = mix(relief, groundDetail.r, photoWeight);
       roughnessFactor = mix(roughnessFactor, groundDetail.g, photoWeight);` : ''}

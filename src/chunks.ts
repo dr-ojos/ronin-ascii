@@ -6,7 +6,7 @@ import { scene } from './renderer';
 import { createKit, POND, rng, type Kit, type KitMesh } from './nature';
 import { removeSurfaceVariant } from './surfaces';
 import { addCollider, removeColliders, isFree } from './physics';
-import { biomeAt, treeBlocked, groundAt, seeded, rockZone, hillsAt, WORLD_R, HALF } from './map';
+import { ROADS, PAVILION, place, biomeAt, treeBlocked, groundAt, seeded, rockZone, hillsAt, WORLD_R, HALF } from './map';
 
 const CH = 48, LOAD = 120, UNLOAD = 170, DRAW = 115, CLEARING = 56;
 interface Chunk { i: number; j: number; cx: number; cz: number; group: THREE.Group; meshes: KitMesh[]; owner: object }
@@ -40,6 +40,44 @@ function growLowShrubs(kit: Kit, i: number, j: number, abundance: number) {
       if (Math.abs(x) < 2.6 && z > -17 && z < 8 || Math.abs(x) < 13 && z > -32 && z < -14) continue;
       if (Math.hypot(x - POND.x, z - POND.z) < POND.r * 1.15 + 1 || !isFree(x, z, spread * 0.65)) continue;
       kit.lowShrub(x, z, spread, height, turn, shade.clone().lerp(sun, tint));
+    }
+  }
+}
+
+// Sample each road once and bucket the planting sites alongside the forest.
+const verges = new Map<number, [number, number, number, number][]>();
+for (const { pts, width } of ROADS) {
+  if (width < 3) continue;
+  for (let i = 1; i < pts.length - 1; i += 2) {
+    const [x, z] = pts[i], [nx, nz] = pts[i + 1];
+    const k = ckey(Math.floor(x / CH), Math.floor(z / CH));
+    if (!verges.has(k)) verges.set(k, []);
+    verges.get(k)!.push([x, z, Math.atan2(nz - z, nx - x), width / 2]);
+  }
+}
+const cherry = place('cerezos'), bamboo = place('bambu'), kiri = place('aldea');
+function plantVerge(kit: Kit, i: number, j: number) {
+  for (const [x, z, angle, half] of verges.get(ckey(i, j)) ?? []) {
+    const [road, water, built] = groundAt(x, z);
+    if (!road || water || built || Math.hypot(x, z - 9) < 5) continue;
+    const sakura = Math.hypot(x - cherry.x, z - cherry.z) < cherry.r;
+    const grove = Math.hypot(x - bamboo.x, z - bamboo.z) < bamboo.r;
+    const lake = Math.hypot(x - PAVILION.x, z - PAVILION.z) < 65;
+    const village = Math.hypot(x - kiri.x, z - kiri.z) < 60;
+    const s = rng.f() < 0.5 ? -1 : 1, dx = -Math.sin(angle) * s, dz = Math.cos(angle) * s;
+    if (sakura || grove || Math.hypot(x, z) < 52) {
+      kit.drift(x + dx, z + dz, grove ? 0xcbac51 : 0xffb4ce, sakura ? 105 : 35);
+    }
+    const d = half + 0.63, px = x + dx * d, pz = z + dz * d;
+    if (Math.max(...groundAt(px, pz)) > 80) continue;
+    if (rng.f() < 0.62) {
+      const tint = lake ? 0x7863fa : village ? 0xfc4124 : sakura ? 0xeb437f : grove ? 0xc8efff : 0xffbc33;
+      kit.flowerBank(px, pz, tint, lake || village || sakura ? 35 : 16, 1.04);
+    }
+    for (let k = 0; k < 4; k++) {
+      const offset = (rng.f() - 0.5) * 2.5, r = half + rng.f() * 0.35 - 0.23;
+      const ax = x + dx * r + dz * offset, az = z + dz * r - dx * offset;
+      if (Math.max(...groundAt(ax, az)) < 150) kit.rock(ax, az, 0.12 + rng.f() * 0.29, false, { sy: 0.41, y: 0 });
     }
   }
 }
@@ -110,6 +148,7 @@ function buildChunk(i: number, j: number): Chunk {
     kit.wildflower(x, z);
   }
   growLowShrubs(kit, i, j, mid.bush);
+  plantVerge(kit, i, j);
   const group = new THREE.Group(), meshes = kit.build();
   for (const m of meshes) group.add(m.mesh);
   scene.add(group);
