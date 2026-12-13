@@ -1,0 +1,25 @@
+{
+  "label": "jefe-kuroganeVacio-despues",
+  "quality": "alta",
+  "dpr": 2,
+  "frames": 652,
+  "frameMs": {
+    "median": 18.4,
+    "p95": 19
+  },
+  "cpuMs": {
+    "median": 18.1,
+    "p95": 18.8
+  },
+  "calls": {
+    "median": 655,
+    "max": 665
+  },
+  "triangles": {
+    "median": 3687936,
+    "max": 3799796
+  },
+  "textures": 62,
+  "geometries": 585,
+  "programs": 139
+}

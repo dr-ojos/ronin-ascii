@@ -9,7 +9,7 @@
 //   await c.perf(30, 'base-alta');                                  // per-frame renderer.info + timings
 import * as THREE from 'three';
 import { devHooks } from './dev-hooks';
-import { renderer, camera } from './renderer';
+import { renderer, camera, scene as world } from './renderer';
 import { player, state, keys } from './state';
 import { sam } from './avatar';
 import { dressUp } from './outfit';
@@ -51,9 +51,9 @@ interface SceneOpts {
   kuro?: boolean;
   /** fixed steps to settle (default 60): more after a long jump, while the terrain streams in */
   settle?: number;
-  /** a boss 4.5 m beyond the ronin, facing him (and so the camera); `bossFace` swings the camera round by that
-   *  many radians; the ronin's meshes are hidden */
-  boss?: EnemyKind; bossFace?: number;
+  /** a boss 4.5 m beyond the (hidden) ronin, facing him; the camera frames the boss whole from `bossFace`
+   *  radians round its front (0 = straight on), at `bossZoom` × the distance that fits it */
+  boss?: EnemyKind; bossFace?: number; bossZoom?: number; bossLift?: number;
 }
 
 // Camera as the plan fixes it: game view (distance 21, tilt 0.92, turn 0) and the close portrait
@@ -129,24 +129,40 @@ function clearEnemies() {
   pinned.clear();
 }
 
+// The game camera aims 1.5 m up the ronin; a colossal boss needs its own framing. The frame's view is replaced
+// just before the scene draws (dev only): around the boss, at the height and distance that fit it whole.
+let bossCam: { en: Enemy; face: number; zoom: number; lift: number; lo: number; h: number } | null = null;
+const _bc = new THREE.Vector3();
+world.onBeforeRender = (_r, _s, cam) => {
+  if (!bossCam || cam !== camera) return;
+  const { en, face, zoom, lift, lo, h } = bossCam, g = en.g;
+  const yaw = g.rotation.y + face, half = THREE.MathUtils.degToRad(camera.fov / 2);
+  const d = zoom * (h * 0.6) / Math.tan(half), y = lo + h * lift;
+  _bc.set(g.position.x + Math.sin(yaw) * d, y + h * 0.06, g.position.z + Math.cos(yaw) * d);
+  camera.position.copy(_bc);
+  camera.lookAt(g.position.x, y, g.position.z);
+  camera.updateMatrixWorld();
+};
 const roninHidden: THREE.Object3D[] = [];
 function hideRonin(on: boolean) {
   for (const o of roninHidden.splice(0)) o.visible = true;
   if (on) sam.root.traverse(o => { if ((o as THREE.Mesh).isMesh && o.visible) { o.visible = false; roninHidden.push(o); } });
 }
 
-const testCamp = (x: number, z: number, kind: EnemyKind): Camp => ({
-  x, z, r: 8, leash: 40, size: 1, kinds: [kind], roster: [kind], tier: 0, active: true, clearedAt: -1, temp: true
+const testCamp = (x: number, z: number, kind: EnemyKind, leash = 40): Camp => ({
+  x, z, r: 8, leash, size: 1, kinds: [kind], roster: [kind], tier: 0, active: true, clearedAt: -1, temp: true
 });
 
 /** one oni (or any kind) standing still at distance `dist` in front of the ronin, facing him */
-function placeOni(kind: EnemyKind, dist: number, faceOff = 0) {
+function placeOni(kind: EnemyKind, dist: number, faceOff = 0, calm = false) {
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   const x = player.pos.x + fx * dist, z = player.pos.z + fz * dist;
-  spawnEnemy(testCamp(x, z, kind), kind, x, z);
+  // calm: a camp with no leash never notices the ronin, and a long rest keeps it from wandering off
+  spawnEnemy(testCamp(x, z, kind, calm ? 0 : 40), kind, x, z);
   const en = enemies[enemies.length - 1];
   en.g.rotation.y = Math.atan2(player.pos.x - x, player.pos.z - z) + faceOff;
   en.hp = en.maxHp = 1e6;
+  if (calm) { en.state = 'idle'; en.t = 1e9; }
   pinned.add(en);
   return en;
 }
@@ -175,12 +191,25 @@ async function scene(o: SceneOpts = {}) {
   state.viewMode = o.mode ?? '3d'; state.asciiOn = state.viewMode === 'ascii';
   dispatchEvent(new Event('resize'));   // main.ts resizes the ASCII buffers for the new mode
   if (o.oni) placeOni(o.oni === true ? 'oni' : o.oni, o.oniDist ?? 2.4, o.oniFace ?? 0);
-  if (o.boss) { placeOni(o.boss, 4.5); state.yaw += o.bossFace ?? 0; }
+  bossCam = null;
+  if (o.boss) {
+    const en = placeOni(o.boss, 4.5, 0, true);
+    bossCam = { en, face: o.bossFace ?? 0, zoom: o.bossZoom ?? 1, lift: o.bossLift ?? 0.5, lo: en.g.position.y, h: 1.85 * en.scale };
+  }
   hideRonin(!!o.boss);
   hud(o.hud ?? false);
   snapCamera();
   // let the cloth, the camera and the mocap settle at rest for one second of game time
   await step(o.settle ?? 60);
+  // the boss as it stands, crown, banners and weapon included (its ground ring is not part of it)
+  if (bossCam) {
+    const ring = bossCam.en.ring, was = ring.visible;
+    ring.visible = false;
+    const box = new THREE.Box3().setFromObject(bossCam.en.g, true);
+    ring.visible = was;
+    bossCam.lo = Math.max(bossCam.en.g.position.y, box.min.y); bossCam.h = box.max.y - bossCam.lo;
+    await step(1);
+  }
   // camps near the spot spawn their own while the terrain streams in: only the test oni stays
   const strays = enemies.filter(en => !pinned.has(en));
   if (strays.length) {
@@ -258,6 +287,59 @@ const debug = () => ({
   menu: state.menu, dead: state.dead, playing: state.playing, mode: state.viewMode, hidden: document.hidden
 });
 
+/** a boss wakes and attacks the (hidden) ronin: frames from the wind-up through the strike and the recovery,
+ *  every `every` fixed steps, under docs/arte/capturas/<label>/ataque-<kind>-NN.png */
+async function bossAttack(label: string, kind: EnemyKind, every = 3, max = 240, face = 1.1) {
+  await scene({ view: 'boss', boss: kind, bossFace: face });
+  const en = bossCam!.en;
+  en.camp.leash = 40; en.state = 'chase'; en.t = 0;
+  let n = 0, seen = 0, after = 0;
+  for (let f = 0; f < max; f++) {
+    await step(1);
+    const st = en.state as string, busy = st === 'windup' || st === 'strike' || en.strikeT > 0;
+    if (busy) seen++;
+    else if (seen) after++;
+    if (seen && f % every === 0) await shot(`${label}/ataque-${kind}-${String(n++).padStart(2, '0')}`);
+    if (after > 18) break;
+  }
+  return { frames: n, state: en.state };
+}
+
+/** how smoothly a boss moves in a fight: `seconds` of fixed 60 Hz steps against the (hidden, unkillable) ronin,
+ *  recording the chest's orientation and the weapon hand's position. Lower acceleration peaks and jerk = smoother. */
+async function bossMotion(kind: EnemyKind, seconds = 20, label = 'mov') {
+  await scene({ view: 'boss', boss: kind });
+  const en = bossCam!.en;
+  en.camp.leash = 40; en.state = 'chase'; en.t = 0;
+  let chest: THREE.Object3D | undefined, hand: THREE.Object3D | undefined;
+  en.g.traverse(o => {
+    if ((o as THREE.Bone).isBone && /Spine2$/.test(o.name)) chest = o;
+    if ((o as THREE.Bone).isBone && /RightHand$/.test(o.name)) hand = o;
+  });
+  const qs: THREE.Quaternion[] = [], ps: THREE.Vector3[] = [], sc = en.scale;
+  for (let f = 0; f < seconds * 60; f++) {
+    player.hp = player.maxHp;
+    await step(1);
+    qs.push(chest!.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -en.g.rotation.y, 0))));
+    ps.push(hand!.getWorldPosition(new THREE.Vector3()).sub(en.g.position).divideScalar(sc));
+  }
+  const H = 60, inv = new THREE.Quaternion();
+  // angular velocity of the chest relative to the root (rad/s), then its acceleration and jerk
+  const w = qs.slice(1).map((q, i) => {
+    const d = q.clone().multiply(inv.copy(qs[i]).invert());
+    if (d.w < 0) { d.x = -d.x; d.y = -d.y; d.z = -d.z; d.w = -d.w; }
+    const ang = 2 * Math.acos(Math.min(1, d.w)), s = Math.sqrt(1 - d.w * d.w) || 1;
+    return new THREE.Vector3(d.x / s, d.y / s, d.z / s).multiplyScalar(ang * H);
+  });
+  const dif = (a: THREE.Vector3[]) => a.slice(1).map((v, i) => v.clone().sub(a[i]).multiplyScalar(H));
+  const wa = dif(w), wj = dif(wa);
+  const hv = dif(ps), ha = dif(hv), hj = dif(ha);
+  const st = (a: THREE.Vector3[]) => { const m = a.map(v => v.length()); return { median: +pct(m, 0.5).toFixed(1), p95: +pct(m, 0.95).toFixed(1), p99: +pct(m, 0.99).toFixed(1) }; };
+  const res = { kind, seconds, chestAcc: st(wa), chestJerk: st(wj), handAcc: st(ha), handJerk: st(hj) };
+  void fetch('/__capture?name=' + encodeURIComponent(`${label}/mov-${kind}.json`), { method: 'POST', body: JSON.stringify(res, null, 2) });
+  return res;
+}
+
 /** a light cut from rest, captured every `every` fixed steps: the hit (oni in reach) or the miss (out of reach) */
 async function strike(prefix: string, oniDist: number, every = 3, steps = 30, heavy = false, view: View = 'pair', turn = Math.PI / 2) {
   await scene({ view, oni: true, oniDist });
@@ -284,13 +366,15 @@ const BOSSES: EnemyKind[] = ['gashadokuro', 'susanooTempestad', 'amaterasuCeniza
 async function bosses(label: string, kinds: readonly EnemyKind[] = BOSSES) {
   for (const k of kinds) {
     const p = (n: string) => `${label}/jefe-${k}${n}`;
-    await scene({ view: 'boss', boss: k });
-    await shot(p('-frente')); await shot(p('-frente-gris'), true);
-    silhouette(); await step(1); await shot(p('-silueta')); unsilhouette();
     await scene({ view: 'boss', boss: k, bossFace: 0.6 });
-    await shot(p(''));
-    await scene({ view: 'boss', boss: k, bossFace: Math.PI - 0.5 });
+    await shot(p('')); await shot(p('-gris'), true);
+    await scene({ view: 'boss', boss: k });
+    await shot(p('-frente'));
+    silhouette(); await step(1); await shot(p('-silueta')); unsilhouette();
+    await scene({ view: 'boss', boss: k, bossFace: Math.PI - 0.6 });
     await shot(p('-espalda'));
+    await scene({ view: 'boss', boss: k, bossFace: 0.45, bossZoom: 0.36, bossLift: 0.74 });
+    await shot(p('-cabeza'));
     await scene({ view: 'game', oni: k, oniDist: 6 });
     await shot(p('-juego'));
   }
@@ -360,5 +444,5 @@ async function suite(label: string, armor = 'kimono', parts: readonly string[] =
 }
 
 Object.assign((window as unknown as { __ronin: object }).__ronin, {
-  cap: { keys, postureFX, debug, scene, shot, step, freeze, press, attack, strike, suite, bosses, BOSSES, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
+  cap: { keys, postureFX, debug, scene, shot, step, freeze, press, attack, strike, suite, bosses, bossAttack, bossMotion, BOSSES, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
 });

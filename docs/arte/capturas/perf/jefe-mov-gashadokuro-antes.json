@@ -1,0 +1,24 @@
+{
+  "kind": "gashadokuro",
+  "seconds": 30,
+  "chestAcc": {
+    "median": 6.1,
+    "p95": 254.2,
+    "p99": 929.8
+  },
+  "chestJerk": {
+    "median": 99.4,
+    "p95": 8664.7,
+    "p99": 73603.4
+  },
+  "handAcc": {
+    "median": 4.5,
+    "p95": 168,
+    "p99": 820.7
+  },
+  "handJerk": {
+    "median": 119.9,
+    "p95": 10329.3,
+    "p99": 40470.5
+  }
+}

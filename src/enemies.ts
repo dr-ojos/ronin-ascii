@@ -386,7 +386,7 @@ function glow(en: Enemy) {
   const colossal = !def.beast && !!def.look.colossal;
   if (e) en.aura = addLight({
     x: en.g.position.x, y: en.g.position.y + 2 * en.scale, z: en.g.position.z,
-    color: e.aura, intensity: colossal ? 4.8 : 2.6, distance: colossal ? 18 : 9, decay: 1.4, flicker: 0.6, owner: en
+    color: e.aura, intensity: colossal ? 3.4 : 2.6, distance: colossal ? 18 : 9, decay: 1.4, flicker: 0.6, owner: en
   });
 }
 /** take an oni out of the world (killed, or its camp left behind) */

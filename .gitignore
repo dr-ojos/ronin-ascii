@@ -11,3 +11,5 @@ tools/ual-source/*_Standard.glb
 # capturas en bruto del banco de arte (se regeneran con tools/capture-suite.sh; las hojas de comparativas/ sí se guardan)
 docs/arte/capturas/antes/*.png
 docs/arte/capturas/despues/*.png
+docs/arte/capturas/jefes-antes/*.png
+docs/arte/capturas/jefes-despues/*.png

@@ -20,6 +20,10 @@ export interface ClothOpts {
   drape?: number;               // how strongly it returns to its drape (standing still)
   drapeMoving?: number;         // ... while moving
   drag?: number;
+  /** a breeze that keeps the sheet alive at rest (gusts in world space, stronger towards the hem); 0 = none */
+  flutter?: number;
+  /** the sheet never rises above the line it hangs from (a cloak streams back in a charge, it does not flip over) */
+  ceiling?: boolean;
 }
 
 const _d = new THREE.Vector3(), _v = new THREE.Vector3(), _a = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -35,9 +39,10 @@ export class HangingCloth {
   private readonly lenV: number[] = [];           // vertical segment rest length per row (parent units)
   private readonly lenH: number[] = [];           // horizontal neighbour rest length per row
   private init = false;
+  private t = 0;
 
   constructor(opts: ClothOpts) {
-    this.o = { gravity: 8, drape: 9, drapeMoving: 3.5, drag: 2.4, ...opts };
+    this.o = { gravity: 8, drape: 9, drapeMoving: 3.5, drag: 2.4, flutter: 0, ceiling: false, ...opts };
     const { cols, rows, closed } = this.o;
     this.n = cols;
     const W = cols + (closed ? 1 : 0);              // a closed tube repeats its first column for the UV seam
@@ -92,6 +97,7 @@ export class HangingCloth {
       this.restL.forEach((v, i) => { this.p[i].copy(v).applyMatrix4(mw); this.q[i].copy(this.p[i]); });
     }
     const h = Math.min(dt, 1 / 30), steps = Math.max(1, Math.ceil(h * 120)), sub = h / steps;
+    this.t += h;
     if (h > 1e-5) {
       const pull = THREE.MathUtils.lerp(this.o.drape, this.o.drapeMoving, moving);
       for (let s = 0; s < steps; s++) {
@@ -101,7 +107,14 @@ export class HangingCloth {
           _d.subVectors(p, q); q.copy(p);
           _a.set(0, -this.o.gravity * k, 0).addScaledVector(_d, -this.o.drag / sub);
           _a.addScaledVector(_r.copy(this.restL[id]).applyMatrix4(mw).sub(p), pull * (0.5 + 0.5 * j / rows));
+          if (this.o.flutter > 0) {
+            // two slow gusts and a quick ripple travelling down and across the sheet
+            const t = this.t, f = this.o.flutter * k * (j / rows);
+            _a.x += f * (Math.sin(t * 1.3 + i * 0.7 + j * 0.45) * 0.7 + Math.sin(t * 3.7 + j * 0.9 - i * 0.4) * 0.3);
+            _a.z += f * (Math.sin(t * 1.7 + i * 0.5 - j * 0.6 + 1.3) * 0.7 + Math.sin(t * 4.3 + j * 1.1) * 0.3);
+          }
           p.addScaledVector(_d, 0.995).addScaledVector(_a, sub * sub);
+          if (this.o.ceiling) { const top = this.p[i].y - 0.02 * k * j; if (p.y > top) p.y = top; }
         }
         for (let pass = 0; pass < 4; pass++) {
           for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) this.link(i, j, i, j + 1, this.lenV[j] * k);

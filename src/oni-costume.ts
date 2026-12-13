@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { grp, mesh, openCyl } from './samurai';
 import { weather } from './weathering';
+import { bossBackRing, bossCrown, bossPalette, bossTorso, type BossKit } from './boss-art';
+import { glyphHalo, type HaloOptions } from './boss-fx';
 
 export interface OniLook {
   big: boolean;
@@ -129,6 +131,45 @@ const brass = weather(new THREE.MeshPhysicalMaterial({ color: 0xc9a258, metalnes
 const cord = weather(new THREE.MeshStandardMaterial({ color: 0x9b8768, roughness: 0.92, bumpMap: brocadeBump, bumpScale: 0.006 }), 'cloth', { scale: 24 });
 const recess = weather(new THREE.MeshPhysicalMaterial({ color: 0x110e12, roughness: 1, metalness: 0.22, clearcoat: 0.22, clearcoatRoughness: 0.4, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.005 }), 'lacquer', { wear: 0.1, under: 0x5a2418 });
 const stud = new THREE.SphereGeometry(0.009, 6, 4);
+
+// The colossal bosses (boss-art.ts) wear their own palette: dark iron and lacquer, aged accent metal, heavy cloth.
+// Every other oni keeps the shared materials above.
+type Kit = BossKit & { iron: THREE.Material; brass: THREE.Material; recess: THREE.Material; lames: THREE.Material; mask: THREE.MeshPhysicalMaterial };
+const kits = new Map<string, Kit>();
+export function bossKit(look: OniLook): Kit | null {
+  const pal = bossPalette(look);
+  if (!pal) return null;
+  const key = look.crown! + (look.eye ?? 0);
+  let kit = kits.get(key);
+  if (kit) return kit;
+  const lift = (c: number, k: number) => new THREE.Color(c).lerp(new THREE.Color(0xffffff), k).getHex();
+  const armor = weather(new THREE.MeshPhysicalMaterial({ color: pal.armor, metalness: 0.5, roughness: 1, roughnessMap: lacquerRough, clearcoat: 0.22, clearcoatRoughness: 0.45, bumpMap: damascusBump, bumpScale: 0.014 }),
+    'metal', { under: lift(pal.armor, 0.12), wear: 0.16, grime: 0.7, mottle: 0.5, scale: 14 });
+  const metal = weather(new THREE.MeshPhysicalMaterial({ color: pal.metal, metalness: 0.9, roughness: 0.85, roughnessMap: lacquerRough, clearcoat: 0.1, clearcoatRoughness: 0.5, bumpMap: lacquerBump, bumpScale: 0.01 }),
+    'metal', { under: lift(pal.metal, 0.45), grime: 0.65, mottle: 0.45, wear: 0.3, scale: 20 });
+  const boneM = weather(new THREE.MeshStandardMaterial({ color: pal.bone, roughness: 1, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.01 }), 'bone', { grime: 0.65, scale: 22 });
+  const cloth = weather(new THREE.MeshStandardMaterial({ color: pal.cloth, roughness: 1, bumpMap: brocadeBump, bumpScale: 0.01, side: THREE.DoubleSide }), 'cloth', { grime: 0.8, mottle: 0.6 });
+  const leather = weather(new THREE.MeshStandardMaterial({ color: pal.leather, roughness: 0.78, bumpMap: lacquerBump, bumpScale: 0.012, side: THREE.DoubleSide }), 'cloth', { grime: 0.6, scale: 20 });
+  const lames = weather(new THREE.MeshPhysicalMaterial({
+    map: scales, bumpMap: scalesBump, bumpScale: 0.026, roughnessMap: scalesRough, side: THREE.DoubleSide,
+    color: new THREE.Color(pal.armor).lerp(new THREE.Color(pal.edge), 0.1), metalness: 0.45, roughness: 0.9, clearcoat: 0.2, clearcoatRoughness: 0.4
+  }), 'lacquer', { under: pal.edge, wear: 0.16, scale: 9, mottle: 0.35, grime: 0.6 });
+  const mask = weather(new THREE.MeshPhysicalMaterial({
+    color: pal.mask, clearcoat: 0.25, roughness: 1, roughnessMap: lacquerRough, metalness: 0.15, clearcoatRoughness: 0.4, bumpMap: lacquerBump, bumpScale: 0.012
+  }), 'lacquer', { under: undercoat(pal.mask), wear: 0.08, grime: 0.6 });
+  const ice = look.crown === 'glacial' ? new THREE.MeshPhysicalMaterial({
+    color: 0xb8dcf2, roughness: 0.14, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0x16405e, emissiveIntensity: 0.55
+  }) : undefined;
+  for (const m of [armor, metal, boneM, cloth, leather, lames, mask, ice]) if (m) m.userData.titanSurface = true;
+  kit = { armor, metal, bone: boneM, cloth, leather, glow: oniEye(look.eye ?? 0xffd040), ice, iron: armor, brass: metal, recess, lames, mask };
+  kits.set(key, kit);
+  return kit;
+}
+/** the materials a costume part is built from: the boss kit, or the shared ones */
+const partsOf = (look: OniLook) => {
+  const k = bossKit(look);
+  return k ? { iron: k.iron, brass: k.brass, bone: k.bone, recess: k.recess, cord: k.leather } : { iron, brass, bone, recess, cord };
+};
 const tessellate = new TessellateModifier(0.013, 5);
 
 const masks = new Map<number, THREE.MeshPhysicalMaterial>();
@@ -233,6 +274,7 @@ const coat = (look: OniLook) => weather(new THREE.MeshStandardMaterial({
 }), 'cloth');
 
 function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, cloth: THREE.Material, bright: THREE.Material) {
+  const { iron, brass, bone, recess } = partsOf(look);
   const g = new THREE.Group(), heavy = look.big && look.weapon === 'bigclub';
   const conical = look.weapon === 'bow' && !look.tengu;
   const helmet = look.weapon === 'spear' || look.shield || look.plated || look.crest === 'crescent';
@@ -349,95 +391,9 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
     mesh(taper([[side * 0.235, 0.44, -0.05], [side * 0.19, 0.52, -0.04], [side * 0.17, 0.58, -0.05]], 0.011, 0.002), bone, g);
   }
   if (look.thirdEye) inlay(g, eye, [[0, 0.052], [0.013, 0.073], [0, 0.094], [-0.013, 0.073]], 0.017);
-  if (look.crown === 'eclipse') {
-    // towering blood-moon eclipse crown: twin obsidian-gold horns + double crescent ring + floating diamond sigils
-    for (const side of [-1, 1]) {
-      mesh(taper([[side * 0.078, 0.075, -0.01], [side * 0.22, 0.14, 0.02], [side * 0.34, 0.31, 0.05], [side * 0.30, 0.52, 0.02]], 0.048, 0.002), iron, g);
-      mesh(new THREE.TorusGeometry(0.046, 0.011, 6, 14), brass, g, side * 0.13, 0.10, 0.0).rotation.y = Math.PI / 2;
-      mesh(new THREE.OctahedronGeometry(0.032), eye, g, side * 0.27, 0.36, -0.08).scale.set(0.65, 1.35, 0.5);
-    }
-    mesh(new THREE.TorusGeometry(0.28, 0.016, 8, 36), brass, g, 0, 0.23, -0.15);
-    mesh(new THREE.TorusGeometry(0.21, 0.009, 6, 32), eye, g, 0, 0.23, -0.155);
-    mesh(new THREE.OctahedronGeometry(0.048), eye, g, 0, 0.23, -0.15).scale.set(0.75, 1.4, 0.4);
-  }
-  if (look.crown === 'tempest') {
-    // storm-god crest: sweeping forked lightning horns + feathered storm-wings behind the kabuto
-    for (const side of [-1, 1]) {
-      mesh(taper([[side * 0.06, 0.09, 0.07], [side * 0.15, 0.20, 0.09], [side * 0.11, 0.31, 0.08], [side * 0.23, 0.46, 0.10]], 0.028, 0.003), brass, g);
-      mesh(taper([[side * 0.15, 0.20, 0.09], [side * 0.24, 0.25, 0.08], [side * 0.31, 0.34, 0.07]], 0.018, 0.002), eye, g);
-      for (let i = 0; i < 5; i++) {
-        const end = 0.19 + i * 0.042;
-        const wing = mesh(taper([[side * 0.08, 0.03, -0.07], [side * (end - 0.04), 0.19 - i * 0.022, -0.09],
-          [side * end, 0.34 - i * 0.058, -0.11]], 0.038, 0.001), i % 2 ? eye : bright, g);
-        wing.scale.z = 0.65;
-      }
-    }
-    mesh(new THREE.OctahedronGeometry(0.042), eye, g, 0, 0.17, 0.11).scale.set(0.7, 1.25, 0.35);
-  }
-  if (look.crown === 'solar') {
-    // imperial solar-forge corona: blazing sun-rays + grand curved golden horns
-    for (let i = 0; i < 11; i++) {
-      const a = (i - 5) * 0.28, r0 = 0.14, len = 0.22 + (i % 2 === 0 ? 0.16 : 0.06);
-      const x0 = Math.sin(a) * r0, y0 = 0.11 + Math.cos(a) * 0.07;
-      mesh(taper([[x0, y0, -0.09], [x0 * 1.45, y0 + Math.cos(a) * len * 0.55, -0.11],
-        [Math.sin(a) * (r0 + len * 0.9), y0 + Math.cos(a) * len, -0.13]], 0.028, 0.002), i % 2 ? brass : eye, g);
-    }
-    for (const side of [-1, 1]) {
-      mesh(taper([[side * 0.08, 0.07, 0.01], [side * 0.21, 0.11, 0.04], [side * 0.32, 0.26, 0.08], [side * 0.29, 0.44, 0.11]], 0.046, 0.003), brass, g);
-    }
-    mesh(new THREE.TorusGeometry(0.24, 0.015, 7, 32), eye, g, 0, 0.20, -0.13);
-  }
-  if (look.crown === 'glacial') {
-    // crystalline winter diadem: sweeping twin ice-spire horns + faceted glacial crown shards
-    for (const side of [-1, 1]) {
-      mesh(taper([[side * 0.072, 0.08, 0.01], [side * 0.19, 0.17, -0.01], [side * 0.27, 0.34, -0.03], [side * 0.22, 0.50, -0.05]], 0.038, 0.002), bright, g);
-      mesh(new THREE.OctahedronGeometry(0.044), eye, g, side * 0.23, 0.28, -0.06).scale.set(0.55, 1.8, 0.45);
-    }
-    for (let i = -3; i <= 3; i++) {
-      const a = i * 0.34, h = 0.24 - Math.abs(i) * 0.03;
-      const shard = mesh(new THREE.OctahedronGeometry(0.036), i % 2 === 0 ? eye : bright, g, Math.sin(a) * 0.17, 0.14 + h * 0.55, -0.08 - Math.cos(a) * 0.05);
-      shard.scale.set(0.45, h * 7.2, 0.35);
-      shard.rotation.z = -a * 0.5;
-    }
-  }
-  if (look.crown === 'serpent') {
-    // eight-headed swamp-serpent crest: sinuous twin dragon-horns + venomous emerald halo
-    for (const side of [-1, 1]) {
-      mesh(taper([[side * 0.075, 0.07, 0.02], [side * 0.19, 0.15, -0.03], [side * 0.15, 0.29, 0.05], [side * 0.29, 0.44, -0.02], [side * 0.25, 0.56, 0.03]], 0.042, 0.003), iron, g);
-      mesh(new THREE.TorusGeometry(0.038, 0.01, 6, 14), eye, g, side * 0.17, 0.21, 0.01).rotation.y = Math.PI / 2;
-    }
-    mesh(new THREE.TorusGeometry(0.25, 0.013, 6, 32), brass, g, 0, 0.22, -0.14);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU;
-      mesh(new THREE.ConeGeometry(0.018, 0.09, 5), eye, g, Math.sin(a) * 0.27, 0.22 + Math.cos(a) * 0.27, -0.14).rotation.z = -a;
-    }
-  }
-  if (look.crown === 'warlord') {
-    // Bishamonten imperial war-god kabuto: towering gilded crescent maedate + golden sunburst fan
-    mesh(taper([[0, 0.09, 0.10], [0, 0.17, 0.12], [0, 0.26, 0.13]], 0.03, 0.016), brass, g);
-    for (const side of [-1, 1]) {
-      mesh(taper([[side * 0.03, 0.16, 0.12], [side * 0.19, 0.24, 0.13], [side * 0.31, 0.40, 0.12], [side * 0.24, 0.56, 0.10]], 0.034, 0.004), brass, g);
-      mesh(taper([[side * 0.08, 0.08, -0.03], [side * 0.22, 0.14, -0.05], [side * 0.30, 0.29, -0.06]], 0.028, 0.003), eye, g);
-    }
-    mesh(new THREE.TorusGeometry(0.26, 0.017, 7, 36), brass, g, 0, 0.22, -0.14);
-    mesh(new THREE.OctahedronGeometry(0.048), eye, g, 0, 0.21, 0.135).scale.set(0.75, 1.25, 0.35);
-  }
-  if (look.crown === 'voidNeon') {
-    // Apex pitch-black & neon-cyan sovereign crown: jagged obsidian horns with neon rings + split cyber-halo
-    for (const side of [-1, 1]) {
-      mesh(taper([[side * 0.075, 0.07, 0.01], [side * 0.23, 0.16, 0.04], [side * 0.19, 0.33, 0.02], [side * 0.35, 0.56, 0.06]], 0.05, 0.003), recess, g);
-      mesh(new THREE.TorusGeometry(0.048, 0.011, 6, 16), eye, g, side * 0.15, 0.12, 0.025).rotation.y = Math.PI / 2;
-      mesh(new THREE.TorusGeometry(0.034, 0.009, 6, 16), eye, g, side * 0.21, 0.28, 0.03).rotation.y = Math.PI / 2;
-      mesh(new THREE.OctahedronGeometry(0.038), eye, g, side * 0.33, 0.41, -0.08).scale.set(0.55, 1.65, 0.45);
-    }
-    // double concentric neon-cyan void halo + floating diamond spire
-    mesh(new THREE.TorusGeometry(0.32, 0.015, 8, 40), eye, g, 0, 0.25, -0.16);
-    mesh(new THREE.TorusGeometry(0.23, 0.012, 7, 36), recess, g, 0, 0.25, -0.15);
-    mesh(new THREE.TorusGeometry(0.18, 0.008, 6, 32), eye, g, 0, 0.25, -0.165);
-    mesh(new THREE.OctahedronGeometry(0.058), eye, g, 0, 0.25, -0.16).scale.set(0.65, 1.6, 0.4);
-    // glowing neon visor accent across the brow
-    inlay(g, eye, [[-0.086, 0.052], [0, 0.064], [0.086, 0.052], [0, 0.057]], 0.016);
-  }
+  // the colossal bosses' crowns and horns (boss-art.ts)
+  const kit = bossKit(look);
+  if (kit) bossCrown(look, g, kit, taper);
   if (heavy || look.colossal) g.scale.set(1.18, 1.07, 1.15);
   // the common brute carries its head low and forward, sunk between the shoulders (baked in by packed())
   if (brute(look)) g.position.set(0, -0.03, 0.012);
@@ -500,6 +456,9 @@ const [scales, scalesBump, scalesRough] = (() => {
 })();
 
 function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material, lames: THREE.Material, eye: THREE.Material) {
+  const { iron, brass, bone, recess, cord } = partsOf(look), kit = bossKit(look);
+  // the void sovereign's old neon lines give way to its kit; only a plain oni keeps the neon trim
+  const neon = look.neonTrim !== undefined && !kit;
   const chest = new THREE.Group(), belt = new THREE.Group();
   let backDrums: THREE.Group | undefined, backCape: THREE.Group | undefined;
   const heavy = look.big || look.plated || look.colossal, bound = heavy || look.shield || look.weapon === 'spear' || look.crest === 'crescent';
@@ -511,11 +470,11 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     mesh(new THREE.OctahedronGeometry(0.024), look.colossal ? eye : lacquer, chest, 0, -0.126, 0.249).scale.z = 0.35;
     if (look.colossal) {
       // ornate imperial collar guard (nodowa) & glowing core seal on the cuirass
-      const trimMat = look.neonTrim !== undefined ? eye : brass;
-      mesh(openCyl(0.18, 0.235, 0.09, -1.65, 3.3, 22), look.neonTrim !== undefined ? recess : brass, chest, 0, -0.03, 0.035).scale.z = 0.92;
+      const trimMat = neon ? eye : brass;
+      mesh(openCyl(0.18, 0.235, 0.09, -1.65, 3.3, 22), neon ? recess : brass, chest, 0, -0.03, 0.035).scale.z = 0.92;
       mesh(new THREE.RingGeometry(0.056, 0.072, 24), trimMat, chest, 0, -0.18, 0.244);
       mesh(new THREE.OctahedronGeometry(0.044), eye, chest, 0, -0.18, 0.248).scale.set(0.85, 1.15, 0.35);
-      if (look.neonTrim !== undefined) {
+      if (neon) {
         // glowing neon-cyan energy ribs across the pitch-black chestplate
         for (const y of [-0.075, -0.18, -0.295]) {
           mesh(openCyl(0.242, 0.242, 0.014, -1.55, 3.1, 24), eye, chest, 0, y, 0.033).scale.z = 0.89;
@@ -541,34 +500,35 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     if (guarded) shoulder.scale.setScalar(1.12);
     const count = look.colossal ? 4 : heavy ? 3 : bound ? 2 : guarded ? 2 : 1;
     for (let i = 0; i < count; i++) {
-      const partMat = look.neonTrim !== undefined
+      const partMat = neon
         ? (i === count - 1 ? eye : i === 0 ? recess : lames)
         : (i === 0 ? lacquer : i === count - 1 && look.colossal ? brass : lames);
       const part = mesh(openCyl(0.122 + i * 0.016, 0.154 + i * 0.022, 0.098, -1.34, 2.68, 14), partMat, shoulder, 0, -i * 0.062, 0.039);
       part.scale.z = 0.84;
     }
-    mesh(stud, look.neonTrim !== undefined ? eye : brass, shoulder, 0, -0.009, 0.15);
+    mesh(stud, neon ? eye : brass, shoulder, 0, -0.009, 0.15);
     if (look.spikes) for (let i = -1; i <= 1; i++) {
       const t = i * 0.75, r = heavy ? 0.14 : 0.125;
-      const spikeMat = look.neonTrim !== undefined ? (i === 0 ? eye : recess) : (look.colossal ? brass : iron);
+      const spikeMat = neon ? (i === 0 ? eye : recess) : (look.colossal ? brass : iron);
       const spike = mesh(new THREE.ConeGeometry(look.colossal ? 0.03 : 0.024, (look.colossal ? 0.19 : 0.14) - Math.abs(i) * 0.03, 6), spikeMat, shoulder, Math.sin(t) * r * 0.4, 0.085, Math.cos(t) * r * 0.6 + 0.02);
       spike.rotation.x = t * 0.5;
     }
   }
-  if (look.drums) {
+  if (kit) backDrums = bossBackRing(look, kit, taper) ?? undefined;
+  else if (look.drums) {
     // iconic Raijin/war-god arch of 6 lacquered taiko drums suspended behind the shoulders (animated in rig.ts)
     backDrums = new THREE.Group();
     const archR = 0.46;
-    const drumTrim = look.neonTrim !== undefined ? eye : brass;
+    const drumTrim = neon ? eye : brass;
     mesh(new THREE.TorusGeometry(archR, 0.014, 6, 36, Math.PI * 1.18), drumTrim, backDrums, 0, 0.06, -0.24).rotation.z = -Math.PI * 0.09;
     for (let i = 0; i < 6; i++) {
       const a = -0.14 + (i / 5) * (Math.PI + 0.28);
       const dx = Math.cos(a) * archR, dy = 0.06 + Math.sin(a) * archR;
       const dGrp = grp(backDrums, dx, dy, -0.24);
       dGrp.rotation.z = a - Math.PI / 2;
-      mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.074, 14), look.neonTrim !== undefined ? recess : lacquer, dGrp).rotation.x = Math.PI / 2;
-      mesh(new THREE.CircleGeometry(0.076, 14), look.neonTrim !== undefined ? iron : bone, dGrp, 0, 0, 0.039);
-      mesh(new THREE.CircleGeometry(0.076, 14), look.neonTrim !== undefined ? iron : bone, dGrp, 0, 0, -0.039).rotation.y = Math.PI;
+      mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.074, 14), neon ? recess : lacquer, dGrp).rotation.x = Math.PI / 2;
+      mesh(new THREE.CircleGeometry(0.076, 14), neon ? iron : bone, dGrp, 0, 0, 0.039);
+      mesh(new THREE.CircleGeometry(0.076, 14), neon ? iron : bone, dGrp, 0, 0, -0.039).rotation.y = Math.PI;
       mesh(new THREE.TorusGeometry(0.084, 0.012, 5, 16), drumTrim, dGrp, 0, 0, 0.035);
       mesh(new THREE.OctahedronGeometry(0.025), eye, dGrp, 0, 0, 0.043).scale.z = 0.35;
     }
@@ -577,13 +537,14 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     // layered regal warlord back banners / tattered jimbaori panels flowing from the shoulders (animated in rig.ts)
     backCape = new THREE.Group();
     for (let i = -2; i <= 2; i++) {
-      const w = i === 0 ? 0.145 : 0.098, len = i === 0 ? 0.98 : 0.80 - Math.abs(i) * 0.08;
+      const heavyCape = kit ? 1.2 : 1;   // the titans wear a heavier, longer cloak
+      const w = (i === 0 ? 0.145 : 0.098) * heavyCape, len = (i === 0 ? 0.98 : 0.80 - Math.abs(i) * 0.08) * (kit ? 1.12 : 1);
       const panel = new THREE.Shape();
       panel.moveTo(-w * 0.5, 0); panel.lineTo(w * 0.5, 0);
       panel.quadraticCurveTo(w * 0.65, -len * 0.55, w * 0.45, -len);
       panel.lineTo(0, -len * 0.86); panel.lineTo(-w * 0.45, -len);
       panel.quadraticCurveTo(-w * 0.65, -len * 0.55, -w * 0.5, 0);
-      const panelMat = look.neonTrim !== undefined
+      const panelMat = kit ? (Math.abs(i) === 1 ? kit.leather : kit.cloth) : neon
         ? (Math.abs(i) === 1 ? eye : recess)
         : (Math.abs(i) % 2 === 0 ? cloth : lacquer);
       const strip = mesh(new THREE.ShapeGeometry(panel), panelMat, backCape, i * 0.105, -0.04, -0.19 - Math.abs(i) * 0.012);
@@ -596,8 +557,8 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       const angle = i * TAU / 6 - 0.44;
       mesh(openCyl(0.213, 0.294, heavy ? 0.34 : 0.242, angle, 0.89, 8), lames, belt, 0, heavy ? -0.168 : -0.121, 0).scale.z = 0.74;
     }
-    mesh(new THREE.BoxGeometry(0.106, 0.062, 0.021), look.neonTrim !== undefined ? recess : lacquer, belt, 0, -0.009, 0.183);
-    mesh(new THREE.RingGeometry(0.021, 0.03, 16), look.neonTrim !== undefined ? eye : brass, belt, 0, -0.009, 0.196);
+    mesh(new THREE.BoxGeometry(0.106, 0.062, 0.021), neon ? recess : lacquer, belt, 0, -0.009, 0.183);
+    mesh(new THREE.RingGeometry(0.021, 0.03, 16), neon ? eye : brass, belt, 0, -0.009, 0.196);
   } else {
     for (const side of [-1, 1]) {
       const panel = new THREE.Shape();
@@ -607,6 +568,7 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       flap.rotation.set(-0.19, side * 0.61, side * -0.16);
     }
   }
+  if (kit) bossTorso(look, chest, kit, taper);
   // a broad, top-heavy upper mass for the brute: the costume torso and its shoulder guards spread wider
   if (brute(look)) chest.scale.set(1.12, 1, 1.04);
   return { chest, belt, backDrums, backCape };
@@ -617,11 +579,25 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
 function packed(group: THREE.Group) {
   group.updateMatrixWorld(true);
   const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  // pieces flagged userData.glyphHalo (boss-art.ts) are not merged as solids: they become clouds of glyphs
+  const halos = new Map<THREE.Object3D, { geometry: THREE.BufferGeometry; color: THREE.Color }[]>();
+  const haloOf = (o: THREE.Object3D) => {
+    for (let p: THREE.Object3D | null = o; p; p = p === group ? null : p.parent) if (p.userData.glyphHalo) return p;
+    return null;
+  };
   group.traverse(obj => {
     const part = obj as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
     if (!part.isMesh) return;
     const geometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
     geometry.applyMatrix4(part.matrixWorld);
+    const halo = haloOf(part);
+    if (halo) {
+      const m = part.material as THREE.MeshStandardMaterial;
+      const list = halos.get(halo) ?? [];
+      list.push({ geometry, color: (m.color ?? new THREE.Color(0xffffff)).clone() });
+      halos.set(halo, list);
+      return;
+    }
     const list = parts.get(part.material);
     if (list) list.push(geometry);
     else parts.set(part.material, [geometry]);
@@ -632,6 +608,10 @@ function packed(group: THREE.Group) {
     mesh(geometry, material, batch);
     geometries.forEach(geo => geo.dispose());
   }
+  for (const [halo, list] of halos) {
+    batch.add(glyphHalo(list, halo.userData.glyphHalo as HaloOptions));
+    list.forEach(p => p.geometry.dispose());
+  }
   return batch;
 }
 
@@ -640,8 +620,9 @@ export function oniCostume(look: OniLook) {
   const key = JSON.stringify(look);
   let outfit = costumes.get(key);
   if (!outfit) {
-    const lacquer = oniMask(look.mask);
-    const cloth = coat(look);
+    const kit = bossKit(look);
+    const lacquer = kit ? kit.mask : oniMask(look.mask);
+    const cloth = kit ? kit.cloth : coat(look);
     const bright = new THREE.MeshPhysicalMaterial({
       color: lacquer.color.clone().lerp(new THREE.Color(0xcac3af), 0.23),
       metalness: 0.3, roughness: 1, roughnessMap: lacquerRough, clearcoat: 0.28, clearcoatRoughness: 0.36,
@@ -655,9 +636,9 @@ export function oniCostume(look: OniLook) {
     });
     weather(lames, 'lacquer', { under: undercoat(look.mask), wear: 0.1, scale: 9, mottle: 0.3 });
     const eyeMat = oniEye(look.eye ?? 0xffd040);
-    const { chest, belt, backDrums, backCape } = bodyArmor(look, cloth, bright, lames, eyeMat);
+    const { chest, belt, backDrums, backCape } = bodyArmor(look, cloth, kit ? kit.armor : bright, kit ? kit.lames : lames, eyeMat);
     outfit = {
-      head: packed(carveHead(look, lacquer, eyeMat, cloth, bright)),
+      head: packed(carveHead(look, lacquer, eyeMat, cloth, kit ? kit.metal : bright)),
       chest: packed(chest),
       belt: packed(belt),
       backDrums: backDrums ? packed(backDrums) : undefined,

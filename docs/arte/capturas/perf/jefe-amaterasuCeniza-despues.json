@@ -1,0 +1,25 @@
+{
+  "label": "jefe-amaterasuCeniza-despues",
+  "quality": "alta",
+  "dpr": 2,
+  "frames": 621,
+  "frameMs": {
+    "median": 19.1,
+    "p95": 20.4
+  },
+  "cpuMs": {
+    "median": 18.8,
+    "p95": 20.2
+  },
+  "calls": {
+    "median": 750,
+    "max": 774
+  },
+  "triangles": {
+    "median": 3825704,
+    "max": 4094168
+  },
+  "textures": 80,
+  "geometries": 629,
+  "programs": 138
+}

@@ -505,7 +505,7 @@ export function updateEnemies(dt: number) {
       if (home) en.hp = Math.min(en.maxHp, en.hp + en.maxHp * 0.4 * dt);
       if (home && fromHome < camp.r * 0.5) {
         en.state = 'idle'; en.hp = en.maxHp; en.enraged = false; en.phase = 1; en.swings = 0;
-        if (en.aura) en.aura.intensity = !def.beast && def.look.colossal ? 4.8 : 2.6;
+        if (en.aura) en.aura.intensity = !def.beast && def.look.colossal ? 3.4 : 2.6;
         pickWander(en); en.t = rnd(1, 3);
       }
       else if (left > 0.6 && (home || en.t <= 0)) {

@@ -9,7 +9,9 @@ import {
 import { key, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
-import { oniCostume, oniEye, oniMask, oniYumi, type OniLook } from './oni-costume';
+import { bossKit, oniCostume, oniEye, oniMask, oniYumi, type OniLook } from './oni-costume';
+import { bossPalette } from './boss-art';
+import { BladeTrail, wakeHalos } from './boss-fx';
 import { paintBody, mangaFinish, monTex, tabardTex, waveTex } from './manga-art';
 import { realHead, realMenpoGeometry, SCAN } from './real-head';
 import { buildVagabundoHead } from './hero-models';
@@ -1485,6 +1487,17 @@ const bowMats = {
   steel: weather(new THREE.MeshStandardMaterial({ color: 0xb4b6bc, metalness: 0.9, roughness: 0.3 }), 'metal', { scale: 22, grime: 0.25, wear: 0.3, under: 0xe8e8e8 })
 };
 
+// the colossal bosses' blades: dark forged steel, its edge worn bright
+let bossSteelMat: THREE.Material | null = null;
+function bossSteel() {
+  if (!bossSteelMat) {
+    bossSteelMat = weather(new THREE.MeshPhysicalMaterial({ color: 0x303237, metalness: 0.95, roughness: 0.3, clearcoat: 0.35, clearcoatRoughness: 0.25 }),
+      'metal', { scale: 26, wear: 0.34, under: 0xb4b8c0, grime: 0.6, mottle: 0.5 });
+    bossSteelMat.userData.titanSurface = true;
+  }
+  return bossSteelMat;
+}
+
 export function oniScythe() {
   const g = new THREE.Group(), profile = new THREE.Shape();
   mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.78, 8), bowMats.wood, g, 0, 0.42, 0);
@@ -1532,9 +1545,15 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
 
   // demon skin on the arms and chest, a tiger-skin loincloth, hakama in the oni's own colour
   const skinC = new THREE.Color(look.mask).multiplyScalar(0.92), legC = new THREE.Color(look.tint).multiplyScalar(1.8);
-  paintBody(rig.skinned.material, look.neonTrim !== undefined
+  // the colossal bosses: charred skin veined with their light, heavy dark cloth, leather bindings (boss-art.ts)
+  const pal = bossPalette(look), kit = bossKit(look);
+  const lift = (c: number, to: number, k: number) => new THREE.Color(c).lerp(new THREE.Color(to), k).getHex();
+  paintBody(rig.skinned.material, pal
+    ? { kind: 'oni', skin: pal.skin, hakama: lift(pal.cloth, pal.edge, 0.14), trim: pal.metal, under: lift(pal.leather, pal.edge, 0.25), wrap: pal.leather, glow: look.eye ?? 0xff5020 }
+    : look.neonTrim !== undefined
     ? { kind: 'oni', skin: 0x0a0d14, hakama: 0x05060a, trim: look.neonTrim, under: 0x0e131e, wrap: 0x06080e }
     : { kind: 'oni', skin: skinC.getHex(), hakama: legC.getHex(), trim: 0xc09a50, under: 0xd99a2b, wrap: 0x2c2422 });
+  if (pal) rig.skinned.material.userData.titanSurface = true;
   const { head: mask, chest, belt, backDrums, backCape } = oniCostume(look);
   const headSize = top.y - head.y;
   // the costume head (mask and helmet) is sized to the skull, not to the whole head bone span
@@ -1544,11 +1563,39 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
 
   if (backDrums) chest.add(backDrums);
   if (backCape) chest.add(backCape);
+  wakeHalos(mask); wakeHalos(chest);   // the floating regalia of the colossal bosses are glyph clouds (boss-fx.ts)
   // the back banners hang as real cloth (cloth.ts, as the ronin's robe): each rigid panel of the costume is
   // swapped for a sheet of the same shape and material, pinned along its top edge, swinging with the body,
   // trailing in turns and pushed aside by the legs and the armoured torso
   const capeCloths: HangingCloth[] = [];
-  if (backCape) {
+  if (backCape && look.colossal) {
+    // the titans: one wide cloak across the shoulders instead of the stiff panels, falling free, flaring towards a
+    // torn hem, trailing the turns and stirred by a breeze (the panels' merged sheets swung as two planks)
+    const strips = backCape.children.filter(o => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
+    const src = (strips.find(s => kit && s.material === kit.cloth) ?? strips[0]).material as THREE.Material;
+    const mat = rewear(src.clone());
+    mat.side = THREE.DoubleSide; mat.userData.glyphRest = true;
+    for (const s of strips) backCape.remove(s);
+    const COLS = 11, ROWS = 10, W = 0.5, LEN = 1.12;
+    const hem = Array.from({ length: COLS }, (_, i) => {
+      const r = Math.sin(i * 12.9898 + 4.1) * 43758.5453;
+      return 1 - 0.14 * (r - Math.floor(r)) - (i % 2 ? 0.05 : 0);
+    });
+    const cloak = new HangingCloth({
+      cols: COLS, rows: ROWS, closed: false, material: mat, gravity: 10, drape: 2.2, drapeMoving: 1.6, drag: 1.5, flutter: 1.6, ceiling: true,
+      rest: (i, j, out) => {
+        const u = i / (COLS - 1) - 0.5, k = j / ROWS;
+        const half = W * 0.5 * (1 + 0.42 * k);                          // flares towards the hem
+        const y = -0.03 - LEN * k * hem[i];
+        // round over the back, falling a touch behind, gathered in deep folds that open towards the hem
+        const z = -0.2 - 0.07 * (1 - 4 * u * u) - LEN * k * 0.16 - 0.045 * Math.sin(u * Math.PI * 5 + 0.6) * (0.25 + 0.75 * k);
+        return out.set(u * 2 * half, y, z);
+      }
+    });
+    cloak.mesh.name = 'cape-cloth';
+    backCape.add(cloak.mesh);
+    capeCloths.push(cloak);
+  } else if (backCape) {
     const strips = backCape.children.filter(o => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
     for (const strip of strips) {
       const geo = strip.geometry as THREE.BufferGeometry;
@@ -1597,29 +1644,40 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   attach('Hips', belt);
 
   // a particle flame licking along the weapon of major & colossal bosses (blazes on windup & strike)
-  let weaponFlame: WeaponFlame | null = null;
-  const makeWeaponGlow = (parent: THREE.Object3D, len: number, y: number, z: number, rotX = 0, radius = 0) => {
+  let weaponFlame: WeaponFlame | null = null, bladeTrail: BladeTrail | null = null;
+  /** edge: the cutting edge (weapon space) the colossal boss's trail is swept from, when it is not the burning length */
+  const makeWeaponGlow = (parent: THREE.Object3D, len: number, y: number, z: number, rotX = 0, radius = 0, edge?: [THREE.Vector3, THREE.Vector3]) => {
     if (!look.big && !look.colossal) return;
     const dir = new V(0, Math.cos(rotX), Math.sin(rotX)).multiplyScalar(len / 2), mid = new V(0, y, z);
+    // the bosses smoulder with fewer, finer tongues: the trail carries the blow, the fire only the threat
     weaponFlame = new WeaponFlame(parent, mid.clone().sub(dir), mid.clone().add(dir), look.eye ?? 0xffb84d,
-      look.colossal ? 640 : 420, look.colossal ? 1000 : 650, radius);
+      420, look.colossal ? 560 : 650, radius);
+    if (look.colossal) {
+      const [a, b] = edge ?? [mid.clone().sub(dir.clone().multiplyScalar(0.7)), mid.clone().add(dir)];
+      bladeTrail = new BladeTrail(parent, root, a, b, look.eye ?? 0xffb84d);
+    }
   };
 
   if (look.weapon === 'club' || look.weapon === 'bigclub') {
     // kanabo (studded iron club) in the right hand
     const club = new THREE.Group();
-    mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.95, 10), oniMats.club, club, 0, 0.42, 0);
+    mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.95, 10), kit ? kit.armor : oniMats.club, club, 0, 0.42, 0);
     for (let r = 0; r < 6; r++) for (let j = 0; j < 8; j++) {
       const a = (j / 8) * TAU + r * 0.4, y = 0.25 + r * 0.11, rad = 0.035 + (y / 0.95) * 0.028;
-      const st = mesh(new THREE.ConeGeometry(0.011, 0.03, 5), oniMats.stud, club, Math.cos(a) * rad, y, Math.sin(a) * rad);
+      const st = mesh(new THREE.ConeGeometry(0.011, 0.03, 5), kit ? kit.metal : oniMats.stud, club, Math.cos(a) * rad, y, Math.sin(a) * rad);
       st.lookAt(Math.cos(a) * 2, y, Math.sin(a) * 2); st.rotateX(Math.PI / 2);
     }
-    if (look.weapon === 'bigclub') club.scale.set(look.colossal ? 2.1 : 1.7, look.colossal ? 1.65 : 1.35, look.colossal ? 2.1 : 1.7);
-    if (look.colossal) {
-      for (const y of [0.32, 0.58, 0.82]) {
-        const glowBand = mesh(new THREE.TorusGeometry(0.055 + y * 0.025, 0.012, 6, 16), mEye, club, 0, y, 0);
-        glowBand.rotation.x = Math.PI / 2;
+    if (look.weapon === 'bigclub') club.scale.set(look.colossal ? 1.52 : 1.7, look.colossal ? 1.24 : 1.35, look.colossal ? 1.52 : 1.7);
+    if (kit) {
+      // forged iron bands, a leather grip, and the furnace showing through cracks between the studs
+      for (const y of [0.2, 0.86]) mesh(new THREE.TorusGeometry(0.036 + y * 0.03, 0.009, 6, 16), kit.metal, club, 0, y, 0).rotation.x = Math.PI / 2;
+      mesh(new THREE.CylinderGeometry(0.034, 0.031, 0.2, 8), kit.leather, club, 0, 0.02, 0);
+      for (let j = 0; j < 4; j++) {
+        const a = j / 4 * TAU + 0.2, rad = 0.052;
+        const crack = mesh(new THREE.BoxGeometry(0.006, 0.5, 0.006), mEye, club, Math.cos(a) * rad, 0.58, Math.sin(a) * rad);
+        crack.rotation.set(Math.sin(a) * 0.032, 0, -Math.cos(a) * 0.032);
       }
+      mesh(new THREE.CylinderGeometry(0.045, 0.062, 0.03, 10), kit.metal, club, 0, 0.9, 0);
     }
     makeWeaponGlow(club, 0.88, 0.55, 0, 0, 0.07);
     club.rotation.x = Math.PI / 2; // points forward from the fist
@@ -1628,25 +1686,39 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   } else if (look.weapon === 'spear') {
     // yari: a long shaft with a steel blade, held forward
     const yari = new THREE.Group();
-    mesh(new THREE.CylinderGeometry(0.016, 0.016, 2.1, 6), bowMats.wood, yari, 0, 0.55, 0);
-    mesh(new THREE.ConeGeometry(0.03, 0.28, 4), bowMats.steel, yari, 0, 1.74, 0);
-    mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), bowMats.steel, yari, 0, 1.6, 0);
-    if (look.colossal) {
-      yari.scale.set(1.55, 1.38, 1.55);
-      mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 16), mEye, yari, 0, 1.58, 0).rotation.x = Math.PI / 2;
-      mesh(new THREE.ConeGeometry(0.038, 0.34, 4), mEye, yari, 0, 1.78, 0);
-      makeWeaponGlow(yari, 1.1, 1.42, 0);
+    mesh(new THREE.CylinderGeometry(0.016, 0.016, 2.1, 6), kit ? kit.armor : bowMats.wood, yari, 0, 0.55, 0);
+    mesh(new THREE.ConeGeometry(0.03, 0.28, 4), kit ? bossSteel() : bowMats.steel, yari, 0, 1.74, 0);
+    mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), kit ? kit.metal : bowMats.steel, yari, 0, 1.6, 0);
+    if (kit) {
+      yari.scale.set(1.22, 1.0, 1.22);
+      // a forged socket and collar, a leather grip, and light seeping along the four grooves of the head
+      mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.12, 8), kit.metal, yari, 0, 1.54, 0);
+      mesh(new THREE.TorusGeometry(0.03, 0.007, 5, 12), kit.metal, yari, 0, 1.6, 0).rotation.x = Math.PI / 2;
+      for (const y of [-0.1, 0.42]) mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.2, 6), kit.leather, yari, 0, y, 0);
+      mesh(new THREE.ConeGeometry(0.026, 0.25, 4), mEye, yari, 0, 1.725, 0).rotation.y = Math.PI / 4;
+      if (look.crown === 'warlord') for (const s of [-1, 1]) mesh(new THREE.ConeGeometry(0.014, 0.12, 4), kit.metal, yari, s * 0.07, 1.64, 0).rotation.z = -s * 0.5;
+      makeWeaponGlow(yari, 1.1, 1.42, 0, 0, 0, [new V(0, 1.45, 0), new V(0, 1.88, 0)]);
     }
     yari.rotation.x = Math.PI / 2;
     yari.position.set(rHand.x - side * 0.03, rHand.y, rHand.z);
     gripRight(yari, new V(0, 0.42, 0), new V(0, 1, 0));
   } else if (look.weapon === 'sword') {
     const sword = new THREE.Group();
-    mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.29, 8), oniMats.hair, sword).rotation.x = Math.PI / 2;
-    mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8), look.neonTrim !== undefined ? oniMats.hair : oniMats.gold, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
-    mesh(bladeGeometry(), look.neonTrim !== undefined ? oniMats.club : MAT.steel, sword);
-    if (big) sword.scale.set(look.colossal ? 2.05 : 1.6, look.colossal ? 2.05 : 1.6, look.colossal ? 2.25 : 1.7);
-    if (look.colossal) {
+    mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.29, 8), kit ? kit.leather : oniMats.hair, sword).rotation.x = Math.PI / 2;
+    mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8), kit ? kit.metal : look.neonTrim !== undefined ? oniMats.hair : oniMats.gold, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
+    mesh(bladeGeometry(), kit ? bossSteel() : look.neonTrim !== undefined ? oniMats.club : MAT.steel, sword);
+    if (big) sword.scale.set(look.colossal ? 1.62 : 1.6, look.colossal ? 1.62 : 1.6, look.colossal ? 1.75 : 1.7);
+    if (kit) {
+      // the odachi of a titan: a wrapped grip with iron bands and a heavy pommel, a solid forged guard,
+      // and a single line of light along the fuller (two on the void sovereign's blade)
+      for (let i = 0; i < 4; i++) mesh(new THREE.TorusGeometry(0.026, 0.0045, 4, 10), kit.metal, sword, 0, 0, -0.1 + i * 0.065);
+      mesh(new THREE.SphereGeometry(0.032, 8, 6), kit.metal, sword, 0, 0, -0.155).scale.set(1, 1, 0.7);
+      mesh(new THREE.TorusGeometry(0.068, 0.01, 6, 18), kit.metal, sword, 0, 0, 0.15);
+      mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 8), kit.metal, sword, 0, 0, 0.18).rotation.x = Math.PI / 2;
+      // the blade runs z 0.16 → 0.88, 8 mm thick: the line sits just proud of both faces, inside the outline
+      mesh(new THREE.BoxGeometry(0.0096, 0.005, 0.5), mEye, sword, 0, 0.006, 0.47);
+      if (look.neonTrim !== undefined) mesh(new THREE.BoxGeometry(0.0096, 0.003, 0.56), mEye, sword, 0, -0.006, 0.46);
+    } else if (look.colossal) {
       // glowing cursed fuller & halo guard ring on the colossal odachi
       mesh(new THREE.TorusGeometry(0.092, 0.012, 6, 20), mEye, sword, 0, 0, 0.15).rotation.x = Math.PI / 2;
       mesh(new THREE.BoxGeometry(0.012, 0.016, 0.92), mEye, sword, 0, 0.012, 0.65);
@@ -1656,29 +1728,50 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
         mesh(new THREE.TorusGeometry(0.125, 0.008, 6, 24), mEye, sword, 0, 0, 0.17).rotation.x = Math.PI / 2;
       }
     }
-    makeWeaponGlow(sword, 1.05, 0.02, 0.68, Math.PI / 2);
+    if (kit) makeWeaponGlow(sword, 0.66, 0.006, 0.54, Math.PI / 2, 0, [new V(0, 0.0, 0.3), new V(0, 0.02, 0.88)]);
+    else makeWeaponGlow(sword, 1.05, 0.02, 0.68, Math.PI / 2);
     sword.position.copy(rHand);
     gripRight(sword, new V(0, 0, -0.11), new V(0, 0, 1));
   } else if (look.weapon === 'staff') {
     const staff = new THREE.Group();
-    mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.65, 8), bowMats.wood, staff, 0, 0, 0.22).rotation.x = Math.PI / 2;
-    mesh(new THREE.TorusGeometry(0.095, 0.015, 6, 16), oniMats.gold, staff, 0, 0, 1.08).rotation.y = Math.PI / 2;
-    mesh(new THREE.OctahedronGeometry(0.075), mEye, staff, 0, 0, 1.08);
-    if (look.colossal) {
-      staff.scale.set(1.45, 1.45, 1.45);
-      mesh(new THREE.TorusGeometry(0.145, 0.012, 6, 20), mEye, staff, 0, 0, 1.08);
-      makeWeaponGlow(staff, 0.95, 0, 1.08, Math.PI / 2);
+    mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.65, 8), kit ? kit.armor : bowMats.wood, staff, 0, 0, 0.22).rotation.x = Math.PI / 2;
+    if (kit) {
+      // a forged crook: a silver ring cradling a long crystal, held by four claws of ice
+      staff.scale.setScalar(1.18);
+      mesh(new THREE.TorusGeometry(0.09, 0.016, 8, 20), kit.metal, staff, 0, 0, 1.08).rotation.y = Math.PI / 2;
+      mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.1, 8), kit.metal, staff, 0, 0, 0.99).rotation.x = Math.PI / 2;
+      mesh(new THREE.OctahedronGeometry(1, 0), mEye, staff, 0, 0, 1.09).scale.set(0.034, 0.034, 0.1);
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * TAU + Math.PI / 4;
+        const claw = mesh(new THREE.ConeGeometry(0.014, 0.16, 5), kit.ice ?? kit.metal, staff, Math.cos(a) * 0.05, Math.sin(a) * 0.05, 1.1);
+        claw.rotation.set(Math.PI / 2 - Math.sin(a) * 0.35, 0, 0); claw.rotateZ(Math.cos(a) * 0.35);
+      }
+      for (const z of [0.3, 0.55]) mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), kit.leather, staff, 0, 0, z).rotation.x = Math.PI / 2;
+      makeWeaponGlow(staff, 0.95, 0, 1.08, Math.PI / 2, 0, [new V(0, 0, 0.95), new V(0, 0, 1.2)]);
+    } else {
+      mesh(new THREE.TorusGeometry(0.095, 0.015, 6, 16), oniMats.gold, staff, 0, 0, 1.08).rotation.y = Math.PI / 2;
+      mesh(new THREE.OctahedronGeometry(0.075), mEye, staff, 0, 0, 1.08);
     }
     staff.position.copy(rHand);
     gripRight(staff, new V(0, 0, 0.4), new V(0, 0, 1));
   } else if (look.weapon === 'scythe') {
-    const scythe = oniScythe();
-    if (look.colossal) {
-      scythe.scale.set(1.5, 1.55, 1.5);
-      mesh(new THREE.TorusGeometry(0.11, 0.015, 6, 18), mEye, scythe, 0, 1.32, 0);
-      mesh(new THREE.OctahedronGeometry(0.085), mEye, scythe, 0, 1.52, 0);
+    const scythe = kit ? new THREE.Group() : oniScythe();
+    if (kit) {
+      // the storm reaper: a dark shaft with leather grips and iron collars, a forged blade whose cutting edge glows
+      mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.78, 8), kit.armor, scythe, 0, 0.42, 0);
+      for (const y of [0.0, 0.55]) mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.16, 8), kit.leather, scythe, 0, y, 0);
+      mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.16, 8), kit.metal, scythe, 0, 1.3, 0);
+      mesh(new THREE.ConeGeometry(0.03, 0.12, 6), kit.metal, scythe, 0, -0.52, 0).rotation.x = Math.PI;
+      const blade = new THREE.Shape();
+      blade.moveTo(-0.035, 0); blade.quadraticCurveTo(0.42, 0.13, 0.70, -0.32); blade.quadraticCurveTo(0.39, -0.12, -0.035, -0.12); blade.closePath();
+      mesh(new THREE.ExtrudeGeometry(blade, { depth: 0.022, bevelEnabled: false, curveSegments: 12 }), bossSteel(), scythe, 0, 1.38, 0);
+      const edge = new THREE.Shape();
+      edge.moveTo(0.70, -0.32); edge.quadraticCurveTo(0.39, -0.12, 0.0, -0.12); edge.lineTo(0.0, -0.106); edge.quadraticCurveTo(0.385, -0.105, 0.686, -0.305); edge.closePath();
+      mesh(new THREE.ExtrudeGeometry(edge, { depth: 0.026, bevelEnabled: false, curveSegments: 12 }), mEye, scythe, 0, 1.38, -0.002);
+      mesh(new THREE.BoxGeometry(0.05, 0.13, 0.034), kit.metal, scythe, 0.0, 1.33, 0.011);
+      scythe.scale.set(1.12, 1.1, 1.12);
     }
-    makeWeaponGlow(scythe, 0.95, 1.32, 0);
+    makeWeaponGlow(scythe, 0.95, 1.32, 0, 0, 0, kit ? [new V(0.05, 1.27, 0.011), new V(0.66, 1.08, 0.011)] : undefined);
     scythe.position.copy(rHand);
     scythe.rotation.x = Math.PI / 2;
     gripRight(scythe, new V(0, 0.42, 0), new V(0, 1, 0));
@@ -1705,11 +1798,24 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   }
   if (look.shield) {
     const shield = new THREE.Group(), forearm = P('LeftForeArm');
-    const plate = mesh(new THREE.CylinderGeometry(0.38, 0.34, 0.075, 8), mMask, shield);
-    plate.rotation.x = Math.PI / 2;
-    plate.scale.z = 1.1;
-    mesh(new THREE.CircleGeometry(0.29, 8), MAT.iron, shield, 0, 0, 0.04).scale.y = 1.1;
-    mesh(new THREE.SphereGeometry(0.085, 12, 8), oniMats.gold, shield, 0, 0, 0.046).scale.z = 0.6;
+    if (kit) {
+      // the war god's shield: a gilded octagon framing a dark lacquered face, a heavy boss and a ring of studs
+      const plate = mesh(new THREE.CylinderGeometry(0.33, 0.3, 0.06, 8), kit.metal, shield);
+      plate.rotation.x = Math.PI / 2; plate.scale.z = 1.1;
+      mesh(new THREE.CircleGeometry(0.27, 8), kit.armor, shield, 0, 0, 0.032).scale.y = 1.1;
+      for (let i = 0; i < 8; i++) {
+        const a = (i + 0.5) / 8 * TAU;
+        mesh(new THREE.SphereGeometry(0.018, 6, 4), kit.metal, shield, Math.cos(a) * 0.235, Math.sin(a) * 0.235 * 1.1, 0.036);
+      }
+      mesh(new THREE.SphereGeometry(0.075, 12, 8), kit.metal, shield, 0, 0, 0.036).scale.z = 0.55;
+      mesh(new THREE.OctahedronGeometry(0.026), mEye, shield, 0, 0, 0.078).scale.set(0.8, 1.2, 0.5);
+    } else {
+      const plate = mesh(new THREE.CylinderGeometry(0.38, 0.34, 0.075, 8), mMask, shield);
+      plate.rotation.x = Math.PI / 2;
+      plate.scale.z = 1.1;
+      mesh(new THREE.CircleGeometry(0.29, 8), MAT.iron, shield, 0, 0, 0.04).scale.y = 1.1;
+      mesh(new THREE.SphereGeometry(0.085, 12, 8), oniMats.gold, shield, 0, 0, 0.046).scale.z = 0.6;
+    }
     shield.position.set(forearm.x, forearm.y, forearm.z + 0.16);
     attach('LeftForeArm', shield);
   }
@@ -1808,7 +1914,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     loco.acc += ((loco.spd - prev) / dts - loco.acc) * (1 - Math.exp(-dt * 6));
     const dyaw = angWrap(root.rotation.y - loco.yaw); loco.yaw = root.rotation.y;
     loco.turn += (Math.abs(dyaw) > 1.5 ? 0 : dyaw / dts - loco.turn) * (1 - Math.exp(-dt * 10));
-    loco.lag = angWrap(loco.lag + (Math.abs(dyaw) > 1.5 ? 0 : dyaw)) * Math.exp(-dt * (attacking > 0.3 ? 24 : 12));
+    loco.lag = angWrap(loco.lag + (Math.abs(dyaw) > 1.5 ? 0 : dyaw)) * Math.exp(-dt * (attacking > 0.3 ? 24 : look.colossal ? 7 : 12));
 
     const v = loco.spd, ss = (x: number) => x * x * (3 - 2 * x);
     let idleW = 1 - ss(clamp((v - 0.12) / 0.9, 0, 1));
@@ -1834,6 +1940,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   // ---- the attack timeline (oni-motion.ts): u runs 0 → 0.5 over the wind-up, 0.5 → 0.75 over the
   // strike and 0.75 → 1 over a recovery the oni plays on its own after the blow
   let atkU = 1, atkW = 0, atkFrom = 1, wasWant = 0;
+  let regalA = 0, regalV = 0;   // the spring of the back regalia (colossal bosses)
   const pose = emptyPose(), keyPose = emptyPose(), fromPose = emptyPose();
   const RECOVER_T = 0.45;
 
@@ -1931,7 +2038,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     wasWant = want;
     const attacking = want > 0 || (atkU >= 0.5 && atkU < 1);
     atkW = smooth(atkW, attacking && !dazed ? 1 : 0, attacking ? 12 : 5, dt);
-    atkFrom = Math.min(1, atkFrom + dt / 0.14);
+    atkFrom = Math.min(1, atkFrom + dt / (look.colossal ? 0.22 : 0.14));
     dazeW = smooth(dazeW, dazed ? 1 : 0, 8, dt);
     flinchW = smooth(flinchW, 0, 14, dt);
     lookSm = smooth(lookSm, clamp(s.look ?? 0, -0.75, 0.75), 7.5, dt);
@@ -1947,7 +2054,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
 
     // Center-of-mass biomechanics: hip sink on anticipation/impact + organic idle weight shift
     sampleOniAttack(style, atkU, keyPose);
-    if (atkFrom < 1) mixOniPose(fromPose, keyPose, atkFrom * atkFrom * (3 - 2 * atkFrom), pose); else copyOniPose(keyPose, pose);
+    // a titan eases out of where it stood into the blow (smootherstep: no jolt at either end)
+    const ease = look.colossal ? atkFrom * atkFrom * atkFrom * (atkFrom * (atkFrom * 6 - 15) + 10) : atkFrom * atkFrom * (3 - 2 * atkFrom);
+    if (atkFrom < 1) mixOniPose(fromPose, keyPose, ease, pose); else copyOniPose(keyPose, pose);
     stanceW = smooth(stanceW, s.fighting && !dazed ? 1 - clamp((loco.spd - 0.5) / 1.0, 0, 1) : 0, 6, dt);
     const wantHipDrop = dazed ? -0.14 : pose.drop * atkW - 0.1 * stanceW;
     hipDropSm = smooth(hipDropSm, wantHipDrop, 20, dt);
@@ -2089,7 +2198,17 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
 
     // 5. Living secondary motion on colossal regalia (floating storm-drums & warlord cape)
-    if (backDrums) {
+    if (backDrums && look.colossal) {
+      // the regalia ride a damped spring: they trail the body's turns and recoil once from each blow,
+      // then settle, instead of shaking; a slow breath of scale on the wind-up
+      const h = Math.min(dt, 1 / 20), aim = -loco.turn * 0.035 - loco.lag * 0.4 + strikeW * 0.07 * flinchDir;
+      regalV += ((aim - regalA) * 55 - regalV * 8.5) * h;
+      regalA = clamp(regalA + regalV * h, -0.35, 0.35);
+      backDrums.position.y = Math.sin(animT * 1.6) * 0.022 - strikeW * 0.02;
+      backDrums.rotation.z = Math.sin(animT * 1.1) * 0.03 + regalA;
+      backDrums.rotation.x = -regalV * 0.012;
+      backDrums.scale.setScalar(1 + 0.012 * Math.sin(animT * 1.6) + 0.025 * windW);
+    } else if (backDrums) {
       const pulse = 1 + (0.025 + 0.03 * (phase - 1) + 0.05 * windW) * Math.sin(animT * (2.6 + phase));
       backDrums.position.y = Math.sin(animT * 2.2) * 0.03;
       backDrums.rotation.z = Math.sin(animT * 1.4) * 0.045 + (want === 2 ? 0.09 * Math.sin(animT * 18) : 0);
@@ -2102,7 +2221,12 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     if (weaponFlame) {
       const basePhaseGlow = look.colossal && phase >= 2 ? 0.22 * (phase - 1) : 0.1;   // a low smoulder between blows
       const burn = dazed ? 0 : Math.min(1, Math.max(basePhaseGlow, windW * 0.55 + strikeW));
-      (weaponFlame as WeaponFlame).update(dt, burn);
+      (weaponFlame as WeaponFlame).update(dt, look.colossal ? burn * 0.75 : burn);
+    }
+    // 7. the cut: a trail swept by the edge from the release of the wind-up through the strike
+    if (bladeTrail) {
+      const release = want === 1 ? clamp((prog - 0.78) * 4.5, 0, 1) : 0;
+      (bladeTrail as BladeTrail).update(dt, dazed ? 0 : Math.max(release, strikeW));
     }
   }
   function setFlash(f: number) {

@@ -1,0 +1,24 @@
+{
+  "kind": "susanooTempestad",
+  "seconds": 30,
+  "chestAcc": {
+    "median": 0.3,
+    "p95": 3.8,
+    "p99": 19.3
+  },
+  "chestJerk": {
+    "median": 25.3,
+    "p95": 222.1,
+    "p99": 758.4
+  },
+  "handAcc": {
+    "median": 0.1,
+    "p95": 4.7,
+    "p99": 31.9
+  },
+  "handJerk": {
+    "median": 2.7,
+    "p95": 127.8,
+    "p99": 1276.7
+  }
+}

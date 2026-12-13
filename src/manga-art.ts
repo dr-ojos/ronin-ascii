@@ -19,6 +19,8 @@ export interface BodyPaint {
   trim: number;       // embroidered thread
   under: number;      // under-collar (ronin) or tiger-skin loincloth (oni)
   wrap: number;       // hand and foot bindings
+  /** the colossal bosses (boss-art.ts): charred skin split by veins of this light */
+  glow?: number;
 }
 
 export const roninRobe = {
@@ -225,6 +227,16 @@ const ONI_PAINT = /* glsl */`
   vec3 clothCol = col * (0.78 + 0.4 * sN) * (0.93 + 0.14 * sF);
   clothCol = mix(clothCol, clothCol * 0.72 + vec3(0.03, 0.025, 0.02), smoothstep(40.0, 4.0, z) * 0.6);
   col = mix(clothCol, skinCol, skinK);
+#ifdef TITAN
+  {
+    // a titan's hide: charred and split by veins of its inner fire, thickest over the muscles, broken into islands
+    float r1 = abs(bFbm(b * 0.05 + 11.0) - 0.5), r2 = abs(bFbm(b * 0.12 + 3.0) - 0.5);
+    float vein = (1.0 - smoothstep(0.02, 0.055, r1)) + 0.6 * (1.0 - smoothstep(0.012, 0.03, r2));
+    float isl = smoothstep(0.25, 0.55, bNoise(b * 0.035 + 5.0));
+    col *= 1.0 - 0.6 * skinK * (1.0 - smoothstep(0.0, 0.12, r1)) * isl;    // scorched around the crack
+    titanGlow = clamp(vein, 0.0, 1.0) * skinK * isl;
+  }
+#endif
   float ao = 1.0 - 0.35 * exp(-pow((ax - 19.0) / 5.0, 2.0) - pow((z - 130.0) / 7.0, 2.0));
   diffuseColor.rgb = col * ao;
 }
@@ -340,6 +352,11 @@ const RIM = /* glsl */`
     crispRim *= 1.0 - 0.62 * inkCloth;
 #endif
     vec3 rimCol = mix(vec3(0.55, 0.72, 0.96), vec3(1.0, 0.90, 0.62), sunRim);
+#ifdef TITAN_SURF
+    // the dark titans (boss-art.ts): a thin contour in their own colour, not a pale wash over the whole figure
+    broadRim *= 0.28; crispRim *= 0.7;
+    rimCol = mix(rimCol, diffuseColor.rgb * 2.2 + vec3(0.03), 0.55);
+#endif
     // Dramatic afternoon contour rim + restrained shadow lift for deep chiaroscuro
     totalEmissiveRadiance += mix(diffuseColor.rgb, rimCol, 0.64) * (broadRim * 0.68 + crispRim * 0.50 * (0.40 + 0.60 * sunRim));
 #ifdef INK_CLOTH
@@ -384,7 +401,11 @@ const FORM = /* glsl */`
     // on dyed cloth the sheen takes the dye's own colour: a fixed warm white turned black silk grey
     litPart += mix(mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.55), diffuseColor.rgb * 0.8, inkCloth) * pow(max(ndl, 0.0), 4.0) * 0.36;
 #else
+#ifdef TITAN_SURF
+    litPart += mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.12) * pow(max(ndl, 0.0), 4.0) * 0.36;
+#else
     litPart += mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.55) * pow(max(ndl, 0.0), 4.0) * 0.36;
+#endif
 #endif
     outgoingLight = litPart + totalEmissiveRadiance;
   } else {
@@ -420,6 +441,7 @@ function install(mat: THREE.MeshStandardMaterial) {
   const hasElemFx = !!mat.userData.playerElemFx;
   const illustrated = !!mat.userData.illustrated;
   const illustratedFace = !!mat.userData.illustratedFace;
+  const titanSurf = !!mat.userData.titanSurface;
   const form = illustratedFace ? /* glsl */ `{
     float shade = smoothstep(-0.28, 0.32, dot(normal, uFormKey));
     vec3 upView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -450,7 +472,9 @@ function install(mat: THREE.MeshStandardMaterial) {
       sh.vertexShader = 'varying vec3 vBind;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
       const isRonin = paint.kind === 'ronin';
       if (isRonin) Object.assign(sh.uniforms, roninRobe);
-      sh.fragmentShader = BODY_COMMON + (isRonin ? RONIN_UNIFORMS : '') + sh.fragmentShader.replace('#include <color_fragment>',
+      const titan = paint.glow !== undefined;
+      if (titan) sh.uniforms.uTitanGlow = { value: c3(paint.glow!).multiplyScalar(1.6) };
+      sh.fragmentShader = (titan ? '#define TITAN\nuniform vec3 uTitanGlow;\nfloat titanGlow = 0.0;\n' : '') + BODY_COMMON + (isRonin ? RONIN_UNIFORMS : '') + sh.fragmentShader.replace('#include <color_fragment>',
         '#include <color_fragment>\n' + (isRonin ? RONIN_CLOTH : ONI_PAINT));
     }
     if (hasElemFx) {
@@ -463,9 +487,11 @@ function install(mat: THREE.MeshStandardMaterial) {
     sh.uniforms.uHeroSunDir = sunsetSunDir;
     sh.fragmentShader = 'uniform vec3 uFormKey;\nuniform float uHeroSunset;\nuniform vec3 uHeroSunDir;\n'
       + (ink > 0 ? '#define INK_CLOTH\nuniform float uInkCloth;\n' : '')
+      + (titanSurf ? '#define TITAN_SURF\n' : '')
       + (hasElemFx ? ELEM_HELPERS : '')
       + sh.fragmentShader
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n'
+          + (paint?.glow !== undefined ? 'totalEmissiveRadiance += uTitanGlow * titanGlow;\n' : '')
           + (ink > 0 ? (paint ? `float inkCloth = pixelCls > 0.63 ? 0.0 : uInkCloth * ${ink.toFixed(2)};\n` : `float inkCloth = uInkCloth * ${ink.toFixed(2)};\n`) : '')
           + (illustrated ? '' : RIM) + (hasElemFx ? ELEM_SURFACE : ''))
         .replace('#include <opaque_fragment>', (paint?.kind === 'ronin'
@@ -479,7 +505,7 @@ function install(mat: THREE.MeshStandardMaterial) {
     + (glyphOptions.yUp ? 'y' : '') + (fine ? 'fine' : '') + (glyphOptions.luminous ? 'light' : '') : '';
   mat.customProgramCacheKey = () => prevKey() + '|manga2' + (illustratedFace ? '|ink-face' : illustrated ? '|ink' : '')
     + (inkOf() > 0 ? '|ink-cloth' + inkOf().toFixed(2) : '')
-    + (paint ? '-' + paint.kind : '') + (hasElemFx ? '|elemfx' : '') + glyphKey;
+    + (paint ? '-' + paint.kind : '') + (paint?.glow !== undefined ? '|titan' : '') + (titanSurf ? '|titan-surf' : '') + (hasElemFx ? '|elemfx' : '') + glyphKey;
   mat.needsUpdate = true;
 }
 

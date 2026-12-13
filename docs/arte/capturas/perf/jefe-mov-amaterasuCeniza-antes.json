@@ -1,0 +1,24 @@
+{
+  "kind": "amaterasuCeniza",
+  "seconds": 30,
+  "chestAcc": {
+    "median": 0.4,
+    "p95": 19.9,
+    "p99": 86.2
+  },
+  "chestJerk": {
+    "median": 27.1,
+    "p95": 703.3,
+    "p99": 4034.8
+  },
+  "handAcc": {
+    "median": 0.1,
+    "p95": 10.7,
+    "p99": 65.8
+  },
+  "handJerk": {
+    "median": 3.4,
+    "p95": 432.9,
+    "p99": 3123.4
+  }
+}
