@@ -18,7 +18,7 @@ import { buildLandmarks } from './landmarks';
 import { buildSettlements } from './settlements';
 import { buildCanyons } from './canyons';
 import { buildMesas } from './mesas';
-import { buildTemples } from './temple-grounds';
+import { buildTemples, templeDusk } from './temple-grounds';
 import { player, state } from './state';
 import { rnd } from './utils';
 import { kuroOpeningLightWeight } from './kuro-castle';
@@ -113,9 +113,9 @@ scene.add(keyLight);
 const sky = new THREE.Group(); scene.add(sky);
 const sunsetDomeMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { uSunDir: { value: SUNSET_DIR }, uRain: { value: 0 }, uKuroMist: { value: 0 } },
+  uniforms: { uSunDir: { value: SUNSET_DIR }, uRain: { value: 0 }, uDusk: { value: 0 } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `varying vec3 vDir; uniform vec3 uSunDir; uniform float uRain, uKuroMist; void main(){
+  fragmentShader: `varying vec3 vDir; uniform vec3 uSunDir; uniform float uRain, uDusk; void main(){
     vec3 d = normalize(vDir); float h = d.y;
     vec3 col = mix(vec3(0.60, 0.66, 0.72), vec3(0.84, 0.80, 0.72), smoothstep(-0.08, 0.03, h));
     col = mix(col, vec3(0.34, 0.56, 0.84), smoothstep(0.03, 0.22, h));
@@ -130,7 +130,7 @@ const sunsetDomeMat = new THREE.ShaderMaterial({
     storm += pow(sun, 4.0) * vec3(0.16, 0.18, 0.20);
     col = mix(col, storm, uRain * 0.88);
     vec3 dusk = mix(vec3(0.18, 0.24, 0.32), vec3(0.040, 0.071, 0.13), smoothstep(-0.06, 0.48, h));
-    col = mix(col, dusk, uKuroMist);
+    col = mix(col, dusk, uDusk);
     gl_FragColor = vec4(col, 1.0);
   }`
 });
@@ -224,6 +224,11 @@ const KURO_OPENING = {
 let atmosRain = -1;
 let dungeonAtmos = 0; // 0 = overworld, 1 = portal dungeon, 2 = kuro castle interior
 let kuroLightWeight = 0;
+let templeWeight = 0;
+const twilight = {
+  sun: new THREE.Color(0xc6cff7), rim: new THREE.Color(0x9eb4eb),
+  sky: new THREE.Color(0x202535), mist: new THREE.Color(0x283246)
+};
 
 function gradeKuroOpening(weight: number, interior: boolean) {
   const lerp = THREE.MathUtils.lerp;
@@ -314,7 +319,20 @@ function applyAtmosphere(r: number) {
   sunsetDomeMat.uniforms.uRain.value = r;
   starsMat.opacity = 1 - r * 0.92;
   stars.visible = !sunsetMode && starsMat.opacity > 0.05;
-  sunsetDomeMat.uniforms.uKuroMist.value = kuroLightWeight;
+  sunsetDomeMat.uniforms.uDusk.value = Math.max(kuroLightWeight, templeWeight);
+  if (templeWeight > 0) {
+    const w = templeWeight;
+    moonLight.color.lerp(twilight.sun, w);
+    moonLight.intensity = lerp(moonLight.intensity, 2.1 - .85 * r, w);
+    rimLight.color.lerp(twilight.rim, w);
+    rimLight.intensity = lerp(rimLight.intensity, 1.28, w);
+    renderer.toneMappingExposure *= 1 - w * .18;
+    (skyline.material as THREE.MeshBasicMaterial).color.lerp(twilight.sky, w);
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.lerp(twilight.mist, w);
+      scene.fog.density = lerp(scene.fog.density, .024 + r * .006, w);
+    }
+  }
   if (kuroLightWeight > 0) {
     gradeKuroOpening(kuroLightWeight, false);
     (skyline.material as THREE.MeshBasicMaterial).color.lerp(KURO_OPENING.skyline, kuroLightWeight);
@@ -567,9 +585,11 @@ updateChunks(player.pos.x, player.pos.z, 99);
 export function updateWorld() {
   const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 2 : 1) : 0;
   const nextKuroWeight = kuroOpeningLightWeight();
-  if (wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight) {
+  const dusk = !wantAtmos && sunsetMode ? templeDusk(player.pos.x, player.pos.z) : 0;
+  if (wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {
     if (dungeonAtmos && !wantAtmos) scene.environment = sunsetMode ? sunsetEnv : nightEnv;
     kuroLightWeight = nextKuroWeight;
+    templeWeight = dusk;
     applyAtmosphere(state.rainAmt);
   }
   if (!state.inDungeon) {

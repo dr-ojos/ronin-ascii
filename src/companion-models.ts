@@ -10,13 +10,13 @@ import * as THREE from 'three';
 import { ACTOR_LAYER } from './ascii';
 import { createBeast } from './beasts';
 import { addFurShells, earGeo, ensureSmoothNormals, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
-import {
-  buildTassetPanel, forgedMetalPBR, heightToNormalTex
-} from './class-armor';
+import { heightToNormalTex } from './class-armor';
+import { skeletonRig } from './skeleton-art';
+import { animateSkeleton } from './skeleton-motion';
 import { mangaFinish } from './manga-art';
 import { CLS, M, markCombatFx, shadowTree, tagMat, tagTree } from './materials';
 import { mandalaTex, softGlowTex } from './vfx-art';
-import { chainGeo, featherGeo, getFeatherTex, getLamellarTex, ribbonLock, soulFire, stonePlate, tatteredCloth } from './companion-art';
+import { chainGeo, featherGeo, getFeatherTex, ribbonLock, stonePlate, tatteredCloth } from './companion-art';
 
 export type CompanionKind = 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
 
@@ -304,28 +304,6 @@ function getMangaBronzePBR(): PbrSet {
         ac.fillStyle = '#d8b264'; ac.beginPath(); ac.arc(rx, ry, 5, 0, Math.PI * 2); ac.fill();
         hc.fillStyle = '#ececec'; hc.beginPath(); hc.arc(rx, ry, 5, 0, Math.PI * 2); hc.fill();
       }
-    }
-  });
-}
-
-/** 512px Aged ivory bone with ink striations & anatomical shading. */
-function getMangaBonePBR(): PbrSet {
-  return makePbrSet('manga-bone', 512, 2.0, (ac, hc, s) => {
-    ac.fillStyle = '#ece3d0'; ac.fillRect(0, 0, s, s);
-    hc.fillStyle = '#848484'; hc.fillRect(0, 0, s, s);
-    for (let i = 0; i < 650; i++) {
-      const x = h2(i * 9.7) * s, y = h2(i * 13.3) * s, len = 24 + h2(i * 21.1) * 80;
-      const light = h2(i * 4.7) > 0.48;
-      ac.strokeStyle = light ? 'rgba(255,252,244,0.28)' : 'rgba(110,94,74,0.26)';
-      ac.lineWidth = 1.4; ac.beginPath(); ac.moveTo(x, y); ac.lineTo(x + (h2(i) - 0.5) * 4, y + len); ac.stroke();
-      hc.strokeStyle = light ? 'rgba(176,176,176,0.34)' : 'rgba(84,84,84,0.34)';
-      hc.beginPath(); hc.moveTo(x, y); hc.lineTo(x, y + len); hc.stroke();
-    }
-    for (let i = 0; i < 40; i++) {
-      const x = h2(i * 37.3) * s, y = h2(i * 43.1) * s, r = 8 + h2(i * 11.1) * 22;
-      const g = ac.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(96,82,64,0.28)'); g.addColorStop(1, 'rgba(96,82,64,0)');
-      ac.fillStyle = g; ac.beginPath(); ac.arc(x, y, r, 0, Math.PI * 2); ac.fill();
     }
   });
 }
@@ -1222,276 +1200,29 @@ function buildEagle(_color: number): CompanionModel {
 }
 
 // ============================================================ 4. GUERRERO ESQUELETO (RONIN NO-MUERTO)
-// Bare skull, exposed ribcage, dark-blue lamellar sode & kusazuri, a long torn hakama,
-// blue soul fire burning in both hands and a katana in the right.
-const skelGeo = {
-  cranium: loftMesh([
-    { z: -0.13, y: 0.10, rx: 0.10, ryTop: 0.10, ryBot: 0.08 },
-    { z: -0.06, y: 0.11, rx: 0.13, ryTop: 0.135, ryBot: 0.10 },
-    { z:  0.04, y: 0.10, rx: 0.135, ryTop: 0.135, ryBot: 0.10 },
-    { z:  0.11, y: 0.07, rx: 0.12, ryTop: 0.11, ryBot: 0.085, square: 0.2 },
-    { z:  0.15, y: 0.03, rx: 0.085, ryTop: 0.075, ryBot: 0.06, square: 0.2 },
-  ], 16),
-  jawBone: loftMesh([
-    { z: -0.04, y: 0.0, rx: 0.085, ryTop: 0.025, ryBot: 0.03, square: 0.2 },
-    { z:  0.06, y: -0.01, rx: 0.075, ryTop: 0.022, ryBot: 0.032, square: 0.3 },
-    { z:  0.12, y: -0.015, rx: 0.05, ryTop: 0.02, ryBot: 0.028, square: 0.3 },
-  ], 10),
-  ribL: taperTube([[0, 0, -0.06], [0.12, -0.01, -0.04], [0.16, -0.04, 0.05], [0.07, -0.07, 0.13]], 0.016, 0.011, 6, 12),
-  ribR: taperTube([[0, 0, -0.06], [-0.12, -0.01, -0.04], [-0.16, -0.04, 0.05], [-0.07, -0.07, 0.13]], 0.016, 0.011, 6, 12),
-  vertebra: new THREE.CylinderGeometry(0.03, 0.034, 0.05, 8),
-  ilium: loftMesh([
-    { z: -0.05, y: 0, rx: 0.02, ryTop: 0.08, ryBot: 0.06 },
-    { z:  0.0, y: 0, rx: 0.03, ryTop: 0.1, ryBot: 0.07 },
-    { z:  0.06, y: 0, rx: 0.02, ryTop: 0.08, ryBot: 0.05 },
-  ], 10),
-  // long bone: thin shaft with knobbly joint ends
-  humerus: limbGeo(0.36, 0.034, 0.02, 0.03, 0.02),
-  forearm: limbGeo(0.32, 0.026, 0.017, 0.026, 0.02),
-  femur: limbGeo(0.44, 0.04, 0.025, 0.036, 0.02),
-  tibia: limbGeo(0.42, 0.034, 0.02, 0.028, 0.02),
-  finger: taperTube([[0, 0, 0], [0, -0.04, 0.015], [0, -0.075, 0.035]], 0.009, 0.006, 5, 6),
-  toe: taperTube([[0, 0, 0], [0, -0.01, 0.05], [0, -0.02, 0.09]], 0.012, 0.008, 5, 6),
-  katanaBlade: taperTube([[0, 0, 0], [0, 0.34, 0.012], [0, 0.72, 0.045], [0, 1.0, 0.1]], 0.02, 0.003, 5, 12),
-  hakamaBack: tatteredCloth(0.7, 0.9, 0.26, 3, 0.24),
-  hakamaSide: tatteredCloth(0.32, 0.86, 0.0, 7, 0.3),
-};
-
-function buildSkeleton(color: number): CompanionModel {
+function buildSkeleton(color: number, member: number): CompanionModel {
   const root = new THREE.Group();
-  const hips = new THREE.Group();
-  const torso = new THREE.Group();
-  root.add(hips);
-  hips.add(torso);
-
-  const bPbr = getMangaBonePBR();
-  const metal = forgedMetalPBR();
-  const lam = getLamellarTex();
-  const fireCol = 0x3fb8ff;
-
-  const boneMat = M(0xf1ead9, { roughness: 0.6, map: bPbr.map, normalMap: bPbr.normal });
-  const darkBoneMat = M(0xc9bea8, { roughness: 0.7, map: bPbr.map, normalMap: bPbr.normal });
-  const lamMap = lam.map.clone(); lamMap.repeat.set(0.55, 0.5); lamMap.needsUpdate = true;
-  const lamNrm = lam.normal.clone(); lamNrm.repeat.set(0.55, 0.5); lamNrm.needsUpdate = true;
-  const lamellarMat = M(0xffffff, { roughness: 0.45, metalness: 0.35, map: lamMap, normalMap: lamNrm, side: THREE.DoubleSide });
-  const clothMat = M(0x22386b, { roughness: 0.92, side: THREE.DoubleSide });
-  const sashMat = M(0x0f1830, { roughness: 0.85, side: THREE.DoubleSide });
-  const steelMat = M(0x3a4458, { roughness: 0.35, metalness: 0.85, normalMap: metal.normal, roughnessMap: metal.rough });
-  const bladeMat = M(0xdff4ff, { roughness: 0.1, metalness: 0.95, emissive: fireCol, emissiveIntensity: 0.25 });
-  const recessMat = M(0x07080c, { roughness: 1 });
-  const soulMat = new THREE.MeshBasicMaterial({ color: fireCol, transparent: true, opacity: 0.85, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false });
-  const lamGeos: THREE.BufferGeometry[] = [];
-  const lamPanel = (rTop: number, rBot: number, h: number, th0: number, span: number, drop: number, mat: THREE.Material = lamellarMat) => {
-    const m = buildTassetPanel(rTop, rBot, h, th0, span, drop, mat);
-    lamGeos.push(m.geometry);
-    return m;
-  };
-
-  // ---- Pelvis: sacrum + two iliac wings, lamellar belt, kusazuri and the long torn hakama
-  hips.position.set(0, 0.92, 0);
-  part(hips, SPHERE, darkBoneMat, 0, 0.0, -0.04, 0.07, 0.07, 0.05);
-  for (const sd of [-1, 1]) addMesh(hips, skelGeo.ilium, boneMat, sd * 0.1, 0.02, 0, 0, sd * 0.5, sd * 0.25);
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.21, 0.09, 20, 1, true), sashMat);
-  belt.position.y = 0.07;
-  hips.add(belt);
-  const tassets: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i++) {
-    const th0 = i * (Math.PI / 2) - Math.PI / 4 + 0.08;
-    const panel = lamPanel(0.215, 0.26, 0.2, th0, Math.PI * 0.45, 0.03);
-    panel.position.y = -0.05;
-    hips.add(panel);
-    tassets.push(panel);
-  }
-  const hakama = new THREE.Group();
-  hakama.position.set(0, 0.02, 0);
-  hips.add(hakama);
-  const hBack = addMesh(hakama, skelGeo.hakamaBack, clothMat, 0, 0, -0.0, 0, Math.PI, 0);
-  const sideL = new THREE.Group(); sideL.position.set(0.2, 0, 0.02); sideL.rotation.y = Math.PI / 2 + 0.25; hakama.add(sideL);
-  const sideR = new THREE.Group(); sideR.position.set(-0.2, 0, 0.02); sideR.rotation.y = -Math.PI / 2 - 0.25; hakama.add(sideR);
-  addMesh(sideL, skelGeo.hakamaSide, clothMat);
-  addMesh(sideR, skelGeo.hakamaSide, clothMat);
-  for (const sd of [-1, 1]) {
-    const fr = addMesh(hakama, skelGeo.hakamaSide, clothMat, sd * 0.13, 0, 0.17, 0, sd * 0.35, 0);
-    fr.scale.set(0.7, 0.95, 1);
-  }
-  void hBack;
-
-  // ---- Spine, sternum, ribcage, collarbones, soul ember inside the ribs
-  torso.position.set(0, 0.08, 0);
-  for (let v = 0; v < 8; v++) addMesh(torso, skelGeo.vertebra, darkBoneMat, 0, 0.02 + v * 0.065, -0.07);
-  for (let r = 0; r < 6; r++) {
-    const ry = 0.52 - r * 0.068;
-    const sc = [0.74, 0.92, 1.02, 1.06, 1.02, 0.92][r];
-    addMesh(torso, skelGeo.ribL, boneMat, 0, ry, -0.03, 0.32, 0, 0).scale.setScalar(sc);
-    addMesh(torso, skelGeo.ribR, boneMat, 0, ry, -0.03, 0.32, 0, 0).scale.setScalar(sc);
-  }
-  part(torso, SPHERE, boneMat, 0, 0.36, 0.1, 0.022, 0.13, 0.014);           // sternum
-  for (const sd of [-1, 1]) {
-    const cl = addMesh(torso, skelGeo.humerus, boneMat, sd * 0.12, 0.55, 0.02, 0, 0, sd * Math.PI / 2);
-    cl.scale.set(0.8, 0.62, 0.8);
-  }
-  const soulCore = part(torso, SPHERE, soulMat, 0, 0.36, 0.0, 0.07, 0.09, 0.06);
-  soulCore.userData.noOutline = true;
-  // lamellar collar guard over the shoulders (the ribcage stays exposed in front)
-  const collar = lamPanel(0.17, 0.22, 0.12, Math.PI * 0.55, Math.PI * 0.9, 0.0);
-  collar.position.set(0, 0.56, -0.02);
-  torso.add(collar);
-
-  // ---- Bare skull: cranium, cheekbones, dark sockets & nose, teeth, hinged jaw
-  const head = new THREE.Group();
-  head.position.set(0, 0.68, 0.0);
-  torso.add(head);
-  addMesh(torso, skelGeo.vertebra, darkBoneMat, 0, 0.62, -0.03).scale.set(0.8, 1.6, 0.8);
-  addMesh(head, skelGeo.cranium, boneMat);
-  for (const sd of [-1, 1]) {
-    const sock = part(head, SPHERE, recessMat, sd * 0.05, 0.09, 0.148, 0.036, 0.033, 0.022);
-    sock.userData.noOutline = true;
-    part(head, SPHERE, boneMat, sd * 0.085, 0.045, 0.125, 0.035, 0.022, 0.04);  // cheekbone
-    const ember = part(head, SPHERE, soulMat, sd * 0.05, 0.088, 0.162, 0.011, 0.011, 0.006);
-    ember.userData.noOutline = true;
-  }
-  const nose = part(head, CONE, recessMat, 0, 0.042, 0.168, 0.018, 0.04, 0.01);
-  nose.rotation.x = Math.PI; nose.userData.noOutline = true;
-  const teethGeo = new THREE.BoxGeometry(0.016, 0.022, 0.012);
-  for (let i = 0; i < 7; i++) {
-    const a = (i - 3) * 0.2;
-    addMesh(head, teethGeo, boneMat, Math.sin(a) * 0.06, -0.005, 0.128 + Math.cos(a) * 0.035, 0, a, 0).userData.noOutline = true;
-  }
-  const jaw = new THREE.Group();
-  jaw.position.set(0, -0.025, 0.02);
-  head.add(jaw);
-  addMesh(jaw, skelGeo.jawBone, boneMat);
-  for (let i = 0; i < 7; i++) {
-    const a = (i - 3) * 0.2;
-    addMesh(jaw, teethGeo, boneMat, Math.sin(a) * 0.055, 0.012, 0.106 + Math.cos(a) * 0.032, 0, a, 0).userData.noOutline = true;
-  }
-
-  // ---- Arms: layered lamellar sode, bones, bony hands wreathed in soul fire
-  const fires: ReturnType<typeof soulFire>[] = [];
-  const makeArm = (sx: number) => {
-    const arm = new THREE.Group();
-    arm.position.set(sx * 0.25, 0.53, -0.01);
-    torso.add(arm);
-    for (let k = 0; k < 2; k++) {
-      const sode = lamPanel(0.11 + k * 0.02, 0.15 + k * 0.02, 0.24 - k * 0.04, sx > 0 ? -Math.PI * 0.1 : Math.PI * 0.8, Math.PI * 0.75, 0.02);
-      sode.position.set(sx * (0.03 + k * 0.01), 0.0 - k * 0.07, 0);
-      sode.rotation.z = sx * (0.06 + k * 0.06);
-      arm.add(sode);
-    }
-    part(arm, SPHERE, boneMat, 0, 0, 0, 0.042, 0.042, 0.042);
-    addMesh(arm, skelGeo.humerus, boneMat, 0, -0.18, 0);
-    const fore = new THREE.Group();
-    fore.position.set(0, -0.36, 0);
-    arm.add(fore);
-    part(fore, SPHERE, darkBoneMat, 0, 0, 0, 0.034, 0.034, 0.034);
-    addMesh(fore, skelGeo.forearm, boneMat, -0.012, -0.16, 0);
-    addMesh(fore, skelGeo.forearm, darkBoneMat, 0.014, -0.16, 0.0).scale.set(0.8, 1, 0.8);
-    const hand = new THREE.Group();
-    hand.position.set(0, -0.33, 0);
-    fore.add(hand);
-    part(hand, SPHERE, boneMat, 0, -0.02, 0, 0.034, 0.03, 0.02);
-    for (let f = 0; f < 4; f++) addMesh(hand, skelGeo.finger, boneMat, (f - 1.5) * 0.017, -0.04, 0.0, 0, 0, (f - 1.5) * 0.1);
-    addMesh(hand, skelGeo.finger, boneMat, sx * -0.03, -0.02, 0.02, 0.5, 0, sx * 0.7).scale.setScalar(0.8);
-    const fire = soulFire(fireCol, 0.26);
-    fire.group.position.set(0, -0.05, 0.03);
-    hand.add(fire.group);
-    fires.push(fire);
-    return { arm, fore, hand };
-  };
-  const R = makeArm(-1);
-  const L = makeArm(1);
-  const armR = R.arm, foreR = R.fore, armL = L.arm, foreL = L.fore;
-
-  // katana gripped in the right hand
-  const sword = new THREE.Group();
-  sword.position.set(0, -0.06, 0.02);
-  sword.rotation.x = Math.PI * 0.7;
-  R.hand.add(sword);
-  const tsukaGeo = new THREE.CylinderGeometry(0.017, 0.019, 0.24, 8);
-  addMesh(sword, tsukaGeo, sashMat, 0, -0.08, 0);
-  const tsubaGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.014, 12);
-  addMesh(sword, tsubaGeo, steelMat, 0, 0.045, 0);
-  const blade = addMesh(sword, skelGeo.katanaBlade, bladeMat, 0, 0.05, 0);
-  blade.scale.set(0.42, 1.0, 1.3);
-
-  // ---- Legs: femur, kneecap, shin, bony feet
-  const makeLeg = (sx: number) => {
-    const hip = new THREE.Group();
-    hip.position.set(sx * 0.1, -0.04, 0);
-    hips.add(hip);
-    part(hip, SPHERE, boneMat, 0, 0, 0, 0.045, 0.045, 0.045);
-    addMesh(hip, skelGeo.femur, boneMat, 0, -0.21, 0);
-    const knee = new THREE.Group();
-    knee.position.set(0, -0.42, 0);
-    hip.add(knee);
-    part(knee, SPHERE, darkBoneMat, 0, 0, 0.03, 0.04, 0.04, 0.03);
-    addMesh(knee, skelGeo.tibia, boneMat, 0, -0.2, 0);
-    addMesh(knee, skelGeo.tibia, darkBoneMat, 0.03 * sx, -0.2, -0.015).scale.set(0.6, 1, 0.6);
-    part(knee, SPHERE, boneMat, 0, -0.42, 0.0, 0.035, 0.03, 0.04);
-    for (let t = 0; t < 4; t++) addMesh(knee, skelGeo.toe, boneMat, (t - 1.5) * 0.022, -0.43, 0.02);
-    return { hip, knee };
-  };
-  const legL = makeLeg(1);
-  const legR = makeLeg(-1);
-
-  // the back cape is the hakama now; keep a handle for its sway
-  const cape = hakama;
-
-  mangaFinish(root);
-  const ui = finalizeCompanionRoot(root, color, 2.2, 0.95, 1.028);
-  let walkT = 0, time = 0;
-
+  root.name = 'Guerrero Esqueleto';
+  const rig = skeletonRig(root, member % 2 === 1);
+  const ui = finalizeCompanionRoot(root, color, 2.18, 0.75, 1);
+  const motion = animateSkeleton(root, rig, member);
   return {
-    root,
-    ring: ui.ring,
-    hpBarGroup: ui.hpBarGroup,
-    hpFill: ui.hpFill,
-    hpBarY: 2.2,
-    update(dt, o) {
-      time += dt;
-      walkT += dt * (o.moving > 0.1 ? 3.9 + o.speed * 1.1 : 2.1);
-      const sw = Math.sin(walkT) * o.moving * 0.68;
-      const windup = o.state === 'windup';
-      const strike = o.state === 'strike';
-
-      legL.hip.rotation.x = damp(legL.hip.rotation.x, sw, 14, dt);
-      legR.hip.rotation.x = damp(legR.hip.rotation.x, -sw, 14, dt);
-      legL.knee.rotation.x = damp(legL.knee.rotation.x, Math.max(0, -Math.cos(walkT)) * o.moving * 0.75, 14, dt);
-      legR.knee.rotation.x = damp(legR.knee.rotation.x, Math.max(0, Math.cos(walkT)) * o.moving * 0.75, 14, dt);
-
-      hips.position.y = damp(hips.position.y, 0.92 + Math.abs(Math.sin(walkT)) * o.moving * 0.08 + Math.sin(walkT) * 0.015, 13, dt);
-      torso.rotation.y = damp(torso.rotation.y, windup ? -0.62 : strike ? 0.72 : sw * 0.24, 15, dt);
-      torso.rotation.x = damp(torso.rotation.x, windup ? -0.14 : strike ? 0.24 : o.moving * 0.14, 13, dt);
-
-      armR.rotation.x = damp(armR.rotation.x, windup ? -2.35 : strike ? 0.72 : -0.25 - sw * 0.55, 16, dt);
-      armR.rotation.z = damp(armR.rotation.z, windup ? -0.44 : strike ? 0.55 : -0.16, 15, dt);
-      foreR.rotation.x = damp(foreR.rotation.x, windup ? -0.58 : strike ? 0.26 : -0.3, 15, dt);
-
-      armL.rotation.x = damp(armL.rotation.x, windup ? -0.68 : strike ? -0.98 : -0.1 + sw * 0.35, 13, dt);
-      armL.rotation.z = damp(armL.rotation.z, 0.2, 12, dt);
-      foreL.rotation.x = damp(foreL.rotation.x, windup ? -0.9 : -0.35, 13, dt);
-
-      head.rotation.y = damp(head.rotation.y, -torso.rotation.y * 0.65 + Math.sin(walkT * 0.4) * 0.08, 12, dt);
-      jaw.rotation.x = damp(jaw.rotation.x, windup || strike ? 0.32 : 0.04 + Math.max(0, Math.sin(time * 1.3)) * 0.05, 12, dt);
-      cape.rotation.x = damp(cape.rotation.x, -o.moving * 0.25 - (strike ? 0.15 : 0) + Math.sin(walkT * 1.6) * 0.04, 9, dt);
-      sideL.rotation.z = damp(sideL.rotation.z, Math.max(0, sw) * 0.5, 9, dt);
-      sideR.rotation.z = damp(sideR.rotation.z, Math.max(0, -sw) * -0.5, 9, dt);
-      for (const f of fires) f.update(time, windup || strike ? 1.35 : 1);
-      soulCore.scale.setScalar(0.07 * (1 + Math.sin(time * 4) * 0.12));
-      void tassets;
-    },
-    setFlash(v) {
-      for (const m of [boneMat, darkBoneMat, lamellarMat, clothMat]) m.emissive.setScalar(v);
-    },
-    setHpFrac: ui.setHpFrac,
+    root, ...motion, hpBarY: 2.18, ring: ui.ring, hpBarGroup: ui.hpBarGroup,
+    hpFill: ui.hpFill, setHpFrac: ui.setHpFrac,
     dispose() {
-      for (const m of [boneMat, darkBoneMat, lamellarMat, clothMat, sashMat, steelMat, bladeMat, soulMat, recessMat]) m.dispose();
-      lamMap.dispose(); lamNrm.dispose();
-      for (const f of fires) f.dispose();
-      for (const g of lamGeos) g.dispose();
-      belt.geometry.dispose(); teethGeo.dispose(); tsukaGeo.dispose(); tsubaGeo.dispose();
+      // Suit geometries, UI geometries and the sprite quad are shared across all summons.
+      root.remove(ui.ring, ui.hpBarGroup);
+      const materials = new Set<THREE.Material>();
+      const geometry = new Set<THREE.BufferGeometry>();
+      root.traverse(o => {
+        if (o instanceof THREE.Mesh && o.material !== rig.material) geometry.add(o.geometry);
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+        if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) materials.add(o.material);
+      });
+      geometry.forEach(g => g.dispose());
+      materials.forEach(m => m.dispose());
       ui.disposeUi();
-    },
+    }
   };
 }
 
@@ -1963,10 +1694,10 @@ function buildGolem(color: number): CompanionModel {
   };
 }
 
-export function createCompanionModel(kind: CompanionKind, color: number): CompanionModel {
+export function createCompanionModel(kind: CompanionKind, color: number, member = 0): CompanionModel {
   if (kind === 'lobo') return buildWolf(color);
   if (kind === 'leon') return buildLion(color);
   if (kind === 'aguila') return buildEagle(color);
-  if (kind === 'esqueleto') return buildSkeleton(color);
+  if (kind === 'esqueleto') return buildSkeleton(color, member);
   return buildGolem(color);
 }

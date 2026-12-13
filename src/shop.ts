@@ -13,23 +13,28 @@ import { MT } from './structures';
 import { sparkBurst } from './katana-fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
-import { openMenu, closeMenu, menuStatus, type MenuRow } from './menu';
+import { openMenu, menuStatus, type MenuRow } from './menu';
 import { openCustom } from './custom';
 import { dressUp } from './outfit';
 import { createSmith } from './smith';
 import { SHOP_FLOOR as FY, shopRoninPos, shopStageActive, smithPos } from './shop-stage';
-import { WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon, weaponStats } from './weapons';
+import { WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon } from './weapons';
 import {
   MAX_WEAPON_LEVEL, forgeWeapon, weaponDisplayName, weaponLevel, weaponMasteryText,
-  weaponNextBonusText, weaponUpgradeCost
+  weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
 } from './weapon-upgrades';
 import { cls, hasFixedArmor } from './classes';
-import { armorsForSale, armor, ownsArmor, buyArmor, wearArmor, armorStats } from './armor';
-import { COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, companionStats, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
+import { armorsForSale, armor, ownsArmor, buyArmor, wearArmor } from './armor';
+import { MAX_SKELETONS, SKELETON_TIERS, nextSkeletonTier } from './skeleton-upgrades';
+import { upgradeSkeletons, COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
 import { player, state } from './state';
 import { threatLabel } from './equipment-threat';
-import { level, levelOk, levelReq } from './progression';
+import { level, levelReq } from './progression';
+import {
+  armorChips, armorStatBars, cap, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
+} from './equipment-ui';
 import { angDiff } from './utils';
+import './shop.css';
 
 export { smithPos } from './shop-stage';
 
@@ -173,111 +178,147 @@ export function updateShop(dt: number) {
 }
 
 // ------------------------------------------------------------ the shop
-const price = (n: number, mine: boolean, on: boolean, word: string) => on ? word : mine ? (word === 'equipada' ? 'equipar' : 'ponerse') : `${n} mon`;
-/** gear above your level (progression.ts): shown, previewed, but not sold */
-const locked = (id: string, mine: boolean) => !mine && !levelOk(id);
-const lockNote = (id: string) => `requiere nivel ${levelReq(id)} (tienes ${level()}) · `;
-const legend = (id: string) => levelReq(id) >= 40 ? '✦ ' : '';
-function refuse(id: string) {
-  sfx.warn();
-  menuStatus(`«Esta pieza pide más camino, ${cls().address}.» · nivel ${levelReq(id)}`);
-}
+const mon = (cost: number) => `${cost.toLocaleString('es-CL')} mon`;
 function restoreGear() { applyWeapon(); dressUp(); }
+
+// One source of truth for the list, the action button and the initial selection.
+function offer(cost: number, action: string, required = 0): Partial<MenuRow> {
+  const locked = required > level(), poor = cost > state.mon;
+  return {
+    cost, value: locked ? `Nv. ${required}` : mon(cost),
+    cls: locked ? 'd' : poor ? 'r' : 'y',
+    disabled: locked || poor,
+    cta: locked ? `Requiere nivel ${required}` : poor ? `Te faltan ${mon(cost - state.mon)}` : action,
+    balance: locked || poor ? undefined : mon(state.mon - cost)
+  };
+}
+function owned(on: boolean, label: string): Partial<MenuRow> {
+  return {
+    value: on ? 'Equipada' : 'En posesión', cls: on ? 'eq' : 'b',
+    equipped: on, disabled: on, cta: on ? label : 'Equipar'
+  };
+}
 function shopRows(): MenuRow[] {
-  const rows: MenuRow[] = [{ label: 'ARMAS', head: true }];
+  const eqW = weapon(), eqA = armor();
+  const rows: MenuRow[] = [{ label: 'Armas', kanji: '刀', head: true, sub: weaponDisplayName(eqW) }];
   for (const w of forSale()) {
-    const mine = owns(w.id), on = state.weapon === w.id, shut = locked(w.id, mine);
+    const mine = owns(w.id), on = state.weapon === w.id;
     rows.push({
-      label: legend(w.id) + (mine ? weaponDisplayName(w) : w.name), value: shut ? `nivel ${levelReq(w.id)}` : price(w.price, mine, on, 'equipada'),
-      cls: on ? 'y' : mine ? 'b' : shut ? 'd' : state.mon >= w.price ? '' : 'r',
-      sparkColors: w.fx.sparks,
-      note: `${shut ? lockNote(w.id) + `${w.price} mon · ` : ''}${w.desc} · ${weaponStats(w)}`,
+      label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
+      sub: `Daño ×${fmt(weaponDmg(w))} · ${speedLabel(w, weaponSpeed(w))}`,
+      sparkColors: w.fx.sparks, tag: levelReq(w.id) >= 40 ? 'Legendaria' : undefined,
+      desc: cap(w.desc), stats: weaponStatBars(w, eqW, on), chips: weaponChips(w),
+      ...mine ? owned(on, 'Arma equipada') : offer(w.price, 'Comprar y equipar', levelReq(w.id)),
       preview() { applyWeapon(w); dressUp(); },
       act() {
-        if (on) return menuStatus('ya la llevas en la mano');
-        if (shut) return refuse(w.id);
-        if (mine) { equip(w.id); sfx.swing({ power: 0.8, pan: 0 }); return menuStatus(`${w.form === 'staff' ? 'empuñas' : 'desenvainas'} ${weaponDisplayName(w)}`); }
-        if (buy(w) === 'poor') { sfx.warn(); return menuStatus(`te faltan ${w.price - state.mon} mon`); }
-        sfx.chime(true); menuStatus(`«Que te sirva bien.» · ${w.name} es tuya`);
+        if (mine) { equip(w.id); sfx.swing({ power: 0.8, pan: 0 }); }
+        else if (buy(w) !== 'ok') return menuStatus('No se pudo comprar esta arma.');
+        else sfx.chime(true);
+        menuStatus(`${mine ? 'Equipada' : 'Comprada y equipada'} · ${weaponDisplayName(w)}`);
       }
     });
+  }
+  if (!hasFixedArmor()) {
+    rows.push({ label: 'Armaduras', kanji: '鎧', head: true, sub: eqA.name });
+    for (const a of armorsForSale()) {
+      const mine = ownsArmor(a.id), on = state.armor === a.id;
+      rows.push({
+        label: a.name, image: itemImage('armaduras', a.id),
+        sub: a.hp ? `Vida +${a.hp} · Defensa ${Math.round(a.guard * 100)}%` : 'Vestimenta ligera',
+        desc: cap(a.desc), stats: armorStatBars(a, eqA, on), chips: armorChips(a),
+        tag: levelReq(a.id) >= 40 ? 'Legendaria' : undefined,
+        ...mine ? owned(on, 'Armadura equipada') : offer(a.price, 'Comprar y equipar', levelReq(a.id)),
+        preview() { dressUp(a); applyWeapon(); },
+        act() {
+          if (mine) { wearArmor(a.id); sfx.dash(); }
+          else if (buyArmor(a) !== 'ok') return menuStatus('No se pudo comprar esta armadura.');
+          else sfx.chime(true);
+          menuStatus(`${mine ? 'Equipada' : 'Comprada y equipada'} · ${a.name}`);
+        }
+      });
+    }
   }
   const ownedBlades = WEAPONS.filter(w => owns(w.id));
   if (ownedBlades.length) {
-    rows.push({ label: 'FORJA · MEJORAR ARMAS', head: true });
+    rows.push({ label: 'Forja', kanji: '鍛', head: true });
     for (const w of ownedBlades) {
-      const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL, cost = weaponUpgradeCost(w);
+      const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL;
       rows.push({
-        label: `Templar ${weaponDisplayName(w)}`,
-        value: maxed ? 'MÁX' : `${cost} mon`,
-        cls: maxed ? 'y' : state.mon >= cost ? 'y' : 'r',
-        sparkColors: w.fx.sparks,
-        note: `${weaponMasteryText(w.id)} · ${weaponNextBonusText(w)}`,
+        label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
+        sub: cap(weaponMasteryText(w.id)), sparkColors: w.fx.sparks,
+        desc: maxed ? 'Has alcanzado el temple máximo.' : `Bonos ${weaponNextBonusText(w)}`,
+        stats: weaponStatBars(w, w, true),
+        note: maxed ? undefined : 'Al templar se reinicia la maestría del nivel actual.',
+        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Temple máximo' }
+          : offer(weaponUpgradeCost(w), `Templar a +${lv + 1}`),
         preview() { applyWeapon(w); dressUp(); },
         act() {
-          const res = forgeWeapon(w, () => { if (state.weapon === w.id) applyWeapon(); });
-          if (res === 'max') return menuStatus(`${w.name} ya alcanzó el temple máximo (+${MAX_WEAPON_LEVEL})`);
-          if (res === 'poor') { sfx.warn(); return menuStatus(`te faltan ${cost - state.mon} mon para templar ${w.name}`); }
+          if (forgeWeapon(w) !== 'ok') return menuStatus('No se pudo templar esta arma.');
           sparkBurst(anvil, 18, 4.5);
           sfx.anvil(0, 0.9);
           sfx.chime(true);
-          menuStatus(`«Acero más puro.» · ${weaponDisplayName(w)} lista`);
+          menuStatus(`«Acero más puro.» · ${weaponDisplayName(w)}`);
         }
       });
     }
   }
-  if (!hasFixedArmor()) {
-    rows.push({ label: 'ARMADURAS', head: true });
-    for (const a of armorsForSale()) {
-      const mine = ownsArmor(a.id), on = state.armor === a.id, shut = locked(a.id, mine);
-      rows.push({
-        label: legend(a.id) + a.name, value: shut ? `nivel ${levelReq(a.id)}` : price(a.price, mine, on, 'puesta'),
-        cls: on ? 'y' : mine ? 'b' : shut ? 'd' : state.mon >= a.price ? '' : 'r',
-        note: `${shut ? lockNote(a.id) + `${a.price} mon · ` : ''}${a.desc} · ${armorStats(a)}`,
-        preview() { dressUp(a); applyWeapon(); },
-        act() {
-          if (on) return menuStatus('ya la llevas puesta');
-          if (shut) return refuse(a.id);
-          if (mine) { wearArmor(a.id); dressUp(); sfx.dash(); return menuStatus(`te pones ${a.name}`); }
-          if (buyArmor(a) === 'poor') { sfx.warn(); return menuStatus(`te faltan ${a.price - state.mon} mon`); }
-          dressUp();
-          sfx.chime(true); menuStatus(`«Te queda como hecha a medida.» · ${a.name}`);
-        }
-      });
-    }
-  }
-  const dualComp = maxCompanionSlots() >= 2;
-  rows.push({ label: dualComp ? 'COMPAÑEROS DE COMBATE (2 RANURAS · NV. 50+)' : `COMPAÑEROS DE COMBATE (2 A LA VEZ EN NV. ${DUAL_COMPANION_LEVEL})`, head: true });
+  const dual = maxCompanionSlots() >= 2;
+  rows.push({ label: 'Compañeros', kanji: '獣', head: true });
   for (const id of COMPANION_IDS) {
     const c = COMPANIONS[id];
-    const mine = ownsCompanion(id), slot = companionSlotOf(id), shut = !mine && level() < c.minLevel;
+    const image = id === 'esqueleto' ? itemImage('companeros', id) : undefined;
+    const mine = ownsCompanion(id), slot = companionSlotOf(id);
+    const to = dual && (slot === 1 || (!slot && state.companion && !state.companion2)) ? 2 : 1;
+    const traits = c.packSize ? [c.role, 'Atributos por integrante'] : [c.role];
+    if (id === 'esqueleto') traits.push(`${c.packSize} guerreros`);
+    if (c.flying) traits.push('Vuela');
+    if (c.tauntRadius) traits.push('Atrae enemigos');
+    else if (c.aoeRadius) traits.push('Daño en área');
     rows.push({
-      label: `${c.minLevel >= 20 ? '✦ ' : ''}${c.kanji} ${c.name}`,
-      value: shut ? `nivel ${c.minLevel}` : slot ? (dualComp ? `ranura ${slot} · cambiar` : 'equipado') : mine ? (dualComp ? 'asignar' : 'equipar') : `${c.price} mon`,
-      cls: slot ? 'y' : mine ? 'b' : shut ? 'd' : state.mon >= c.price ? '' : 'r',
-      note: `${shut ? `requiere nivel ${c.minLevel} (tienes ${level()}) · ${c.price} mon · ` : ''}${c.desc} · ${companionStats(c)} · pulsa R para invocar`,
+      label: c.name, image, kanji: c.kanji, accent: hex(c.color), sub: c.role,
+      desc: c.desc, stats: companionStatBars(c), chips: traits,
+      note: `Pulsa R en combate para invocar. ${dual ? 'Tienes dos ranuras activas.' : `Segunda ranura en el nivel ${DUAL_COMPANION_LEVEL}.`}`,
+      ...mine ? {
+        value: slot ? (dual ? `Ranura ${slot}` : 'Equipado') : 'Reclutado',
+        cls: slot ? 'eq' : 'b', equipped: Boolean(slot), disabled: Boolean(slot && !dual),
+        cta: dual ? `${slot ? 'Mover' : 'Asignar'} a ranura ${to}` : slot ? 'Compañero equipado' : 'Equipar'
+      } : offer(c.price, 'Reclutar', c.minLevel),
       preview: restoreGear,
       act() {
-        if (slot && !dualComp) return menuStatus(`${c.name} ya está equipado · pulsa R fuera de la tienda para invocarlo`);
-        if (shut) { sfx.warn(); return menuStatus(`«Necesitas más experiencia para liderar a ${c.name}.» · nivel ${c.minLevel}`); }
-        if (mine) {
-          const to = dualComp ? (slot === 1 ? 2 : 1) : 1;
-          equipCompanion(id, to);
-          sfx.chime(false);
-          return menuStatus(`Compañero en ranura ${to} · ${c.name} (pulsa R para invocar)`);
-        }
-        const res = buyCompanion(c);
-        if (res === 'level') { sfx.warn(); return menuStatus(`Requiere nivel ${c.minLevel} (tienes ${level()})`); }
-        if (res === 'poor') { sfx.warn(); return menuStatus(`te faltan ${c.price - state.mon} mon para reclutar a ${c.name}`); }
-        sfx.chime(true);
-        menuStatus(`«Un aliado fiel en la batalla.» · ${c.name} se une a ti (pulsa R)`);
+        if (mine) { equipCompanion(id, to); sfx.chime(false); }
+        else if (buyCompanion(c) !== 'ok') return menuStatus('No se pudo reclutar a este compañero.');
+        else sfx.chime(true);
+        menuStatus(`${c.name} · Ranura ${companionSlotOf(id)} · R para invocar`);
       }
     });
+    if (id === 'esqueleto' && mine) {
+      const count = state.skeletonCount, next = nextSkeletonTier(count);
+      rows.push({
+        label: next ? `Invocar a ${next.count} esqueletos` : 'Escuadrón completo',
+        tag: c.name, image, kanji: c.kanji, accent: hex(c.color),
+        sub: `Mejora permanente · ${count}/${MAX_SKELETONS}`,
+        desc: next ? `Desde el nivel ${next.minLevel} puedes ampliar tu escuadrón de ${count} a ${next.count} guerreros. Si ya están en combate, el nuevo se une de inmediato.`
+          : 'Ya puedes invocar a los cinco guerreros juntos con R.',
+        chips: ['Una ranura', `Recarga de ${c.rechargeTime} s`],
+        stats: [{ label: 'Guerreros', value: count / MAX_SKELETONS, text: `${count} de ${MAX_SKELETONS}` }],
+        note: next ? SKELETON_TIERS.slice(1).map(t => `Nv. ${t.minLevel} → ${t.count} guerreros`).join(' · ') : undefined,
+        ...next ? offer(next.price, 'Mejorar escuadrón', next.minLevel)
+          : { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Mejora máxima' },
+        preview: restoreGear,
+        act() {
+          if (!upgradeSkeletons()) return;
+          sfx.chime(true);
+          menuStatus(`Escuadrón mejorado · ${state.skeletonCount} esqueletos por invocación`);
+        }
+      });
+    }
   }
-  rows.push({ label: 'OTROS', head: true });
+  rows.push({ label: 'Aspecto', kanji: '衣', head: true });
   rows.push({
     label: hasFixedArmor() ? 'Cambiar nombre' : 'Cambiar de aspecto',
-    note: hasFixedArmor() ? 'este guerrero conserva su atuendo propio y solo cambia de arma' : 'nombre, lacado, kimono, bufanda, sombrero y máscara',
+    kanji: cls().kanji, sub: cls().name, value: 'Gratis', cta: 'Personalizar',
+    desc: hasFixedArmor() ? 'Tu guerrero conserva su atuendo propio. Puedes cambiar su nombre.'
+      : 'Personaliza el nombre, los colores y los accesorios de tu guerrero.',
     preview: restoreGear,
     act() { restoreGear(); openCustom(() => openShop(rows.length - 1)); }
   });
@@ -286,11 +327,10 @@ function shopRows(): MenuRow[] {
 export function openShop(at = 1) {
   showMsg('', 0.01);
   openMenu({
-    id: 'shop', title: `— TIENDA DE ${SMITH_NAME.toUpperCase()} —`,
-    sub: () => `nivel <span class="y">${level()}</span> · bolsa <span class="y">${state.mon} mon</span> · <span class="b">${weaponDisplayName(weapon())}</span> · <span class="b">${cls().garbName ?? armor().name}</span> · <span class="y">${threatLabel()}</span>`,
-    rows: shopRows,
-    pinnedAction: { label: 'Despedirse', key: 'ESC', act: closeMenu },
-    foot: '↑ ↓ previsualizar · E / ENTER comprar, templar o equipar · ESC salir',
+    id: 'shop', title: `Tienda de ${SMITH_NAME}`,
+    sub: () => `<span>Nivel ${level()}</span><b>${mon(state.mon)}</b>`,
+    rows: shopRows, get foot() { return threatLabel(); },
+    hints: [['← →', 'Categoría'], ['↑ ↓', 'Vista previa'], ['E / Enter', 'Confirmar']],
     onClose: restoreGear
   }, at);
 }
@@ -298,10 +338,9 @@ export function openShop(at = 1) {
 export function tryTalk() {
   if (!state.playing || state.dead || state.menu) return false;
   if (Math.hypot(player.pos.x - smithPos.x, player.pos.z - smithPos.z) > TALK_R) return false;
-  // start on the first thing you could buy now, else on the first you don't have
   const rows = shopRows();
-  let at = rows.findIndex(r => !r.head && /mon$/.test(r.value || '') && state.mon >= parseInt(r.value!));
-  if (at < 0) at = rows.findIndex(r => !r.head && /mon$/.test(r.value || ''));
+  let at = rows.findIndex(r => r.cost !== undefined && !r.disabled);
+  if (at < 0) at = rows.findIndex(r => r.cost !== undefined);
   openShop(at < 0 ? 1 : at);
   return true;
 }

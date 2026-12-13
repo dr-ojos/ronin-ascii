@@ -1227,7 +1227,11 @@ export function createTempleMonk(temple: TemplePlace): TempleMonkRig {
     if (m && m.transparent) { o.castShadow = false; o.receiveShadow = false; }
   });
   root.traverse(o => {
-    o.layers.enable(ACTOR_LAYER);
+    // The silhouette pass replaces the material with opaque white. Exclude the
+    // transparent mandala and light sprites so their rectangular bounds stay invisible.
+    const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+    if (!mat?.transparent || mat.depthWrite) o.layers.enable(ACTOR_LAYER);
+    if (mat?.transparent) o.userData.noShadow = true;
     o.raycast = () => {};   // NPC meshes and FX sprites must not block or crash the camera raycaster
   });
 

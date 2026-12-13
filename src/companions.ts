@@ -7,6 +7,7 @@
 //   - Once a companion dies, its slot's summon charge resets to 0 and must recharge (over time + kills)
 //     before it can be summoned again.
 import * as THREE from 'three';
+import { SKELETON_TIERS, nextSkeletonTier, skeletonCount, BASE_SKELETONS } from './skeleton-upgrades';
 import { camera, scene } from './renderer';
 import { createCompanionModel, type CompanionKind, type CompanionModel } from './companion-models';
 import { enemies } from './enemies';
@@ -76,10 +77,14 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
   },
   esqueleto: {
     id: 'esqueleto', name: 'Guerrero Esqueleto', short: 'Esqueleto', kanji: '骸', role: 'Espadachín',
-    desc: 'Dos guerreros de huesos con katana y fuego espiritual. Tajos constantes a la par.',
-    price: 4800, minLevel: 8, color: 0x72f5c8,
+    get desc() {
+      const next = nextSkeletonTier(state.skeletonCount);
+      const hint = next ? `Masa ofrece el siguiente refuerzo desde el nivel ${next.minLevel}.` : 'Escuadrón completo.';
+      return `Invocas a ${state.skeletonCount} guerreros con katana y fuego espiritual. ${hint}`;
+    },
+    price: SKELETON_TIERS[0].price, minLevel: SKELETON_TIERS[0].minLevel, color: 0x72f5c8,
     hpRatio: 0.58, dmg: 1.65, speed: 7.5, reach: 2.45, windup: 0.28, attackCd: 1.0, rechargeTime: 24,
-    scale: 1.0, radius: 0.55, stagger: 0.45, packSize: 2, packDmg: 0.65, packHp: 0.75,
+    scale: 1.0, radius: 0.55, stagger: 0.45, get packSize() { return state.skeletonCount; }, packDmg: 0.65, packHp: 0.75,
   },
   aguila: {
     id: 'aguila', name: 'Águila Imperial', short: 'Águila', kanji: '鷲', role: 'Ataque aéreo',
@@ -138,7 +143,7 @@ interface ActiveCompanion {
   dustT: number;
 }
 
-/** every slot holds a pack: one body for most companions, 3 wolves, 2 skeletons */
+/** every slot holds a pack: one body for most companions, 3 wolves, 2–5 skeletons */
 const packs: [ActiveCompanion[], ActiveCompanion[]] = [[], []];
 const packSize = (d: CompanionDef) => d.packSize ?? 1;
 const memberMaxHp = (d: CompanionDef) => Math.max(5, Math.round(scaledMaxHp(d) * (d.packHp ?? 1)));
@@ -196,6 +201,20 @@ export function buyCompanion(d: CompanionDef): 'ok' | 'owned' | 'poor' | 'level'
   else equipCompanion(d.id, 1);
   saveVault();
   return 'ok';
+}
+
+export function upgradeSkeletons() {
+  const member = state.skeletonCount;
+  const next = nextSkeletonTier(member);
+  if (!ownsCompanion('esqueleto') || !next || level() < next.minLevel || state.mon < next.price) return false;
+  state.mon -= next.price;
+  state.skeletonCount = next.count;
+  saveVault();
+  // Reinforce a live squad without reviving casualties or bypassing a cooldown.
+  for (const slot of [0, 1] as const) {
+    if (packs[slot][0]?.id === 'esqueleto') spawnMember(slot, COMPANIONS.esqueleto, member, state.skeletonCount);
+  }
+  return true;
 }
 
 export function equipCompanion(id: CompanionId, targetSlot?: CompanionSlot) {
@@ -290,6 +309,7 @@ export function resetCompanions() {
   const v = readVault();
   const saved = (v.companions ?? []).filter((id): id is CompanionId => id in COMPANIONS);
   state.ownedCompanions = [...new Set<CompanionId>(saved)];
+  state.skeletonCount = ownsCompanion('esqueleto') ? skeletonCount(v.skeletonCount) : BASE_SKELETONS;
   state.companion = v.companion && state.ownedCompanions.includes(v.companion)
     ? v.companion
     : (state.ownedCompanions[0] ?? null);
@@ -311,6 +331,7 @@ export interface CompanionStatus {
   slot: CompanionSlot;
   id: CompanionId;
   def: CompanionDef;
+  members: number;
   alive: boolean;
   hp: number;
   maxHp: number;
@@ -331,6 +352,7 @@ export function companionStatuses(): CompanionStatus[] {
       slot: (slot + 1) as CompanionSlot,
       id: def.id,
       def,
+      members: pack.length,
       alive: pack.length > 0,
       hp: Math.ceil(hp),
       maxHp: memberMaxHp(def) * packSize(def),
@@ -455,11 +477,16 @@ function spawnSlot(slot: 0 | 1, d: CompanionDef) {
   else sfx.chime(true);
 }
 
+// Stable offsets keep new recruits clear of squad members already in the field.
+const skeletonFlank = (slot: 0 | 1, member: number) => player.face + (slot === 0 ? 1 : -1) * (1.04 + member * .51);
+const skeletonRadius = (member: number) => 3.1 + (member % 2) * .65;
+
 function spawnMember(slot: 0 | 1, d: CompanionDef, member: number, n: number) {
   const side = slot === 0 ? 1 : -1;
   // a pack fans out around the summoning point
-  const angle = player.face + side * 0.95 + (member - (n - 1) / 2) * 0.75;
-  const dist = 2.4 + (member % 2) * 0.6;
+  const angle = d.id === 'esqueleto' ? skeletonFlank(slot, member)
+    : player.face + side * 0.95 + (member - (n - 1) / 2) * 0.75;
+  const dist = d.id === 'esqueleto' ? skeletonRadius(member) : 2.4 + (member % 2) * 0.6;
   const sx = player.pos.x + Math.sin(angle) * dist;
   const sz = player.pos.z + Math.cos(angle) * dist;
   const p = new THREE.Vector3(sx, 0, sz);
@@ -468,7 +495,7 @@ function spawnMember(slot: 0 | 1, d: CompanionDef, member: number, n: number) {
   const altitude = d.flying ? (d.flyHeight ?? 3.4) : 0;
   p.y = gy + altitude;
 
-  const model = createCompanionModel(d.id, d.color);
+  const model = createCompanionModel(d.id, d.color, member);
   // pack members differ a little in size so the group doesn't look cloned
   model.root.scale.setScalar(d.scale * (n > 1 ? [1, 0.93, 0.97][member % 3] : 1));
   model.root.position.copy(p);
@@ -491,7 +518,7 @@ function spawnMember(slot: 0 | 1, d: CompanionDef, member: number, n: number) {
     state: 'follow',
     t: 0,
     phaseDur: 0.3,
-    attackCd: 0.25,
+    attackCd: 0.25 + (d.id === 'esqueleto' ? member * .07 : 0),
     invuln: 0.6,
     flash: 0.5,
     lastHurt: -99,
@@ -505,6 +532,12 @@ function spawnMember(slot: 0 | 1, d: CompanionDef, member: number, n: number) {
   });
 
   const fxPos = new THREE.Vector3(p.x, gy + 0.2, p.z);
+  if (d.id === 'esqueleto') {
+    impactRing(fxPos, d.color, 1.42);
+    burst(fxPos, d.color, 20, 3.1, .09);
+    flare(new THREE.Vector3(p.x, p.y + 1.35, p.z), d.color, { size: .56, life: .32 });
+    return;
+  }
   impactRing(fxPos, d.color, 3.8);
   dashRing(fxPos);
   burst(new THREE.Vector3(p.x, p.y + (d.flying ? 0 : 1.0), p.z), d.color, 52, 6.2, 0.16);
@@ -848,9 +881,11 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     c.state = 'follow';
     // Flank left or right depending on slot; pack members fan out behind the lead
     const n = packSize(d);
-    const flank = player.face + (c.slot === 0 ? 1.15 : -1.15) * (1 + (c.member > 0 ? 0.35 * Math.ceil(c.member / 2) : 0))
+    const flank = d.id === 'esqueleto'
+      ? skeletonFlank(c.slot, c.member)
+      : player.face + (c.slot === 0 ? 1.15 : -1.15) * (1 + (c.member > 0 ? 0.35 * Math.ceil(c.member / 2) : 0))
       + (n > 1 ? (c.member % 2 ? 1 : -1) * Math.min(1, c.member) * 0.55 : 0);
-    const fdist = 2.6 + c.member * 0.9;
+    const fdist = d.id === 'esqueleto' ? skeletonRadius(c.member) : 2.6 + c.member * 0.9;
     const tx = player.pos.x + Math.sin(flank) * fdist;
     const tz = player.pos.z + Math.cos(flank) * fdist;
     const dx = tx - c.pos.x, dz = tz - c.pos.z;
@@ -911,6 +946,8 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
 
   const turnRate = dt > 1e-4 ? angDiff(c.face, c.model.root.rotation.y) / dt : 0;
   const attackProg = c.phaseDur > 1e-4 ? THREE.MathUtils.clamp(1 - c.t / c.phaseDur, 0, 1) : 1;
+  // Damage is applied at the phase transition. Show contact on this same frame.
+  if (d.id === 'esqueleto') animState = c.state === 'strike' || c.state === 'windup' ? c.state : 'idle';
   c.model.update(dt, { moving, speed: actualSpeed, state: animState, turnRate, attackStyle: c.comboStep, attackProg, sprinting });
 }
 
@@ -978,6 +1015,11 @@ function updateMember(c: ActiveCompanion, slot: 0 | 1, dt: number) {
     c.model.root.rotation.y = c.face;
     c.model.ring.rotation.z = state.time * 0.9;
     c.model.setHpFrac(c.hp / c.maxHp);
-    c.model.hpBarGroup.quaternion.copy(camera.quaternion);
+    if (c.id === 'esqueleto') {
+      // Keep five separate bars legible without hiding the party at full health.
+      c.model.hpBarGroup.visible = c.hp < c.maxHp;
+      c.model.hpBarGroup.scale.setScalar(.64);
+      c.model.hpBarGroup.quaternion.copy(c.model.root.quaternion).invert().multiply(camera.quaternion);
+    } else c.model.hpBarGroup.quaternion.copy(camera.quaternion);
   }
 }

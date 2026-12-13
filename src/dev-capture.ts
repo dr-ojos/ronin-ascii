@@ -33,7 +33,7 @@ import { snapCamera } from './camera';
 import type { Quality } from './quality';
 import type { Camp, Enemy, EnemyKind } from './types';
 
-type View = 'game' | 'portrait' | 'front' | 'profile' | 'back' | 'top' | 'pair' | 'pairWide';
+type View = 'game' | 'portrait' | 'front' | 'profile' | 'back' | 'top' | 'pair' | 'pairWide' | 'boss';
 type Mode = '3d' | 'hybrid' | 'ascii';
 interface SceneOpts {
   view?: View; armor?: string; mode?: Mode; time?: number; hud?: boolean;
@@ -51,6 +51,9 @@ interface SceneOpts {
   kuro?: boolean;
   /** fixed steps to settle (default 60): more after a long jump, while the terrain streams in */
   settle?: number;
+  /** a boss 4.5 m beyond the ronin, facing him (and so the camera); `bossFace` swings the camera round by that
+   *  many radians; the ronin's meshes are hidden */
+  boss?: EnemyKind; bossFace?: number;
 }
 
 // Camera as the plan fixes it: game view (distance 21, tilt 0.92, turn 0) and the close portrait
@@ -63,7 +66,8 @@ const VIEWS: Record<View, { dist: number; pitch: number; yaw: number; face: numb
   profile:  { dist: 4.85, pitch: 0.19, yaw: -0.52, face: Math.PI / 2 },
   back:     { dist: 4.85, pitch: 0.19, yaw: -0.52, face: Math.PI },
   pair:     { dist: 7.5,  pitch: 0.24, yaw: -0.52, face: Math.PI / 2 },       // side-on, room for the oni beside him
-  pairWide: { dist: 12.5, pitch: 0.24, yaw: -0.52, face: Math.PI / 2 }        // the same, wide enough for an oni at 7 m
+  pairWide: { dist: 12.5, pitch: 0.24, yaw: -0.52, face: Math.PI / 2 },      // the same, wide enough for an oni at 7 m
+  boss:     { dist: 10.5, pitch: 0.1, yaw: -0.52, face: Math.PI }            // a colossal boss whole, 4.5 m past the ronin
 };
 
 let frozen = false, pending = 0, stepDt = 1 / 60;
@@ -125,6 +129,12 @@ function clearEnemies() {
   pinned.clear();
 }
 
+const roninHidden: THREE.Object3D[] = [];
+function hideRonin(on: boolean) {
+  for (const o of roninHidden.splice(0)) o.visible = true;
+  if (on) sam.root.traverse(o => { if ((o as THREE.Mesh).isMesh && o.visible) { o.visible = false; roninHidden.push(o); } });
+}
+
 const testCamp = (x: number, z: number, kind: EnemyKind): Camp => ({
   x, z, r: 8, leash: 40, size: 1, kinds: [kind], roster: [kind], tier: 0, active: true, clearedAt: -1, temp: true
 });
@@ -165,6 +175,8 @@ async function scene(o: SceneOpts = {}) {
   state.viewMode = o.mode ?? '3d'; state.asciiOn = state.viewMode === 'ascii';
   dispatchEvent(new Event('resize'));   // main.ts resizes the ASCII buffers for the new mode
   if (o.oni) placeOni(o.oni === true ? 'oni' : o.oni, o.oniDist ?? 2.4, o.oniFace ?? 0);
+  if (o.boss) { placeOni(o.boss, 4.5); state.yaw += o.bossFace ?? 0; }
+  hideRonin(!!o.boss);
   hud(o.hud ?? false);
   snapCamera();
   // let the cloth, the camera and the mocap settle at rest for one second of game time
@@ -266,6 +278,25 @@ async function strike(prefix: string, oniDist: number, every = 3, steps = 30, he
 }
 
 /** the same set of shots for the "before" and the "after" of each delivery */
+/** the colossal bosses of the calamity events (world-events.ts) */
+const BOSSES: EnemyKind[] = ['gashadokuro', 'susanooTempestad', 'amaterasuCeniza', 'tsukuyomiHielo', 'orochiVeneno', 'bishamontenOro', 'kuroganeVacio'];
+/** each boss whole (three-quarter, grey, back, silhouette) and from the game camera with the ronin for scale */
+async function bosses(label: string, kinds: readonly EnemyKind[] = BOSSES) {
+  for (const k of kinds) {
+    const p = (n: string) => `${label}/jefe-${k}${n}`;
+    await scene({ view: 'boss', boss: k });
+    await shot(p('-frente')); await shot(p('-frente-gris'), true);
+    silhouette(); await step(1); await shot(p('-silueta')); unsilhouette();
+    await scene({ view: 'boss', boss: k, bossFace: 0.6 });
+    await shot(p(''));
+    await scene({ view: 'boss', boss: k, bossFace: Math.PI - 0.5 });
+    await shot(p('-espalda'));
+    await scene({ view: 'game', oni: k, oniDist: 6 });
+    await shot(p('-juego'));
+  }
+  await scene({ view: 'game' });
+}
+
 const SECTIONS = ['vistas', 'siluetas', 'mov', 'modos', 'golpe', 'golpeancho', 'orient', 'entornos'] as const;
 async function suite(label: string, armor = 'kimono', parts: readonly string[] = SECTIONS) {
   const out: Record<string, unknown> = {};
@@ -329,5 +360,5 @@ async function suite(label: string, armor = 'kimono', parts: readonly string[] =
 }
 
 Object.assign((window as unknown as { __ronin: object }).__ronin, {
-  cap: { keys, postureFX, debug, scene, shot, step, freeze, press, attack, strike, suite, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
+  cap: { keys, postureFX, debug, scene, shot, step, freeze, press, attack, strike, suite, bosses, BOSSES, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
 });

@@ -21,7 +21,10 @@ export interface MenuRow {
   preview?(): void;
   left?(): void;
   right?(): void;
-  // ---- inventory card / detail panel (ignored by the other menus)
+  // ---- catalogue list and detail (shop and inventory)
+  cost?: number;
+  balance?: string;
+  disabled?: boolean;
   /** heads: the tab's emblem · items: the glyph drawn when there is no picture */
   kanji?: string;
   /** a short second line under the label in the inventory list (heads: an info line over the list) */
@@ -72,7 +75,8 @@ const el = document.getElementById('menu')!;
 let cur: MenuDef | null = null, sel = 0, status = '', statusT = 0;
 
 const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const scrolls = (id: MenuId) => id === 'shop' || id === 'inventory' || id === 'level';
+const catalogue = (id: MenuId) => id === 'shop' || id === 'inventory';
+const scrolls = (id: MenuId) => catalogue(id) || id === 'level';
 
 export function openMenu(def: MenuDef, at = 0) {
   cur = def; sel = at; status = ''; statusT = 0; state.menu = def.id;
@@ -80,36 +84,44 @@ export function openMenu(def: MenuDef, at = 0) {
   document.body.dataset.menu = def.id;
   for (const k in keys) keys[k] = false;   // nobody keeps walking while the menu is open
   el.style.display = scrolls(def.id) ? 'flex' : 'block';
-  if (def.id === 'inventory') {
+  if (catalogue(def.id)) {
     tabPick = [];
     delete el.dataset.tab;
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-labelledby', 'inventory-title');
+    el.setAttribute('aria-labelledby', `${def.id}-title`);
+  } else {
+    clearDialog();
   }
   render(true);
+}
+function clearDialog() {
+  delete el.dataset.tab;
+  el.removeAttribute('role');
+  el.removeAttribute('aria-modal');
+  el.removeAttribute('aria-labelledby');
 }
 export function closeMenu() {
   if (!cur) return;
   const d = cur; cur = null; state.menu = null; el.style.display = 'none';
   delete document.body.dataset.menu;
-  if (d.id === 'inventory') {
-    tabPick = [];
-    delete el.dataset.tab;
-    el.removeAttribute('role');
-    el.removeAttribute('aria-modal');
-    el.removeAttribute('aria-labelledby');
-  }
+  clearDialog();
   (document.activeElement as HTMLElement | null)?.blur?.();
   d.onClose?.();
 }
 /** a short line at the bottom of the menu ("te faltan 300 mon") */
 export function menuStatus(t: string) { status = t; statusT = 2.5; render(); }
-export function updateMenu(dt: number) { if (statusT > 0 && (statusT -= dt) <= 0) { status = ''; render(); } }
+export function updateMenu(dt: number) {
+  if (statusT <= 0 || (statusT -= dt) > 0) return;
+  status = '';
+  // Dismissing a message must not scroll the catalogue or reapply the preview.
+  if (cur?.id === 'shop') el.querySelector('.shop-status')!.textContent = '';
+  else render();
+}
 
 export function render(revealSelection = false) {
   if (!cur) return;
-  if (cur.id === 'inventory') return renderInventory(cur, revealSelection);
+  if (catalogue(cur.id)) return renderCatalogue(cur, revealSelection);
   const scroll = el.querySelector<HTMLElement>('.mrows')?.scrollTop ?? 0;
   const rows = cur.rows();
   sel = Math.max(0, Math.min(rows.length - 1, sel));
@@ -219,7 +231,26 @@ function detailHtml(r: MenuRow | undefined, sec: Section) {
     `<div class="inv-spacer"></div>${actions}</aside>`;
 }
 
-function renderInventory(def: MenuDef, revealSelection: boolean) {
+function shopDetail(r: MenuRow, sec: Section) {
+  const balance = r.balance ? `<span>Saldo restante <b>${esc(r.balance)}</b></span>` : '';
+  const price = r.cost !== undefined
+    ? `<div class="shop-price"><span>Precio <b>${esc(r.cost.toLocaleString('es-CL'))} mon</b></span>${balance}</div>` : '';
+  const comparison = sec.sub && !r.equipped ? `Frente a ${sec.sub}` : 'Atributos';
+  return `<aside class="shop-detail" aria-label="Detalle de ${esc(r.label)}" style="--accent:${esc(r.accent ?? '#ffd27a')}">` +
+    `<div class="shop-info" tabindex="0" data-f="info">` +
+      `<div class="shop-art">${picture(r, true)}</div>` +
+      `<div class="shop-kind">${esc(r.tag ?? sec.label)}${sparksOf(r)}</div>` +
+      `<h3>${esc(r.label)}</h3><p>${esc(r.desc ?? '')}</p>` +
+      (r.chips?.length ? `<div class="shop-traits">${esc(r.chips.join('  ·  '))}</div>` : '') +
+      (r.note ? `<p class="shop-note">${esc(r.note)}</p>` : '') +
+      (r.stats?.length ? `<div class="shop-compare">${esc(comparison)}</div>${r.stats.map(statHtml).join('')}` : '') +
+    `</div><div class="shop-action">${price}` +
+      `<button type="button" class="inv-cta" data-f="cta" ${r.disabled ? 'disabled' : ''}>` +
+        `${esc(r.cta ?? '')}${r.disabled ? '' : '<kbd>E</kbd>'}</button></div></aside>`;
+}
+
+function renderCatalogue(def: MenuDef, revealSelection: boolean) {
+  const shop = def.id === 'shop';
   const active = document.activeElement as HTMLElement | null;
   const focusKey = !revealSelection && active && el.contains(active) ? active.closest<HTMLElement>('[data-f]')?.dataset.f : undefined;
   const rows = def.rows(), secs = sections(rows);
@@ -227,12 +258,17 @@ function renderInventory(def: MenuDef, revealSelection: boolean) {
   const t = tabOf(secs, sel), sec = secs[t];
   if ((rows[sel]?.head || !sec.items.includes(sel)) && sec.items.length) sel = sec.items[0];
   if (!sec.items.length) sel = Math.max(0, sec.start);
-  tabPick[t] = sel;
+  tabPick[t] = sec.items.indexOf(sel);
   const r = rows[sel];
+  if (shop && revealSelection) { status = ''; statusT = 0; }
   r.preview?.();
   const tabChanged = el.dataset.tab !== String(t);
   el.dataset.tab = String(t);
-  const scroll = tabChanged ? 0 : el.querySelector<HTMLElement>('.inv-list')?.scrollTop ?? 0;
+  const oldList = el.querySelector<HTMLElement>('.inv-list');
+  const scroll = tabChanged ? 0 : oldList?.scrollTop ?? 0;
+  const left = tabChanged ? 0 : oldList?.scrollLeft ?? 0;
+  const infoScroll = !revealSelection && oldList?.querySelector('.on')?.getAttribute('data-i') === String(sel)
+    ? el.querySelector('.shop-info')?.scrollTop ?? 0 : 0;
 
   const tabs = secs.map((s, k) =>
     `<button class="inv-tab${k === t ? ' on' : ''}" type="button" role="tab" id="inv-tab-${k}" aria-selected="${k === t}" aria-controls="inv-list" ` +
@@ -241,10 +277,10 @@ function renderInventory(def: MenuDef, revealSelection: boolean) {
 
   const items = sec.items.map(i => {
     const it = rows[i];
-    const state = it.equipped
+    const state = !shop && it.equipped
       ? `<span class="inv-state eq">● ${esc(it.value ?? 'equipado')}</span>`
       : it.value !== undefined ? `<span class="inv-state ${it.cls || ''}">${esc(it.value)}</span>` : '';
-    return `<button class="mr inv-item${i === sel ? ' on' : ''}${it.equipped ? ' eq' : ''}${it.tag ? ' relic' : ''}${it.fresh ? ' fresh' : ''}" type="button" data-i="${i}" data-f="row-${i}"` +
+    return `<button class="mr inv-item${i === sel ? ' on' : ''}${it.equipped ? ' eq' : ''}${it.tag ? ' relic' : ''}${it.fresh ? ' fresh' : ''}" type="button" data-i="${i}" data-f="row-${i}"${shop && i !== sel ? ' tabindex="-1"' : ''}` +
       `${i === sel ? ' aria-current="true"' : ''}><span class="inv-thumb">${picture(it, false)}${it.fresh ? '<span class="inv-new">Nueva</span>' : ''}</span>` +
       `<span class="inv-txt"><span class="ml">${it.tag ? '<b class="inv-star" aria-hidden="true">✦</b>' : ''}${esc(it.label.replace(/^✦\s*/, ''))}</span>` +
       `${it.sub ? `<span class="inv-sub">${esc(it.sub)}</span>` : ''}</span>${state}</button>`;
@@ -256,7 +292,21 @@ function renderInventory(def: MenuDef, revealSelection: boolean) {
     ? `<button class="mpin-btn inv-pin" type="button" data-f="pin"><span>${esc(def.pinnedAction.label)}</span>${def.pinnedAction.key ? `<kbd>${esc(def.pinnedAction.key)}</kbd>` : ''}</button>`
     : '';
 
-  el.innerHTML =
+  if (shop) {
+    el.innerHTML =
+      `<header class="shop-head"><div class="shop-brand"><span aria-hidden="true">市</span><h2 id="shop-title">${esc(def.title)}</h2></div>` +
+        `<nav class="inv-tabs" role="tablist" aria-label="Categorías de la tienda">${tabs}</nav>` +
+        `<div class="shop-purse">${def.sub?.() ?? ''}</div>` +
+        `<button type="button" class="mclose" data-f="close" aria-label="Salir de la tienda"><kbd>Esc</kbd> Salir</button></header>` +
+      `<div class="shop-body"><section class="shop-catalog">` +
+        `<div class="shop-count">Catálogo <span>${sec.items.indexOf(sel) + 1} / ${sec.items.length}</span></div>` +
+        `<div class="mrows inv-list" id="inv-list" role="tabpanel" aria-labelledby="inv-tab-${t}">${items}</div></section>` +
+        shopDetail(r, sec) + `</div>` +
+      `<footer class="shop-foot"><div class="shop-keys">${hints}</div><span>${esc(def.foot)}</span></footer>` +
+      `<div class="shop-status" role="status">${esc(status)}</div>`;
+    el.querySelector('.shop-info')!.scrollTop = infoScroll;
+    el.querySelector('.inv-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  } else el.innerHTML =
     `<header class="inv-head">` +
       `<div class="inv-brand"><span class="inv-seal" aria-hidden="true">持</span><div>` +
         `<h2 class="mt" id="inventory-title">${esc(def.title)}</h2><p class="inv-kicker">Equipo y saber del ronin</p></div></div>` +
@@ -277,8 +327,9 @@ function renderInventory(def: MenuDef, revealSelection: boolean) {
 
   const list = el.querySelector<HTMLElement>('.inv-list')!;
   list.scrollTop = scroll;
-  if (revealSelection || tabChanged) list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
-  const target = (focusKey && el.querySelector<HTMLElement>(`[data-f="${focusKey}"]`))
+  list.scrollLeft = left;
+  if (revealSelection || tabChanged || shop) list.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const target = (focusKey && el.querySelector<HTMLElement>(`[data-f="${focusKey}"]:not(:disabled)`))
     || el.querySelector<HTMLElement>('.inv-item.on')
     || el.querySelector<HTMLElement>('.inv-tab.on');
   target?.focus({ preventScroll: true });
@@ -291,9 +342,8 @@ function switchTab(d: number, absolute = false) {
   const t = tabOf(secs, sel);
   const to = absolute ? d : (t + d + secs.length) % secs.length;
   if (to < 0 || to >= secs.length || to === t) return;
-  tabPick[t] = sel;
   const s = secs[to];
-  sel = tabPick[to] !== undefined && s.items.includes(tabPick[to]) ? tabPick[to] : s.items[0] ?? Math.max(0, s.start);
+  sel = s.items[tabPick[to]] ?? s.items[0] ?? Math.max(0, s.start);
   render(true);
 }
 function moveInTab(d: number) {
@@ -311,7 +361,14 @@ function move(d: number) {
   for (let k = 0; k < n; k++) { sel = (sel + d + n) % n; if (!rows[sel].head) break; }
   render(true);
 }
-function act(i = sel) { const r = cur?.rows()[i]; if (!r || r.head) return; sel = i; if (r.act) r.act(); else if (r.right) r.right(); render(); }
+function act(i = sel) {
+  const def = cur, r = def?.rows()[i];
+  if (!r || r.head || r.disabled) return;
+  sel = i;
+  if (r.act) r.act(); else r.right?.();
+  // Shop actions render via menuStatus or open another menu.
+  if (def?.id !== 'shop') render();
+}
 function altAct(i = sel) { const r = cur?.rows()[i]; if (!r || r.head || !r.altAct) return; sel = i; r.altAct(); render(); }
 function side(d: number) { const r = cur?.rows()[sel]; if (!r) return; (d < 0 ? r.left : r.right)?.(); render(); }
 
@@ -321,7 +378,7 @@ export function menuKey(e: KeyboardEvent) {
   const typing = (e.target as HTMLElement)?.tagName === 'INPUT';
   const c = e.code;
   if (c === 'Escape') { closeMenu(); e.preventDefault(); return true; }
-  if (cur.id === 'inventory') {
+  if (catalogue(cur.id)) {
     const focused = document.activeElement;
     if (c === 'ArrowUp' || c === 'KeyW') { moveInTab(-1); e.preventDefault(); }
     else if (c === 'ArrowDown' || c === 'KeyS') { moveInTab(1); e.preventDefault(); }
@@ -334,11 +391,11 @@ export function menuKey(e: KeyboardEvent) {
       e.preventDefault();
     } else if (c === 'Tab') {
       // focus stays inside the dialog
-      const buttons = [...el.querySelectorAll<HTMLButtonElement>('button:not([tabindex="-1"])')];
+      const buttons = [...el.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled), .shop-info')];
       const i = buttons.indexOf(focused as HTMLButtonElement);
       buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
       e.preventDefault();
-    } else if (c === 'KeyE') {
+    } else if (c === 'KeyE' || (cur.id === 'shop' && (c === 'Enter' || c === 'Space') && focused?.closest('.inv-item'))) {
       if (!e.repeat) act();
       e.preventDefault();
     } else if (c === 'KeyR') {
@@ -361,14 +418,14 @@ export function menuKey(e: KeyboardEvent) {
 
 el.addEventListener('mousedown', e => e.stopPropagation());
 addEventListener('resize', () => {
-  if (cur && scrolls(cur.id)) el.querySelector('.mr.on')?.scrollIntoView({ block: 'nearest' });
+  if (cur && scrolls(cur.id)) el.querySelector('.mr.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 });
 el.addEventListener('click', e => {
   e.stopPropagation();
   const t = e.target as HTMLElement;
   if (t.closest('.mclose')) return closeMenu();
   if (t.closest('.mpin-btn')) { cur?.pinnedAction?.act(); return; }
-  if (cur?.id === 'inventory') {
+  if (cur && catalogue(cur.id)) {
     const tab = t.closest<HTMLElement>('.inv-tab');
     if (tab) return switchTab(Number(tab.dataset.t), true);
     if (t.closest('.inv-cta')) return act();
@@ -376,9 +433,9 @@ el.addEventListener('click', e => {
     const item = t.closest<HTMLElement>('.inv-item');
     if (!item) return;
     const i = Number(item.dataset.i);
-    // a click picks (the panel shows it); a second click, a double click or ENTER uses it
-    if (e.detail === 0 || (i === sel && e.detail >= 2)) return act(i);
-    if (i !== sel) { sel = i; render(); }
+    // Pointer clicks on catalogue items only preview. Inventory keeps its double-click shortcut.
+    if (cur.id === 'inventory' && (e.detail === 0 || (i === sel && e.detail >= 2))) return act(i);
+    if (i !== sel) { sel = i; render(cur.id === 'shop'); }
     return;
   }
   if (t.tagName === 'INPUT') return;
@@ -388,7 +445,7 @@ el.addEventListener('click', e => {
   act(i);
 });
 el.addEventListener('mousemove', e => {
-  if (cur?.id === 'inventory') return;
+  if (cur && catalogue(cur.id)) return;
   const rowEl = (e.target as HTMLElement).closest<HTMLElement>('.mr'); if (!rowEl) return;
   const i = Number(rowEl.dataset.i);
   if (i !== sel && (document.activeElement as HTMLElement)?.tagName !== 'INPUT') { sel = i; render(); }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { camera } from './renderer';
 import { kuroCourtyardFraming } from './kuro-castle';
 import { updateKuroGatehouseView, updatePavilionView } from './structures';
+import { updateTempleView } from './temple-grounds';
 import { bufSize, cellMat } from './ascii';
 import { nearBlockers, moonDir, keyLight } from './world';
 import { formKey } from './manga-art';
@@ -36,10 +37,15 @@ export function updateCamera(dt: number, bladeLength: number) {
       * THREE.MathUtils.smoothstep(state.camDistUser, 8, 17)
       * THREE.MathUtils.smoothstep(cine?.dist ?? 1, 0.76, 1)
     : 0;
-  const narrowShop = state.menu === 'shop' && !state.photo && innerWidth <= 680;
+  // The shop leaves the centre clear, or stacks the controls below the scene in portrait.
+  const trading = state.menu === 'shop' && !state.photo;
+  const stacked = trading && innerWidth <= 760 && innerWidth <= innerHeight;
+  // In portrait, reserve the header, item strip and the detail sheet (shop.css).
+  const sheet = Math.min(415, innerHeight * 0.44);
+  const stageFraction = 1 - (82 + 76 + sheet) / innerHeight;
   // Leave space above the hat for the tip of a raised ōdachi.
-  const longBlade = state.menu === 'shop' && !state.photo ? THREE.MathUtils.smoothstep(bladeLength, 1.54, 1.9) : 0;
-  const zoom = (1 - .22 * longBlade) * (narrowShop ? Math.min(0.66, camera.aspect * 1.2) : 1);
+  const longBlade = THREE.MathUtils.smoothstep(bladeLength, 1.54, 1.9);
+  const zoom = !trading ? 1 : (1 - .22 * longBlade) * (stacked ? Math.max(0.23, stageFraction) : Math.min(0.88, camera.aspect * 0.73));
   const fov = gameFov + courtyard * 6;
   if (camera.zoom !== zoom || camera.fov !== fov) {
     camera.zoom = zoom;
@@ -51,13 +57,13 @@ export function updateCamera(dt: number, bladeLength: number) {
     const halfHeight = camera.position.distanceTo(shopFocus) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / zoom;
     const halfWidth = halfHeight * camera.aspect;
     shopRight.set(shopCameraPos.z - shopFocus.z, 0, shopFocus.x - shopCameraPos.x).normalize();
-    if (narrowShop) {
-      camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, -halfWidth * 0.24).addScaledVector(camera.up, -halfHeight * (0.32 - .06 * longBlade)));
+    if (trading) {
+      camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, -halfWidth * 0.035)
+        .addScaledVector(camera.up, -halfHeight * (stacked ? (sheet - 6) / innerHeight + 0.07 - .06 * longBlade : 0.13 - .19 * longBlade)));
       return;
     }
     const occupied = Math.min(440, innerWidth * 0.41) + 24;
-    camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, halfWidth * occupied / innerWidth)
-      .addScaledVector(camera.up, halfHeight * .13 * longBlade));
+    camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, halfWidth * occupied / innerWidth));
     return;
   }
   // a technique's cinematic pushes the camera in, a little lower (cinematic.ts)
@@ -103,6 +109,7 @@ export function updateCamera(dt: number, bladeLength: number) {
   if (!state.photo && !dress) applyCameraFeel(camera, trauma);
   updateKuroGatehouseView(camera.position, camTarget);
   updatePavilionView(camera.position, camTarget);
+  updateTempleView(camera.position, camTarget);
 }
 
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();

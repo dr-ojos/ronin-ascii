@@ -228,7 +228,8 @@ function updateTHud() {
     slotEl.hidden = !comp;
     if (!comp) return;
     const compHex = '#' + comp.def.color.toString(16).padStart(6, '0');
-    nameEl.textContent = `${comp.def.kanji} ${comp.def.short}`;
+    const count = comp.id === 'esqueleto' ? ` ×${comp.alive ? comp.members : comp.def.packSize}` : '';
+    nameEl.textContent = `${comp.def.kanji} ${comp.def.short}${count}`;
     nameEl.style.color = compHex;
     if (comp.alive) {
       const pct = Math.max(0, Math.min(100, Math.round((comp.hp / Math.max(1, comp.maxHp)) * 100)));

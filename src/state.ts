@@ -5,6 +5,7 @@ import type { AttackKind } from './types';
 import type { TechniqueId } from './techniques';
 import type { ClassId } from './classes';
 import type { OrbElement } from './elemental-orb';
+import { BASE_SKELETONS } from './skeleton-upgrades';
 import type { CompanionId } from './companions';
 
 export type MenuId = 'shop' | 'custom' | 'temple' | 'inventory' | 'level' | 'info';
@@ -31,9 +32,9 @@ export const state = {
   chests: 0, upgrades: {} as Record<string, number>, prompt: '',
   // the purse: every point earned is also mon to spend at the smith's (weapons.ts); buying never lowers the score
   mon: 0, weapon: 'katana' as string, owned: ['katana'] as string[], armor: 'kimono' as string, ownedArmor: ['kimono'] as string[],
-  newWeapons: [] as string[],
   // weapon tempering / mastery progression (weapon-upgrades.ts): level (+0..+10) and XP per weapon id
   weaponLevels: {} as Record<string, number>, weaponXp: {} as Record<string, number>,
+  newWeapons: [] as string[],
   legendWins: {} as Record<string, number>,
   // inside Masa's shop (the shrine at the start): its roof hides and the camera comes closer
   indoors: false,
@@ -51,6 +52,7 @@ export const state = {
   rangedElement: null as OrbElement | null, learnedOrbs: [] as OrbElement[], rangedCharges: 0, rangedCharge: 0,
   // companion / summon system (R to summon, SHIFT+R to cycle owned companions; 2nd slot unlocks at level 50)
   companion: null as CompanionId | null, companion2: null as CompanionId | null,
+  skeletonCount: BASE_SKELETONS,
   ownedCompanions: [] as CompanionId[], companionCharge: 1, companionCharge2: 1,
   // healing potions (X, potion.ts) and Ki (Z, ki.ts): ki 0..1 fills in combat or by focusing; kiT = seconds of power ×2 left
   potions: 3, ki: 0, kiT: 0, kiCharging: false,

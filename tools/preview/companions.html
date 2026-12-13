@@ -18,7 +18,7 @@ sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x55604a, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const models = kinds.map((k, i) => {
-  const m = createCompanionModel(k, 0x68d8ff);
+  const m = createCompanionModel(k, k === 'esqueleto' ? 0x72f5c8 : 0x68d8ff, kinds.slice(0,i).filter(v => v === k).length);
   m.root.position.x = (i - (kinds.length - 1) / 2) * 2.6;
   if (k === 'aguila') m.root.position.y = +(q.get('ay') ?? 1.3);
   m.root.rotation.y = +(q.get('ry') ?? 0.9);
@@ -31,10 +31,20 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 window.__prev = { models, camera, ctl, scene };
 const moving = +(q.get('mv') ?? 0);
-let last = performance.now();
+let last = performance.now(), elapsed = 0;
 renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
-  for (const m of models) m.update(dt, { moving, speed: moving * 6, state: 'idle', sprinting: 0 });
+  elapsed += dt;
+  models.forEach((m, i) => {
+    if (kinds[i] !== 'esqueleto' || !q.has('combo')) {
+      m.update(dt, { moving, speed: moving * 6, state: 'idle', sprinting: 0 });
+      return;
+    }
+    const t = elapsed + i * .18, phase = t % 1.28;
+    const state = phase < .74 ? 'idle' : phase < 1.02 ? 'windup' : 'strike';
+    const attackProg = state === 'windup' ? (phase - .74) / .28 : state === 'strike' ? (phase - 1.02) / .26 : 0;
+    m.update(dt, { moving: state === 'idle' ? moving : 0, speed: moving * 6, state, attackProg, attackStyle: (Math.floor(t / 1.28) + i) % 4 });
+  });
   renderer.render(scene, camera);
 });
 </script></body></html>
