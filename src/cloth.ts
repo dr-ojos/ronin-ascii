@@ -24,6 +24,8 @@ export interface ClothOpts {
   flutter?: number;
   /** the sheet never rises above the line it hangs from (a cloak streams back in a charge, it does not flip over) */
   ceiling?: boolean;
+  /** Minimum separation behind the shoulder plane, in local units. Zero for free sheets. */
+  behind?: number;
 }
 
 const _d = new THREE.Vector3(), _v = new THREE.Vector3(), _a = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -38,11 +40,13 @@ export class HangingCloth {
   private readonly restL: THREE.Vector3[] = [];   // rest drape, parent space
   private readonly lenV: number[] = [];           // vertical segment rest length per row (parent units)
   private readonly lenH: number[] = [];           // horizontal neighbour rest length per row
+  private readonly forward = new THREE.Vector3();
+  private readonly origin = new THREE.Vector3();
   private init = false;
   private t = 0;
 
   constructor(opts: ClothOpts) {
-    this.o = { gravity: 8, drape: 9, drapeMoving: 3.5, drag: 2.4, flutter: 0, ceiling: false, ...opts };
+    this.o = { gravity: 8, drape: 9, drapeMoving: 3.5, drag: 2.4, flutter: 0, ceiling: false, behind: 0, ...opts };
     const { cols, rows, closed } = this.o;
     this.n = cols;
     const W = cols + (closed ? 1 : 0);              // a closed tube repeats its first column for the UV seam
@@ -83,6 +87,8 @@ export class HangingCloth {
     this.mesh.userData.glyphRest = true;
   }
 
+  resetDrape() { this.init = false; }
+
   private at(list: THREE.Vector3[], i: number, j: number) { return list[j * this.n + ((i + this.n) % this.n)]; }
 
   /** dt: seconds; t: clock; moving: 0..1 how fast the wearer goes; colliders in world space; ground: world y */
@@ -90,6 +96,10 @@ export class HangingCloth {
     const { cols, rows, closed } = this.o, parent = this.mesh.parent!;
     parent.updateWorldMatrix(true, false);
     const mw = parent.matrixWorld, k = _v.setFromMatrixColumn(mw, 0).length();
+    if (this.o.behind) {
+      this.origin.setFromMatrixPosition(mw);
+      this.forward.setFromMatrixColumn(mw, 2).setY(0).normalize();
+    }
     // after a teleport (respawn, shop preview) start again from the drape
     if (this.init && this.p[0].distanceToSquared(_r.copy(this.restL[0]).applyMatrix4(mw)) > 9) this.init = false;
     if (!this.init) {
@@ -119,7 +129,7 @@ export class HangingCloth {
         for (let pass = 0; pass < 4; pass++) {
           for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) this.link(i, j, i, j + 1, this.lenV[j] * k);
           for (let j = 1; j <= rows; j++) for (let i = 0; i < (closed ? cols : cols - 1); i++) this.link(i, j, i + 1, j, this.lenH[j] * k);
-          for (let j = 1; j <= rows; j++) for (let i = 0; i < cols; i++) this.push(this.at(this.p, i, j), this.at(this.q, i, j), colliders, ground);
+          for (let j = 1; j <= rows; j++) for (let i = 0; i < cols; i++) this.push(this.at(this.p, i, j), this.at(this.q, i, j), colliders, ground, this.o.behind * k);
         }
       }
     }
@@ -143,7 +153,15 @@ export class HangingCloth {
   }
 
   /** out of the capsules (legs, torso) and above the ground, with a little friction */
-  private push(p: THREE.Vector3, q: THREE.Vector3, colliders: Capsule[], ground: number) {
+  private push(p: THREE.Vector3, q: THREE.Vector3, colliders: Capsule[], ground: number, behind: number) {
+    if (behind) {
+      // Translate both Verlet samples together so a sudden turn adds no launch velocity.
+      const distance = _d.subVectors(p, this.origin).dot(this.forward) + behind;
+      if (distance > 0) {
+        p.addScaledVector(this.forward, -distance);
+        q.addScaledVector(this.forward, -distance);
+      }
+    }
     for (const { a, b, r } of colliders) {
       _ab.subVectors(b, a);
       const t = THREE.MathUtils.clamp(_c.subVectors(p, a).dot(_ab) / Math.max(_ab.lengthSq(), 1e-6), 0, 1);

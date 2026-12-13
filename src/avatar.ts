@@ -63,7 +63,8 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     sam.root.rotation.z = 0;
   }
   sam.root.position.copy(trading ? shopRoninPos : player.pos);
-  let facing = showcase && state.cls === 'monarca' ? state.yaw + 0.28 : player.face;
+  if (showcase) sam.root.position.y += 0.087; // surface of the raised stone paving
+  let facing = showcase ? state.yaw + (state.cls === 'igris' ? -0.13 : 0.12) + 0.15 * Math.sin(state.time * 0.58) + state.showcaseTurn : player.face;
   if (trading) facing = shopRoninFacing - 0.15 + 0.19 * Math.sin(state.time * 0.83);
   sam.root.rotation.y = facing;
   let look = 0, best = 12;
@@ -73,7 +74,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
   }
   sam.update(dt, {
     time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
-    showWeapon: trading, style: state.cls, weaponForm, jinBlade, jinPortrait: showcase && state.cls === 'monarca',
+    showWeapon: trading, style: state.cls, weaponForm, jinBlade, portrait: showcase,
     dash: !idlePreview && player.dashT > 0,
     jumpY: idlePreview ? 0 : player.jumpY,
     vy: idlePreview ? 0 : player.vy,

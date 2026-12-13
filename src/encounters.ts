@@ -62,6 +62,7 @@ function roster(size: number, tier: number, boss: boolean): EnemyKind[] {
     ['bruto', tier > 0.45 ? tier * 2.2 : 0], ['escudero', tier > 0.2 ? 0.9 + tier : 0],
     ['acechador', tier > 0.27 ? 1.7 * tier + 0.4 : 0], ['hechicero', tier > 0.42 ? 1.5 * tier + 0.3 : 0],
     ['guadanero', tier > 0.19 ? 1 + tier : 0], ['piromante', tier > 0.36 ? 0.65 + tier : 0],
+    ['verdugo', tier > 0.46 ? tier * 0.8 : 0],
     ['espectro', tier > 0.51 ? tier * 1.5 : 0]
   ];
   const tot = pool.reduce((s, [, w]) => s + w, 0), out: EnemyKind[] = boss ? [pickBoss(tier)] : [];
@@ -91,7 +92,7 @@ function prepareRoster(c: Camp) {
 
   c.roster = c.kinds.slice();
   if (c.wildlife) {
-    if (c.wildlife === 'lobos' && threat.rank >= 2 && !c.roster.includes('loboAlfa')) c.roster[0] = 'loboAlfa';
+    if (c.wildlife === 'lobos' && threat.rank >= 2 && !c.roster.includes('loboAlfa') && !c.roster.includes('raiju')) c.roster[0] = 'loboAlfa';
     return;
   }
   const slots = c.roster.flatMap((kind, i) => kind === c.boss || kind === c.elite ? [] : [i]);
@@ -174,7 +175,7 @@ function buildCamps() {
   const castlePl = place('castillo');
   const castleSquads: [string, EnemyKind[], P2, number][] = [
     ['Puerta Sur del Castillo Kuro', ['escudero', 'ashigaru', 'ashigaru', 'arquero', 'arquero', 'oni'], [0, 44], 12],
-    ['Cuartel Oeste · Castillo Kuro', ['kensei', 'duelista', 'sombra', 'escudero', 'arquero', 'oni'], [-28, 30], 12],
+    ['Cuartel Oeste · Castillo Kuro', ['kensei', 'verdugo', 'sombra', 'escudero', 'arquero', 'oni'], [-28, 30], 12],
     ['Patio Este · Castillo Kuro', ['raijin', 'bruto', 'piromante', 'escudero', 'guadanero', 'tambor'], [28, 30], 12]
   ];
   for (const [name, kinds, [dx, dz], r] of castleSquads) {
@@ -240,7 +241,7 @@ function buildCamps() {
     guardianViento: ['sombra', 'sombra', 'duelista', 'hechicero', 'escudero'],
     guardianFuego: ['coloso', 'piromante', 'tambor', 'guadanero', 'escudero'],
     guardianAgua: ['espectro', 'espectro', 'hechicero', 'duelista', 'escudero'],
-    guardianRayo: ['espectro', 'coloso', 'duelista', 'hechicero', 'escudero']
+    guardianRayo: ['raiju', 'coloso', 'duelista', 'hechicero', 'escudero']
   };
   for (const t of TEMPLES) if (t.guardian) {
     const [x, z] = toWorld(t.x, t.z, t.facing, 0, 14);
@@ -251,7 +252,7 @@ function buildCamps() {
     let kinds: EnemyKind[];
     if (wildlife === 'lobos') {
       const far = Math.hypot(x, z) > WORLD_R * 0.42;
-      kinds = Array.from({ length: far ? 5 : 3 + Math.floor(Math.random() * 2) }, (_, i) => far && i === 0 ? 'loboAlfa' : 'lobo');
+      kinds = Array.from({ length: far ? 5 : 3 + Math.floor(Math.random() * 2) }, (_, i) => far && i === 0 ? (Math.hypot(x,z) > WORLD_R * 0.63 ? 'raiju' : 'loboAlfa') : 'lobo');
     } else if (wildlife === 'oso') kinds = ['oso'];
     else if (wildlife === 'jabalies') kinds = Math.random() < 0.65 ? ['jabali', 'jabali'] : ['jabali', 'jabali', 'jabali'];
     else if (wildlife === 'escorpiones') kinds = Math.random() < 0.55 ? ['escorpion', 'escorpion'] : ['escorpion', 'escorpion', 'escorpion'];

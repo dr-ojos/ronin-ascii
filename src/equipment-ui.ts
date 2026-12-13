@@ -22,7 +22,7 @@ const IMAGE_KIN: Record<string, string> = {
   'kuro-odachi': 'muramasa', 'martillo-raijin': 'susanoo', 'filo-ikazuchi': 'raiken',
   'hoja-enma': 'masamune', 'lanza-bosque': 'guandao',
   'lanza-hueso': 'yari-marea', 'hoz-ceniza': 'muramasa',
-  'katana-vagabundo': 'katana',
+  'aurora-lumen': 'gemelas-ocaso', 'eclipse-jinwoo': 'filo-carmesi-jin', 'juramento-igris': 'espada-forja',
   neon: 'kurogane', raijin: 'oyoroi', 'fuego-negro': 'kurogane', 'coraza-sepulcral': 'lacado', 'manto-tengu': 'garza',
   'tunica-fuego': 'monje', 'tunica-neon': 'monje', 'tunica-fuego-blanco': 'monje', 'tunica-fuego-negro': 'monje',
   'yoroi-shuten': 'hachiman', 'coraza-escarcha': 'tsukuyomi', 'coraza-tambor': 'oyoroi'

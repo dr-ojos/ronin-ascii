@@ -3,7 +3,7 @@ import { onPlayerHit, spirit } from './battle';
 import { bossHit, damageTaken } from './boss-mechanics';
 import * as THREE from 'three';
 import { sam } from './avatar';
-import { impactStroke } from './combat-strokes';
+import { impactStroke, signatureImpact } from './combat-strokes';
 import { sparkBurst } from './katana-fx';
 import { enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
@@ -107,6 +107,10 @@ export function tryAttack(kind: AttackKind = 'light') {
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
   if (combined) showMsg('¡ GOLPE COMBINADO !', 0.9);
 }
+function dashColor() {
+  return state.cls === 'igris' ? 0xff4b24 : state.cls === 'lumen' ? 0x54ffd4 : state.cls === 'jinwoo' ? 0x9458ff : undefined;
+}
+
 export function tryDash() {
   if (!state.playing || state.dead || player.dashCd > 0 || player.dancing) return;
   const airborne = player.jumpY > 0.05;
@@ -118,7 +122,7 @@ export function tryDash() {
   player.snareT = 0;
   if (airborne) { player.airDashUsed = true; player.vy = Math.max(0, player.vy * 0.25); }
   player.face = Math.atan2(mv.x, mv.z);
-  dashRing(player.pos);
+  dashRing(player.pos, dashColor());
   sfx.dash();
   if (!airborne && depth > 0.1) splash(player.pos.x, player.pos.y + depth * WADE_SINK, player.pos.z, 0.9);
 }
@@ -152,7 +156,7 @@ export function updatePlayer(dt: number) {
     player.dashT -= dt;
     player.pos.addScaledVector(player.dashDir, 18 * (airborne ? 1 : 1 - 0.3 * depth) * dt);
     // the halo: an after-image every few centimetres, brighter at the start of the dodge
-    if ((ghostGap -= 18 * dt) <= 0) { ghostGap = 0.45; dashGhost(player.pos, player.face, 0.4 + player.dashT * 3); }
+    if ((ghostGap -= 18 * dt) <= 0) { ghostGap = 0.45; dashGhost(player.pos, player.face, 0.4 + player.dashT * 3, dashColor()); }
   } else if (mv.lengthSq() > 0) {
     player.pos.addScaledVector(mv, speed * dt);
     if (player.attackT < 0) player.face += angDiff(Math.atan2(mv.x, mv.z), player.face) * Math.min(1, dt * 12);
@@ -340,6 +344,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8 : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
     impactStroke(contact, heading, slope, w.fx.glow, (heavy ? 1.24 : 1) * (kuroOpeningCombat() ? 0.78 : 1), !!blocked, crit);
     if (bonus > 1 || (w.legend === 'void' && !heavy && (guarding || parrying))) burst(contact, w.glow, 9, 2.8, 0.09);
+    if (!blocked && hits <= 3) signatureImpact(contact, heading, state.cls, heavy);
     if (crit) impactRing(en.g.position, 0xffc23a, 2.2);
     sparkBurst(contact, crit ? 14 : heavy ? 9 : 5, heavy ? 5.5 : 4.5);
   }

@@ -151,6 +151,9 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
   const cleaverBlade = mesh(bladeGeometry('cleaver'), steel, cleaver);
   cleaverBlade.name = 'cleaver-blade';
 
+  const rose = steel.clone();
+  rose.color.set(0xff76c0);
+  rose.emissive.set(0xff1877);
   const models = { katana, spear, broad, dual: shortR.group, staff, odachi, rapier, cleaver };
   const blades: Record<WeaponForm, THREE.Object3D[]> = {
     katana: [katanaBlade], spear: [spearBlade], broad: [broadBlade], dual: [shortR.blade, shortL.blade], staff: [],
@@ -178,8 +181,9 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     right.add(model);
     if (id === 'serpent') left.add(model.clone());
   }
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend) => {
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false) => {
     showLegend(legend);
+    shortL.blade.material = aurora ? rose : steel;
     for (const key of Object.keys(models) as WeaponForm[]) {
       models[key].visible = key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend;
     }
@@ -194,8 +198,9 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     const layout = BLADE_LAYOUT[form];
     const tx = thickness[form] ?? 1;
     for (const blade of blades[form]) {
-      blade.scale.set(tx, layout.width * widthMult, length);
-      blade.position.z = layout.base - BLADE_PROFILE.base * length;
+      const span = aurora && blade === shortL.blade ? length * 0.56 : length;
+      blade.scale.set(tx, layout.width * widthMult, span);
+      blade.position.z = layout.base - BLADE_PROFILE.base * span;
     }
   };
 }

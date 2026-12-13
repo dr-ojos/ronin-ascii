@@ -14,11 +14,13 @@ const JIN_PALETTE = {
   pants: 0x131820, forearm: 0x211e26, boot: 0x181e25, sole: 0x11151a, welt: 0x282f38, lace: 0x46515e,
 };
 export type TailoredPalette = typeof JIN_PALETTE;
-export interface TailoredOutfit { palette: TailoredPalette; armorFit?: boolean }
+export interface TailoredOutfit { palette: TailoredPalette; armorFit?: boolean; cut?: 'lumen' | 'igris' | 'jinwoo' }
 
 export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: TailoredOutfit) {
   const palette = outfit?.palette ?? JIN_PALETTE, armored = outfit?.armorFit === true;
   const ninja = !outfit;
+  const cut = outfit?.cut;
+  const openCoat = !ninja && (!cut || cut === 'jinwoo');
   const names = Object.keys(bones),
     joints = new Map(names.map((name, i) => [name, i]));
   const skeleton = new THREE.Skeleton(names.map((name) => bones[name] as THREE.Bone));
@@ -145,8 +147,9 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
     [0.973, 0.078, 0.079],
   ];
   const opening = [1.39, 1.33, 1.09, 0.88, 0.72, 0.67, 0.6, 0.53, 0.56, 0.62, 0.65, 0.67];
+  const coatStart = pos.length / 3;
   const leftSign = Math.sign(P('LeftUpLeg').x);
-  if (!ninja) for (const s of [-1, 1]) {
+  if (openCoat) for (const s of [-1, 1]) {
     patch(coat.length, 32, (i, u) => {
       const [t, rx, rz, back = 0] = coat[i],
         trail = Math.max(0, -t / 1.43);
@@ -162,7 +165,8 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       }
       const w: Weight =
         t < 0 ? ['Hips', s === leftSign ? 'LeftUpLeg' : 'RightUpLeg', trail * 0.26 * (1 - 0.45 * u)] : torsoWeight(t);
-      const seam = u < 0.033 || i === 0 ? lining : navy;
+      const seam = cut === 'jinwoo' && (i === 0 || u < 0.032) ? 0x8d91ce
+        : u < 0.033 || i === 0 ? lining : navy;
       return [p, w, seam, 0.74 + 0.2 * Math.sin(Math.PI * u) + 0.13 * Math.cos(5 * Math.PI * u + trail)];
     });
     // Folded lapel with a visible facing, tapering to the waist.
@@ -180,6 +184,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       return [p, torsoWeight(t), u === 0 ? palette.facing : palette.lapel];
     });
   }
+  const coatEnd = pos.length / 3;
   // Dropped hood. Its outer fold returns to the nape, leaving a dark, visibly open mouth.
   const hood: Row[] = [
     [0.93, 0.071, 0.058],
@@ -190,7 +195,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
     [0.82, 0.136, 0.127],
     [0.88, 0.085, 0.078],
   ];
-  if (!armored && !ninja) patch(hood.length, 38, (i, u) => {
+  if (!armored && openCoat) patch(hood.length, 38, (i, u) => {
     const [t, rx, rz] = hood[i],
       a = 0.98 + u * (TAU - 1.96),
       back = (1 - Math.cos(a)) / 2;
@@ -301,7 +306,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
         ];
       });
     }
-    armTube(sleeve, navy);
+    armTube(sleeve, cut === 'lumen' ? flesh : navy);
     armTube(
       [
         [1.31, 0.039, 0.042],
@@ -394,7 +399,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       const p = ankle.clone().add(new V(rx * Math.sin(a) * (1 + 0.05 * Math.cos(a)), y, dz + rz * Math.cos(a) - split * 0.010));
       return [p, [foot], i < 4 ? sole : i === 4 ? palette.welt : boot];
     });
-    if (!ninja) for (let i = 0; i < 4; i++) {
+    if (openCoat) for (let i = 0; i < 4; i++) {
       const z = 0.049 + i * 0.014,
         y = -0.032 - i * 0.0075;
       patch(2, 4, (j, u) => [
@@ -412,6 +417,16 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       ]);
     }
   }
+  if (cut === 'jinwoo') {
+    // Raised double collar folded back from the jaw, and a narrow sewn hem.
+    patch(6, 44, (i, u) => {
+      const a = mix(.72,TAU-.72,u);
+      const t = .87 + i*.041;
+      const r = .131 + .009*Math.cos(1.3*i);
+      const p = torso(t).add(new V(r*Math.sin(a), -.04*Math.cos(a), r*Math.cos(a) - .017));
+      return [p,torsoWeight(t),i===5 ? palette.facing : i<2 ? palette.hood : navy];
+    });
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
@@ -424,8 +439,25 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
   mat.userData.illustrated = true;
   mat.userData.fineGlyphs = ninja;
   const body = new THREE.SkinnedMesh(g, mat);
-  body.name = 'jin-traje';
-  body.userData.part = 'body-monarca';
+  if (cut === 'jinwoo') {
+    // The split skirt keeps its thigh weights. Add wind in bind space before skinning.
+    const rest = pos.slice(coatStart * 3, coatEnd * 3);
+    const attr = g.getAttribute('position');
+    body.userData.billow = (time: number, speed: number) => {
+      for (let i = 0; i < rest.length; i += 3) {
+        const drop = Math.max(0, hips.y - rest[i + 1]);
+        if (!drop) continue;
+        const wave = Math.sin(4.3 * time - 8 * drop + 5 * rest[i]);
+        const sail = drop * drop;
+        attr.setXYZ(coatStart + i / 3, rest[i] + sail * (0.17 * wave + Math.sign(rest[i]) * 0.20),
+          rest[i + 1] + sail * (0.56 * speed + 0.055 * wave), rest[i + 2] - sail * (0.1 + 0.73 * speed));
+      }
+      attr.needsUpdate = true;
+      g.computeVertexNormals();
+    };
+  }
+  body.name = cut ? cut + '-traje' : 'jin-traje';
+  body.userData.part = cut ? 'body-' + cut : 'body-monarca';
   body.bind(skeleton, new THREE.Matrix4());
   body.frustumCulled = false;
   body.visible = false;

@@ -8,7 +8,7 @@ import { resetArmor } from './armor';
 import { dressUp } from './outfit';
 import { resetSpecial } from './special';
 import { resetCompanions } from './companions';
-import { TECHNIQUES } from './techniques';
+import { TECHNIQUES, SLOT_KEY } from './techniques';
 import { player, state } from './state';
 import { baseHp, ensureMinMaxHp, level, loadProgress, xpFrac } from './progression';
 import { saveVault } from './vault';
@@ -29,7 +29,9 @@ function render() {
     return `<button type="button" class="cls${on ? ' on' : ''}" data-cls="${id}" role="radio" aria-checked="${on}">` +
       `<span class="kj" aria-hidden="true">${c.kanji}</span><span class="nm">${c.name}</span><span class="lv">nivel ${classLevel(id)}</span></button>`;
   }).join('');
-  desc.innerHTML = `${cls().desc}<br><span style="color:#ffd27a">nivel ${level()}</span> <span style="color:#6c7488">· ${Math.floor(xpFrac() * 100)} % al siguiente · empiezas con <b style="color:#e8e3d3">${TECHNIQUES[cls().technique].name}</b> (P) y <b style="color:#e8e3d3">${TECHNIQUES[cls().technique2].name}</b> (J)</span>`;
+  desc.innerHTML = `<div>${cls().desc}</div><div class="loadout"><span>NIVEL ${level()} · ${Math.floor(xpFrac() * 100)} %</span>` +
+    `<b><kbd>${SLOT_KEY[1]}</kbd> ${TECHNIQUES[state.technique].name}</b>` +
+    `<b><kbd>${SLOT_KEY[2]}</kbd> ${TECHNIQUES[state.technique2].name}</b></div>`;
   customBtn.textContent = cls().fixedArmor ? `nombre de ${cls().name.toLowerCase()}` : `personalizar ${cls().name.toLowerCase()}`;
   dispatchEvent(new Event('ronin:class'));   // title.ts names the warrior beside the figure
 }

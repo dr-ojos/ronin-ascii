@@ -57,7 +57,7 @@ const ink = new THREE.ShaderMaterial({
         glow = max(glow, visibleJin(vUv + ray * 3.25, limit));
       }
       if (core + glow < .5) discard;
-      gl_FragColor = vec4(mix(vec3(.0, .55, .76), vec3(.18, .98, 1.), core), max(core * .98, glow * .48));
+      gl_FragColor = vec4(mix(vec3(.24, .06, .74), vec3(.57, .58, 1.), core), max(core * .98, glow * .48));
     }
   `,
   depthTest: false, depthWrite: false, transparent: true, toneMapped: false,

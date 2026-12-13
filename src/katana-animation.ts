@@ -48,8 +48,8 @@ export class KatanaAnimation {
     const blend = 1 - Math.exp(-dt * 32);
     const entry = smoothstep(p, 0, 0.18);
     const weight = mass[input.weaponForm];
-    const quick = input.style === 'xia' || input.style === 'monarca';
-    const rooted = input.style === 'vagabundo' || input.style === 'sohei';
+    const quick = input.style === 'xia' || input.style === 'jinwoo' || input.style === 'lumen';
+    const rooted = input.style === 'igris' || input.style === 'sohei';
     const turn = input.style === 'hwarang' ? 1.18 : rooted ? 0.94 : 1;
     if (attack && move) {
       // Lead with the pelvis, then let the shoulders and hands travel through.

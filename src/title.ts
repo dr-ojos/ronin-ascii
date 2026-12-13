@@ -122,3 +122,17 @@ addEventListener('keydown', e => {
   e.preventDefault();
   $('go').click();
 });
+
+// Drag the 3D figure to examine the back of a cloak or the side of a helmet.
+let dragX = 0;
+overlay.addEventListener('pointerdown', e => {
+  if (e.target !== overlay || innerWidth <= 820 || e.button !== 0) return;
+  overlay.setPointerCapture(e.pointerId);
+  dragX = e.clientX;
+});
+overlay.addEventListener('pointermove', e => {
+  if (!overlay.hasPointerCapture(e.pointerId)) return;
+  state.showcaseTurn += (e.clientX - dragX) * 0.012;
+  dragX = e.clientX;
+});
+addEventListener('ronin:class', () => { state.showcaseTurn = 0; });

@@ -167,6 +167,7 @@ const halo = new THREE.Group();
 }
 sam.katana.add(halo);
 const offhandHalo = halo.clone();
+const roseLight = new THREE.Color(0xff2889);
 offhandHalo.visible = false;
 sam.offhand.add(offhandHalo);
 
@@ -281,11 +282,12 @@ function setWeaponFx(w: Weapon) {
   const haloTight = w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
   const rise = bladeRise(w, 1);
   for (const glow of [halo, offhandHalo]) {
+    const span = glow === offhandHalo && w.id === 'aurora-lumen' ? len * 0.56 : len;
     const outer = glow.getObjectByName('outer')!, inner = glow.getObjectByName('inner')!;
-    outer.scale.set(r * haloTight, r * 0.55 * width * haloTight, len / 3);
-    inner.scale.set(r * 0.35 * haloTight, r * 0.2 * width * haloTight, len / 3);
-    glow.position.set(0, 0.004 * width + rise / 2, base + len / 2);
-    glow.rotation.x = -Math.atan2(rise, len);
+    outer.scale.set(r * haloTight, r * 0.55 * width * haloTight, span / 3);
+    inner.scale.set(r * 0.35 * haloTight, r * 0.2 * width * haloTight, span / 3);
+    glow.position.set(0, 0.004 * width + rise / 2, base + span / 2);
+    glow.rotation.x = -Math.atan2(rise, span);
   }
   flameUniforms.uCore.value.copy(C1);
   flameUniforms.uMid.value.copy(CG);
@@ -478,6 +480,8 @@ function updateEdgeSparks(w: Weapon, heat: number, displaying: boolean) {
   const hiRes = state.viewMode === '3d';
   const active = hasBlade && !state.dead;
   edgeSparks.visible = active && !w.jinBlade;
+  offhandSparks.scale.z = w.id === 'aurora-lumen' ? 0.56 : 1;
+  offhandSparks.position.z = (1 - offhandSparks.scale.z) * BLADE_LAYOUT.dual.base;
   offhandSparks.visible = edgeSparks.visible && w.form === 'dual';
   bladeSheen.uBladeStrength.value = active ? (w.fx.sparks ? 1 : 0.65) + heat * 0.42 : 0;
   edgeMat.uniforms.uHeat.value = heat;
@@ -837,7 +841,8 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     }
     pushKey(keys, base, tip, 0, swing);
   }
-  HOT.copy(CG).lerp(tmpC.set(0xffffff), 0.4);
+  const tint = track === leftTrail && fxWeapon?.id === 'aurora-lumen' ? roseLight : CG;
+  HOT.copy(tint).lerp(tmpC.set(0xffffff), 0.4);
   const hiRes = state.viewMode === '3d';
   const kn = keys.length;
   let n = 0;
@@ -853,7 +858,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     streak.pos[j + 3] = b.x + dx * outer; streak.pos[j + 4] = b.y + dy * outer; streak.pos[j + 5] = b.z + dz * outer;
     streak.uv[uj] = as; streak.uv[uj + 1] = 0; streak.uv[uj + 2] = as; streak.uv[uj + 3] = 1;
     const fs = Math.pow(1 - as, 2.2) * kk * (0.3 + 0.1 * trailK) * (hiRes ? 1.18 : 1);
-    tmpC.copy(HOT).lerp(CG, Math.min(1, as * 4));                     // white-hot → the blade's colour
+    tmpC.copy(HOT).lerp(tint, Math.min(1, as * 4));                     // white-hot → the blade's colour
     streak.col[j] = tmpC.r * fs * 0.25; streak.col[j + 1] = tmpC.g * fs * 0.25; streak.col[j + 2] = tmpC.b * fs * 0.25;
     streak.col[j + 3] = tmpC.r * fs; streak.col[j + 4] = tmpC.g * fs; streak.col[j + 5] = tmpC.b * fs;
     if (age < sLife) ns = n;
@@ -863,8 +868,8 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     vapour.pos[j + 3] = t.x + dx * spread + wob; vapour.pos[j + 4] = t.y + rise; vapour.pos[j + 5] = t.z + dz * spread - wob;
     vapour.uv[uj] = av; vapour.uv[uj + 1] = 0; vapour.uv[uj + 2] = av; vapour.uv[uj + 3] = 1;
     const fv = Math.pow(Math.max(0, 1 - av), 1.55) * kk * 0.3 * (0.6 + 0.4 * trailK) * Math.min(1, age / 0.06 + 0.25) * (hiRes ? 0.93 : 0.85) * vapourBrightness;
-    vapour.col[j] = CG.r * fv * 0.1; vapour.col[j + 1] = CG.g * fv * 0.1; vapour.col[j + 2] = CG.b * fv * 0.1;
-    vapour.col[j + 3] = CG.r * fv; vapour.col[j + 4] = CG.g * fv; vapour.col[j + 5] = CG.b * fv;
+    vapour.col[j] = tint.r * fv * 0.1; vapour.col[j + 1] = tint.g * fv * 0.1; vapour.col[j + 2] = tint.b * fv * 0.1;
+    vapour.col[j + 3] = tint.r * fv; vapour.col[j + 4] = tint.g * fv; vapour.col[j + 5] = tint.b * fv;
   };
   if (kn >= 2) {
     // Subdivide between frame keyframes using Catmull-Rom splines + blade-length preservation,
@@ -974,8 +979,9 @@ export function updateSparks(dt: number, emit: boolean) {
   prevTip.copy(bladeTip); prevBase.copy(bladeBase);
   if (displaying || changed || !dual) leftTrail.points.length = 0;
   if (dual) {
-    sam.offhand.localToWorld(leftBase.set(0, fromY, from));
-    sam.offhand.localToWorld(leftTip.set(0, endY, end));
+    const span = w.id === 'aurora-lumen' ? 0.56 : 1;
+    sam.offhand.localToWorld(leftBase.set(0, fromY, base + (from - base) * span));
+    sam.offhand.localToWorld(leftTip.set(0, endY, base + (end - base) * span));
   }
   const leftSwing = dual && !staged && !changed ? Math.min(1, leftTip.distanceTo(leftPrevTip) / (12 * dt)) : 0;
   updateTrail(leftTrail, dt, emit && dual, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip, compactTrail);

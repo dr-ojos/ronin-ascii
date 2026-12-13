@@ -27,8 +27,8 @@ const SHOCK_PLANE = new THREE.PlaneGeometry(2, 2);
 const rings: { g: THREE.Object3D; mat: THREE.ShaderMaterial; life: number; max: number; peak: number; grow: number }[] = [];
 export const dashGhost = dashStrokes;
 /** a ring of light that spreads from your feet when you start the dodge */
-export function dashRing(pos: THREE.Vector3) {
-  const mat = makeShockRingMat(0xffffff, 0x7fd8ff, 0.85), m = new THREE.Mesh(SHOCK_PLANE, mat);
+export function dashRing(pos: THREE.Vector3, tint=0x7fd8ff) {
+  const mat = makeShockRingMat(0xffffff, tint, 0.85), m = new THREE.Mesh(SHOCK_PLANE, mat);
   m.rotation.x = -Math.PI / 2; m.position.set(pos.x, groundY(pos.x, pos.z) + 0.08, pos.z); scene.add(markCombatFx(m));
   rings.push({ g: m, mat, life: 0.42, max: 0.42, peak: 0.85, grow: 2.2 });
 }

@@ -1,4 +1,3 @@
-import { buildJinHead } from './jin-head';
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
@@ -406,9 +405,6 @@ export function createSamurai(): Avatar {
   grp(head, 0, 0.18, 0).userData.outfitBone = 'HeadTop_End';
   const roundFace = grp(head);
   roundFace.userData.part = 'head-default';
-  const jinHead = buildJinHead();
-  jinHead.scale.set(0.035, 0.0365, 0.0365); jinHead.position.y = -0.074; jinHead.visible = false;
-  head.add(jinHead);
   const face = mesh(new THREE.SphereGeometry(0.1, 20, 16), MAT.skin, roundFace); face.scale.set(0.9, 1.08, 0.98);
   for (const s of [-1, 1]) {
     mesh(new THREE.SphereGeometry(0.011, 8, 6), MAT.dark, roundFace, 0.034 * s, 0.018, 0.085);

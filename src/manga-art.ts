@@ -83,36 +83,9 @@ const RONIN_CLOTH = /* glsl */`
   vec3 cloth = diffuseColor.rgb, col;
   float fold = 0.5 + 0.5 * sin(b.x * 0.23 + z * 0.11 + 2.0 * sin(z * 0.05 + b.y * 0.2));
   if (uRoninOutfit > 3.5) {
-    // 4: Vagabundo (Musashi) — open bare-chest weathered slate-indigo kimono, bare hands, charcoal sumi-e hakama
-    if (ax > 67.0) {
-      col = uSkin * (0.94 + 0.08 * fold);
-      pixelCls = 0.64;
-    } else if (z > 154.0 && ax < 14.0) {
-      if (z > 158.5) discard;
-      col = (z > 171.0 || b.y < -3.0) ? vec3(0.05, 0.04, 0.04) : uSkin;
-      if (z <= 171.0 && b.y >= -3.0) pixelCls = 0.64;
-    } else if (z > 124.0 && ax > 20.0) {
-      // Full-length weathered dark slate-indigo kimono sleeves down to the wrists (only hands bare, like the reference photo!)
-      float ink = 0.72 + 0.42 * sin(b.x * 0.34 + z * 0.18 + sin(b.y * 0.28) * 1.4);
-      col = vec3(0.11, 0.175, 0.215) * clamp(ink, 0.48, 1.22);
-    } else if (z > 100.0) {
-      // Clean narrow V-neck opening exposing bare tanned chest strictly between the kimono lapels
-      float vGap = (z - 115.0) * 0.21 + 1.0;
-      if (b.y > 0.0 && z > 115.0 && ax < vGap) {
-        float pec = 1.0 - 0.14 * exp(-pow((z - 134.0) / 3.0, 2.0)) * step(ax, 10.0);
-        float stern = 1.0 - 0.10 * exp(-pow(b.x / 2.2, 2.0));
-        col = uSkin * (0.90 + 0.12 * smoothstep(114.0, 152.0, z)) * pec * stern;
-        pixelCls = 0.64;
-      } else {
-        float ink = 0.70 + 0.44 * sin(b.x * 0.29 + z * 0.15 + sin(z * 0.09 + b.y * 0.22) * 1.5);
-        col = vec3(0.105, 0.168, 0.208) * clamp(ink, 0.45, 1.24);
-      }
-    } else if (z > 9.0) {
-      float pleat = 0.5 + 0.5 * sin(b.x * 0.8 + b.y * 0.35);
-      col = vec3(0.085, 0.092, 0.12) * (0.68 + 0.58 * pleat);
-    } else {
-      col = vec3(0.28, 0.32, 0.28);
-    }
+    // Only the captured fingers are visible under the short sleeves of the hunter.
+    col = vec3(0.46, 0.26, 0.19) * (0.94 + 0.06 * fold);
+    pixelCls = 0.64;
   } else if (uRoninOutfit > 2.5) {
     // Only the articulated hands of the mocap mesh show with Jin's fitted outfit.
     col = vec3(0.028, 0.035, 0.046) * (0.88 + 0.20 * fold);
@@ -358,7 +331,7 @@ const RIM = /* glsl */`
     rimCol = mix(rimCol, diffuseColor.rgb * 2.2 + vec3(0.03), 0.55);
 #endif
     // Dramatic afternoon contour rim + restrained shadow lift for deep chiaroscuro
-    totalEmissiveRadiance += mix(diffuseColor.rgb, rimCol, 0.64) * (broadRim * 0.68 + crispRim * 0.50 * (0.40 + 0.60 * sunRim));
+    totalEmissiveRadiance += mix(diffuseColor.rgb, rimCol, 0.64) * (broadRim * 0.29 + crispRim * 0.38 * (0.40 + 0.60 * sunRim));
 #ifdef INK_CLOTH
     // the shadow lift goes to deep indigo instead of a grey of the cloth's own colour
     totalEmissiveRadiance += mix(diffuseColor.rgb * 0.08 + vec3(0.010, 0.012, 0.016), vec3(0.010, 0.014, 0.040), inkCloth);
@@ -404,7 +377,7 @@ const FORM = /* glsl */`
 #ifdef TITAN_SURF
     litPart += mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.12) * pow(max(ndl, 0.0), 4.0) * 0.36;
 #else
-    litPart += mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.55) * pow(max(ndl, 0.0), 4.0) * 0.36;
+    litPart += mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.27) * pow(max(ndl, 0.0), 5.0) * 0.27;
 #endif
 #endif
     outgoingLight = litPart + totalEmissiveRadiance;
@@ -456,7 +429,9 @@ function install(mat: THREE.MeshStandardMaterial) {
     vec3 base = diffuseColor.rgb;
     vec3 wash = base * mix(0.34, 0.78, lit) * mix(vec3(0.79, 0.87, 1.10), vec3(1.03, 0.99, 0.94), lit);
     vec3 reflected = min(outgoingLight * 0.24, base * 0.31 + vec3(0.014));
-    outgoingLight = wash + reflected + edge * (base * 0.06 + vec3(0.012, 0.016, 0.030));
+    vec3 outline = mix(vec3(.048,.072,.14), vec3(.22,.16,.09),lit);
+    outgoingLight = wash + reflected + edge * (base * 0.11 + outline);
+
   }` : FORM;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey.bind(mat);
   // ink cloth (ronin-art.ts flags the dyed cloth): read when the program compiles, so it can be set after install
@@ -496,7 +471,7 @@ function install(mat: THREE.MeshStandardMaterial) {
           + (illustrated ? '' : RIM) + (hasElemFx ? ELEM_SURFACE : ''))
         .replace('#include <opaque_fragment>', (paint?.kind === 'ronin'
           ? `if (uRoninOutfit > 2.5 && uRoninOutfit < 3.5) {
-            outgoingLight = diffuseColor.rgb * 0.53 + min(outgoingLight * 0.20, diffuseColor.rgb * 0.26);
+            outgoingLight = diffuseColor.rgb * 0.55 + min(outgoingLight * 0.41, diffuseColor.rgb * 1.7) + totalSpecular * .18;
           } else ${form}`
           : form) + '\n#include <opaque_fragment>');
     if (glyphs) glyphShader(sh, sub, glyphOptions);

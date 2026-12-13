@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { M } from './materials';
 import { mangaFinish } from './manga-art';
-import { createCrystalMaterial, crystalBladeGeo, crystalLoft, crystalShardGeo, crystalTimeUniform, earGeo, furLockGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
+import { quality } from './quality';
+import { addFurShells, createCrystalMaterial, crystalBladeGeo, crystalLoft, crystalShardGeo, crystalTimeUniform, earGeo, furLockGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
 import type { EnemyModel } from './types';
 
 type Species = 'wolf' | 'bear' | 'boar' | 'spider' | 'scorpion';
 export interface BeastLook {
-  species: Species; coat: number; trim: number; eye: number; alpha?: boolean;
+  species: Species; coat: number; trim: number; eye: number; alpha?: boolean; thunder?: boolean;
   /** wolves: colour of the dark back saddle (mane top, hackles, tail tip); defaults to a darkened coat */
   saddle?: number;
 }
@@ -73,6 +74,12 @@ const wolfGeo = {
     t => 0.048 + Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.085
   )
 };
+
+// Antlers sweep back from the brows. Shared meshes keep repeated packs lightweight.
+const stormHorn = taperTube([[.085,.112,.1],[.23,.22,.08],[.31,.4,-.06],[.27,.58,-.19],[.22,.66,-.32]], .068,.001,9,16);
+const stormFork = taperTube([[.28,.32,0],[.38,.38,.02],[.44,.54,.054]], .031,.001);
+const stormBolt = taperTube([[.1,.115,.156],[.195,.175,.042],[.169,.202,.014],[.25,.224,.039],[.3,.356,-.03]], .014,.004,5,18);
+const stormQuill = taperTube([[0,0,0],[0,.19,-.06],[0,.30,-.22]], .077,.002,6,8);
 
 const bearGeo = {
   torso: loftMesh([
@@ -373,6 +380,7 @@ export function createBeast(look: BeastLook): EnemyModel {
   let spiderGlowMat: THREE.MeshStandardMaterial | null = null;
   let crystalGlowMat: THREE.MeshPhysicalMaterial | null = null;
   let stingerHalo: THREE.Mesh | null = null;
+  let storm: THREE.MeshStandardMaterial | undefined;
   let crystalBaseEmissive: THREE.Color | null = null;
 
   const ring = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -857,6 +865,21 @@ export function createBeast(look: BeastLook): EnemyModel {
     // Predatory wolf head + articulated snarling jaw
     head.position.set(0, 1.06, 0.74);
     addMesh(head, wolfGeo.skull, coat);
+    if (look.thunder) {
+      storm = M(0x3bc7ff, { emissive: 0x4adfff, emissiveIntensity: 1.2, metalness: .32, roughness: .23 });
+      extraMats.push(storm);
+      for (const side of [-1,1]) {
+        addMesh(head, stormHorn, dark).scale.x = side;
+        addMesh(head, stormFork, storm).scale.x = side;
+        addMesh(head, stormBolt, storm).scale.x = side;
+        for (let k = 0; k < 5; k++) {
+          const quill = addMesh(body, stormQuill, k % 2 ? dark : storm, .098*side, 1.055 - k*.045, .47 - k*.18, -.13, side*.4, -side*.67);
+          quill.scale.setScalar(1.2-k*.14);
+        }
+        addMesh(head, wolfGeo.fang, storm, .062*side, -.009, .266).scale.set(1.65,2.6,1.7);
+      }
+      part(head, SPHERE, storm, 0,.14,.153,.023,.044,.025);
+    }
     // Lighter muzzle underside & bridge accent
     part(head, SPHERE, trim, 0, -0.01, 0.26, 0.072, 0.044, 0.135);
     // Sharp black wolf nose pad
@@ -923,6 +946,24 @@ export function createBeast(look: BeastLook): EnemyModel {
     tip.rotation.x = 0.45;
   }
 
+  if (look.thunder) {
+    // Widen the contact area at the shoulders and hocks, then bridge the seams with guard hairs.
+    const pelt=[coat,trim,dark];
+    for(const mat of pelt) mat.userData.titanSurface=true;
+    root.traverse(obj=>{
+      const geo=(obj as THREE.Mesh).geometry;
+      if(geo===wolfGeo.upperFront || geo===wolfGeo.upperBack) obj.scale.setScalar(1.16);
+      if(geo===wolfGeo.lowerFront || geo===wolfGeo.lowerBack) obj.scale.setScalar(1.13);
+      if(geo===wolfGeo.paw) obj.scale.set(1.34,1.49,1.31);
+    });
+    if(quality!=='baja'){
+      const fur=addFurShells(root,pelt,{length:.059,layers:quality==='alta'?8:5,density:3.4,droop:.49,minRadius:.15});
+      for(const mat of fur) mat.userData.titanSurface=true;
+      extraMats.push(...fur);
+      flashMats.push(...fur);
+    }
+  }
+
   // companions decorate the beast (markings, tufts): give them the rig
   root.userData.rig = { body, head, tail, jaw, legs: legs.map(l => ({ joint: l.joint, lower: l.lower, front: l.front, side: l.side })) };
 
@@ -941,6 +982,7 @@ export function createBeast(look: BeastLook): EnemyModel {
       const wind = state === 'windup', strike = state === 'strike';
       pose = THREE.MathUtils.damp(pose, wind ? 1 : strike ? -1 : 0, 14, dt);
 
+      if (storm) storm.emissiveIntensity = wind ? 2.8 + Math.sin(time * 29) : .68 + .26*Math.sin(time*5.2);
       const breathe = Math.sin(time * 3.1) * 0.014;
       const bounce = Math.abs(Math.sin(stride)) * smoothMove * (bear ? 0.06 : spider || scorpion ? 0.028 : 0.075);
 
@@ -1072,7 +1114,7 @@ export function createBeast(look: BeastLook): EnemyModel {
       }
     },
     setFlash(value) {
-      for (const m of flashMats) m.emissive.setScalar(value * 0.82);
+      for (const m of flashMats) m.emissive.setRGB(.23*value, .10*value, .064*value);
     },
     dispose() {
       for (const material of allMats) material.dispose();

@@ -14,8 +14,6 @@ import { bossPalette } from './boss-art';
 import { BladeTrail, wakeHalos } from './boss-fx';
 import { paintBody, mangaFinish, monTex, tabardTex, waveTex } from './manga-art';
 import { realHead, realMenpoGeometry, SCAN } from './real-head';
-import { buildVagabundoHead } from './hero-models';
-import { buildJinHead } from './jin-head';
 import { jinClothes, type TailoredOutfit } from './jin-outfit';
 import { armoredGrip, ARMORED_HAND_SCALE } from './armored-grip';
 import { headAsset } from './assets';
@@ -270,7 +268,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   paintBody(rig.skinned.material, { kind: 'ronin', skin: 0xc8955a, hakama: 0x17161d, trim: 0xd9a640, under: 0xe8dfcc, wrap: 0x3a2a1e });
   const gold = new THREE.MeshPhysicalMaterial({ color: 0xd9a640, metalness: 0.85, roughness: 0.32, clearcoat: 0.4 });
 
-  root.add(jinClothes(B, tailoredOutfit));
+  if (tailoredOutfit) root.add(jinClothes(B, tailoredOutfit));
 
   // ---- straw kasa + long hair + half mask
   const hg = new THREE.Group();
@@ -305,16 +303,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const mask = mesh(realMenpoGeometry(), skin, face.group);
     mask.userData.part = 'mask';
 
-    const vagabundoHead = buildVagabundoHead();
-    vagabundoHead.scale.setScalar(k); vagabundoHead.position.set(0, 0.083 - SCAN.crown * k, 0.004);
-    vagabundoHead.visible = false;
-    hg.add(vagabundoHead);
   } else mesh(new THREE.SphereGeometry(0.09, 20, 14), skin, hg, 0, -0.01, 0).userData.part = 'head-default';
-  const jinHead = buildJinHead(), headScale = 0.0365;
-  jinHead.scale.set(headScale * 0.96, headScale, headScale);
-  jinHead.position.set(0, -0.081, 0.008);
-  jinHead.visible = false;
-  hg.add(jinHead);
   // the sōhei's katō: a white cloth wound round the whole head, a slit left open for the eyes, a cowl over
   // the neck and a long tail of simulated cloth (cloth.ts) falling down the back. Hidden unless you play the
   // monk (outfit.ts); its colour is the "scarf" of the look (look.ts calls it the hood). Its neon brow ring
@@ -644,6 +633,9 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   // chūdan-no-kamae: both fists a forearm in front of the navel, the blade rising ~30° towards
   // the opponent's throat, edge down. On the run the guard sinks and flattens (~17°).
   // The armoured torso is deep: the fists sit well clear of it, elbows slightly bent.
+  const elfReady = key([-0.31, 1.04, 0.31], [-0.42, -0.79, 0.55], [0,-1,0]);
+  const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
+  const hunterReady = key([-0.31, 0.98, 0.25], [-0.52, -0.83, 0.22], [0,-1,0]);
   const LOW = key([-0.05, 1.09, 0.42], [0.05, 0.5, 0.86], [0, -1, 0]);
   const LOW_RUN = key([-0.09, 1.05, 0.38], [0.02, 0.3, 0.95], [0, -1, 0]);
   const tPos = new V(), tQ = new Q(), hand = new V(), pole = new V(), bq = new Q();
@@ -1252,7 +1244,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
     const spinning = !!move?.spin;
-    const L = locomotion(dt, atk, spinning, !jin && !showingWeapon && !s.dash ? GUARD[form].mix : 0);
+    const L = locomotion(dt, atk, spinning, !jin && !showingWeapon && !s.dash ? GUARD[form].mix * (s.portrait ? 0.18 : 1) : 0);
     mixer.update(dt);
     if (tailoredOutfit?.armorFit) {
       B.RightHand.scale.setScalar(ARMORED_HAND_SCALE);
@@ -1319,6 +1311,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     rotateBoneWorld(B.Spine1, leftAxis, lean * 0.4);
     look += ((clamp((s.look ?? 0) + lead * 0.8, -0.9, 0.9) - twist * 0.5) - look) * (1 - Math.exp(-dt * 6));
     rotateBoneWorld(B.Neck, UP, look);
+    if (s.portrait) {
+      rotateBoneWorld(B.Neck, leftAxis, jin ? -0.075 : -0.168);
+      rotateBoneWorld(B.Neck, UP, s.style === 'jinwoo' ? -0.19 : 0.16);
+    }
     // keep the head steadier than the torso when leaning (eyes stay level)
     rotateBoneWorld(B.Neck, leftAxis, -loco.lean * 0.5 - carryLean * 0.65);
     // weight in the stride, on top of the mocap: the hips roll over onto the planted leg, the shoulders
@@ -1362,6 +1358,13 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       tPos.y *= ky;
       katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? LOW, ky);
     }
+    const portrait = s.portrait && (s.style === 'lumen' && form === 'dual' ? elfReady
+      : s.style === 'igris' && form === 'broad' ? knightReady : s.style === 'jinwoo' && jin ? hunterReady : null);
+    if (portrait) {
+      tPos.copy(portrait.pos);
+      tPos.y = tPos.y * ky + 0.008 * Math.sin(t * 1.9);
+      tQ.copy(portrait.q);
+    }
     const k = showingWeapon || atk ? 1 : 1 - Math.exp(-dt * (jin ? 24 : 18));
     // The displayed hilt is pinned to the palm below; keep that correction out of the next IK
     // target, or the fist (which follows the forearm) and the pinned hilt chase each other and shake.
@@ -1402,30 +1405,31 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     } else if (jin) {
       const dual = form === 'dual';
       const cutWeight = Math.sin(p * Math.PI);
-      const correction = s.jinPortrait ? 1 : (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
+      const correction = s.portrait ? 1 : (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
       const squeeze = 0.84 + 0.14 * cutWeight;
       const rollStep = dt * 4;
       const elbowWidth = dual ? 1 - 0.55 * (s.dash ? 1 : L.move) * (1 - cutWeight) : 1;
       jinCarryElbow.copy(jinElbowR).x *= elbowWidth;
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, dual ? 0 : 0.02,
-        rightPalm, jinCarryElbow, rightHandData, correction, true, s.jinPortrait ? undefined : squeeze, rollStep);
+        rightPalm, jinCarryElbow, rightHandData, correction, true, s.portrait ? undefined : squeeze, rollStep);
       guideJinElbow(B.RightArm, B.RightForeArm);
       if (dual) {
         jinCarryElbow.copy(jinElbowL).x *= elbowWidth;
         gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, jinCarryElbow,
-          leftHandData, correction, true, s.jinPortrait ? undefined : squeeze, rollStep);
+          leftHandData, correction, true, s.portrait ? undefined : squeeze, rollStep);
         guideJinElbow(B.LeftArm, B.LeftForeArm);
         if (jinCarryWeight > 0.001) carryJinBlade(B.LeftForeArm, B.LeftHand, offhand, leftPalm, leftHandData, 0);
       } else {
         // both hands on the hilt for every cut; the free hand only while the blade is carried
         leftW += ((atk ? 1 : 0) - leftW) * (1 - Math.exp(-dt * 18));
         const freeHand = jinFreeHand(s, phase, L.move, L.runW, wristTarget);
+        if (s.portrait) freeHand.set(0.248,1.018,0.085);
         freeHand.y *= ky;
         body.localToWorld(freeHand);
-        const leftGuide = (0.76 - L.move * 0.25) * (1 - jinCarryWeight) * (1 - leftW);
+        const leftGuide = (s.portrait ? 1 : 0.89 - L.move * 0.25) * (1 - jinCarryWeight) * (1 - leftW);
         if (leftGuide > 0.001) ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, freeHand, pole.copy(jinElbowL).applyQuaternion(bq), leftGuide);
         guideJinElbow(B.LeftArm, B.LeftForeArm);
-        const curl = 0.31 + L.move * 0.13 - cutWeight * 0.12;
+        const curl = s.portrait ? .48 : 0.31 + L.move * 0.13 - cutWeight * 0.12;
         for (const { joint, rest, jinClosed } of leftHandData.fingers) joint.quaternion.slerpQuaternions(rest, jinClosed, curl);
         if (leftW > 0.01) gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, katana, JIN_LEFT_GRIP_Z,
           leftPalm, jinElbowL, leftHandData, leftW);
@@ -1461,13 +1465,21 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     previousForm = form;
     wasJin = !!jin;
 
-    simulateScarf(dt, t);
+    if(scarf.visible) simulateScarf(dt, t);
+    else scarfInit=false;
     simulateRobe(dt);
     // hair sways in the wind
     for (const g of kusa) g.rotation.x = -0.2 - Math.abs(Math.sin(t * 9)) * 0.08 * m;
     tabard.rotation.x = -0.3 - (0.12 + 0.18 * L.runW) * L.move * Math.abs(Math.sin(TAU * loco.phase)) + 0.02 * Math.sin(t * 1.7);
   }
-  return { root, update, katana, offhand, realistic: true, fitOutfit(fitted, jin) { rig.skinned.geometry = jin ? jinHands : fitted ? outfitBody : travelBody; } };
+  return { root, update, katana, offhand, realistic: true, fitOutfit(fitted, jin) {
+    rig.skinned.geometry = jin ? jinHands : fitted ? outfitBody : travelBody;
+    scarfInit = false;
+    robe.resetDrape();
+    hoodTail.resetDrape();
+    douliVeil.resetDrape();
+    for(const sleeve of sleeves) sleeve.cloth.resetDrape();
+  } };
 }
 
 // ------------------------------------------------------------ oni warrior
@@ -1874,12 +1886,15 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   ring.castShadow = false;
 
   const flashMats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  const originalGlow = new Map<THREE.MeshStandardMaterial, THREE.Color>();
   root.traverse(obj => {
     const part = obj as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     if (!part.isMesh || !('emissive' in part.material) || part.material === MAT.iron || part.material === MAT.hakama) return;
     let material = flashMats.get(part.material);
     if (!material) {
       material = rewear(part.material.clone());
+      if(look.plated) material.userData.titanSurface = true;
+      originalGlow.set(material,material.emissive.clone());
       flashMats.set(part.material, material);
     }
     part.material = material;
@@ -2231,7 +2246,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   }
   function setFlash(f: number) {
     if (f > 0.75 && flinchW < 0.25) { flinchW = 1; flinchDir = -flinchDir; }
-    for (const m of flashMats.values()) m.emissive.setScalar(f * 0.9);
+    for (const [material,glow] of originalGlow) {
+      material.emissive.setRGB(glow.r+.24*f,glow.g+.097*f,glow.b+.058*f);
+    }
   }
   return { root, update, setFlash, ring };
 }

@@ -45,7 +45,7 @@ export const state = {
   // and P (technique2, special2). `casting` is the last one cast: its rank sets the damage (progression.ts).
   menu: null as MenuId | null,
   /** the title screen is up: the camera frames the chosen warrior on the right (title.ts, camera.ts) */
-  showcase: false,
+  showcase: false, showcaseTurn: 0,
   special: 0, jade: 0, technique: 'tajos' as TechniqueId, learnedTechniques: ['tajos', 'iai'] as TechniqueId[],
   special2: 0, technique2: 'iai' as TechniqueId, casting: 'tajos' as TechniqueId,
   // ranged elemental orb attack (Ñ): bought at elemental temples, 3 charges with slow dedicated recharge

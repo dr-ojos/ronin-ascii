@@ -8,6 +8,8 @@
 //     ashigaru, a jingasa. The best sets also carry an aura (the fox's blue fire, Hachiman's golden halo).
 // Every set is built once on the skeleton when the game loads and only the one you wear is shown.
 import * as THREE from 'three';
+import { brocade } from './warrior-materials';
+import { buildHero, heroes, isEpic } from './epic-heroes';
 import { sam } from './avatar';
 import { ACTOR_LAYER } from './ascii';
 import { CLS, tagMat, tagTree } from './materials';
@@ -24,12 +26,8 @@ import {
   buildContouredTorso, ellipseArcTube, buildForearmVambrace, buildContouredGreave, buildTassetPanel,
   type NewClassId
 } from './class-armor';
-import {
-  buildVagabundoOutfit, buildVagabondAura, updateVagabondAura, vagabondHakamaPBR, vagabondKimonoPBR
-} from './hero-models';
 import { makeFresnelShellMat, softGlowTex, anamorphicFlareTex } from './vfx-art';
-import { finishShidenCloth, shidenArmor } from './shiden-costume';
-import { spray, updateJinAuraGlyphs, type SprayOpts } from './particles';
+import { spray, updateJinAuraGlyphs } from './particles';
 import { buildGlyphHalo, type GlyphHalo } from './glyph-halo';
 
 const V = THREE.Vector3;
@@ -71,16 +69,6 @@ const robeMat = robeMesh?.material, robeMap = robeMat?.map ?? null;
 // avatar.ts makes the waves glow faintly too (emissiveMap): plain robes drop both
 const robeGlowMap = robeMat?.emissiveMap ?? null;
 const robeBaseEmissiveIntensity = robeMat?.emissiveIntensity ?? 0.12;
-// simulated hanging kimono sleeves (rig.ts): restyled with painterly sumi-e kimono texture for Vagabundo
-const sleeveMeshes = ['sleeve-Left', 'sleeve-Right']
-  .map(n => root.getObjectByName(n) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined)
-  .filter((m): m is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => !!m);
-const sleeveOrig = sleeveMeshes.map(m => ({
-  mat: m.material,
-  map: m.material.map,
-  emissiveMap: m.material.emissiveMap,
-  emissiveIntensity: m.material.emissiveIntensity
-}));
 // the travelling ronin's art-direction pilot: thick straw brim, vermilion side knot, ink-dyed cloth (ronin-art.ts)
 setupRoninArt({ root, bones, kasa: kasaMesh, waist: rigWaist });
 /** put `obj` beside `twin` (same bone, same place, turn and size), so it follows it exactly */
@@ -918,146 +906,20 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
 buildSwordsman(XIA, 'xia');
 buildSwordsman(HWARANG, 'hwarang');
 
-// ---- Fixed outfits for Jin and Vagabundo.
-const MONARCA = 'monarca-garb', VAGABUNDO = 'vagabundo-garb';
-sets.set(MONARCA, []);
-{
-  const tunic = root.getObjectByName('jin-traje') as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
-  if (tunic) finishShidenCloth(tunic.material);
-  const { chest, shoulder, belt, guard } = shidenArmor(0x12e4f7, true);
-  const neck = restPos.Neck ? P('Neck') : P('Head').add(new V(0, -0.12, 0));
-  const hips = P('Hips');
-  const width = P('LeftArm').distanceTo(P('RightArm')) / 0.38;
-  chest.name = 'jin-coraza';
-  chest.scale.set(width * 0.94, (neck.y - hips.y) / 0.49, 0.94);
-  chest.position.copy(neck);
-  chest.position.z += 0.025;
-  hang(MONARCA, bones.Spine2 ? 'Spine2' : 'Spine1', chest);
-  const rearTrim = new THREE.Group();
-  rearTrim.name = 'jin-lineas-espalda';
-  const cyan = new THREE.MeshStandardMaterial({ color: 0x14717b, emissive: 0x12dcf5, emissiveIntensity: 1.72, roughness: 0.9 });
-  cyan.userData.fineGlyphs = true;
-  function lightStrip(group: THREE.Group, points: THREE.Vector3[], radius: number) {
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 18, radius, 6), cyan));
-  }
-  const frontTrim = new THREE.Group();
-  frontTrim.name = 'jin-circuito-frontal';
-  for (const sign of [-1, 1]) {
-    const lines = [
-      [[0.035, -0.022, -0.088], [0.062, -0.070, -0.106], [0.121, -0.123, -0.107],
-        [0.106, -0.188, -0.110], [0.077, -0.235, -0.114]],
-      [[0.020, -0.082, -0.115], [0.044, -0.119, -0.119], [0.075, -0.150, -0.119],
-        [0.065, -0.221, -0.119], [0.041, -0.270, -0.120]],
-      [[0.027, -0.285, -0.120], [0.023, -0.324, -0.121], [0.017, -0.351, -0.122]],
-    ];
-    for (const [i, line] of lines.entries()) {
-      lightStrip(rearTrim, line.map(([x, y, z]) => neck.clone().add(new V(sign * x * width, y, z))), i === 0 ? 0.0035 : 0.0025);
-    }
-    const breast = [[0.113, -0.030, 0.118], [0.124, -0.098, 0.158], [0.106, -0.176, 0.173],
-      [0.071, -0.219, 0.180], [0.069, -0.253, 0.178], [0.090, -0.301, 0.163], [0.115, -0.370, 0.137]];
-    lightStrip(frontTrim, breast.map(([x, y, z]) => neck.clone().add(new V(sign * x * width, y, z))), 0.0042);
-    const node = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 5, 16), cyan);
-    node.position.copy(neck).add(new V(sign * 0.117 * width, -0.393, 0.134));
-    frontTrim.add(node);
-  }
-  hang(MONARCA, bones.Spine2 ? 'Spine2' : 'Spine1', rearTrim);
-  hang(MONARCA, bones.Spine2 ? 'Spine2' : 'Spine1', frontTrim);
-  if (!tunic) {
-    belt.position.copy(hips).add(new V(0, 0.035, 0));
-    belt.scale.set(width, 1, 1);
-    hang(MONARCA, 'Hips', belt);
-  }
-  for (const side of ['Left', 'Right']) {
-    const arm = P(side + 'Arm'), elbow = P(side + 'ForeArm');
-    const sign = Math.sign(arm.x);
-    const plate = shoulder(side === 'Left', sign);
-    plate.name = 'jin-hombrera-' + side;
-    plate.scale.setScalar(0.74);
-    plate.position.copy(arm).lerp(elbow, 0.10).add(new V(sign * 0.020, 0, 0.016));
-    plate.rotation.set(0, sign * 0.53, sign * -0.37);
-    hang(MONARCA, side + 'Arm', plate);
-    if (tunic) {
-      const thigh = P(side + 'UpLeg'), knee = P(side + 'Leg');
-      const upperLeg = new THREE.Group();
-      upperLeg.name = 'jin-circuito-muslo-' + side;
-      const path = [[0.19, 0.068, 0.078], [0.31, 0.075, 0.066], [0.48, 0.063, 0.069], [0.64, 0.052, 0.066], [0.81, 0.043, 0.056]];
-      lightStrip(upperLeg, path.map(([t, x, z]) => thigh.clone().lerp(knee, t).add(new V(sign * x, 0, z))), 0.0038);
-      hang(MONARCA, side + 'UpLeg', upperLeg);
-      const upperArm = new THREE.Group();
-      upperArm.name = 'jin-circuito-brazo-' + side;
-      lightStrip(upperArm, [[0.30, 0.062], [0.49, 0.066], [0.66, 0.060], [0.84, 0.056]].map(([t, z]) =>
-        arm.clone().lerp(elbow, t).add(new V(0, 0.019, z))), 0.0029);
-      hang(MONARCA, side + 'Arm', upperArm);
-    }
-    const bracer = guard(false);
-    bracer.name = 'jin-brazal-' + side;
-    bracer.position.copy(elbow).lerp(P(side + 'Hand'), 0.69);
-    bracer.scale.setScalar(0.78);
-    bracer.quaternion.setFromUnitVectors(new V(0, 1, 0), elbow.sub(P(side + 'Hand')).normalize());
-    hang(MONARCA, side + 'ForeArm', bracer);
-    const shin = guard(true);
-    shin.name = 'jin-greba-' + side;
-    shin.position.copy(P(side + 'Leg')).lerp(P(side + 'Foot'), 0.56);
-    shin.scale.set(0.84, 0.79, 0.99);
-    hang(MONARCA, side + 'Leg', shin);
-  }
-}
-const jinAuraPorts = [
-  ...['Left', 'Right'].flatMap(side => {
-    const sign = Math.sign(P(side + 'Arm').x);
-    return [
-      { bone: bones[side + 'Arm'], side: sign, x: 0.075, y: 0.036, z: -0.018 },
-      { bone: bones[side + 'ForeArm'], side: sign, x: 0.055, y: -0.058, z: 0.012 },
-      { bone: bones[side + 'Leg'], side: sign, x: 0.068, y: -0.101, z: -0.016 },
-      { bone: bones.Hips, side: sign, x: 0.160, y: 0.031, z: -0.032 },
-    ];
-  })
-];
-const jinGlyphOrigin = new V(), jinGlyphVelocity = new V();
-const jinGlyphOpts: SprayOpts = {
-  drag: 0.958, gravity: 0.40, life: 0.63, jitter: 0.049, noFloor: true,
-  color2: 0x00baf7, drift: jinGlyphVelocity
-};
-let jinGlyphClock = 0, jinGlyphPort = 0;
-
-function emitJinAura(dt: number) {
-  if (dt <= 0) return;
-  jinGlyphClock -= dt;
-  const yaw = root.rotation.y, sin = Math.sin(yaw), cos = Math.cos(yaw), scale = root.scale.x;
-  const moving = state.playing ? player.moving : 0;
-  while (jinGlyphClock <= 0) {
-    const port = jinAuraPorts[jinGlyphPort++ % jinAuraPorts.length];
-    const side = port.side, x = side * port.x;
-    port.bone.getWorldPosition(jinGlyphOrigin);
-    jinGlyphOrigin.x += (cos * x + sin * port.z) * scale;
-    jinGlyphOrigin.y += port.y * scale;
-    jinGlyphOrigin.z += (cos * port.z - sin * x) * scale;
-    const forward = -0.18 - moving * 0.88;
-    jinGlyphVelocity.set(cos * side * 1.19 + sin * forward, jinGlyphPort % 3 === 0 ? 0.69 : -0.16,
-      -sin * side * 1.19 + cos * forward).multiplyScalar(scale);
-    spray('jinGlyph', jinGlyphOrigin, 0x22edff, jinGlyphPort % 3 === 0 ? 4 : 3, 0.44 * scale, 0.073 * scale, jinGlyphOpts);
-    jinGlyphClock += 0.075 - moving * 0.02;
-  }
-}
-sets.set(VAGABUNDO, []);
-buildVagabundoOutfit(VAGABUNDO, { bones, P, rigChest, rigWaist, overlay, hang });
-
 /** what each class wears when it has no armour of its own on (the ronin wears his kimono and armour) */
-const GARB: Partial<Record<ClassId, string>> = { sohei: SOHEI, xia: XIA, hwarang: HWARANG, monarca: MONARCA, vagabundo: VAGABUNDO };
+const GARB: Partial<Record<ClassId, string>> = { sohei: SOHEI, xia: XIA, hwarang: HWARANG };
+const heroUpdates = new Map<ClassId, ReturnType<typeof buildHero>>();
+for (const id of heroes) {
+  GARB[id] = id;
+  sets.set(id, []);
+  heroUpdates.set(id, buildHero(id, bones, root, P, hang, finish, !!sam.realistic));
+}
 /** each class's own headwear (rig.ts), worn whatever the armour */
 const HEADWEAR: Partial<Record<ClassId, string>> = { sohei: 'hood', xia: 'douli', hwarang: 'gat' };
 for (const a of ARMORS) {
   const auraKind = a.look?.aura ?? a.robe?.aura;
   if (auraKind) auras.set(a.id, buildAura(auraKind));
 }
-{
-  const vg = buildVagabondAura();
-  root.add(vg);
-  auras.set(VAGABUNDO, vg);
-}
-
-
-
 /** lazily build a class-specific sculpted armor set for one of Masa's plated armors */
 function ensureClassArmor(clsId: NewClassId, cur: Armor): string {
   const setId = `${clsId}:${cur.id}`;
@@ -1101,16 +963,12 @@ function getLowerRobeMaps(theme: NonNullable<RobeSpec['theme']>) {
 /** show the armour you wear (and its helmet instead of the kasa), with your chosen colours */
 let activeAura: THREE.Group | undefined;
 let activeSkirt: HingedPanel[] | undefined;
-let vagabondHakamaTex: { map: THREE.CanvasTexture; normal: THREE.CanvasTexture } | null = null;
-let vagabondSleeveTex: { map: THREE.CanvasTexture; normal: THREE.CanvasTexture } | null = null;
 export function dressUp(cur = armor()) {
   applyLook(root);
   dressRoninArt();
-  const isMonarca = state.cls === 'monarca', isVagabundo = state.cls === 'vagabundo';
-  const fixedHero = isMonarca || isVagabundo;
+  const fixedHero = isEpic(state.cls);
   // every class but the ronin wears its own garb when it has no armour of its own on, its own culturally
   // distinct sculpted armor sets for Masa's plated armors, and always its own headwear (hood, douli, gat);
-  // Monarca and Vagabundo always keep their bespoke fixed outfits regardless of armor state.
   const own = GARB[state.cls], headwear = HEADWEAR[state.cls];
   const sohei = state.cls === 'sohei';
   let worn: string;
@@ -1130,18 +988,15 @@ export function dressUp(cur = armor()) {
     ef === 'fire' ? 1 : ef === 'lightning' ? 2 : ef === 'blackfire' ? 3 : ef === 'whitefire' ? 4 : ef === 'neon' ? 5 : 0;
   const helmet = !fixedHero && !!cur.look?.helmet && !own;
   const garbed = worn === own, dressed = sets.has(worn), monk = dressed && !fixedHero && (!!cur.robe || garbed);
-  sam.fitOutfit?.(dressed, isMonarca);
-  roninRobe.uRoninOutfit.value = isMonarca ? 3 : isVagabundo ? 4 : monk ? 2 : dressed ? 1 : 0;
+  sam.fitOutfit?.(dressed, fixedHero);
+  roninRobe.uRoninOutfit.value = fixedHero ? (state.cls === 'jinwoo' ? 4 : 3) : monk ? 2 : dressed ? 1 : 0;
   const habit = garbed && !fixedHero ? opt('cloth').c : undefined;
   if (dressed && !fixedHero) roninRobe.uRoninLinen.value.set(habit ?? cur.robe?.linen ?? cur.look!.lame);
   for (const o of baseLayers) {
     const layer = o.userData.equipmentLayer;
     if (layer === 'footwrap') { o.visible = !fixedHero; continue; }
-    if (isMonarca) {
-      o.visible = false;   // Jin's fitted cloth and compact plates supply his silhouette.
-    } else if (isVagabundo) {
-      // Vagabundo uses the simulated robe (sumi-e pleated hakama) and wide flowing kimono sleeves
-      o.visible = layer === 'robe' || layer === 'sleeves';
+    if (fixedHero) {
+      o.visible = false;
     } else {
       // the long cloth robe stays under every set (a long hakama under the armour, the monk's habit);
       // the hanging kimono sleeves only show without plates on the arms
@@ -1149,50 +1004,9 @@ export function dressUp(cur = armor()) {
         : layer === 'scarf' || layer === 'wrapping' ? !monk && !own : !dressed;
     }
   }
-  // Restyle hanging kimono sleeves for Vagabundo (sumi-e indigo-slate), restore original for other classes
-  if (isVagabundo) {
-    if (!vagabondSleeveTex) {
-      const p = vagabondKimonoPBR();
-      const map = p.map.clone(); map.repeat.set(1.1, 1.1); map.needsUpdate = true;
-      const normal = p.normal.clone(); normal.repeat.set(1.1, 1.1); normal.needsUpdate = true;
-      vagabondSleeveTex = { map, normal };
-    }
-    for (const s of sleeveOrig) {
-      s.mat.color.set(0xffffff);
-      s.mat.map = vagabondSleeveTex.map;
-      s.mat.normalMap = vagabondSleeveTex.normal;
-      s.mat.emissiveMap = null;
-      s.mat.emissive.set(0x0b1218);
-      s.mat.emissiveIntensity = 0.08;
-      s.mat.needsUpdate = true;
-    }
-  } else {
-    for (const s of sleeveOrig) {
-      if (s.mat.map !== s.map || s.mat.normalMap) {
-        s.mat.map = s.map;
-        s.mat.normalMap = null;
-        s.mat.emissiveMap = s.emissiveMap;
-        s.mat.emissiveIntensity = s.emissiveIntensity;
-        s.mat.needsUpdate = true;
-      }
-    }
-  }
-  if (isVagabundo && robeMat) {
-    if (!vagabondHakamaTex) {
-      const p = vagabondHakamaPBR();
-      const map = p.map.clone(); map.repeat.set(2.4, 1.0); map.needsUpdate = true;
-      const normal = p.normal.clone(); normal.repeat.set(2.4, 1.0); normal.needsUpdate = true;
-      vagabondHakamaTex = { map, normal };
-    }
-    robeMat.color.set(0xffffff);
-    robeMat.map = vagabondHakamaTex.map;
-    robeMat.normalMap = vagabondHakamaTex.normal;
-    robeMat.emissiveMap = null;
-    robeMat.emissive.set(0x090a10);
-    robeMat.emissiveIntensity = 0.08;
-    robeMat.needsUpdate = true;
-  } else if (dressed && !fixedHero && robeMat) {
-    robeMat.normalMap = null;
+  if (dressed && !fixedHero && robeMat) {
+    robeMat.normalMap = brocade;
+    robeMat.normalScale.setScalar(0.43);
     if (monk && cur.robe?.theme) {
       const { map, em } = getLowerRobeMaps(cur.robe.theme);
       robeMat.color.set(0xffffff);
@@ -1213,7 +1027,8 @@ export function dressUp(cur = armor()) {
       robeMat.needsUpdate = true;
     }
   } else if (robeMat && robeMap) {
-    robeMat.normalMap = null;
+    robeMat.normalMap = brocade;
+    robeMat.normalScale.setScalar(0.43);
     robeMat.map = robeMap; robeMat.emissiveMap = robeGlowMap;
     if (robeGlowMap) robeMat.emissive.set(0xffffff);
     robeMat.emissiveIntensity = robeBaseEmissiveIntensity;
@@ -1221,9 +1036,8 @@ export function dressUp(cur = armor()) {
   }
   root.traverse(o => {
     const part = o.userData.part;
-    if (part === 'head-default') o.visible = !isMonarca && !(isVagabundo && sam.realistic);
-    if (part === 'head-monarca' || part === 'body-monarca') o.visible = isMonarca;
-    if (part === 'head-vagabundo') o.visible = isVagabundo;
+    if (part === 'body-lumen' || part === 'body-jinwoo' || part === 'body-igris') o.visible = part === 'body-' + state.cls;
+    if (part === 'head-default') o.visible = !fixedHero;
     if (part === 'hat') o.visible = !helmet && !monk && !own && !opt('hat').hidden;
     if ((monk || own) && part === 'mask') o.visible = false;
     if (part === 'topknot') o.visible = !helmet && !sohei && !fixedHero;   // the helmet covers the knot; monk is shaven; heroes have bespoke hair
@@ -1238,6 +1052,7 @@ const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 export function updateOutfit(dt = 0) {
   armorElemFX.uElemTime.value = state.time;
   updateRoninArt(dt);
+  heroUpdates.get(state.cls)?.(state.time, dt, !state.playing || state.menu ? 0 : player.dashT > 0 ? 1.35 : player.moving);
   // Dynamically hinge each kusazuri tasset outward when either leg swings toward it so legs never clip the skirt
   if (activeSkirt && bones.Hips && bones.LeftLeg && bones.RightLeg) {
     root.worldToLocal(bones.Hips.getWorldPosition(tmpHip));
@@ -1251,14 +1066,10 @@ export function updateOutfit(dt = 0) {
       p.pivot.rotation.x += (target - p.pivot.rotation.x) * 0.35;
     }
   }
-  const jinVisible = state.cls === 'monarca' && !state.dead;
-  if (jinVisible && root.visible) emitJinAura(dt);
-  else if (!jinVisible) jinGlyphClock = 0;
-  updateJinAuraGlyphs(dt, jinVisible);
+  updateHeroMotion(dt);
   const g = activeAura;
   if (!g) return;
   const t = state.time;
-  if (g.name === 'vagabond-ink') { updateVagabondAura(g, t); return; }
   if (g.name === 'lightning') {
     // 8 jagged 3D lightning bolts erupting directly from shoulders, torso, and robe hem into the air
     const bolts = g.getObjectByName('bolts');
@@ -1354,4 +1165,32 @@ export function updateOutfit(dt = 0) {
     ring.rotation.z = t * 0.8; ring.scale.setScalar(1 + Math.sin(t * 2) * 0.06);
     ring.material.opacity = 0.35 + Math.sin(t * 2) * 0.15;
   }
+}
+
+// Emit from the animated joints. Cadence follows speed, independent of frame rate.
+let moteClock = 0, motePort = 0;
+const port = new V(), drift = new V();
+function updateHeroMotion(dt: number) {
+  const live = root.visible && !state.dead && !state.menu;
+  const shadow = state.cls === 'jinwoo';
+  updateJinAuraGlyphs(dt, live && shadow);
+  if (!live || dt <= 0 || (!shadow && !state.playing)) return;
+  const dash = player.dashT > 0, landing = player.landT > 0.11;
+  const active = dash || landing || player.moving > 0.55;
+  if (!shadow && !active) return;
+  moteClock -= dt;
+  if (moteClock > 0) return;
+  moteClock += dash ? 0.03 : active ? 0.07 : 0.14;
+  const side = motePort++ % 2 ? 'Left' : 'Right';
+  bones[side + (shadow && !landing ? 'Hand' : 'Foot')].getWorldPosition(port);
+  drift.set(-Math.sin(player.face), 0.5, -Math.cos(player.face)).multiplyScalar(dash ? 2 : 0.6);
+  const n = dash || landing ? 6 : 2;
+  if (shadow) spray('jinGlyph', port, 0x8764ff, n, 0.65, 0.078,
+    { color2: 0x488dff, drag: 0.97, jitter: 0.065, life: 0.72, drift, gravity: -0.6, noFloor: true });
+  else if (state.cls === 'lumen' || state.cls === 'hwarang') spray('petal', port, state.cls === 'lumen' ? 0xacfa52 : 0xff8ba5, n, 0.88, 0.066,
+    { gravity: 1.2, flutter: 1.4, life: 0.68, spin: 7, lift: 0.48, drift, noFloor: true });
+  else if (state.cls === 'igris') spray('ember', port, 0xff4826, n + 2, 1.4, 0.048,
+    { color2: 0xffac48, gravity: -0.24, life: 0.6, drift, lift: 0.65, noFloor: true });
+  else if (dash || landing) spray('smoke', port, 0xe7d6ba, 2, 0.62, 0.13,
+    { gravity: 0.5, life: 0.32, grow: 2.8, drift, noFloor: true });
 }

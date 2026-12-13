@@ -164,13 +164,12 @@ export const WEAPONS: Weapon[] = [
     fx: { glow: 0xfff0b8, hot: 0xffffff, cool: 0xffb84a, gravity: 1, halo: 2.1, trail: 2.4, sparks: [0xffe9a8, 0xffc26a, 0xfff8e0], extra: 'stars' } },
   { id: 'fudo', name: 'Kurikara de Fudō', desc: 'la llama inmóvil del rey de la sabiduría: el bastón de la leyenda', form: 'staff', price: 32000, tier: 3, dmg: 3.5, reach: 0.8, speed: 0.92, len: 1.05, glow: 0xff4a2a, steel: 0x2a1a1a, heal: 3, charge: 0.03, daze: 1.8,
     fx: { glow: 0xff5a30, hot: 0xffe0a0, cool: 0xd01a3a, gravity: -1, halo: 2.4, trail: 2.8, sparks: [0xff5a30, 0xffb040, 0xff3a8a], extra: 'blood' } },
-  // ---- signature starting weapons for Monarca (Shadow Hunter) & Vagabundo (Musashi-style Samurai)
-  { id: 'dagas-kasaka', name: 'Colmillos de Kasaka', desc: 'dagas gemelas curvas, de acero carmesí con guardas de latón', form: 'dual', jinBlade: true, cls: 'monarca', price: 0, tier: 0.5, dmg: 1.18, reach: -0.35, speed: 0.78, len: 0.54, width: 0.86, glow: 0xff7052, steel: 0x3f1f28,
-    fx: { glow: 0xff7052, hot: 0xffe4b3, cool: 0x992640, gravity: 2.5, halo: 0.76, trail: 1.55, sparks: [0xff8c65, 0xffdb87, 0xbb3048] } },
-  { id: 'filo-carmesi-jin', name: 'Filo carmesí de Jin', desc: 'hoja curva de acero oscuro, con filo cobrizo y guarda de latón', form: 'katana', jinBlade: true, cls: 'monarca', price: 0, tier: 0.5, dmg: 1.18, reach: 0, speed: 0.94, len: 0.83, glow: 0xff7052, steel: 0x3f1f28,
-    fx: { glow: 0xff7052, hot: 0xffe4b3, cool: 0x992640, gravity: 2.5, halo: 0.76, trail: 1.55, sparks: [0xff8c65, 0xffdb87, 0xbb3048] } },
-  { id: 'katana-vagabundo', name: 'Katana de Musashi', desc: 'hoja templada en cien duelos: acero desnudo de corte limpio, rápido y letal', cls: 'vagabundo', price: 0, tier: 0.5, dmg: 1.16, reach: 0.1, speed: 0.93, len: 1.04, glow: 0xdce6f2, steel: 0xeaf0f6,
-    fx: { glow: 0xe6eef8, hot: 0xfff8e4, cool: 0x7f95b0, gravity: 7.5, halo: 1.2, trail: 1.45, sparks: [0xfff2d2, 0xc9d8ec, 0xffa852] } },
+  { id: 'aurora-lumen', name: 'Filos de la Aurora', desc: 'espada cian y daga de cuarzo rosa', form: 'dual', cls: 'lumen', price: 0, tier: 0.5, dmg: 1.11, reach: 0, speed: 0.8, len: 0.91, width: 1.12, glow: 0x35ebff, steel: 0x9ffbff,
+    fx: { glow: 0x39efff, hot: 0xe2fff0, cool: 0x008cbf, gravity: 1, halo: 1, trail: 1.6, sparks: [0x78fff4, 0xc7ff66, 0xff4199], extra: 'feathers' } },
+  { id: 'eclipse-jinwoo', name: 'Luna del Umbral', desc: 'hoja curva de obsidiana con filo escarlata', form: 'katana', jinBlade: true, cls: 'jinwoo', price: 0, tier: 0.5, dmg: 1.22, reach: -0.2, speed: 0.84, len: 0.68, width: 1.24, glow: 0x9055ff, steel: 0x34122a,
+    fx: { glow: 0x985fff, hot: 0xfceaff, cool: 0x4124ba, gravity: -2, halo: 1.15, trail: 1.85, sparks: [0x9550ff, 0xdeacff, 0x5394ff], extra: 'stars' } },
+  { id: 'juramento-igris', name: 'Juramento Carmesí', desc: 'espadón de la guardia escarlata', form: 'broad', cls: 'igris', price: 0, tier: 0.5, dmg: 1.38, reach: 0.58, speed: 1.14, len: 1.26, width: 0.72, glow: 0xc02b22, steel: 0x411220,
+    fx: { glow: 0xff3d23, hot: 0xffdd88, cool: 0x980d26, gravity: -1, halo: 1.22, trail: 1.9, sparks: [0xff4531, 0xffac50, 0xf42546], extra: 'flames' } },
   // ---- boss-exclusive relics (dropped by major bosses in loot.ts, not sold by Masa)
   { id: 'kuro-odachi', name: 'Ōdachi del Señor Kuro', desc: 'reliquia del Señor Kuro: hoja carmesí de gran alcance que drena 2 de vida por golpe', form: 'odachi', bossDrop: true, price: 0, tier: 2.75, dmg: 2.25, reach: 1.55, speed: 1.02, len: 1.78, width: 1.16, glow: 0xff3838, steel: 0x28141c, heal: 2,
     fx: { glow: 0xff453c, hot: 0xffb8b0, cool: 0x8f0a18, gravity: 14, halo: 1.9, trail: 2.3, sparks: [0xff3838, 0xff7a5c, 0xc8163a], extra: 'blood' } },
@@ -271,7 +270,7 @@ export const displayedWeapon = () => displayed;
 export const tipZ = (w: Weapon) => (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
 export function applyWeapon(w = weapon()) {
   displayed = w;
-  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend);
+  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen');
   bladeMat.color.set(w.steel); bladeMat.emissive.set(w.glow);
 }
 applyWeapon();

@@ -729,12 +729,16 @@ export function makeShockRingMat(coreColor: THREE.ColorRepresentation, outerColo
         float r = length(p);
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
-        float wave = vnoise(vec2(ang * 4.0, r * 6.0 - uTime * 6.0));
-        // Razor-bright leading ring near r = 0.88, soft energy wash trailing inside
-        float lead = exp(-pow((r - 0.88) / 0.055, 2.0));
-        float wash = smoothstep(0.42, 0.88, r) * smoothstep(1.0, 0.86, r) * (0.45 + 0.55 * wave);
-        float intensity = lead * 1.4 + wash * 0.75;
-        vec3 col = mix(uOuter, uCore, clamp(lead * 1.15, 0.0, 1.0)) * (1.2 + 0.6 * lead);
+        vec2 dir = p / max(.001,r);
+        float wave = vnoise(dir * 9.0 + uTime * 2.);
+        float shred = vnoise(dir * 32. - r * 6. + uTime * 3.);
+        float across = r-.858-.042*wave-.015*shred;
+        float w = .013 + .016 * shred + .55 * fwidth(across);
+        float lead = exp(-across*across/(w*w));
+        float wake = exp(-abs(across+.074+.036*shred)*52.)*smoothstep(.36,.72,wave);
+        float wash = smoothstep(.5,.88,r) * (1.-smoothstep(.89,.99,r)) * (.18+.46*wave);
+        float intensity = lead * (.76+.45*shred) + wake + wash*.6;
+        vec3 col = mix(uOuter, uCore, lead * (.13+.39*wave)) * (1.12 + .46 * lead);
         float a = clamp(intensity * uOpacity, 0.0, 1.0);
         gl_FragColor = vec4(col * a, a);
       }

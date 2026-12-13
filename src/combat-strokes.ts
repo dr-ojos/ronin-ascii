@@ -61,13 +61,39 @@ export function impactStroke(at: THREE.Vector3, yaw: number, slope: number, tint
   }
 }
 
-export function dashStrokes(pos: THREE.Vector3, yaw: number, strength: number) {
+export function dashStrokes(pos: THREE.Vector3, yaw: number, strength: number, tint=0x61dfff) {
   const x = Math.sin(yaw), z = Math.cos(yaw);
   for (let i = 0; i < 5; i++) {
     const offset = (i % 2 ? 1 : -1) * rnd(0.14, 0.4);
     center.set(pos.x + offset * z, pos.y + 0.14 + i * 0.28 + rnd(-0.09, 0.09), pos.z - offset * x);
     axis.set(-x, rnd(-0.05, 0.09), -z);
-    stroke(center, 0x61dfff, rnd(0.5, 1.28) * strength, rnd(0.008, 0.028), 0.19, 0.16, 0, 0.18);
+    stroke(center, tint, rnd(0.5, 1.28) * strength, rnd(0.008, 0.028), 0.19, 0.16, 0, 0.18);
+  }
+}
+
+/** Secondary motion on a confirmed contact, sharing the existing dynamic batch. */
+export function signatureImpact(at: THREE.Vector3, yaw: number, hero: string, heavy: boolean) {
+  const scale = heavy ? 1.3 : .87;
+  const x = Math.cos(yaw), z = -Math.sin(yaw);
+  if(hero === 'igris') {
+    for(let i=0;i<10;i++){
+      const a=i*2.4;
+      axis.set(Math.cos(a), rnd(.2,2.6), Math.sin(a));
+      stroke(at,i%2 ? 0xff4424 : 0xffab39, rnd(.08,.18), .018, rnd(.32,.54), scale*rnd(.65,1.46), 4, .23);
+    }
+  } else if(hero === 'lumen') {
+    for(const k of [-1,1]) {
+      axis.set(x*k, -.58*k, z*k);
+      stroke(at,0xff54ab,scale*.77,.026,.17,.3,0,1.19);
+      axis.set(x*k, .58*k, z*k);
+      stroke(at,0x20ffcf,scale*.77,.022,.16,.3,0,1.12);
+    }
+  } else if(hero === 'jinwoo') {
+    for(let k=-1;k<=1;k++){
+      center.set(at.x+k*x*.27,at.y-.26,at.z+k*z*.27);
+      axis.set(x*.4,1,z*.4);
+      stroke(center,0x8e53ff,scale*(1.2-Math.abs(k)*.36),.041,.25,.38,-1.1,1.1);
+    }
   }
 }
 

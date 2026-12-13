@@ -80,7 +80,7 @@ function frame() {
     else renderAscii(scene, camera);
   }
   else renderWorld();
-  if (state.cls === 'monarca' && !state.dead) renderJinOutline(sam, state.viewMode === '3d' ? worldSceneDepth : asciiSceneDepth);
+  if (state.cls === 'jinwoo' && !state.dead && (player.dashT > 0 || player.attackT >= 0)) renderJinOutline(sam, state.viewMode === '3d' ? worldSceneDepth : asciiSceneDepth);
   if (import.meta.env.DEV) devHooks.after();
 }
 

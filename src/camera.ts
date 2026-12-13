@@ -27,10 +27,11 @@ export function snapCamera() {
 }
 export function updateCamera(dt: number, bladeLength: number) {
   // the look menu (custom.ts) and the title screen frame the samurai close up, like the photo mode
+  const portrait = state.showcase && !state.menu && innerWidth > 820;
   const dress = state.menu === 'custom' || (state.showcase && !state.menu);
   // photo mode close up (F + wheel): the camera comes down to eye level and frames the face
   const close = state.photo ? THREE.MathUtils.clamp((5 - state.photoDist) / 3, 0, 1) : 0;
-  camTarget.lerp(tmp.set(player.pos.x, player.pos.y + (state.photo || dress ? 1.3 + 0.3 * close : 1.5), player.pos.z), Math.min(1, dt * 10));
+  camTarget.lerp(tmp.set(player.pos.x, player.pos.y + (portrait ? 1.04 : state.photo || dress ? 1.3 + 0.3 * close : 1.5), player.pos.z), Math.min(1, dt * 10));
   const cine = state.photo || dress ? null : cineCam();
   const courtyard = !state.inDungeon && !state.photo && !dress && !state.menu
     ? kuroCourtyardFraming(camTarget.x, camTarget.z)
@@ -70,9 +71,9 @@ export function updateCamera(dt: number, bladeLength: number) {
   const focus = state.photo || dress ? null : bossFocus();
   const fw = focus ? focus.weight : 0;
   // inside Masa's shop the camera comes in closer (its roof is hidden, shop.ts)
-  const camDist = (state.photo ? state.photoDist : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw);
+  const camDist = (state.photo ? state.photoDist : portrait ? 3.48 : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw);
   const pitch = THREE.MathUtils.lerp(state.pitch, 0.40, courtyard);
-  const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : dress ? 0.32 : pitch + (cine?.pitch ?? 0);
+  const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : portrait ? 0.082 : dress ? 0.32 : pitch + (cine?.pitch ?? 0);
   const pt = THREE.MathUtils.lerp(basePt, 0.22, fw), cp = Math.cos(pt);
   camera.position.set(
     camTarget.x + Math.sin(state.yaw) * cp * camDist,
@@ -91,7 +92,7 @@ export function updateCamera(dt: number, bladeLength: number) {
   const gy = (state.inDungeon ? dungeonFloorY(camera.position.x, camera.position.z) : groundY(camera.position.x, camera.position.z)) + 1.2;
   if (camera.position.y < gy) camera.position.y = gy;
   // the title screen keeps its panel on the left: aim a little left of the warrior so he stands on the right
-  if (state.showcase && !state.menu && innerWidth > 820) {
+  if (portrait) {
     const halfWidth = camDist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
     camera.lookAt(tmp.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw)).multiplyScalar(-halfWidth * 0.42).add(camTarget));
     return;
