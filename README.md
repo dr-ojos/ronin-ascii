@@ -1,6 +1,9 @@
 # Ronin ASCII
 
-Un samurái sin señor, un mundo abierto bajo la luna, guaridas de onis, patrullas, emboscadas y cofres que encuentras mientras exploras, todo dibujado con caracteres ASCII.
+Ronin ASCII es un mundo abierto de fantasía épica. Explora ruinas y mazmorras, descubre cofres ocultos y enfréntate a goblins, onis y monstruos en 3D, en ASCII o en modo híbrido.
+
+Cada región y cada pueblo tienen su propia identidad visual. La estética samurái pertenece a personajes y lugares concretos. Los goblins de las guaridas llevan pieles, cuero remendado y amuletos de hueso.
+
 **Jugar:** https://dr-ojos.github.io/ronin-ascii/
 
 Hecho con [three.js](https://threejs.org), TypeScript y [Vite](https://vite.dev).
@@ -15,12 +18,14 @@ npm run build      # comprobar tipos + versión final en dist/
 npm run preview    # servir dist/ para probarla
 ```
 
+Con el servidor de desarrollo activo, abre el [bestiario de las guaridas](http://localhost:5173/tools/preview/guaridas.html) para inspeccionar las criaturas y sus animaciones.
+
 ## Estructura
 
 - `index.html`: página, HUD y estilos.
 - `src/main.ts`: punto de entrada y bucle de frames.
 - `src/`: un módulo por responsabilidad (`ascii.ts` efecto ASCII, `world.ts` escenario,
-  `player.ts` movimiento y ataques, `enemy-ai.ts` onis, `encounters.ts` guaridas, patrullas y emboscadas, `loot.ts` cofres y botín, `upgrades.ts` mejoras, `special.ts` carga y técnicas especiales, `score.ts` puntos y mon, `hud.ts` interfaz...).
+  `player.ts` movimiento y ataques, `enemy-ai.ts` enemigos, `encounters.ts` guaridas, patrullas y emboscadas, `loot.ts` cofres y botín, `upgrades.ts` mejoras, `special.ts` carga y técnicas especiales, `score.ts` puntos y mon, `hud.ts` interfaz...).
 - Tienda y aspecto: `shop.ts` la tienda de Masa dentro del santuario del inicio (se entra por la puerta; el tejado se oculta),
   `weapons.ts` armas (cada una con su color, halo, estela y chispas en `katana-fx.ts`), `armor.ts` armaduras (`outfit.ts` las viste: peto, hombreras, casco y auras), `menu.ts` menús, `custom.ts` + `look.ts` personalizar al ronin (se guarda en el navegador).
   `state.ts` guarda el estado compartido y `types.ts` los tipos comunes.
@@ -29,7 +34,7 @@ npm run preview    # servir dist/ para probarla
   - `map.ts`: el plano (lugares, caminos, lago, río y puentes, biomas del bosque, máscaras de hierba).
   - `terrain.ts`: relieve (colinas, explanadas bajo cada lugar, cuenca del lago, montañas del borde).
   - `structures.ts`: aldea, castillo, pagoda, senda de los mil torii, campamento, cementerio, puentes y farolillos.
-  - `landmarks.ts`: guaridas de onis (hoguera, tiendas, estandartes) y rincones de las tierras salvajes
+  - `landmarks.ts`: guaridas (hoguera, tiendas, estandartes) y rincones de las tierras salvajes
     (hokoras, jizos, torii caídos, árboles sagrados, círculos de piedra, ruinas, campos de batalla).
   - `water.ts`: el río se puede vadear (te hundes hasta las rodillas y vas más lento) y el agua hace
     ondas allí donde la tocan pies, esquivas, tajos u onis que caen.

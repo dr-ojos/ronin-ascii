@@ -10,6 +10,7 @@ import { inLake, lineDist, PLACES, RIVER, ROADS, WORLD_R } from './map';
 import { groundY } from './terrain';
 import { sam } from './avatar';
 import { snapCamera } from './camera';
+import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, isElite } from './enemies';
 import { clearEnemyHazards } from './enemy-ai';
 import { makeChest, removeChest, unseal } from './loot';
@@ -873,6 +874,7 @@ function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossP
   while (out.length < targetCount) {
     out.push(pickFrom(pool));
   }
+  if (sp.chest?.kind === 'guarida') out.push(...lairPack(out, Math.random()));
   return { kinds: out, elite };
 }
 
@@ -964,15 +966,15 @@ function populateDungeonRun() {
 
 function spawnDungeonRoom(camp: Camp) {
   camp.active = true;
+  const placed: { x: number; z: number }[] = [];
   for (const [idx, kind] of camp.roster.entries()) {
-    const isMainBoss = kind === camp.boss;
-    const angle = (idx / Math.max(1, camp.roster.length)) * Math.PI * 2 + rnd(-0.25, 0.25);
-    const dist = isMainBoss ? 0 : rnd(2.8, Math.min(10.5, camp.r * 0.72));
-    const p = {
-      x: camp.x + Math.cos(angle) * dist,
-      z: camp.z + Math.sin(angle) * dist
-    };
-    collide(p, 0.75);
+    const p = spreadSpawn(placed, attempt => {
+      const angle = (idx / camp.roster.length) * Math.PI * 2 + rnd(-0.25, 0.25) + attempt * 2.4;
+      const dist = kind === camp.boss ? 0 : rnd(2.8, Math.min(10.5, camp.r * 0.72));
+      const point = { x: camp.x + Math.cos(angle) * dist, z: camp.z + Math.sin(angle) * dist };
+      collide(point, 0.75);
+      return point;
+    });
     spawnEnemy(camp, kind, p.x, p.z);
   }
 }

@@ -516,4 +516,4 @@ export function tryOpen() {
   if (nearest.state === 'closed') openChest(nearest);
   else if (nearest.state === 'sealed') sealedMsg(nearest);
 }
-const sealedMsg = (c: Chest) => showMsg(c.kind === 'guardian' ? 'el ofuda no se rompe mientras su guardián siga en pie' : 'el ofuda no se rompe mientras quede un oni en la guarida', 1.6);
+const sealedMsg = (c: Chest) => showMsg(c.kind === 'guardian' ? 'el ofuda no se rompe mientras su guardián siga en pie' : 'el ofuda no se rompe mientras quede un enemigo en la guarida', 1.6);

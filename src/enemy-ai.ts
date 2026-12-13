@@ -5,7 +5,8 @@ import { enemies, KINDS, despawn } from './enemies';
 import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack } from './enemy-moves';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion } from './companions';
-import { burst } from './fx';
+import { burst, dashGhost } from './fx';
+import { lairStrokes } from './combat-strokes';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { collide } from './physics';
@@ -311,6 +312,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   if (move.shape === 'charge') {
     en.state = 'charge';
     en.t = move.duration ?? CHARGE_T;
+    if (en.kind === 'goblin') dashGhost(origin, yaw, .85, move.color);
     sfx.dash();
     return;
   }
@@ -343,7 +345,10 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       }
     }
     const edge = origin.clone().add(new THREE.Vector3(Math.sin(yaw), en.kind === 'escorpion' ? 0.95 : 0.24, Math.cos(yaw)).multiplyScalar(move.angle < Math.PI ? move.radius * 0.55 : 1));
-    burst(edge, move.color, 80, 8, 0.16);
+    if (en.kind === 'kabuto' || en.kind === 'goblin') {
+      lairStrokes(edge, yaw, move.color, en.kind);
+      burst(edge, move.color, 23, 4, .09);
+    } else burst(edge, move.color, 80, 8, 0.16);
     if (en.kind === 'escorpion') {
       // Overhead stinger slash trail bursting forward from the crystal tail tip
       const tip = origin.clone().add(new THREE.Vector3(Math.sin(yaw) * 1.4, 1.32, Math.cos(yaw) * 1.4));
@@ -351,7 +356,8 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     }
     state.shake = Math.max(state.shake, move.angle === Math.PI ? 0.6 : 0.3);
     const p = panOf(origin.x, origin.z);
-    if (en.kind === 'arana') sfx.spiderBite(p);
+    if (en.kind === 'goblin') sfx.swing({ power: 0.7, pan: p });
+    else if (en.kind === 'arana') sfx.spiderBite(p);
     else if (en.kind === 'escorpion') sfx.scorpionSting(p);
     else sfx.taiko(0.7);
   } else {
@@ -373,6 +379,10 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       en.attack = undefined;   // the fire keeps its own ground marker until it expires
     }
     if (move.effect === 'thunder') { skyFlash(0.35); sfx.thunder(panOf(target.x, target.z), en.enraged); }
+    else if (en.kind === 'chamanGoblin') {
+      for (const p of centers) lairStrokes(p, yaw, move.color, en.kind);
+      sfx.orbHit('viento', panOf(target.x, target.z));
+    }
     else if (move.effect === 'web') sfx.spiderWeb(panOf(target.x, target.z));
     else sfx.taiko(0.45);
   }
@@ -405,7 +415,13 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
       }
     }
   }
-  if (blocked || en.t <= 0) finishMove(en, attack);
+  if (blocked || en.t <= 0) {
+    if (en.kind === 'kabuto' || en.kind === 'goblin') {
+      burst(p, move.color, 24, 3.5, 0.1);
+      if (en.kind === 'kabuto') sfx.taiko(0.55);
+    }
+    finishMove(en, attack);
+  }
 }
 
 // ------------------------------------------------------------ every frame
@@ -475,7 +491,7 @@ export function updateEnemies(dt: number) {
       } else if (!en.enraged && en.hp <= en.maxHp * 0.5) {
         en.phase = 2; en.enraged = true;
         burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), def.boss.aura, 90, 7, 0.16);
-        if (en.aura) en.aura.intensity = !def.beast && def.look.colossal ? 7.2 : 4;
+        if (en.aura) en.aura.intensity = def.look?.colossal ? 7.2 : 4;
         sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
         onEnrage(en);
         showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !\nllama a sus refuerzos`, 2);
@@ -505,7 +521,7 @@ export function updateEnemies(dt: number) {
       if (home) en.hp = Math.min(en.maxHp, en.hp + en.maxHp * 0.4 * dt);
       if (home && fromHome < camp.r * 0.5) {
         en.state = 'idle'; en.hp = en.maxHp; en.enraged = false; en.phase = 1; en.swings = 0;
-        if (en.aura) en.aura.intensity = !def.beast && def.look.colossal ? 3.4 : 2.6;
+        if (en.aura) en.aura.intensity = def.look?.colossal ? 3.4 : 2.6;
         pickWander(en); en.t = rnd(1, 3);
       }
       else if (left > 0.6 && (home || en.t <= 0)) {
@@ -514,7 +530,7 @@ export function updateEnemies(dt: number) {
         heading = Math.atan2(step.x, step.z);
       } else if (!home && en.t <= 0) { pickWander(en); en.t = rnd(1.5, 5); }   // got there: rest a while, then pick a new spot
       // notice the player (only while idle: a returning oni ignores you until it is home)
-      const sight = ((!def.beast && def.look.colossal) ? 22 : def.boss || ranged || camp.wildlife === 'lobos' ? 16 : def.heavy || def.elite ? 14 : 11) * (state.dead ? 0 : 1);
+      const sight = (def.look?.colossal ? 22 : def.boss || ranged || camp.wildlife === 'lobos' ? 16 : def.heavy || def.elite ? 14 : 11) * (state.dead ? 0 : 1);
       if (!home && d < sight && youFromHome < camp.leash) alertCamp(camp);
     } else if (leaving) {
       clearEnemyAttack(en);
@@ -538,7 +554,9 @@ export function updateEnemies(dt: number) {
         if (d <= move.range && en.t <= 0 && !waiting && turn) {
           en.attack = prepareEnemyAttack(en, move, goal, Math.atan2(tmp.x, tmp.z));
           en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
-          if (def.beast) {
+          if (en.kind === 'kabuto') sfx.growl(panOf(g.position.x, g.position.z), true);
+          else if (en.kind === 'chamanGoblin') sfx.orbCharge('viento');
+          else if (def.beast) {
             const p = panOf(g.position.x, g.position.z);
             if (def.beast.species === 'spider') sfx.spiderHiss(p);
             else if (def.beast.species === 'scorpion') sfx.scorpionChitter(p);
@@ -629,12 +647,13 @@ export function updateEnemies(dt: number) {
       let style: EnemyAnimStyle | undefined;
       if (en.attack) {
         const mv = en.attack.move;
+        const weapon = def.look?.weapon;
         if (mv.shape === 'charge') style = 'charge';
         else if (mv.shape === 'zones' || mv.shape === 'wave' || (mv.shape === 'arc' && mv.heal)) style = 'cast';
-        else if (mv.shape === 'arc' && mv.angle >= Math.PI * 0.95 && (!def.beast && (def.look.weapon === 'sword' || def.look.weapon === 'scythe'))) style = 'spin';
-        else if (mv.shape === 'arc' && mv.angle < Math.PI * 0.95 && (!def.beast && (def.look.weapon === 'sword' || def.look.weapon === 'scythe' || def.look.weapon === 'spear'))) style = 'sweep';
+        else if (mv.shape === 'arc' && mv.angle >= Math.PI * 0.95 && (weapon === 'sword' || weapon === 'scythe')) style = 'spin';
+        else if (mv.shape === 'arc' && mv.angle < Math.PI * 0.95 && (weapon === 'sword' || weapon === 'scythe' || weapon === 'spear')) style = 'sweep';
         else style = 'overhead';
-      } else if (!def.moves && !def.beast) {
+      } else if (!def.moves && def.look) {
         style = def.look.weapon === 'spear' ? 'charge'
           : def.look.weapon === 'sword' || def.look.weapon === 'scythe' ? 'sweep' : 'overhead';
       }
@@ -642,7 +661,9 @@ export function updateEnemies(dt: number) {
       const windup = en.attack?.windup ?? en.windup * (ranged ? 1 : slamming ? 1.25 : combo ? 0.55 : 1);
       const progress = wind
         ? 1 - Math.max(0, en.t) / Math.max(0.01, windup)
-        : strike ? 1 - Math.max(0, en.strikeT) / 0.24 : 0;
+        : def.creature && en.state === 'charge' && en.attack?.move.shape === 'charge'
+          ? 1 - Math.max(0, en.t) / (en.attack.move.duration ?? CHARGE_T)
+          : strike ? 1 - Math.max(0, en.strikeT) / 0.24 : 0;
       const lookYaw = fighting ? angDiff(Math.atan2(tmp.x, tmp.z), g.rotation.y) : 0;
       en.model.update(dt, {
         moving: en.move,
@@ -679,8 +700,8 @@ function kill(en: Enemy, i: number, gy: number) {
   const g = en.g, camp = en.camp, def = KINDS[en.kind];
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
-  const c = new THREE.Vector3(g.position.x, gy + (def.beast ? 0.7 : 1.2) * en.scale, g.position.z);
-  burst(c, 0xff3a2a, en.big ? 160 : 70, en.big ? 10 : 7);
+  const c = new THREE.Vector3(g.position.x, gy + (def.beast || def.creature ? 0.7 : 1.2) * en.scale, g.position.z);
+  burst(c, en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a, en.big ? 160 : 70, en.big ? 10 : 7);
   burst(c, 0xffe0c0, 30, 4, 0.1);
   const falling = beginOniFall(en, gy, player.pos);
   despawn(en, falling); enemies.splice(i, 1); state.kills++; onKill(en);

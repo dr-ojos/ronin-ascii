@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { createOniWarrior, oniDrum, oniScythe, type OniLook } from './rig';
+import { createLairFoe } from './lair-art';
 import { createBeast, type BeastLook } from './beasts';
 import { createHunterModel, type HumanLook } from './hunter-model';
 import { oniCostume, oniMask, oniYumi } from './oni-costume';
@@ -15,7 +16,7 @@ import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
 import { foeDmg, foeDmgAt, foeHp, foeHpAt, foeSpeed, foeSpeedAt, foeWindup, foeWindupAt, onLevelUp } from './progression';
-import type { Camp, Enemy, EnemyKind, EnemyModel } from './types';
+import type { Camp, Enemy, EnemyKind, LairKind, EnemyModel } from './types';
 
 /** every kind of oni: size, toughness, speed, how hard and how far it hits, its look and its worth */
 type KindDef = {
@@ -32,8 +33,9 @@ type KindDef = {
   /** built with the player's own body, cloth and attack animations (hunter-model.ts) instead of an oni */
   human?: HumanLook;
 } & (
-  | { beast: BeastLook; look?: never }
-  | { beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
+  | { creature: LairKind; beast?: never; look?: never }
+  | { creature?: never; beast: BeastLook; look?: never }
+  | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
 export const KINDS: Record<EnemyKind, KindDef> = {
   // the club-wielding oni: the common one
@@ -84,6 +86,12 @@ export const KINDS: Record<EnemyKind, KindDef> = {
          beast: { species: 'bear', coat: 0x594031, trim: 0x997457, eye: 0xcfa974 }, moves: ['bearSwipe', 'bearRush', 'bearSwipe'] },
   jabali: { name: 'jabalí', scale: 1.14, hp: 5, speed: [3.2, 3.8], dmg: 15, reach: 7, windup: 0.75, heavy: true, points: 190, glyph: 'j',
             beast: { species: 'boar', coat: 0x56514a, trim: 0x8d7662, eye: 0xffa873 }, moves: ['boarRush'] },
+  goblin: { name: 'goblin de zarzas', scale: 0.91, hp: 2, speed: [4.2, 4.8], dmg: 8, reach: 4.2, windup: 0.61, heavy: false, points: 125, glyph: 'z',
+            creature: 'goblin', moves: ['thornLeap', 'thornClaw'] },
+  chamanGoblin: { name: 'chamán goblin', scale: 1, hp: 3, speed: [3, 3.4], dmg: 10, reach: 10, windup: 1.14, heavy: false, points: 190, glyph: 'u', ranged: true,
+                  creature: 'chamanGoblin', moves: ['wisp', 'mistLine'] },
+  kabuto: { name: 'escarabajo de ónice', scale: 1.1, hp: 5, speed: [2.6, 3.2], dmg: 13, reach: 5.6, windup: 0.92, heavy: true, points: 240, glyph: 'k',
+            creature: 'kabuto', moves: ['hornRush', 'hornLift'] },
   arana: { name: 'araña de seda', scale: 1.08, hp: 4, speed: [3.5, 4.0], dmg: 11, reach: 9, windup: 0.82, heavy: false, points: 205, glyph: '8', ranged: true,
            beast: { species: 'spider', coat: 0x382c43, trim: 0x946d74, eye: 0xffb05c }, moves: ['web', 'bite'] },
   escorpion: { name: 'escorpión de cristal', scale: 1.12, hp: 6, speed: [4.0, 4.5], dmg: 16, reach: 9.5, windup: 0.72, heavy: false, points: 270, glyph: 'c',
@@ -332,6 +340,7 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 }
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
+  if (def.creature) return spawnAnimated(createLairFoe(def.creature), camp, kind, x, z);
   if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
   if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? 0xff3020), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);
@@ -396,7 +405,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
 /** bosses and guardians carry their own light */
 function glow(en: Enemy) {
   const def = KINDS[en.kind], e = def.boss ?? def.elite;
-  const colossal = !def.beast && !!def.look.colossal;
+  const colossal = !!def.look?.colossal;
   if (e) en.aura = addLight({
     x: en.g.position.x, y: en.g.position.y + 2 * en.scale, z: en.g.position.z,
     color: e.aura, intensity: colossal ? 3.4 : 2.6, distance: colossal ? 18 : 9, decay: 1.4, flicker: 0.6, owner: en

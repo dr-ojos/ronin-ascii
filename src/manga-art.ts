@@ -463,7 +463,8 @@ function install(mat: THREE.MeshStandardMaterial) {
       Object.assign(sh.uniforms, armorElemFX);
       sh.vertexShader = 'varying vec3 vElemPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvElemPos = position;');
     }
-    if (ink > 0) Object.assign(sh.uniforms, inkClothFX);
+    // A creature's dye stays fixed when the player changes class.
+    if (ink > 0) sh.uniforms.uInkCloth = mat.userData.fixedInk ? { value: 1 } : inkClothFX.uInkCloth;
     sh.uniforms.uFormKey = formKey;
     sh.uniforms.uHeroSunset = detailedSurfaces;
     sh.uniforms.uHeroSunDir = sunsetSunDir;

@@ -10,6 +10,7 @@
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
+import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
 import { burst, impactRing } from './fx';
 import { skyFlash } from './special';
@@ -95,7 +96,7 @@ function prepareRoster(c: Camp) {
     if (c.wildlife === 'lobos' && threat.rank >= 2 && !c.roster.includes('loboAlfa') && !c.roster.includes('raiju')) c.roster[0] = 'loboAlfa';
     return;
   }
-  const slots = c.roster.flatMap((kind, i) => kind === c.boss || kind === c.elite ? [] : [i]);
+  const slots = c.roster.flatMap((kind, i) => kind === c.boss || kind === c.elite || KINDS[kind].creature ? [] : [i]);
   const pool = REINFORCEMENTS.filter(foe => foe.rank <= threat.rank && foe.tier <= c.tier && (foe.kind !== 'tambor' || c.size > 1));
   const count = threat.rank >= 2 && slots.length >= 3 ? 2 : 1;
   for (let n = 0; n < count && slots.length && pool.length; n++) {
@@ -165,6 +166,7 @@ function buildCamps() {
   ];
   for (const [id, kinds, [dx, dz] = [0, 0]] of guarded) {
     const p = place(id), r = Math.min(24, p.r * 0.5);
+    if (!TEMPLE_SITES.has(id)) kinds.push(...lairPack(kinds, Math.random()));
     const c = makeCamp(p.x + dx, p.z + dz, kinds, r, { name: p.name, templeGuard: TEMPLE_SITES.has(id) });
     const [cx, cz, ry] = chestSpot(c.x, c.z, 4, r * 0.8);
     c.chest = makeChest(cx, cz, ry, c.boss ? 'jefe' : 'guarida', c.tier, true);
@@ -179,6 +181,7 @@ function buildCamps() {
     ['Patio Este · Castillo Kuro', ['raijin', 'bruto', 'piromante', 'escudero', 'guadanero', 'tambor'], [28, 30], 12]
   ];
   for (const [name, kinds, [dx, dz], r] of castleSquads) {
+    kinds.push(...lairPack(kinds, Math.random()));
     const c = makeCamp(castlePl.x + dx, castlePl.z + dz, kinds, r, { name });
     const [cx, cz, ry] = chestSpot(c.x, c.z, 3.5, Math.min(8, r * 0.65));
     c.chest = makeChest(cx, cz, ry, c.elite ? 'guardian' : 'guarida', c.tier, true);
@@ -186,11 +189,11 @@ function buildCamps() {
   }
   // Occupied towns: multiple squads + new bosses for the town liberation mini-missions (liberation.ts).
   const townSquads: [TownId, EnemyKind[], P2, number][] = [
-    // Aldea de Kiri: 3 squads (16 foes), led by the new Daimyō de los Huesos in the central square
+    // Aldea de Kiri: 3 squads, led by the new Daimyō de los Huesos in the central square
     ['aldea', ['daimyoHueso', 'escudero', 'ashigaru', 'arquero', 'guadanero', 'duelista'], [0, 5], 15],
     ['aldea', ['escudero', 'oni', 'ashigaru', 'arquero', 'acechador'], [-24, 15], 12],
     ['aldea', ['kensei', 'oni', 'guadanero', 'hechicero', 'ashigaru'], [26, -14], 12],
-    // Pueblo de Asagiri: 5 squads (31 foes) across the market square, gates and shrine, led by 2 new bosses
+    // Pueblo de Asagiri: 5 squads across the market square, gates and shrine, led by 2 new bosses
     ['pueblo', ['kagutsuchi', 'piromante', 'escudero', 'guadanero', 'duelista', 'arquero', 'oni'], [0, 6], 16],
     ['pueblo', ['escudero', 'ashigaru', 'arquero', 'acechador', 'oni', 'bruto'], [-76, 0], 12],
     ['pueblo', ['taikoDemonio', 'tambor', 'bruto', 'escudero', 'ashigaru', 'arquero'], [76, 0], 12],
@@ -199,6 +202,7 @@ function buildCamps() {
   ];
   for (const [townId, kinds, [dx, dz], r] of townSquads) {
     const p = place(townId);
+    if (!kinds.some(isBoss)) kinds.push(...lairPack(kinds, Math.random()));
     const c = makeCamp(p.x + dx, p.z + dz, kinds, r, { name: p.name, town: townId });
     const [cx, cz, ry] = chestSpot(c.x, c.z, 3.5, Math.min(9, r * 0.65));
     c.chest = makeChest(cx, cz, ry, c.boss ? 'jefe' : c.elite ? 'guardian' : 'guarida', c.tier, true);
@@ -209,7 +213,8 @@ function buildCamps() {
   // (a third of the ones further out also have a guardian by the chest)
   for (const s of CAMP_SPOTS) {
     const boss = s.boss || (s.tier > 0.3 && Math.random() < BOSS_CAMPS);
-    const kinds = roster(s.size + 2, s.tier, boss);   // two more oni than the camp was laid out for
+    const kinds = roster(s.size + 2, s.tier, boss);
+    kinds.push(...lairPack(kinds, Math.random(), s.tier));
     if (!boss && s.tier > 0.3 && Math.hypot(s.x, s.z) > GUARD_MIN && Math.random() < 0.33) kinds.push(pickElite(s.tier));
     const c = makeCamp(s.x, s.z, kinds, s.r);
     c.chest = makeChest(s.chest[0], s.chest[1], s.chest[2], c.boss ? 'jefe' : c.elite ? 'guardian' : 'guarida', s.tier, true);
@@ -264,18 +269,18 @@ function buildCamps() {
 function activate(c: Camp) {
   prepareRoster(c);
   c.active = true;
+  const placed: { x: number; z: number }[] = [];
   const orientation = c.wildlife ? Math.random() * Math.PI * 2 : 0;
   for (const [index, kind] of c.roster.entries()) {
     // a free spot around the camp's centre (a guardian: right beside its chest)
     const guard = isElite(kind) && c.chest, ox = guard ? c.chest!.x : c.x, oz = guard ? c.chest!.z : c.z;
-    let x = ox, z = oz;
-    for (let k = 0; k < 12; k++) {
+    const p = spreadSpawn(placed, k => {
       const a = c.wildlife ? orientation + index / c.roster.length * Math.PI * 2 + rnd(-0.32, 0.32) * k : Math.random() * Math.PI * 2;
       const r = guard ? rnd(1.6, 2.6) : kind === c.boss ? rnd(0, 3) : rnd(2.5, c.r * 0.7);
-      x = ox + Math.cos(a) * r; z = oz + Math.sin(a) * r;
-      if (isFree(x, z, 1) && !inLake(x, z, 2)) break;
-    }
-    const p = { x, z }; collide(p, 0.6);
+      const point = { x: ox + Math.cos(a) * r, z: oz + Math.sin(a) * r };
+      collide(point, 0.6);
+      return point;
+    }, (x, z) => isFree(x, z, 1) && !inLake(x, z, 2));
     spawnEnemy(c, kind, p.x, p.z);
   }
 }

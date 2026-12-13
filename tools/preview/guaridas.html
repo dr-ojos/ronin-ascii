@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Rōnin ASCII · Bestiario de las guaridas</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0b0d17;color:#ffeed9;font:16px Georgia,serif;text-align:center;display:grid;align-content:center;min-height:100svh}
+  body>canvas{display:none!important}
+  header,small,button{font:600 12px/1.5 monospace;color:#d8b278;letter-spacing:.13em;text-transform:uppercase}
+  h1{font-weight:400;font-size:clamp(26px,4vw,48px);margin:.25em 0 .55em}
+  main{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1240px;width:94vw;margin:0 auto}
+  article{border:1px solid #39323a;background:radial-gradient(ellipse at 50% 40%,var(--fog),transparent 69%),#11131f;overflow:hidden;padding:0 0 21px}
+  h2{font-weight:400;font-size:clamp(20px,2.3vw,29px);margin:.2em auto .4em}
+  canvas{width:100%;display:block;cursor:grab;touch-action:pan-y}
+  small{color:var(--ink);font-size:11px;letter-spacing:.08em}
+  nav{margin:24px auto 12px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+  button{padding:9px 15px;border:1px solid #514537;background:none;cursor:pointer}
+  button[aria-pressed=true]{background:#dbb980;color:#151421}
+  p{margin:0;color:#b1afbe;font:14px/1.6 system-ui}
+  section{padding:25px 0}
+  @media(max-width:700px){main{grid-template-columns:1fr;max-width:390px}nav{position:sticky;bottom:0;background:#0b0d17;padding:8px 0}button{letter-spacing:0;padding:8px}}
+</style>
+<body>
+<section>
+<header>Rōnin ASCII &nbsp; ✦ &nbsp; Criaturas de mazmorra</header>
+<h1>Bestiario de las guaridas</h1>
+<main></main>
+<nav>
+<button aria-pressed="true">Reposo</button><button>Marcha</button><button>Ataque</button><button aria-pressed="false">ASCII</button>
+</nav>
+<p>Arrastra para girar cada criatura.</p>
+</section>
+<script type="module">
+import * as T from 'three';
+import { createLairFoe } from '../../src/lair-art.ts';
+import { setActorAscii, fitGlyphs } from '../../src/surface-glyphs.ts';
+import { setDetailedSurfaces } from '../../src/surfaces.ts';
+
+const scene=new T.Scene(), camera=new T.OrthographicCamera(-1.15,1.15,1.15,-1.15,.1,15);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.setSize(640,640);
+renderer.toneMapping=T.ACESFilmicToneMapping;
+setDetailedSurfaces(true);
+fitGlyphs(480);
+scene.add(new T.HemisphereLight(0xd2e1ff,0xeda89c,.96));
+for(const [x,y,z,c,k] of [[-2,4,3,0xffe2b2,2.6],[3,2,-2,0x9cceff,3.5],[0,0,4,0xfffaff,.43]]){
+  const l=new T.DirectionalLight(c,k); l.position.set(x,y,z);scene.add(l);
+}
+const foes=[
+  ['goblin','Goblin de zarzas','Salto y zarpazo','#ffac48',.61,.32],
+  ['chamanGoblin','Chamán goblin','Fuego fatuo y niebla','#58ffdb',1.14,.24],
+  ['kabuto','Escarabajo de ónice','Carga y cornada','#ff735a',.92,.48]
+].map(([id,name,caption,color,wind,hit],i)=>{
+  const article=document.createElement('article');
+  article.style.setProperty('--fog',color+'20');
+  article.style.setProperty('--ink',color);
+  article.innerHTML='<canvas width="640" height="640"></canvas><h2>'+name+'</h2><small>'+caption+'</small>';
+  document.querySelector('main').appendChild(article);
+  const c=article.firstChild, ctx=c.getContext('2d'), model=createLairFoe(id);
+  let last;
+  model.root.rotation.y=[.37,.28,-.58][i];
+  c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);last=e.clientX};
+  c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){model.root.rotation.y+=(e.clientX-last)*.012;last=e.clientX}};
+  return {model,ctx,wind,hit};
+});
+let mode=0, ascii=false, t=0;
+const buttons=[...document.querySelectorAll('button')];
+buttons.forEach((b,i)=>b.onclick=()=>{
+  if(i===3){ascii=!ascii;setActorAscii(ascii);b.ariaPressed=String(ascii)}
+  else {mode=i;t=0;buttons.slice(0,3).forEach((el,k)=>el.ariaPressed=String(i===k))}
+});
+const clock=new T.Clock();
+function frame(){
+  const dt=Math.min(clock.getDelta(),.05);
+  t+=dt;
+  foes.forEach(({model,ctx,wind,hit},i)=>{
+    const second=t%6>=3, age=t%3;
+    if(second){wind=[.54,1.32,.75][i];hit=.24}
+    const state=mode!==2?'idle':age<wind?'windup':age<wind+hit?'strike':'idle';
+    const progress=state==='windup'?age/wind:state==='strike'?(age-wind)/hit:0;
+    model.update(dt,{moving:mode===1?1:0,speed:i===0?4:3,state,progress,style:i===1?'cast':second?'overhead':'charge',fighting:mode===2});
+    const y=i===2?.74:mode===2?1.04:i===0?.713:.877;
+    camera.position.set(0,y+(i===2?2.62:.77),6);camera.lookAt(0,y,0);
+    const size=i===2?1.49:mode===2?1.27:i===0?.96:1.11;
+    camera.zoom=1.15/size;camera.updateProjectionMatrix();
+    scene.add(model.root);renderer.render(scene,camera);scene.remove(model.root);
+    ctx.clearRect(0,0,640,640);
+    ctx.save();ctx.translate(320,i===2?484:320+320*y/size);ctx.scale(1,.19);
+    const shade=ctx.createRadialGradient(0,0,0,0,0,i===2?245:160);
+    shade.addColorStop(0,'#000b');shade.addColorStop(1,'#0000');
+    ctx.fillStyle=shade;ctx.fillRect(-260,-260,520,520);ctx.restore();
+    ctx.drawImage(renderer.domElement,0,0);
+  });
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body></html>

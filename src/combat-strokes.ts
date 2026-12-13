@@ -71,6 +71,31 @@ export function dashStrokes(pos: THREE.Vector3, yaw: number, strength: number, t
   }
 }
 
+/** Claws rake across the target, horns lift, and spirit fire rises from the marked ground. */
+export function lairStrokes(at: THREE.Vector3, yaw: number, color: number, kind: 'goblin' | 'kabuto' | 'chamanGoblin') {
+  const x = Math.cos(yaw), z = -Math.sin(yaw);
+  if (kind === 'chamanGoblin') {
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6, dx = Math.sin(a), dz = Math.cos(a);
+      center.set(at.x + dx * .74, at.y, at.z + dz * .74);
+      axis.set(-dx * .4 + dz * .26, 1, -dz * .4 - dx * .26);
+      stroke(center, color, i % 2 ? .62 : 1.28, .024, .33, .43, -.7, .46);
+    }
+  } else if (kind === 'kabuto') {
+    for (const s of [-1, 1]) {
+      center.set(at.x + s*x*.16, at.y, at.z + s*z*.16);
+      axis.set(-z*.38 + s*x*.18, 1, x*.38 + s*z*.18);
+      stroke(center, color, 1.38, .058, .21, .19, 0, .86);
+    }
+  } else {
+    for (let i = -1; i <= 1; i++) {
+      center.set(at.x - x*.61, at.y + .89 + i*.124, at.z - z*.61);
+      axis.set(x, -.38, z);
+      stroke(center, color, i ? 1.16 : 1.39, .029, .17, .36, 0, .72);
+    }
+  }
+}
+
 /** Secondary motion on a confirmed contact, sharing the existing dynamic batch. */
 export function signatureImpact(at: THREE.Vector3, yaw: number, hero: string, heavy: boolean) {
   const scale = heavy ? 1.3 : .87;

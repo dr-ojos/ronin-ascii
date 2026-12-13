@@ -21,6 +21,12 @@ type Move = {
 );
 
 const MOVES = {
+  thornLeap:  { shape: 'charge', range: 4.2, length: 4.9, width: 0.68, duration: 0.32, windup: 0.61, recovery: 1.05, power: 1, color: 0xffac48 },
+  thornClaw:  { shape: 'arc', range: 1.65, radius: 2.15, angle: 1.16, windup: 0.54, recovery: 0.94, power: 0.9, color: 0xffac48 },
+  wisp:       { shape: 'zones', range: 10, radius: 1.8, layout: 'single', effect: 'curse', windup: 1.14, recovery: 1.65, power: 1, color: 0x58ffdb },
+  mistLine:   { shape: 'zones', range: 10, radius: 1.36, layout: 'line', effect: 'curse', windup: 1.32, recovery: 1.85, power: 0.92, color: 0x58ffdb },
+  hornRush:   { shape: 'charge', range: 5.6, length: 6.5, width: 1.03, duration: 0.48, windup: 0.92, recovery: 1.55, power: 1.05, color: 0xff5e46 },
+  hornLift:   { shape: 'arc', range: 2.25, radius: 2.95, angle: 0.92, windup: 0.75, recovery: 1.13, power: 1, color: 0xff5e46 },
   pounce:     { shape: 'charge', range: 5.8, length: 7, width: 0.95, windup: 0.55, recovery: 0.95, power: 1, color: 0xff663d },
   curse:      { shape: 'zones', range: 11, radius: 2.2, layout: 'single', effect: 'curse', windup: 0.95, recovery: 1.45, power: 1, color: 0xed7dff },
   crush:      { shape: 'arc', range: 3.3, radius: 4.2, angle: 1.12, windup: 0.67, recovery: 0.9, power: 0.9, color: 0xff5938 },
