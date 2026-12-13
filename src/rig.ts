@@ -1018,6 +1018,20 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     // only hands held out in front come in: a blade resting on the shoulder would fold the arm shut
     pos.y -= sink * 1.1; pos.z -= sink * 0.9 * clamp((pos.z - 0.12) / 0.14, 0, 1);
   };
+  /** Lumen's twin blades swing with the stride the way Jin-Woo's do: each hand goes forward with the
+   *  opposite foot and rises a little as it passes the hip, the blade pitching after the wrist. `side`
+   *  is +1 for the left hand. On top of the dual grip's own small sway (sampleGrip). */
+  const AX_Z = new V(0, 0, 1), strideQ = new Q(), strideElbowR = new V(), strideElbowL = new V();
+  const strideCarry = (pos: THREE.Vector3, q: THREE.Quaternion, side: number, phase: number, m: number, run: number) => {
+    const lerp = THREE.MathUtils.lerp;
+    const swing = Math.sin(phase) * -side;
+    pos.z += swing * m * lerp(0.11, 0.18, run);
+    pos.y += (0.02 + Math.max(0, swing) * lerp(0.06, 0.09, run) - Math.max(0, -swing) * 0.03) * m;
+    pos.x -= side * m * 0.025 * swing;                     // the hand going forward comes in across the body
+    const lagged = Math.sin(phase - 0.36) * -side;           // the blade follows the wrist a beat late
+    q.premultiply(strideQ.setFromAxisAngle(AX_X, -lagged * lerp(0.24, 0.42, run) * m));
+    q.premultiply(strideQ.setFromAxisAngle(AX_Z, side * m * 0.035 * Math.cos(phase)));
+  };
   void retargetClips('./models/anim/ual-sword-1.glb', ['Sword_Idle'], rig.model, B, rig.skinned.skeleton).then(clips => {
     const clip = clips.Sword_Idle;
     if (!clip) return;
@@ -1338,10 +1352,14 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 
     const phase = TAU * loco.phase - Math.PI / 2;
     const gait = Math.sin(phase);
+    const twinStride = s.style === 'lumen' && form === 'dual' && !s.portrait;
     if (jin && (!wasJin || previousForm !== form)) jinRightRotation.copy(katana.quaternion);
     if (atk?.sweep && move) sampleKeys(move.keys, p, tPos, tQ);
     else if (jin) jinAnimation.sample(s, phase, L.move, L.runW, false, tPos, tQ, ky);
-    else if (grip) { sampleGrip(grip, s, gait, tPos, tQ); if (!atk && !s.dash && !showingWeapon) sinkWithGuard(tPos); }
+    else if (grip) {
+      sampleGrip(grip, s, gait, tPos, tQ);
+      if (!atk && !s.dash && !showingWeapon) { sinkWithGuard(tPos); if (twinStride) strideCarry(tPos, tQ, -1, phase, L.move, L.runW); }
+    }
     else if (atk) sampleKeys(ATTACKS[atk.combo].keys, p, tPos, tQ);
     else if (showingWeapon) {
       const pose = s.style === 'lumen' || s.style === 'jinwoo' ? showShort : SHOW_WEAPON;
@@ -1386,7 +1404,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         const leftSweep = sweepMove(s, true);
         if (leftSweep) sampleKeys(leftSweep.keys, p, tPos, tQ);
         else sampleGrip(offhandGrip, s, -gait, tPos, tQ);
-        if (!atk && !s.dash && !showingWeapon) sinkWithGuard(tPos);
+        if (!atk && !s.dash && !showingWeapon) { sinkWithGuard(tPos); if (twinStride) strideCarry(tPos, tQ, 1, phase, L.move, L.runW); }
         tPos.y *= ky;
         katanaAnimation.blendWeapon(tPos, tQ, s, offhandGrip.idle, ky, true);
       }
@@ -1455,8 +1473,13 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       }
       if (leftW > 0.01) gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, katana, -0.072, leftPalm, jinElbowL, leftHandData, leftW);
     } else if (form === 'dual') {
-      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, POLE_R, rightHandData, 1, true);
-      gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, POLE_L, leftHandData, 1, true);
+      // while Lumen walks the elbows tuck in and travel with the hands, so the whole arm swings from the shoulder
+      const swingW = twinStride && !atk && !s.dash && !showingWeapon ? L.move : 0;
+      const elbowFor = (pole: THREE.Vector3, base: THREE.Vector3, side: number) => swingW > 0.001
+        ? pole.copy(base).setX(base.x * (1 - 0.45 * swingW)).setZ(base.z + Math.sin(phase) * -side * swingW * 0.75).normalize()
+        : base;
+      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, elbowFor(strideElbowR, POLE_R, -1), rightHandData, 1, true);
+      gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, elbowFor(strideElbowL, POLE_L, 1), leftHandData, 1, true);
     } else {
       const rightGripZ = form === 'katana' ? (atk ? 0.065 : 0.048) : form === 'rapier' ? 0.02 : 0.04;
       const leftGripZ = leftGripOffset(form, katana.position.z);
