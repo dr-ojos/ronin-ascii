@@ -181,6 +181,8 @@ function banner(elf: boolean) {
 }
 
 type Rig = Record<string, T.Object3D>;
+/** each hero's body as built (the artist's skin or the tailored clothes): hero-armor.ts measures it */
+export const heroBodies = new Map<Hero, T.Object3D>();
 export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string) => T.Vector3,
   hang: (id: string, bone: string, o: T.Object3D) => void, finish: (o: T.Object3D) => void, realistic: boolean) {
   const elf = id === 'lumen', knight = id === 'igris';
@@ -192,6 +194,7 @@ export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string)
   if(skin){
     root.add(skin.group);
     finish(skin.group);
+    heroBodies.set(id, skin.group);
     if(!knight&&!elf) updates.push(skin.flutter);
   } else if (realistic) {
     const body = jinClothes(bones, { palette: palettes[id], cut: id });
@@ -201,6 +204,7 @@ export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string)
     if (body.userData.billow) updates.push(body.userData.billow);
     root.add(body);
     finish(body);
+    heroBodies.set(id, body);
   }
   const head = new T.Group();
   head.position.copy(skull).add(new V(0, realistic ? hh * .435 : 0, .008));

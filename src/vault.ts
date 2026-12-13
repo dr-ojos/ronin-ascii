@@ -20,6 +20,7 @@ export interface Vault {
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
   weapon?: string; armor?: string; technique?: TechniqueId; technique2?: TechniqueId;
   weaponLevels?: Record<string, number>; weaponXp?: Record<string, number>;
+  armorLevels?: Record<string, number>;
   newWeapons?: string[];
   legendWins?: Record<string, number>;
   jade?: number; mon?: number;
@@ -52,7 +53,7 @@ export function parseVault(raw: string | null): Vault {
       technique2: str(v.technique2) as TechniqueId | undefined,
       newWeapons: strings(v.newWeapons),
       legendWins: numMap(v.legendWins),
-      weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp),
+      weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp), armorLevels: numMap(v.armorLevels),
       jade: typeof v.jade === 'number' && Number.isFinite(v.jade) && v.jade >= 0 ? Math.floor(v.jade) : undefined,
       mon: typeof v.mon === 'number' && Number.isFinite(v.mon) && v.mon >= 0 ? Math.floor(v.mon) : undefined
     };
@@ -84,9 +85,11 @@ function mergeWeaponProgress(
 export function mergeVaults(a: Vault, b: Vault): Vault {
   // The same win can appear in both saves. Never sum it twice or roll progress back.
   const legendWins = { ...a.legendWins };
+  const armorLevels = { ...a.armorLevels };
+  for (const [id, lv] of Object.entries(b.armorLevels ?? {})) armorLevels[id] = Math.max(armorLevels[id] ?? 0, lv);
   for (const [id, wins] of Object.entries(b.legendWins ?? {})) legendWins[id] = Math.max(legendWins[id] ?? 0, wins);
   return {
-    newWeapons: mergeNewWeapons(a, b), legendWins,
+    newWeapons: mergeNewWeapons(a, b), legendWins, armorLevels,
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
     orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
@@ -113,7 +116,8 @@ export function saveVault() {
     state.skeletonCount, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '',
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon,
-    JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp)
+    JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
+    JSON.stringify(state.armorLevels)
   ].join('|');
   if (sig === lastSig) return;
   lastSig = sig;
@@ -124,7 +128,7 @@ export function saveVault() {
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
     newWeapons: state.newWeapons.slice(), legendWins: { ...state.legendWins },
-    weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp },
+    weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp }, armorLevels: { ...state.armorLevels },
     jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon))
   };
   try { localStorage.setItem(key(state.cls), JSON.stringify(mergeVaults(readVault(), now))); } catch { /* no storage */ }

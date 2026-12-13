@@ -9,12 +9,14 @@
 // Every set is built once on the skeleton when the game loads and only the one you wear is shown.
 import * as THREE from 'three';
 import { brocade } from './warrior-materials';
-import { buildHero, heroes, isEpic } from './epic-heroes';
+import { buildHero, heroBodies, heroes, isEpic } from './epic-heroes';
+import { buildHeroArmor, profileBody, setHeroArmorGlow } from './hero-armor';
+import { setHeroDye } from './hero-skin';
 import { sam } from './avatar';
 import { ACTOR_LAYER } from './ascii';
 import { CLS, tagMat, tagTree } from './materials';
 import { applyLook, opt } from './look';
-import { ARMORS, armor, type Armor, type AuraKind, type RobeSpec } from './armor';
+import { ARMORS, armor, armorLevel, type Armor, type AuraKind, type RobeSpec } from './armor';
 import { player, state } from './state';
 import type { ClassId } from './classes';
 import { armorElemFX, mangaFinish, roninRobe } from './manga-art';
@@ -913,6 +915,18 @@ for (const id of heroes) {
   GARB[id] = id;
   sets.set(id, []);
   heroUpdates.set(id, buildHero(id, bones, root, P, hang, finish, !!sam.realistic));
+  // measured now, while the skeleton still stands in its rest pose: the heroes' armours are fitted to it
+  const body = heroBodies.get(id);
+  if (body) profileBody(id, body, root);
+}
+/** lazily build a hero's own armour (hero-armor.ts) over the hero's body */
+function ensureHeroArmor(clsId: (typeof heroes)[number], cur: Armor): string {
+  const setId = `${clsId}:${cur.id}`;
+  if (!sets.has(setId)) {
+    sets.set(setId, []);
+    buildHeroArmor(clsId, setId, cur, { P, hang, bones });
+  }
+  return setId;
 }
 /** each class's own headwear (rig.ts), worn whatever the armour */
 const HEADWEAR: Partial<Record<ClassId, string>> = { sohei: 'hood', xia: 'douli', hwarang: 'gat' };
@@ -971,13 +985,21 @@ export function dressUp(cur = armor()) {
   // distinct sculpted armor sets for Masa's plated armors, and always its own headwear (hood, douli, gat);
   const own = GARB[state.cls], headwear = HEADWEAR[state.cls];
   const sohei = state.cls === 'sohei';
-  let worn: string;
-  if (fixedHero) worn = own!;
+  let worn: string, extra: string | undefined;
+  if (fixedHero) {
+    worn = own!;
+    // a hero keeps their own body; an armour of theirs goes on over it, and may re-dye it
+    const hero = state.cls as (typeof heroes)[number];
+    const mine = cur.hero && cur.classes?.includes(hero) ? cur : undefined;
+    if (mine) extra = ensureHeroArmor(hero, mine);
+    setHeroDye(hero, mine?.hero?.dye, mine?.hero?.metal, mine ? armorLevel(mine.id) : 0);
+    if (extra) setHeroArmorGlow(sets.get(extra)!, armorLevel(cur.id));
+  }
   else if (own && cur.robe?.theme) worn = ensureClassRobe(state.cls as NewClassId, cur);
   else if (own && cur.look) worn = ensureClassArmor(state.cls as NewClassId, cur);
   else if (own && !sets.has(cur.id)) worn = own;
   else worn = cur.id;
-  for (const [id, list] of sets) for (const o of list) o.visible = id === worn;
+  for (const [id, list] of sets) for (const o of list) o.visible = id === worn || id === extra;
   const auraId = fixedHero ? worn : cur.id;
   for (const [id, g] of auras) g.visible = id === auraId;
   activeAura = auras.get(auraId);

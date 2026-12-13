@@ -1,5 +1,5 @@
 // Shared by Masa's catalogue and the player's inventory.
-import type { Armor } from './armor';
+import { armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
 import type { CompanionDef } from './companions';
 import type { StatBar } from './menu';
 import type { Weapon } from './weapons';
@@ -25,7 +25,10 @@ const IMAGE_KIN: Record<string, string> = {
   'aurora-lumen': 'gemelas-ocaso', 'eclipse-jinwoo': 'filo-carmesi-jin', 'juramento-igris': 'espada-forja',
   neon: 'kurogane', raijin: 'oyoroi', 'fuego-negro': 'kurogane', 'coraza-sepulcral': 'lacado', 'manto-tengu': 'garza',
   'tunica-fuego': 'monje', 'tunica-neon': 'monje', 'tunica-fuego-blanco': 'monje', 'tunica-fuego-negro': 'monje',
-  'yoroi-shuten': 'hachiman', 'coraza-escarcha': 'tsukuyomi', 'coraza-tambor': 'oyoroi'
+  'yoroi-shuten': 'hachiman', 'coraza-escarcha': 'tsukuyomi', 'coraza-tambor': 'oyoroi',
+  'lumen-brazal': 'hayate', 'lumen-peto-hojas': 'garza', 'lumen-zancadas': 'hayate', 'lumen-egida': 'guardian', 'lumen-aurora': 'tsukuyomi',
+  'jin-medianoche': 'kurogane', 'jin-tactico': 'ashigaru', 'jin-escarcha': 'garza', 'jin-gremio': 'oyoroi', 'jin-monarca': 'tsukuyomi',
+  'igris-centinela': 'lacado', 'igris-bastion': 'kurogane', 'igris-dragon': 'lacado', 'igris-solar': 'hachiman', 'igris-infernal': 'kurogane'
 };
 export const itemImage = (group: string, id: string) => {
   // Both a blade and a suit of armour are named Kagutsuchi.
@@ -109,8 +112,9 @@ export function weaponChips(w: Weapon): string[] {
 }
 
 export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
-  const dHp = isEq ? 0 : a.hp - eq.hp;
-  const dGuard = isEq ? 0 : Math.round((a.guard - eq.guard) * 100);
+  const hp = armorHp(a), guard = armorGuardOf(a), regen = armorRegen(a);
+  const dHp = isEq ? 0 : hp - armorHp(eq);
+  const dGuard = isEq ? 0 : Math.round((guard - armorGuardOf(eq)) * 100);
   const mob = ((a.run ?? 1) + (1 / (a.dash ?? 1))) / 2;
   const eqMob = ((eq.run ?? 1) + (1 / (eq.dash ?? 1))) / 2;
   const dMob = isEq ? 0 : Math.round((mob - eqMob) * 100);
@@ -118,15 +122,15 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
   const bars: StatBar[] = [
     {
       label: 'Vida máx.',
-      value: a.hp ? clamp01(a.hp / 360) : 0,
-      text: a.hp ? `+${a.hp}` : 'Sin bono',
+      value: hp ? clamp01(hp / 360) : 0,
+      text: hp ? `+${hp}` : 'Sin bono',
       delta: dHp,
       deltaText: dHp ? `${dHp > 0 ? '+' : '−'}${Math.abs(dHp)}` : undefined
     },
     {
       label: 'Defensa',
-      value: a.guard ? clamp01(a.guard / 0.7) : 0,
-      text: a.guard ? `−${Math.round(a.guard * 100)}% daño` : '0%',
+      value: guard ? clamp01(guard / 0.7) : 0,
+      text: guard ? `−${Math.round(guard * 100)}% daño` : '0%',
       delta: dGuard,
       deltaText: dGuard ? `${dGuard > 0 ? '+' : '−'}${Math.abs(dGuard)}%` : undefined
     },
@@ -138,21 +142,21 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
       deltaText: Math.abs(dMob) >= 2 ? `${dMob > 0 ? '+' : '−'}${Math.abs(dMob)}%` : undefined
     }
   ];
-  if (a.regen) {
+  if (regen) {
     bars.push({
       label: 'Regeneración',
-      value: clamp01(a.regen / 6),
-      text: `+${a.regen} vida/s`
+      value: clamp01(regen / 6),
+      text: `+${regen} vida/s`
     });
   }
   return bars;
 }
 
 export function armorChips(a: Armor): string[] {
-  const chips: string[] = [];
+  const chips: string[] = [], regen = armorRegen(a);
   if (a.dash) chips.push(a.dash < 1 ? 'Esquiva más frecuente' : 'Esquiva más lenta');
   if (a.run) chips.push(a.run > 1 ? 'Carrera más rápida' : 'Carrera más lenta');
-  if (a.regen) chips.push(`Regenera +${a.regen}/s`);
+  if (regen) chips.push(`Regenera +${regen}/s`);
   if (!a.hp && !a.guard) chips.push('Vestimenta ligera');
   return chips;
 }

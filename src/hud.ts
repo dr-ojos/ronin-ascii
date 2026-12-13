@@ -10,7 +10,7 @@ import { upgradeList } from './upgrades';
 import { look } from './look';
 import { weapon } from './weapons';
 import { weaponDisplayName } from './weapon-upgrades';
-import { armor } from './armor';
+import { armor, armorDisplayName } from './armor';
 import { threatLabel } from './equipment-threat';
 import { enemies, KINDS } from './enemies';
 import { sfx } from './sfx';
@@ -172,7 +172,7 @@ function updateTHud() {
   r.pts.hidden = !free;
   if (free) r.pts.textContent = `+${free} U`;
   r.weaponTxt.textContent = weaponDisplayName(weapon());
-  r.armorTxt.textContent = cls().garbName ?? armor().name;
+  r.armorTxt.textContent = cls().garbName && state.armor === 'kimono' ? cls().garbName! : armorDisplayName(armor());
 
   const hp = Math.max(0, Math.ceil(player.hp)), maxHp = Math.max(1, Math.round(player.maxHp));
   r.hpNum.textContent = String(hp);

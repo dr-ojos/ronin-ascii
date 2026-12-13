@@ -24,7 +24,10 @@ import {
   weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
 } from './weapon-upgrades';
 import { cls, hasFixedArmor } from './classes';
-import { armorsForSale, armor, ownsArmor, buyArmor, wearArmor } from './armor';
+import {
+  ARMORS, armorsForSale, armor, ownsArmor, buyArmor, wearArmor, canWear, armorDisplayName, armorHp, armorGuardOf,
+  armorLevel, armorNextBonusText, armorUpgradeCost, temperArmor, MAX_ARMOR_LEVEL
+} from './armor';
 import { MAX_SKELETONS, SKELETON_TIERS, nextSkeletonTier } from './skeleton-upgrades';
 import { upgradeSkeletons, COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
 import { player, state } from './state';
@@ -172,7 +175,7 @@ export function updateShop(dt: number) {
   elbowL.rotation.x = -0.27 + Math.sin(t * 1.2) * 0.042;
   body.position.y = Math.sin(t * 2) * 0.007;
   hotMat.emissiveIntensity = 1.8 + Math.sin(t * 5) * 0.4;
-  if (d < TALK_R && !state.dead && !state.prompt) state.prompt = hasFixedArmor() ? `[ E ] hablar con ${SMITH_NAME}: armas y forja` : `[ E ] hablar con ${SMITH_NAME}: armas y armaduras`;
+  if (d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] hablar con ${SMITH_NAME}: armas y armaduras`;
   if (state.indoors && !greeted) { greeted = true; showMsg(`${SMITH_NAME}, el armero:\n«¿Buscas acero, ${cls().address}?»`, 2.4); }
   if (d > 30) greeted = false;
 }
@@ -231,22 +234,34 @@ function shopRows(): MenuRow[] {
       }
     });
   }
-  if (!hasFixedArmor()) {
-    rows.push({ label: 'Armaduras', kanji: '鎧', head: true, sub: eqA.name });
+  {
+    const hero = hasFixedArmor();
+    rows.push({ label: hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: '鎧', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
+    // a hero's own garb is always there to go back to
+    if (hero) {
+      const on = state.armor === 'kimono';
+      rows.push({
+        label: cls().garbName ?? 'Atuendo propio', image: itemImage('armaduras', 'kimono'), sub: 'Atuendo característico',
+        desc: 'Su atuendo de siempre, sin piezas encima.', chips: ['Estilo propio'],
+        ...owned(on, 'Atuendo puesto'),
+        preview() { dressUp(ARMORS[0]); applyWeapon(); },
+        act() { wearArmor('kimono'); sfx.dash(); menuStatus(`Puesto · ${cls().garbName}`); }
+      });
+    }
     for (const a of armorsForSale()) {
       const mine = ownsArmor(a.id), on = state.armor === a.id;
       rows.push({
-        label: a.name, image: itemImage('armaduras', a.id),
-        sub: a.hp ? `Vida +${a.hp} · Defensa ${Math.round(a.guard * 100)}%` : 'Vestimenta ligera',
+        label: armorDisplayName(a), image: itemImage('armaduras', a.id), accent: a.hero ? hex(a.hero.glow) : undefined,
+        sub: a.hp ? `Vida +${armorHp(a)} · Defensa ${Math.round(armorGuardOf(a) * 100)}%` : 'Vestimenta ligera',
         desc: cap(a.desc), stats: armorStatBars(a, eqA, on), chips: armorChips(a),
-        tag: levelReq(a.id) >= 40 ? 'Legendaria' : undefined,
+        tag: a.hero ? (a.tier >= 3 ? 'Legendaria' : undefined) : levelReq(a.id) >= 40 ? 'Legendaria' : undefined,
         ...mine ? owned(on, 'Armadura equipada') : offer(a.price, 'Comprar y equipar', levelReq(a.id)),
         preview() { dressUp(a); applyWeapon(); },
         act() {
           if (mine) { wearArmor(a.id); sfx.dash(); }
           else if (buyArmor(a) !== 'ok') return menuStatus('No se pudo comprar esta armadura.');
           else sfx.chime(true);
-          menuStatus(`${mine ? 'Equipada' : 'Comprada y equipada'} · ${a.name}`);
+          menuStatus(`${mine ? 'Equipada' : 'Comprada y equipada'} · ${armorDisplayName(a)}`);
         }
       });
     }
@@ -271,6 +286,30 @@ function shopRows(): MenuRow[] {
           sfx.anvil(0, 0.9);
           sfx.chime(true);
           menuStatus(`«Acero más puro.» · ${weaponDisplayName(w)}`);
+        }
+      });
+    }
+  }
+  const ownedArmors = ARMORS.filter(a => a.hp > 0 && ownsArmor(a.id) && canWear(a));
+  if (ownedArmors.length) {
+    rows.push({ label: 'Temple de armaduras', kanji: '錬', head: true });
+    for (const a of ownedArmors) {
+      const lv = armorLevel(a.id), maxed = lv >= MAX_ARMOR_LEVEL;
+      rows.push({
+        label: armorDisplayName(a), image: itemImage('armaduras', a.id), accent: a.hero ? hex(a.hero.glow) : undefined,
+        sub: `Temple +${lv} de +${MAX_ARMOR_LEVEL}`,
+        desc: maxed ? 'Has alcanzado el temple máximo.' : `Mejora ${armorNextBonusText(a)}${a.hero && a.hero.shine >= 0.5 ? ' · sus luces arden más' : ''}`,
+        stats: armorStatBars(a, a, true),
+        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Temple máximo' }
+          : offer(armorUpgradeCost(a), `Templar a +${lv + 1}`),
+        preview() { dressUp(a); applyWeapon(); },
+        act() {
+          if (temperArmor(a) !== 'ok') return menuStatus('No se pudo templar esta armadura.');
+          sparkBurst(anvil, 18, 4.5);
+          sfx.anvil(0, 0.9);
+          sfx.chime(true);
+          dressUp(a);
+          menuStatus(`«Placas más firmes.» · ${armorDisplayName(a)}`);
         }
       });
     }

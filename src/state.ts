@@ -34,6 +34,8 @@ export const state = {
   mon: 0, weapon: 'katana' as string, owned: ['katana'] as string[], armor: 'kimono' as string, ownedArmor: ['kimono'] as string[],
   // weapon tempering / mastery progression (weapon-upgrades.ts): level (+0..+10) and XP per weapon id
   weaponLevels: {} as Record<string, number>, weaponXp: {} as Record<string, number>,
+  // armour tempering at Masa's forge (armor.ts): level (+0..+5) per armour id
+  armorLevels: {} as Record<string, number>,
   newWeapons: [] as string[],
   legendWins: {} as Record<string, number>,
   // inside Masa's shop (the shrine at the start): its roof hides and the camera comes closer

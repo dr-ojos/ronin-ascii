@@ -23,6 +23,53 @@ const V = T.Vector3, M = T.Matrix4;
 type Rig = Record<string,T.Object3D>;
 type Source = T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>;
 
+// ---------------------------------------------------------------------------- dyes of the heroes' armours
+// An armour of Jin-Woo or Igris (armor.ts HeroGear.dye) re-dyes and re-weaves the hero's own body: its cloth
+// or plate colour, the shade of its lining, a woven pattern and lines of light. Off (uDyeOn = 0) it is the
+// artist's look, untouched. The uniforms are shared by every material of the hero, so a change shows at once.
+const dyeUniforms = () => ({
+  uDyeOn: { value: 0 }, uDyeCloth: { value: new T.Color() }, uDyeShade: { value: new T.Color() },
+  uDyeEdge: { value: new T.Color() }, uDyeNeon: { value: new T.Color() }, uDyeNeonAmt: { value: 0 }, uDyePattern: { value: 0 }
+});
+export const heroDye = { lumen: dyeUniforms(), jinwoo: dyeUniforms(), igris: dyeUniforms() };
+export function setHeroDye(id: 'lumen' | 'jinwoo' | 'igris', d?: { cloth: number; shade: number; pattern: number; neon: number; neonAmt: number }, edge = 0xffffff, level = 0) {
+  const u = heroDye[id];
+  u.uDyeOn.value = d ? 1 : 0;
+  if (!d) return;
+  u.uDyeCloth.value.setHex(d.cloth); u.uDyeShade.value.setHex(d.shade); u.uDyeEdge.value.setHex(edge);
+  u.uDyeNeon.value.setHex(d.neon); u.uDyeNeonAmt.value = d.neonAmt * (1 + 0.14 * level); u.uDyePattern.value = d.pattern;
+}
+const DYE_GLSL = /* glsl */`
+uniform float uDyeOn, uDyeNeonAmt, uDyePattern; uniform vec3 uDyeCloth, uDyeShade, uDyeEdge, uDyeNeon;
+float dyeLine(float x, float w) { return 1. - smoothstep(0., w, abs(fract(x) - .5)); }
+float dyeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+/** the weave (x: how much it darkens the cloth) and its lines of light (y), from the rest position */
+vec2 dyeWeave(vec3 p) {
+  float k = uDyePattern;
+  if (k < .5) return vec2(0.);
+  if (k < 1.5) {                                   // hexagonal weave (scales on a plate): three families of lines
+    vec2 q = p.xy * 38.;
+    float l = max(dyeLine(q.x, .05), max(dyeLine(.5 * q.x + .866 * q.y, .05), dyeLine(-.5 * q.x + .866 * q.y, .05)));
+    return vec2(l, l * step(.93, fract(q.y * .125)));
+  }
+  if (k < 2.5) {                                   // diamond quilting, stitched with light
+    float l = max(dyeLine((p.x + p.y) * 16., .035), dyeLine((p.x - p.y) * 16., .035));
+    return vec2(l * .8, l);
+  }
+  if (k < 3.5) {                                   // pinstripes, every fourth one lit
+    float l = dyeLine((p.x + p.z * .3) * 60., .06);
+    return vec2(l * .6, dyeLine((p.x + p.z * .3) * 15., .016));
+  }
+  vec2 c = floor(p.xy * 14.), f = fract(p.xy * 14.);   // a circuit: in each cell a run, across or down, and its pad
+  float h = dyeHash(c);
+  float run = h < .5 ? 1. - smoothstep(.0, .06, abs(f.y - .5)) : 1. - smoothstep(.0, .06, abs(f.x - .5));
+  run *= step(.35, dyeHash(c + 7.));
+  float pad = 1. - smoothstep(.07, .11, length(f - .5));
+  return vec2(max(run, pad) * .5, max(run, pad * step(.6, h)));
+}
+float dyeGlow;
+`;
+
 function dye(m: T.MeshStandardMaterial, elf: boolean) {
   m.userData.titanSurface = true;
   m.metalness = elf ? .69 : .84;
@@ -32,10 +79,11 @@ function dye(m: T.MeshStandardMaterial, elf: boolean) {
     shader.uniforms.uGrain={value:elf?leather:metal};
     shader.uniforms.uWear={value:wear};
     shader.uniforms.uPits={value:pits};
+    Object.assign(shader.uniforms, elf ? heroDye.lumen : heroDye.igris);
     // Work from undisturbed rest coordinates so the leather panels follow the UVs.
     shader.vertexShader = 'varying vec3 vSteel;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vSteel=position;');
-    shader.fragmentShader = 'uniform sampler2D uLeather,uGrain,uWear,uPits; varying vec3 vSteel;\n'+shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+    shader.fragmentShader = 'uniform sampler2D uLeather,uGrain,uWear,uPits; varying vec3 vSteel;\n'+DYE_GLSL+shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
       #include <map_fragment>
       float l = dot(diffuseColor.rgb, vec3(.299,.587,.114));
       float warmth = max(0.,diffuseColor.r-diffuseColor.b)/max(.004,l);
@@ -44,7 +92,12 @@ function dye(m: T.MeshStandardMaterial, elf: boolean) {
       vec3 pigment = ${elf ? `mix(vec3(.063,.112,.179),vec3(.026,.134,.078),
         smoothstep(1.06,1.13,vSteel.y)*(1.-smoothstep(.15,.24,abs(vSteel.x))))` : 'vec3(.99,.006,.016)'};
       pigment = mix(pigment, vec3(.34,.11,.036), hide);
-      pigment = mix(pigment, vec3(1.45,.71,.24),edge);
+      // an armour re-forges the plate in its own colours: its weave, and (pattern 3) a web of magma cracks
+      vec2 weave = dyeWeave(vSteel);
+      pigment = mix(pigment, uDyeCloth * (1. - .3 * weave.x), uDyeOn);
+      pigment = mix(pigment, mix(vec3(1.45,.71,.24), uDyeEdge * 1.3, uDyeOn), edge);
+      float crack = uDyePattern > 2.5 ? 1. - smoothstep(.0, .035, abs(texture2D(uWear, vSteel.xy * 1.3 + vSteel.z * .4).r - .5)) : 0.;
+      dyeGlow = uDyeOn * (max(weave.y, crack) * (1. - edge));
       vec2 grainUV = vSteel.xy * 2.6 + vSteel.z*.38;
       float mail=(1.-smoothstep(.77,.82,vSteel.y))*smoothstep(.63,.71,vSteel.y);
       float dark = (1.-smoothstep(.91,.98,vSteel.y))*smoothstep(.52,.63,vSteel.y);
@@ -75,9 +128,10 @@ function dye(m: T.MeshStandardMaterial, elf: boolean) {
       roughnessFactor=clamp(roughnessFactor + .1*(scuff-.5) + .35*strap,.23,.93);
     `).replace('#include <tonemapping_fragment>',`
       float gloss=smoothstep(.35,1.2,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b)));
-      vec3 dyeTone = ${elf?'vec3(.34,.43,.51)':'vec3(.86,.086,.123)'};
+      vec3 dyeTone = mix(${elf?'vec3(.34,.43,.51)':'vec3(.86,.086,.123)'}, uDyeShade, uDyeOn);
       dyeTone=mix(dyeTone,vec3(.26,.25,.28),max(mail,dark));
       gl_FragColor.rgb *= mix(dyeTone,vec3(.93,.69,.54),max(edge,gloss*.58));
+      gl_FragColor.rgb += uDyeNeon * uDyeNeonAmt * dyeGlow;
       #include <tonemapping_fragment>
     `);
   };
@@ -176,20 +230,25 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
       material.userData.inkCloth=1;
       if(node.name==='Body_2'){
         material.onBeforeCompile=sh=>{
+          Object.assign(sh.uniforms, heroDye.jinwoo);
           sh.vertexShader='varying vec3 vCoat;\n'+sh.vertexShader.replace('#include <begin_vertex>',
             '#include <begin_vertex>\n vCoat=position;');
-          sh.fragmentShader='varying vec3 vCoat;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+          sh.fragmentShader='varying vec3 vCoat;\n'+DYE_GLSL+sh.fragmentShader.replace('#include <map_fragment>',`
             #include <map_fragment>
             float opening=abs(vCoat.x)-.064-.022*cos(11.*vCoat.y)-.012*sin(7.*vCoat.y+vCoat.x*13.);
             float front=1.-smoothstep(-.064,-.025,vCoat.z);
             float piping=1.-smoothstep(.002,.005,abs(opening-.008));
             float lapel=1.-smoothstep(.024,.028,abs(opening));
             float shirt=front*(1.-smoothstep(-.002,.002,opening));
-            vec3 cloth=vec3(.012,.019,.054)*(.61+min(.79,diffuseColor.r*3.));
-            cloth+=front*(lapel*vec3(.018,.029,.05)+piping*vec3(.12,.14,.19));
+            vec2 weave=dyeWeave(vCoat);
+            vec3 cloth=mix(vec3(.012,.019,.054),uDyeCloth*(1.-.35*weave.x),uDyeOn)*(.61+min(.79,diffuseColor.r*3.));
+            cloth+=front*(lapel*vec3(.018,.029,.05)+piping*mix(vec3(.12,.14,.19),uDyeNeon*.5,uDyeOn));
+            // cyan light along the opening's piping and the weave's seams
+            dyeGlow=uDyeOn*max(front*piping,weave.y*(1.-shirt*front));
             diffuseColor.rgb = mix(cloth,vec3(.48,.54,.62)*(.71+.25*diffuseColor.r),shirt);
           `).replace('#include <tonemapping_fragment>',`
-            gl_FragColor.rgb*=mix(vec3(.32,.38,.58),vec3(.89),shirt);
+            gl_FragColor.rgb*=mix(mix(vec3(.32,.38,.58),vec3(.89),shirt),vec3(.9),uDyeOn*(1.-shirt));
+            gl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;
             #include <tonemapping_fragment>
           `);
         };
@@ -197,11 +256,22 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
       }
       if(coat) material.color.setHex(0x131b37);
       if(node.name==='Body_3'||coat) {
+        // the coat's hem (its lowest edge) is where an outfit's light runs
+        geometry.computeBoundingBox();
+        const hem={value:geometry.boundingBox!.min.y};
         material.onBeforeCompile=sh=>{
-          sh.fragmentShader=sh.fragmentShader.replace('#include <tonemapping_fragment>',
-            'gl_FragColor.rgb*=vec3(.39,.39,.51);\n#include <tonemapping_fragment>');
+          Object.assign(sh.uniforms, heroDye.jinwoo, {uHem:hem});
+          sh.vertexShader='varying vec3 vCoat;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n vCoat=position;');
+          sh.fragmentShader='varying vec3 vCoat; uniform float uHem;\n'+DYE_GLSL+sh.fragmentShader.replace('#include <map_fragment>',`
+            #include <map_fragment>
+            vec2 weave=dyeWeave(vCoat);
+            diffuseColor.rgb=mix(diffuseColor.rgb,uDyeCloth*(1.-.35*weave.x)*${coat?'1.':'(.55+min(1.2,dot(diffuseColor.rgb,vec3(1.))*2.))'},uDyeOn*${coat?'1.':'.85'});
+            dyeGlow=uDyeOn*max(weave.y,${coat?'1.-smoothstep(.006,.014,vCoat.y-uHem)':'0.'});
+          `).replace('#include <tonemapping_fragment>',
+            'gl_FragColor.rgb*=mix(vec3(.39,.39,.51),uDyeShade,uDyeOn);\ngl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;\n#include <tonemapping_fragment>');
         };
-        material.customProgramCacheKey=()=>'hunter-shadows';
+        material.customProgramCacheKey=()=>coat?'hunter-coat':'hunter-shadows';
       }
       if(coat) tails.push(geometry);
     } else material.color.setHex(0xab999c);

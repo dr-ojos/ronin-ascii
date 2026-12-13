@@ -1,4 +1,4 @@
-import { ARMORS, armor, ownsArmor, wearArmor } from './armor';
+import { ARMORS, armor, ownsArmor, wearArmor, armorDisplayName, armorHp, armorGuardOf } from './armor';
 import { cls, hasFixedArmor } from './classes';
 import { closeMenu, menuStatus, openMenu, type MenuRow } from './menu';
 import { dressUp } from './outfit';
@@ -70,40 +70,28 @@ function inventoryRows(): MenuRow[] {
     });
   }
 
-  if (hasFixedArmor()) {
-    rows.push({
-      label: 'Atuendo', kanji: '衣', head: true,
-      sub: 'Atuendo característico de tu clase'
-    });
-    rows.push({
-      label: cls().garbName ?? 'Atuendo propio',
-      sub: 'Vestimenta fija de clase',
-      value: 'fijo',
-      equipped: true,
-      tag: 'ATUENDO DE CLASE',
-      image: itemImage('armaduras', 'kimono'),
-      desc: 'Este personaje conserva siempre su atuendo característico y solo cambia de arma.',
-      chips: ['Inmutable', 'Estilo propio']
-    });
-  } else {
+  {
+    // a hero's own garb stands in for the travelling kimono; their armours go on over it
+    const hero = hasFixedArmor();
+    const nameOf = (a: (typeof ARMORS)[number]) => hero && a.id === 'kimono' ? cls().garbName ?? 'Atuendo propio' : armorDisplayName(a);
     const eqA = armor();
     const ownedA = ARMORS.filter(a => ownsArmor(a.id));
     rows.push({
       label: 'Armaduras', kanji: '鎧', head: true,
-      sub: `Puesta: ${eqA.name} · ${ownedA.length} ${ownedA.length === 1 ? 'prenda' : 'prendas'}`
+      sub: `Puesta: ${nameOf(eqA)} · ${ownedA.length} ${ownedA.length === 1 ? 'prenda' : 'prendas'}`
     });
     for (const a of ownedA) {
       const equipped = state.armor === a.id;
       rows.push({
-        label: a.name,
-        sub: a.hp ? `Vida +${a.hp} · Defensa ${Math.round(a.guard * 100)}%` : 'Sin protección',
+        label: nameOf(a),
+        sub: a.hp ? `Vida +${armorHp(a)} · Defensa ${Math.round(armorGuardOf(a) * 100)}%` : hero ? 'Atuendo característico' : 'Sin protección',
         value: equipped ? 'puesta' : 'ponerse',
         cta: equipped ? 'Armadura puesta' : 'Equipar armadura',
         cls: equipped ? 'y' : 'b',
         equipped,
-        tag: a.bossDrop ? 'RELIQUIA DE JEFE' : undefined,
+        tag: a.bossDrop ? 'RELIQUIA DE JEFE' : hero && a.id === 'kimono' ? 'ATUENDO DE CLASE' : undefined,
         image: itemImage('armaduras', a.id),
-        desc: cap(a.desc),
+        desc: hero && a.id === 'kimono' ? 'Su atuendo de siempre, sin piezas encima.' : cap(a.desc),
         stats: armorStatBars(a, eqA, equipped),
         chips: armorChips(a),
         act() {
@@ -111,7 +99,7 @@ function inventoryRows(): MenuRow[] {
           wearArmor(a.id);
           dressUp();
           sfx.dash();
-          menuStatus(`Vestimenta equipada · ${a.name}`);
+          menuStatus(`Vestimenta equipada · ${nameOf(a)}`);
         }
       });
     }
