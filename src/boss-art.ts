@@ -8,11 +8,12 @@
 //   serpent  (Orochi)       the swamp lord: four serpent necks rising from the back over the shoulders
 //   warlord  (Bishamonten)  the war god: gilded kuwagata blades and a mandorla of flame
 //   voidNeon (Kurogane)     the void sovereign: obsidian horns and a ring of floating shards
+//   monarch  (Azrakh)       the violet monarch: crescent horns, a mane of violet fire, wing-blade pauldrons
 // Everything is generated in code; no external asset.
 import * as THREE from 'three';
 import { mesh, grp } from './samurai';
 
-type Crown = 'eclipse' | 'solar' | 'tempest' | 'glacial' | 'serpent' | 'warlord' | 'voidNeon';
+type Crown = 'eclipse' | 'solar' | 'tempest' | 'glacial' | 'serpent' | 'warlord' | 'voidNeon' | 'monarch';
 type XYZ = [number, number, number];
 const TAU = Math.PI * 2;
 
@@ -34,7 +35,8 @@ const PALETTES: Record<Crown, BossPalette> = {
   glacial:  { skin: 0x4e5d6e, armor: 0x263850, metal: 0x9fb0bf, cloth: 0x182740, mask: 0xc3d3e2, leather: 0x262a34, bone: 0xd6dde4, edge: 0xc8d4e0 },
   serpent:  { skin: 0x1f2b1d, armor: 0x18261b, metal: 0x5e5b3c, cloth: 0x101b13, mask: 0x2e4a32, leather: 0x24221a, bone: 0xb9b392, edge: 0x7f8466 },
   warlord:  { skin: 0x3b1f17, armor: 0x2c1012, metal: 0xa9843c, cloth: 0x3a0f12, mask: 0x8c6c2c, leather: 0x2e1a12, bone: 0xd8c9a2, edge: 0xd9b46a },
-  voidNeon: { skin: 0x0c0e13, armor: 0x0e1016, metal: 0x3c4452, cloth: 0x08090d, mask: 0x12151b, leather: 0x101216, bone: 0x8d96a4, edge: 0x5c6878 }
+  voidNeon: { skin: 0x0c0e13, armor: 0x0e1016, metal: 0x3c4452, cloth: 0x08090d, mask: 0x12151b, leather: 0x101216, bone: 0x8d96a4, edge: 0x5c6878 },
+  monarch:  { skin: 0x2a1640, armor: 0x0c0912, metal: 0x2e2340, cloth: 0x0b0810, mask: 0x100b17, leather: 0x150f1d, bone: 0x1a1324, edge: 0x7a5aa6 }
 };
 
 /** the palette of a colossal boss (by its crown); undefined for every other kind */
@@ -55,6 +57,27 @@ type Taper = (points: XYZ[], radius: number, endRadius: number) => THREE.BufferG
 function halo<T extends THREE.Object3D>(o: T, k: BossKit, size: number, drift: number, density?: number): T {
   o.userData.glyphHalo = { glow: (k.glow as THREE.MeshBasicMaterial).color.getHex(), size, drift, density };
   return o;
+}
+
+/** flat light for the monarch's fire: deep violet outside, lilac, a pale pink core (cel-shaded tongues) */
+const fireMats = new Map<number, THREE.MeshBasicMaterial>();
+function fire(color: number) {
+  let m = fireMats.get(color);
+  if (!m) fireMats.set(color, m = new THREE.MeshBasicMaterial({ color }));
+  return m;
+}
+
+/** one tongue of fire, h tall and w wide at the root, its tip thrown `lean` to the side, with a second lick */
+function tongue(h: number, w: number, lean: number) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, 0);
+  s.bezierCurveTo(-w * 0.72, h * 0.32, -w * 0.18 + lean * 0.25, h * 0.52, lean * 0.62 - w * 0.12, h * 0.8);
+  s.quadraticCurveTo(lean * 0.9, h * 0.93, lean, h);
+  s.quadraticCurveTo(lean * 0.55 + w * 0.22, h * 0.72, w * 0.2 + lean * 0.22, h * 0.52);
+  s.quadraticCurveTo(w * 0.5 + lean * 0.12, h * 0.5, w * 0.62 + lean * 0.1, h * 0.62);
+  s.quadraticCurveTo(w * 0.66, h * 0.3, w / 2, 0);
+  s.closePath();
+  return extrude(s, 0.01, 0.003);
 }
 
 /** a cone standing on (x, y, z), pointing along angle `a` in the xy plane (0 = up) */
@@ -184,6 +207,34 @@ export function bossCrown(look: { crown?: string }, g: THREE.Group, k: BossKit, 
       mesh(new THREE.OctahedronGeometry(0.02), k.glow, g, 0, 0.13, 0.13).scale.set(0.8, 1.2, 0.5);
       break;
     }
+    case 'monarch': {
+      // black crescent horns rising from the temples and closing over the head, lit along their inner edge, and
+      // a towering mane of violet fire swept back and to the side: deep violet outside, lilac, a pale core
+      // (the plated titan's skull is small: the horns keep to it, only the blaze towers over it)
+      for (const s of [-1, 1]) {
+        const horn: XYZ[] = [[s * 0.075, 0.06, 0.0], [s * 0.17, 0.11, -0.03], [s * 0.23, 0.23, -0.05], [s * 0.21, 0.36, -0.06], [s * 0.12, 0.45, -0.05]];
+        g.add(mesh(taper(horn, 0.042, 0.003), k.armor));
+        g.add(mesh(taper(horn.map(([x, y, z]) => [x - s * 0.015, y, z + 0.01] as XYZ), 0.01, 0.001), k.glow));
+      }
+      const mane = grp(g, 0, 0.06, -0.06);
+      mane.scale.setScalar(1.3);
+      // the tongues rise together (a blaze, not a halo), tallest above the crown, their tips thrown back and to one side
+      const layers: [number, number, number][] = [[0x6a1fd6, 1, -0.05], [0xb06cff, 0.76, -0.02], [0xf1d6ff, 0.46, 0.005]];
+      for (const [color, k2, dz] of layers) {
+        for (let i = -4; i <= 4; i++) {
+          const jit = Math.sin(i * 7.3 + k2 * 3) * 0.05;
+          const h = (0.66 - Math.abs(i) * 0.065 + jit) * k2, w = (0.21 - Math.abs(i) * 0.012) * k2;
+          const t = mesh(tongue(h, w, (0.09 + i * 0.035) * k2), fire(color), mane, i * 0.048 * (0.6 + 0.4 * k2), 0.02 - Math.abs(i) * 0.008, dz);
+          t.rotation.set(-0.36 - Math.abs(i) * 0.025, 0, -i * 0.11 - 0.05);
+        }
+        // tongues set edge-on, so the mane has depth from the side and from behind
+        for (let i = 0; i < 4; i++) {
+          const t = mesh(tongue((0.46 - i * 0.06) * k2, 0.13 * k2, -0.12 * k2), fire(color), mane, (i % 2 ? 0.03 : -0.03), 0.04, -0.02 - i * 0.05 + dz);
+          t.rotation.set(-0.5 - i * 0.18, Math.PI / 2, 0);
+        }
+      }
+      break;
+    }
     case 'voidNeon': {
       // jagged obsidian horns, a thin visor of light and an arc of shards hanging over the crown
       for (const s of [-1, 1]) {
@@ -206,9 +257,28 @@ export function bossCrown(look: { crown?: string }, g: THREE.Group, k: BossKit, 
 /** static regalia on the torso (merged with the cuirass): ribs, spine, chains, chimneys, fans */
 export function bossTorso(look: { crown?: string }, chest: THREE.Group, k: BossKit, taper: Taper) {
   const crown = look.crown as Crown;
-  // every titan carries a heavy chain across the chest, left shoulder to right hip
-  chain(chest, k.metal, [[0.2, -0.04, 0.17], [0.08, -0.17, 0.27], [-0.08, -0.29, 0.27], [-0.2, -0.38, 0.19]], 0.04);
-  if (crown === 'eclipse') {
+  // every titan carries a heavy chain across the chest, left shoulder to right hip (the monarch goes bare-chested
+  // in its light)
+  if (crown !== 'monarch') chain(chest, k.metal, [[0.2, -0.04, 0.17], [0.08, -0.17, 0.27], [-0.08, -0.29, 0.27], [-0.2, -0.38, 0.19]], 0.04);
+  if (crown === 'monarch') {
+    // pauldrons of jagged black blades fanning up and out from each shoulder like torn wings, each split by a
+    // line of light down its spine
+    for (const s of [-1, 1]) {
+      const wing = grp(chest, s * 0.25, 0.0, -0.02);
+      for (let i = 0; i < 5; i++) {
+        const len = 0.3 - i * 0.04, w = 0.07 - i * 0.008, blade = new THREE.Shape();
+        blade.moveTo(0, -w / 2); blade.quadraticCurveTo(len * 0.55, -w * 0.7, len, -w * 0.05);
+        blade.lineTo(len * 0.78, w * 0.12); blade.quadraticCurveTo(len * 0.5, w * 0.55, 0, w / 2); blade.closePath();
+        const b = mesh(extrude(blade, 0.022), k.armor, wing, 0, 0, -0.01 - i * 0.012);
+        b.rotation.z = s > 0 ? 1.25 - i * 0.36 : Math.PI - 1.25 + i * 0.36;
+        b.rotation.x = -0.25;
+        const spine = mesh(new THREE.BoxGeometry(len * 0.7, 0.006, 0.03), k.glow, b, len * 0.42, -w * 0.06, 0.011);
+        spine.rotation.z = 0.02;
+      }
+      mesh(new THREE.SphereGeometry(0.09, 12, 8), k.armor, wing, 0, 0.0, 0.0).scale.set(1.1, 0.8, 1.0);
+      mesh(new THREE.TorusGeometry(0.075, 0.008, 5, 16), k.glow, wing, 0, -0.02, 0.01).rotation.x = Math.PI / 2;
+    }
+  } else if (crown === 'eclipse') {
     // a ribcage of bone strapped over the cuirass, a spine of bone spikes down the back
     for (let i = 0; i < 5; i++) {
       const y = -0.1 - i * 0.055, w = 0.2 - i * 0.012;

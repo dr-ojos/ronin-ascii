@@ -5,6 +5,7 @@ import { grp, mesh, openCyl } from './samurai';
 import { weather } from './weathering';
 import { bossBackRing, bossCrown, bossPalette, bossTorso, type BossKit } from './boss-art';
 import { glyphHalo, type HaloOptions } from './boss-fx';
+import { plateModel } from './assets';
 
 export interface OniLook {
   big: boolean;
@@ -23,7 +24,7 @@ export interface OniLook {
   /** colossal event-boss regalia: layered ō-yoroi, glowing core & grand proportions */
   colossal?: boolean;
   /** mythic imperial crown for colossal calamity bosses */
-  crown?: 'eclipse' | 'solar' | 'tempest' | 'glacial' | 'serpent' | 'warlord' | 'voidNeon';
+  crown?: 'eclipse' | 'solar' | 'tempest' | 'glacial' | 'serpent' | 'warlord' | 'voidNeon' | 'monarch';
   /** iconic ring of floating taiko storm-drums arched behind the shoulders */
   drums?: boolean;
   /** regal tattered warlord back banners / jimbaori strips */
@@ -33,6 +34,9 @@ export interface OniLook {
 }
 
 const TAU = Math.PI * 2;
+/** the colossal bosses wear the artist-made plate on their skeleton (hero-skin.ts titanSkin), as Igris does: the
+ *  rigid cuirass, shoulder lames and tassets of the costume give way to it; crowns and regalia stay */
+export const titanPlated = (look: OniLook) => !!look.colossal && !!plateModel;
 type XYZ = [number, number, number];
 
 // High-resolution procedural PBR maps: urushi lacquer woodgrain, Damascus steel & roughness contrast
@@ -277,8 +281,10 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
   const { iron, brass, bone, recess } = partsOf(look);
   const g = new THREE.Group(), heavy = look.big && look.weapon === 'bigclub';
   const conical = look.weapon === 'bow' && !look.tengu;
-  const helmet = look.weapon === 'spear' || look.shield || look.plated || look.crest === 'crescent';
-  const hood = !helmet && (look.weapon === 'sword' || look.weapon === 'scythe' || look.weapon === 'staff');
+  // the violet monarch goes bare-headed: its face, horns and mane of fire are its crown
+  const bare = look.crown === 'monarch';
+  const helmet = !bare && (look.weapon === 'spear' || look.shield || look.plated || look.crest === 'crescent');
+  const hood = !bare && !helmet && (look.weapon === 'sword' || look.weapon === 'scythe' || look.weapon === 'staff');
 
   const skull = mesh(new THREE.SphereGeometry(1, 18, 12), hood ? cloth : recess, g, 0, 0.004, -0.022);
   skull.scale.set(0.106, 0.123, 0.115);
@@ -290,7 +296,7 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
     patch(eye, [[0.033, 0.025], [0.058, 0.032], [0.079, 0.03], [0.066, 0.023], [0.042, 0.02]], 0.013);
     patch(bright, [[0.018, 0.044], [0.055, 0.063], [0.093, 0.052], [0.082, 0.046], [0.05, 0.053]], 0.006);
     patch(iron, [[0.044, -0.024], [0.093, 0.004], [0.085, -0.035], [0.059, -0.075], [0.067, -0.04]], 0.009);
-    if (!look.tengu && !helmet && !conical && !hood) {
+    if (!look.tengu && !helmet && !conical && !hood && !bare) {
       // unequal horns read from above and from behind: the right one sweeps longer and further back,
       // the left one was broken in some old fight and ends in a blunt, splintered stump
       // (only the common club oni: every other plain-horned kind keeps its matched pair)
@@ -309,6 +315,12 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
     }
   }
   inlay(g, recess, [[-0.054, -0.07], [-0.037, -0.037], [0, -0.049], [0.037, -0.037], [0.054, -0.07], [0, -0.089]], 0.009);
+  if (bare) {
+    // the roar: the mouth thrown wide open, its throat lit from within, and heavy brows drawn down over the eyes
+    inlay(g, recess, [[-0.06, -0.06], [-0.04, -0.03], [0, -0.042], [0.04, -0.03], [0.06, -0.06], [0.03, -0.1], [-0.03, -0.1]], 0.011);
+    inlay(g, eye, [[-0.04, -0.062], [-0.026, -0.045], [0, -0.053], [0.026, -0.045], [0.04, -0.062], [0.02, -0.088], [-0.02, -0.088]], 0.014);
+    for (const side of [-1, 1]) inlay(g, recess, [[0.016 * side, 0.05], [0.05 * side, 0.066], [0.094 * side, 0.058], [0.088 * side, 0.046], [0.05 * side, 0.044]], 0.016);
+  }
   if (look.tengu) {
     mesh(taper([[0, 0.032, 0.12], [0, 0.017, 0.163], [0, -0.001, 0.213], [0, -0.043, 0.246]],
       0.042, 0.004), mask, g);
@@ -341,7 +353,7 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
       mesh(taper([[-0.11, -0.06, -0.025], [-0.12, 0.005, 0.061], [-0.067, 0.078, 0.096], [0, 0.102, 0.103]], 0.021, 0.012), cloth, g);
       mesh(taper([[0.11, -0.06, -0.025], [0.12, 0.005, 0.061], [0.067, 0.078, 0.096], [0, 0.102, 0.103]], 0.021, 0.012), cloth, g);
     }
-  } else if (!look.tengu) {
+  } else if (!look.tengu && !bare) {
     for (let i = -2; i <= 2; i++) {
       mesh(taper([[i * 0.04, 0.08, -0.055], [i * 0.062, -0.025, -0.103], [i * 0.058, -0.13 - 0.02 * Math.cos(i), -0.112]],
         0.027, 0.003), cloth, g);
@@ -394,7 +406,8 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
   // the colossal bosses' crowns and horns (boss-art.ts)
   const kit = bossKit(look);
   if (kit) bossCrown(look, g, kit, taper);
-  if (heavy || look.colossal) g.scale.set(1.18, 1.07, 1.15);
+  // the chunky widened head of the big oni; the titans in plate keep a true skull (the regalia carry their size)
+  if (heavy || (look.colossal && !titanPlated(look))) g.scale.set(1.18, 1.07, 1.15);
   // the common brute carries its head low and forward, sunk between the shoulders (baked in by packed())
   if (brute(look)) g.position.set(0, -0.03, 0.012);
   return g;
@@ -462,7 +475,14 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
   const chest = new THREE.Group(), belt = new THREE.Group();
   let backDrums: THREE.Group | undefined, backCape: THREE.Group | undefined;
   const heavy = look.big || look.plated || look.colossal, bound = heavy || look.shield || look.weapon === 'spear' || look.crest === 'crescent';
-  if (bound) {
+  const plate = titanPlated(look);
+  if (plate) {
+    // the cuirass is the plate itself; only the glowing core seal stays, set on its breastbone
+    if (look.crown !== 'monarch') {
+      mesh(new THREE.RingGeometry(0.05, 0.066, 24), brass, chest, 0, -0.17, 0.262);
+      mesh(new THREE.OctahedronGeometry(0.04), eye, chest, 0, -0.17, 0.266).scale.set(0.85, 1.15, 0.35);
+    }
+  } else if (bound) {
     const dō = mesh(openCyl(0.248, 0.204, 0.35, -1.84, 3.68, 26), lames, chest, 0, -0.24, 0.029);
     dō.scale.z = 0.87;
     mesh(openCyl(0.232, 0.25, 0.076, -1.82, 3.64, 24), lacquer, chest, 0, -0.071, 0.03).scale.z = 0.89;
@@ -498,7 +518,7 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     const shoulder = grp(chest, side * (look.colossal ? 0.24 : heavy ? 0.215 : guarded ? 0.198 : 0.184), look.colossal ? -0.015 : guarded ? -0.018 : -0.03, -0.012);
     shoulder.rotation.z = side * (look.colossal ? -0.44 : guarded ? -0.42 : -0.52);
     if (guarded) shoulder.scale.setScalar(1.12);
-    const count = look.colossal ? 4 : heavy ? 3 : bound ? 2 : guarded ? 2 : 1;
+    const count = plate ? 0 : look.colossal ? 4 : heavy ? 3 : bound ? 2 : guarded ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const partMat = neon
         ? (i === count - 1 ? eye : i === 0 ? recess : lames)
@@ -506,8 +526,8 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       const part = mesh(openCyl(0.122 + i * 0.016, 0.154 + i * 0.022, 0.098, -1.34, 2.68, 14), partMat, shoulder, 0, -i * 0.062, 0.039);
       part.scale.z = 0.84;
     }
-    mesh(stud, neon ? eye : brass, shoulder, 0, -0.009, 0.15);
-    if (look.spikes) for (let i = -1; i <= 1; i++) {
+    if (!plate) mesh(stud, neon ? eye : brass, shoulder, 0, -0.009, 0.15);
+    if (look.spikes && look.crown !== 'monarch') for (let i = -1; i <= 1; i++) {
       const t = i * 0.75, r = heavy ? 0.14 : 0.125;
       const spikeMat = neon ? (i === 0 ? eye : recess) : (look.colossal ? brass : iron);
       const spike = mesh(new THREE.ConeGeometry(look.colossal ? 0.03 : 0.024, (look.colossal ? 0.19 : 0.14) - Math.abs(i) * 0.03, 6), spikeMat, shoulder, Math.sin(t) * r * 0.4, 0.085, Math.cos(t) * r * 0.6 + 0.02);
@@ -551,8 +571,13 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       strip.rotation.set(0.22 + Math.abs(i) * 0.03, i * 0.14, i * 0.06);
     }
   }
-  const sash = mesh(new THREE.TorusGeometry(0.21, 0.024, 7, 26), cord, belt); sash.rotation.x = Math.PI / 2; sash.scale.y = 0.79;
-  if (bound) {
+  if (!plate) { const sash = mesh(new THREE.TorusGeometry(0.21, 0.024, 7, 26), cord, belt); sash.rotation.x = Math.PI / 2; sash.scale.y = 0.79; }
+  if (plate) {
+    // the plate has its own tassets: only a heavy buckle of the boss's metal with its light
+    mesh(new THREE.BoxGeometry(0.11, 0.07, 0.024), lacquer, belt, 0, -0.01, 0.2);
+    mesh(new THREE.RingGeometry(0.02, 0.03, 16), brass, belt, 0, -0.01, 0.214);
+    mesh(new THREE.OctahedronGeometry(0.018), eye, belt, 0, -0.01, 0.216).scale.z = 0.4;
+  } else if (bound) {
     for (let i = 0; i < 6; i++) {
       const angle = i * TAU / 6 - 0.44;
       mesh(openCyl(0.213, 0.294, heavy ? 0.34 : 0.242, angle, 0.89, 8), lames, belt, 0, heavy ? -0.168 : -0.121, 0).scale.z = 0.74;

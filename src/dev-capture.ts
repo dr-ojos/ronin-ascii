@@ -361,7 +361,7 @@ async function strike(prefix: string, oniDist: number, every = 3, steps = 30, he
 
 /** the same set of shots for the "before" and the "after" of each delivery */
 /** the colossal bosses of the calamity events (world-events.ts) */
-const BOSSES: EnemyKind[] = ['gashadokuro', 'susanooTempestad', 'amaterasuCeniza', 'tsukuyomiHielo', 'orochiVeneno', 'bishamontenOro', 'kuroganeVacio'];
+const BOSSES: EnemyKind[] = ['gashadokuro', 'susanooTempestad', 'amaterasuCeniza', 'tsukuyomiHielo', 'orochiVeneno', 'bishamontenOro', 'kuroganeVacio', 'monarcaAbismo'];
 /** each boss whole (three-quarter, grey, back, silhouette) and from the game camera with the ronin for scale */
 async function bosses(label: string, kinds: readonly EnemyKind[] = BOSSES) {
   for (const k of kinds) {

@@ -71,7 +71,7 @@ export type EnemyKind = 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 
   | 'jefe' | 'kuro' | 'tenguMayor' | 'raijinMayor' | 'guardianViento' | 'guardianFuego' | 'guardianAgua' | 'guardianRayo' | 'shuten' | 'enma' | 'senorBosque' | 'yukiOnna'
   | 'kagutsuchi' | 'daimyoHueso' | 'taikoDemonio'
   | 'gashadokuro' | 'susanooTempestad' | 'amaterasuCeniza'
-  | 'tsukuyomiHielo' | 'orochiVeneno' | 'bishamontenOro' | 'kuroganeVacio'
+  | 'tsukuyomiHielo' | 'orochiVeneno' | 'bishamontenOro' | 'kuroganeVacio' | 'monarcaAbismo'
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
   | 'kensei' | 'tengu' | 'raijin'

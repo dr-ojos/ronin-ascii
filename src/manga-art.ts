@@ -21,6 +21,8 @@ export interface BodyPaint {
   wrap: number;       // hand and foot bindings
   /** the colossal bosses (boss-art.ts): charred skin split by veins of this light */
   glow?: number;
+  /** the body wears the titans' plate (hero-skin.ts titanSkin): only the head, the neck and the hands show */
+  plate?: boolean;
 }
 
 export const roninRobe = {
@@ -152,6 +154,11 @@ const RONIN_CLOTH = /* glsl */`
 const ONI_PAINT = /* glsl */`
 {
   vec3 b = vBind; float ax = abs(b.x), z = b.z;
+#ifdef TITAN_PLATE
+  // inside the plate nothing of the body may show through at the joints; above the neck the carved head (smaller
+  // than the soldier's own) takes its place
+  if (ax < 62.0 && (z < 144.0 || z > 151.0)) discard;
+#endif
   vec3 col; float skinK = 1.0;
   if (z > 120.0 && ax > 19.0) {
     // bare demon arms: swelling muscles, iron cuffs, black claws
@@ -449,7 +456,7 @@ function install(mat: THREE.MeshStandardMaterial) {
       if (isRonin) Object.assign(sh.uniforms, roninRobe);
       const titan = paint.glow !== undefined;
       if (titan) sh.uniforms.uTitanGlow = { value: c3(paint.glow!).multiplyScalar(1.6) };
-      sh.fragmentShader = (titan ? '#define TITAN\nuniform vec3 uTitanGlow;\nfloat titanGlow = 0.0;\n' : '') + BODY_COMMON + (isRonin ? RONIN_UNIFORMS : '') + sh.fragmentShader.replace('#include <color_fragment>',
+      sh.fragmentShader = (titan ? '#define TITAN\nuniform vec3 uTitanGlow;\nfloat titanGlow = 0.0;\n' : '') + (paint.plate ? '#define TITAN_PLATE\n' : '') + BODY_COMMON + (isRonin ? RONIN_UNIFORMS : '') + sh.fragmentShader.replace('#include <color_fragment>',
         '#include <color_fragment>\n' + (isRonin ? RONIN_CLOTH : ONI_PAINT));
     }
     if (hasElemFx) {
@@ -480,7 +487,7 @@ function install(mat: THREE.MeshStandardMaterial) {
     + (glyphOptions.yUp ? 'y' : '') + (fine ? 'fine' : '') + (glyphOptions.luminous ? 'light' : '') : '';
   mat.customProgramCacheKey = () => prevKey() + '|manga2' + (illustratedFace ? '|ink-face' : illustrated ? '|ink' : '')
     + (inkOf() > 0 ? '|ink-cloth' + inkOf().toFixed(2) : '')
-    + (paint ? '-' + paint.kind : '') + (paint?.glow !== undefined ? '|titan' : '') + (titanSurf ? '|titan-surf' : '') + (hasElemFx ? '|elemfx' : '') + glyphKey;
+    + (paint ? '-' + paint.kind : '') + (paint?.glow !== undefined ? '|titan' : '') + (paint?.plate ? '|plate' : '') + (titanSurf ? '|titan-surf' : '') + (hasElemFx ? '|elemfx' : '') + glyphKey;
   mat.needsUpdate = true;
 }
 

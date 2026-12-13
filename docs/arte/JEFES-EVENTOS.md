@@ -190,3 +190,31 @@ draw calls frente a la geometría sólida.
 Todo el arte nuevo (geometría, paletas, atlas de glifos, sombreado) se genera en código en este
 repositorio. No se añade ningún recurso externo.
 
+
+## Armadura de placas de los héroes en los titanes y octavo jefe
+
+### Placas sobre el esqueleto (como Igris)
+- Los ocho colosales visten la armadura de placas de `warden.glb`, la misma que Igris. Se ajusta a su propio
+  esqueleto con el retarget de `hero-skin.ts` (`bindSkeleton`, extraído de `heroSkin` sin cambiar a los héroes):
+  cada miembro gira y se estira sobre su hueso y conserva su sección (ancho 1.1; 1.17 el monarca).
+- `titanSkin` recorta el yelmo (la cabeza tallada y la corona ocupan su lugar) y los guanteletes (se ven las garras).
+- Sombreado propio (`paintTitan`): base casi negra de la paleta del jefe, filos gastados en su metal, malla y correas
+  en su cuero, mapas PBR de Poly Haven (normal, desgaste y oquedades) y venas finas de su luz, quemadas alrededor.
+  Las venas laten con la fase, el amago y el golpe (`pulse`).
+- Las placas rígidas del traje (dō, hombreras de láminas, faldones, faja) desaparecen cuando el jefe lleva la
+  armadura; coronas, insignias, cadena, capa y armas se conservan. El cuerpo de captura bajo las placas se descarta
+  en el sombreado (`TITAN_PLATE`), salvo cuello y manos, para que no asome en las articulaciones.
+
+### Cabezas en proporción
+- Los titanes con placas llevan la cabeza a un 80 % y sin el ensanchado 1.18 × 1.07 × 1.15: unas dos tercios de su
+  anchura anterior, en proporción con los hombros acorazados.
+
+### Azrakh, Monarca de la Llama Violeta (`monarcaAbismo`, evento `abismo`, tecla de desarrollo `-`)
+- Cabeza descubierta: rostro negro con ojos y garganta encendidos en un rugido, cuernos negros en media luna con el
+  filo interior de luz y una melena de fuego violeta en tres tonos (violeta, lila y núcleo rosa pálido), con lenguas
+  vivas de partículas encima.
+- Músculo de luz (`TITAN_LUMEN`): pectorales, vientre, bíceps y muslos arden en lila y se oscurecen a violeta en los
+  surcos entre músculos.
+- Hombreras de cuchillas negras en abanico, como alas rasgadas, con una línea de luz; cuchillas en los antebrazos.
+- Gran hacha: asta negra con anillos de luz, cubo forjado con púa, hoja en media luna de fuego violeta con corazón
+  oscuro y grietas, espolón trasero. Usa las animaciones y golpes de la guadaña (enganche, cortes en arco, temblor).

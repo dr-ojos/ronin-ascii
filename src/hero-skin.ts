@@ -104,6 +104,52 @@ function trim(mesh: Source, elf: boolean, hunter: boolean) {
   return geo;
 }
 
+/** binds a source skin to the live skeleton: each limb turned and stretched along its bone, its cross section
+ *  kept at `width` (the artist's weights and the mocap bones both stay as they are) */
+function bindSkeleton(mesh:Source, bones:Rig, P:(n:string)=>T.Vector3, width:number, hunter:boolean) {
+  const sourceBones=mesh.skeleton.bones;
+  const names=sourceBones.map(b=>jointName(b.name));
+  const targets=names.map(n=>bones[n] as T.Bone);
+  const bind=sourceBones.map((bone,i)=>{
+    const name=names[i], start=bone.getWorldPosition(new V());
+    const dest=P(name);
+    const side=/^(Left|Right)/.exec(name)?.[0]??'';
+    const part=name.slice(side.length), end=chain[part];
+    const scale = new V(width,width,width), q=new T.Quaternion();
+    if(end){
+      const next=names.indexOf(side+end);
+      const axis=sourceBones[next].getWorldPosition(new V()).sub(start);
+      const dir=P(side+end).sub(dest);
+      const ratio=dir.length()/axis.length();
+      q.setFromUnitVectors(axis.normalize(),dir.normalize());
+      // Stretch along the limb, leaving the cross section of the armour intact.
+      const a=axis.x,b=axis.y,c=axis.z,d=ratio-width;
+      const stretch=new M().set(width+d*a*a,d*a*b,d*a*c,0,d*b*a,width+d*b*b,d*b*c,0,
+        d*c*a,d*c*b,width+d*c*c,0,0,0,0,1);
+      return targets[i].matrixWorld.clone().invert()
+        .multiply(new M().compose(dest,q,new V(1,1,1))).multiply(stretch)
+        .multiply(new M().makeTranslation(-start.x,-start.y,-start.z)).multiply(mesh.matrixWorld);
+    }
+    if(!side){
+      start.set(0,hunter?1.008:.95,0);
+      dest.copy(P('Hips'));
+      dest.z=P('Spine1').z;
+      scale.y=(P('Neck').y-dest.y)/(hunter?.448:.6);
+      if(name==='Head'||name==='Neck'){
+        start.y=hunter?1.456:1.55;
+        dest.copy(P('Neck'));
+        scale.setScalar(hunter?1:.94);
+      }
+    }else if(part==='Foot'||part==='ToeBase'){
+      scale.set(width,1.12,1.02);
+    }
+    return targets[i].matrixWorld.clone().invert()
+      .multiply(new M().compose(dest,q,scale)).multiply(new M().makeTranslation(-start.x,-start.y,-start.z))
+      .multiply(mesh.matrixWorld);
+  });
+  return new T.Skeleton(targets,bind);
+}
+
 export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T.Vector3) {
   const elf=id==='lumen', hunter=id==='jinwoo';
   const source=hunter?hunterModel:plateModel;
@@ -114,50 +160,7 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
   source.updateMatrixWorld(true);
   const tails: T.BufferGeometry[]=[];
   const bindings=new Map<T.Skeleton,T.Skeleton>();
-  function retarget(mesh:Source) {
-    const sourceBones=mesh.skeleton.bones;
-    const names=sourceBones.map(b=>jointName(b.name));
-    const targets=names.map(n=>bones[n] as T.Bone);
-    const bind=sourceBones.map((bone,i)=>{
-      const name=names[i], start=bone.getWorldPosition(new V());
-      const dest=P(name);
-      const side=/^(Left|Right)/.exec(name)?.[0]??'';
-      const part=name.slice(side.length), end=chain[part];
-      let width=elf?.84:hunter?1.04:1;
-      const scale = new V(width,width,width), q=new T.Quaternion();
-      if(end){
-        const next=names.indexOf(side+end);
-        const axis=sourceBones[next].getWorldPosition(new V()).sub(start);
-        const dir=P(side+end).sub(dest);
-        const ratio=dir.length()/axis.length();
-        q.setFromUnitVectors(axis.normalize(),dir.normalize());
-        // Stretch along the limb, leaving the cross section of the armour intact.
-        const a=axis.x,b=axis.y,c=axis.z,d=ratio-width;
-        const stretch=new M().set(width+d*a*a,d*a*b,d*a*c,0,d*b*a,width+d*b*b,d*b*c,0,
-          d*c*a,d*c*b,width+d*c*c,0,0,0,0,1);
-        return targets[i].matrixWorld.clone().invert()
-          .multiply(new M().compose(dest,q,new V(1,1,1))).multiply(stretch)
-          .multiply(new M().makeTranslation(-start.x,-start.y,-start.z)).multiply(mesh.matrixWorld);
-      }
-      if(!side){
-        start.set(0,hunter?1.008:.95,0);
-        dest.copy(P('Hips'));
-        dest.z=P('Spine1').z;
-        scale.y=(P('Neck').y-dest.y)/(hunter?.448:.6);
-        if(name==='Head'||name==='Neck'){
-          start.y=hunter?1.456:1.55;
-          dest.copy(P('Neck'));
-          scale.setScalar(hunter?1:.94);
-        }
-      }else if(part==='Foot'||part==='ToeBase'){
-        scale.set(width,1.12,1.02);
-      }
-      return targets[i].matrixWorld.clone().invert()
-        .multiply(new M().compose(dest,q,scale)).multiply(new M().makeTranslation(-start.x,-start.y,-start.z))
-        .multiply(mesh.matrixWorld);
-    });
-    return new T.Skeleton(targets,bind);
-  }
+  const retarget=(mesh:Source)=>bindSkeleton(mesh,bones,P,elf?.84:hunter?1.04:1,hunter);
   source.traverse(node=>{
     const mesh=node as Source;
     if(!mesh.isSkinnedMesh || (hunter && !/^(Body_|Split_coat)/.test(node.name))) return;
@@ -226,4 +229,141 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
     });
   }
   return {group,flutter};
+}
+
+// ---------------------------------------------------------------------------- the titans' plate
+// The colossal bosses wear the same artist-made plate as Igris, bound to their own mocap skeleton with the
+// same retarget, but forged in their palette: a near-black base, worn bright only on the raised edges,
+// mail and straps in their leather, and veins of their light running through the steel. A `lumen` titan
+// (the violet monarch) also burns through the chest, the belly, the biceps and the thighs as muscle of light.
+
+export interface TitanDye {
+  /** the plate */ armor: number;
+  /** what shows on the worn raised edges */ edge: number;
+  /** mail, straps and recesses */ dark: number;
+  /** the veins of light (the boss's own colour) */ glow: number;
+  /** muscle of light showing through the chest, belly, biceps and thighs */ lumen?: boolean;
+  /** cross section of the plate (1 = Igris) */ width?: number;
+}
+
+/** the helmet (the titan's carved head and crown take its place) and the gauntlets (its claws show) */
+function trimTitan(mesh: Source) {
+  const g = mesh.geometry, p = g.attributes.position, pt = new V();
+  const omit = new Uint8Array(p.count), keep: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    pt.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+    const x = Math.abs(pt.x), y = pt.y;
+    if ((y > 1.53 && x < .2) || (x > .44 && x * .62 - y * .76 > -.493)) omit[i] = 1;
+  }
+  for (let i = 0; i < (g.index?.count ?? p.count); i += 3) {
+    const a = g.index?.getX(i) ?? i, b = g.index?.getX(i + 1) ?? i + 1, c = g.index?.getX(i + 2) ?? i + 2;
+    if (!(omit[a] && omit[b] && omit[c])) keep.push(a, b, c);
+  }
+  const geo = g.clone();
+  geo.setIndex(keep);
+  return geo;
+}
+
+const TITAN_NOISE = /* glsl */`
+float tHash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float tNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(tHash(i), tHash(i + vec3(1, 0, 0)), f.x), mix(tHash(i + vec3(0, 1, 0)), tHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(tHash(i + vec3(0, 0, 1)), tHash(i + vec3(1, 0, 1)), f.x), mix(tHash(i + vec3(0, 1, 1)), tHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float tFbm(vec3 p) { return (tNoise(p) * .5 + tNoise(p * 2.07 + 5.3) * .25 + tNoise(p * 4.13 + 1.9) * .125) / .875; }
+float titanVein, titanFlesh;
+`;
+
+function paintTitan(m: T.MeshStandardMaterial, d: TitanDye, pulse: { value: number }) {
+  m.userData.titanSurface = true;
+  m.metalness = .8;
+  m.roughness = .86;
+  const glow = new T.Color(d.glow);
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, {
+      uGrain: { value: metal }, uWear: { value: wear }, uPits: { value: pits }, uPulse: pulse,
+      uArmor: { value: new T.Color(d.armor) }, uEdge: { value: new T.Color(d.edge) }, uDark: { value: new T.Color(d.dark) },
+      uVein: { value: glow.clone().multiplyScalar(1.7) },
+      uFlesh: { value: glow.clone().lerp(new T.Color(0xffc4f4), .35).multiplyScalar(1.35) }
+    });
+    sh.vertexShader = 'varying vec3 vSteel;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSteel = position;');
+    sh.fragmentShader = (d.lumen ? '#define TITAN_LUMEN\n' : '')
+      + 'uniform sampler2D uGrain, uWear, uPits; uniform vec3 uArmor, uEdge, uDark, uVein, uFlesh; uniform float uPulse; varying vec3 vSteel;\n'
+      + TITAN_NOISE + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+      #include <map_fragment>
+      float l = dot(diffuseColor.rgb, vec3(.299, .587, .114));
+      float edge = smoothstep(.1, .5, l);
+      vec2 grainUV = vSteel.xy * 2.6 + vSteel.z * .38;
+      float scuff = texture2D(uWear, grainUV).r, pits = texture2D(uPits, grainUV).r;
+      float mail = (1. - smoothstep(.77, .82, vSteel.y)) * smoothstep(.63, .71, vSteel.y);
+      // forged dark, rubbed back to the edge colour where the artist's albedo is bright (the raised rims)
+      vec3 pigment = mix(uArmor, uEdge, edge * (.25 + .75 * scuff));
+      pigment = mix(pigment, uDark, mail * .8);
+      // veins of light: ridges of a slow noise, broken into islands, kept off the bright rims, scorched round
+      // (fbm sits close to .5: only a thin band either side of it is a vein, or the light floods the plate)
+      float r1 = abs(tFbm(vSteel * 6. + 11.) - .5), r2 = abs(tFbm(vSteel * 15. + 3.) - .5);
+      float isl = smoothstep(.42, .7, tNoise(vSteel * 4.5 + 5.));
+      titanVein = ((1. - smoothstep(.002, .007, r1)) + .45 * (1. - smoothstep(.0015, .005, r2))) * isl * (1. - .8 * edge);
+      pigment *= 1. - .5 * (1. - smoothstep(.0, .03, r1)) * isl;
+      titanFlesh = 0.;
+      #ifdef TITAN_LUMEN
+      {
+        // the monarch's muscle of light, drawn in the bind pose: pectorals and a ridged belly, biceps, thighs
+        float ax = abs(vSteel.x), y = vSteel.y, z = vSteel.z;
+        float torso = (1. - smoothstep(.15, .2, ax)) * smoothstep(1.0, 1.06, y) * (1. - smoothstep(1.4, 1.46, y)) * smoothstep(.0, .06, z);
+        float thigh = smoothstep(.05, .08, ax) * (1. - smoothstep(.17, .21, ax)) * smoothstep(.52, .58, y) * (1. - smoothstep(.84, .88, y)) * smoothstep(.02, .07, z);
+        float bicep = smoothstep(.22, .26, ax) * (1. - smoothstep(.38, .42, ax)) * smoothstep(.01, .05, z) * smoothstep(1.36, 1.4, y);
+        // distance to the nearest groove between the muscles: pectoral arcs, the linea alba, the rows of the belly,
+        // the split of the thigh; each muscle is lit full in its middle and shades into a dark violet groove
+        float dPec = abs(y - (1.3 - ax * .45));
+        float dAlba = y < 1.3 ? ax : 1.;
+        float dRow = y < 1.25 && ax < .11 ? abs(fract((y - 1.0) / .065) - .5) * .065 : 1.;
+        float dQuad = abs(ax - .12 - (y - .7) * .15);
+        float d = min(torso > .01 ? min(dPec, min(dAlba, dRow)) : 1., thigh > .01 ? dQuad : 1.);
+        float bulge = smoothstep(.0, .034, d);
+        float flesh = max(torso, max(thigh, bicep));
+        titanFlesh = flesh * (.12 + .88 * pow(bulge, 1.4)) * (.8 + .35 * tFbm(vSteel * 13.));
+        pigment = mix(pigment, uDark * .4, flesh);
+        titanVein *= 1. - flesh;
+      }
+      #endif
+      diffuseColor.rgb = (pigment * pow(l, .55) * 1.5 + diffuseColor.rgb * .03) * pits;
+    `).replace('#include <normal_fragment_maps>', `
+      #include <normal_fragment_maps>
+      normal = normalize(normal + (texture2D(uGrain, grainUV).rgb - .5) * .09);
+    `).replace('#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor + .12 * (scuff - .5) + .3 * mail, .22, .95);
+    `).replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      // the flesh runs from deep violet in its grooves to pale lilac-pink on the swell of each muscle
+      totalEmissiveRadiance += (uVein * titanVein + mix(uVein * .35, uFlesh, smoothstep(.25, .9, titanFlesh)) * titanFlesh) * uPulse;
+    `);
+  };
+  m.customProgramCacheKey = () => d.lumen ? 'titan-plate-lumen' : 'titan-plate';
+}
+
+let titanGeometry: T.BufferGeometry | null = null;
+/** the plate of a colossal boss on its own skeleton; `pulse` is how hard its light burns (1 = at rest) */
+export function titanSkin(bones: Rig, P: (n: string) => T.Vector3, dye: TitanDye) {
+  const source = plateModel;
+  if (!source) return null;
+  source.updateMatrixWorld(true);
+  let found: Source | null = null;
+  source.traverse(node => { if (!found && (node as Source).isSkinnedMesh) found = node as Source; });
+  if (!found) return null;
+  const mesh: Source = found;
+  titanGeometry ??= trimTitan(mesh);
+  const pulse = { value: 1 }, material = mesh.material.clone();
+  paintTitan(material, dye, pulse);
+  const part = new T.SkinnedMesh(titanGeometry, material);
+  part.bind(bindSkeleton(mesh, bones, P, dye.width ?? 1.1, false), new M());
+  part.frustumCulled = false;
+  part.castShadow = part.receiveShadow = true;
+  part.name = 'titan-plate';
+  const group = new T.Group();
+  group.userData.part = 'titan-plate';
+  group.add(part);
+  return { group, material, pulse };
 }

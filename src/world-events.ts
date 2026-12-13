@@ -25,7 +25,7 @@ import { player, state } from './state';
 import { rnd } from './utils';
 import type { Camp, Enemy, EnemyKind } from './types';
 
-export type WorldEventId = 'eclipse' | 'tempestad' | 'forja' | 'invierno' | 'pantano' | 'guerra' | 'vacio';
+export type WorldEventId = 'eclipse' | 'tempestad' | 'forja' | 'invierno' | 'pantano' | 'guerra' | 'vacio' | 'abismo';
 
 export interface WorldEventDef {
   id: WorldEventId;
@@ -166,6 +166,24 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     color: 0x00f5ff,
     colorHex: '#00f5ff',
     rewardPoints: 5000,
+    rewardJade: 3,
+    storm: true
+  },
+  {
+    id: 'abismo',
+    name: 'Llama del Abismo Violeta',
+    boss: 'monarcaAbismo',
+    bossTitle: 'Azrakh, Monarca de la Llama Violeta',
+    escort: ['sombra', 'espectro', 'guadanero', 'oni'],
+    phase2Wave: ['sombra', 'espectro', 'guadanero', 'duelista', 'acechador'],
+    phase3Wave: ['sombra', 'sombra', 'espectro', 'guadanero', 'duelista', 'coloso', 'acechador'],
+    kanji: '魔',
+    subtitle: 'El cielo arde en violeta · el monarca de cuernos negros alza su hacha',
+    phase2Sub: 'Su melena de fuego violeta despierta a la guardia de sombras',
+    phase3Sub: 'Llama del abismo · el monarca arde por completo',
+    color: 0xb45cff,
+    colorHex: '#c78bff',
+    rewardPoints: 4700,
     rewardJade: 3,
     storm: true
   }

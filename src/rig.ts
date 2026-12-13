@@ -9,7 +9,8 @@ import {
 import { key, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
-import { bossKit, oniCostume, oniEye, oniMask, oniYumi, type OniLook } from './oni-costume';
+import { bossKit, oniCostume, oniEye, oniMask, oniYumi, titanPlated, type OniLook } from './oni-costume';
+import { titanSkin } from './hero-skin';
 import { bossPalette } from './boss-art';
 import { BladeTrail, wakeHalos } from './boss-fx';
 import { paintBody, mangaFinish, monTex, tabardTex, waveTex } from './manga-art';
@@ -1565,7 +1566,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   const pal = bossPalette(look), kit = bossKit(look);
   const lift = (c: number, to: number, k: number) => new THREE.Color(c).lerp(new THREE.Color(to), k).getHex();
   paintBody(rig.skinned.material, pal
-    ? { kind: 'oni', skin: pal.skin, hakama: lift(pal.cloth, pal.edge, 0.14), trim: pal.metal, under: lift(pal.leather, pal.edge, 0.25), wrap: pal.leather, glow: look.eye ?? 0xff5020 }
+    ? { kind: 'oni', skin: pal.skin, hakama: lift(pal.cloth, pal.edge, 0.14), trim: pal.metal, under: lift(pal.leather, pal.edge, 0.25), wrap: pal.leather, glow: look.eye ?? 0xff5020, plate: titanPlated(look) }
     : look.neonTrim !== undefined
     ? { kind: 'oni', skin: 0x0a0d14, hakama: 0x05060a, trim: look.neonTrim, under: 0x0e131e, wrap: 0x06080e }
     : { kind: 'oni', skin: skinC.getHex(), hakama: legC.getHex(), trim: 0xc09a50, under: 0xd99a2b, wrap: 0x2c2422 });
@@ -1573,7 +1574,8 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   const { head: mask, chest, belt, backDrums, backCape } = oniCostume(look);
   const headSize = top.y - head.y;
   // the costume head (mask and helmet) is sized to the skull, not to the whole head bone span
-  mask.scale.setScalar(headSize / 0.215 * 0.86);
+  // the titans in plate carry a head in proportion to their armoured shoulders (as Igris does), not an oversized mask
+  mask.scale.setScalar(headSize / 0.215 * 0.86 * (titanPlated(look) ? 0.8 : 1));
   mask.position.set(head.x, head.y + headSize * 0.4, head.z + 0.01);
   attach('Head', mask);
 
@@ -1662,9 +1664,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   // a particle flame licking along the weapon of major & colossal bosses (blazes on windup & strike)
   let weaponFlame: WeaponFlame | null = null, bladeTrail: BladeTrail | null = null;
   /** edge: the cutting edge (weapon space) the colossal boss's trail is swept from, when it is not the burning length */
-  const makeWeaponGlow = (parent: THREE.Object3D, len: number, y: number, z: number, rotX = 0, radius = 0, edge?: [THREE.Vector3, THREE.Vector3]) => {
+  const makeWeaponGlow = (parent: THREE.Object3D, len: number, y: number, z: number, rotX = 0, radius = 0, edge?: [THREE.Vector3, THREE.Vector3], x = 0) => {
     if (!look.big && !look.colossal) return;
-    const dir = new V(0, Math.cos(rotX), Math.sin(rotX)).multiplyScalar(len / 2), mid = new V(0, y, z);
+    const dir = new V(0, Math.cos(rotX), Math.sin(rotX)).multiplyScalar(len / 2), mid = new V(x, y, z);
     // the bosses smoulder with fewer, finer tongues: the trail carries the blow, the fire only the threat
     weaponFlame = new WeaponFlame(parent, mid.clone().sub(dir), mid.clone().add(dir), look.eye ?? 0xffb84d,
       420, look.colossal ? 560 : 650, radius);
@@ -1770,6 +1772,46 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
     staff.position.copy(rHand);
     gripRight(staff, new V(0, 0, 0.4), new V(0, 0, 1));
+  } else if (look.weapon === 'scythe' && kit && look.crown === 'monarch') {
+    // the monarch's great axe: a long black haft bound in leather and ringed with light, a forged socket with a
+    // crown spike, and a huge crescent head of violet fire set in a black iron langet
+    const axe = new THREE.Group(), fireLight = oniEye(0xe2a4ff), fireDeep = oniEye(0x9b4dff);
+    mesh(new THREE.CylinderGeometry(0.026, 0.032, 2.0, 10), kit.armor, axe, 0, 0.36, 0);
+    for (const y of [-0.08, 0.5]) mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.18, 10), kit.leather, axe, 0, y, 0);
+    for (const y of [0.18, 0.78, 0.98]) mesh(new THREE.TorusGeometry(0.031, 0.006, 5, 14), mEye, axe, 0, y, 0).rotation.x = Math.PI / 2;
+    mesh(new THREE.ConeGeometry(0.034, 0.16, 6), kit.metal, axe, 0, -0.72, 0).rotation.x = Math.PI;
+    mesh(new THREE.CylinderGeometry(0.046, 0.04, 0.36, 8), kit.metal, axe, 0, 1.22, 0);
+    mesh(new THREE.ConeGeometry(0.032, 0.24, 6), kit.metal, axe, 0, 1.52, 0);
+    const head = grp(axe, 0, 1.22, 0);
+    const blade = new THREE.Shape();
+    blade.moveTo(0.03, 0.1);
+    blade.quadraticCurveTo(0.17, 0.15, 0.31, 0.34);
+    blade.quadraticCurveTo(0.53, 0.1, 0.48, -0.14);
+    blade.quadraticCurveTo(0.45, -0.3, 0.29, -0.4);
+    blade.quadraticCurveTo(0.17, -0.18, 0.03, -0.1);
+    blade.closePath();
+    const ext = (sh: THREE.Shape, d: number) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.006, bevelSegments: 1, curveSegments: 14 });
+    mesh(ext(blade, 0.02), fireLight, head, 0, 0, -0.01);
+    // the deep violet heart of the blade and its dark cracks, proud of both faces
+    const heart = new THREE.Shape();
+    heart.moveTo(0.06, 0.06); heart.quadraticCurveTo(0.17, 0.1, 0.25, 0.2); heart.quadraticCurveTo(0.36, 0.02, 0.33, -0.12);
+    heart.quadraticCurveTo(0.3, -0.24, 0.23, -0.27); heart.quadraticCurveTo(0.15, -0.12, 0.06, -0.06); heart.closePath();
+    for (const z of [-0.018, 0.016]) mesh(new THREE.ShapeGeometry(heart, 12), fireDeep, head, 0, 0, z).rotation.y = z < 0 ? Math.PI : 0;
+    for (const [x, y, a, l] of [[0.2, 0.05, 0.5, 0.12], [0.27, -0.1, -0.4, 0.1], [0.16, -0.08, 0.9, 0.07]]) {
+      for (const z of [-0.02, 0.018]) mesh(new THREE.BoxGeometry(l, 0.006, 0.003), kit.armor, head, x, y, z).rotation.z = a;
+    }
+    const langet = new THREE.Shape();
+    langet.moveTo(0.02, 0.13); langet.lineTo(0.13, 0.08); langet.lineTo(0.15, -0.09); langet.lineTo(0.02, -0.14); langet.closePath();
+    mesh(ext(langet, 0.034), kit.metal, head, 0, 0, -0.017);
+    // the back spike, a hooked fang of black iron
+    const fang = new THREE.Shape();
+    fang.moveTo(-0.02, 0.06); fang.quadraticCurveTo(-0.14, 0.04, -0.22, -0.08); fang.quadraticCurveTo(-0.12, -0.02, -0.02, -0.06); fang.closePath();
+    mesh(ext(fang, 0.024), kit.armor, head, 0, 0, -0.012);
+    axe.scale.set(1.14, 1.12, 1.14);
+    makeWeaponGlow(axe, 0.62, 1.2, 0, 0, 0.05, [new V(0.3, 1.56, 0), new V(0.3, 0.82, 0)], 0.36);
+    axe.position.copy(rHand);
+    axe.rotation.x = Math.PI / 2;
+    gripRight(axe, new V(0, 0.42, 0), new V(0, 1, 0));
   } else if (look.weapon === 'scythe') {
     const scythe = kit ? new THREE.Group() : oniScythe();
     if (kit) {
@@ -1903,6 +1945,35 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
     part.material = material;
   });
+  // the colossal bosses wear the plate the heroes wear (hero-skin.ts): bound to this skeleton, forged in their
+  // palette and veined with their light, which burns brighter with each phase and on every blow
+  let plate: ReturnType<typeof titanSkin> = null;
+  if (pal && titanPlated(look)) {
+    root.updateMatrixWorld(true);
+    plate = titanSkin(B, P, {
+      armor: pal.armor, edge: lift(pal.metal, pal.edge, 0.35), dark: pal.leather, glow: look.eye ?? 0xff5020,
+      lumen: look.crown === 'monarch', width: look.crown === 'monarch' ? 1.17 : 1.1
+    });
+    if (plate) {
+      root.add(plate.group);
+      originalGlow.set(plate.material, plate.material.emissive.clone());
+    }
+  }
+  // the monarch: its mane burns (live tongues over the carved fire) and black blades jut from its forearms
+  let maneFlame: WeaponFlame | null = null;
+  if (kit && look.crown === 'monarch') {
+    maneFlame = new WeaponFlame(mask, new V(0, 0.2, -0.09), new V(0.05, 0.78, -0.28), look.eye ?? 0xd9a6ff, 700, 600, 0.13);
+    for (const pre of ['Left', 'Right'] as const) {
+      const fore = P(`${pre}ForeArm`), hand = P(`${pre}Hand`), s = Math.sign(fore.x) || 1, blades = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const at = fore.clone().lerp(hand, 0.2 + i * 0.25);
+        const c = mesh(new THREE.ConeGeometry(0.022 - i * 0.003, 0.17 - i * 0.03, 5), kit.armor, blades, at.x, at.y + 0.05, at.z - 0.03);
+        c.rotation.set(-0.5, 0, s * 1.15);   // swept back along the arm, towards the elbow
+      }
+      root.add(blades); blades.updateMatrixWorld(true);
+      attach(`${pre}ForeArm`, blades);
+    }
+  }
   mangaFinish(root);
   const pole = new V(), bq = new Q(), tgt = new V(), axisX = new V(), axisY = new V(), axisZ = new V();
   let windW = 0, strikeW = 0, dazeW = 0, lookSm = 0, spinAng = 0, animT = Math.random() * 10;
@@ -2236,6 +2307,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     root.updateMatrixWorld(true);
     simulateCape(dt, moveAmt);
 
+    // the titan's plate: its veins smoulder at rest, swell with each phase and flare on the wind-up and the blow
+    if (plate) plate.pulse.value = (dazed ? 0.45 : 1) * (0.8 + 0.22 * (phase - 1) + 0.5 * windW + 0.7 * strikeW) * (1 + 0.07 * Math.sin(animT * 2.3));
+    if (maneFlame) maneFlame.update(dt, dazed ? 0.25 : Math.min(1, 0.5 + 0.12 * phase + 0.4 * windW + 0.3 * strikeW));
     // 6. Boss glowing weapon trail / charge flare
     if (weaponFlame) {
       const basePhaseGlow = look.colossal && phase >= 2 ? 0.22 * (phase - 1) : 0.1;   // a low smoulder between blows

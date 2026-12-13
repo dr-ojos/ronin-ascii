@@ -44,6 +44,7 @@ const REINFORCE: Partial<Record<EnemyKind, EnemyKind[]>> = {
   gashadokuro: ['espectro', 'sombra', 'duelista'], susanooTempestad: ['hechicero', 'guadanero', 'tambor'],
   tsukuyomiHielo: ['espectro', 'hechicero', 'arquero'], orochiVeneno: ['acechador', 'guadanero', 'arana'],
   bishamontenOro: ['escudero', 'duelista', 'ashigaru'], kuroganeVacio: ['sombra', 'espectro', 'duelista', 'coloso'],
+  monarcaAbismo: ['sombra', 'guadanero', 'espectro', 'coloso'],
   amaterasuCeniza: ['coloso', 'piromante', 'bruto']
 };
 

@@ -202,6 +202,13 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                    robe: 0x05060a, maskC: 0x0b0e14,
                    moves: ['bladeRush', 'eclipseSlash', 'storm', 'crescent'],
                    boss: { aura: 0x00f5ff, enraged: ['cataclysm', 'bladeRush', 'eclipseSlash', 'whirlwind', 'storm'], phase3: ['cataclysm', 'eclipseSlash', 'bladeRush', 'whirlwind', 'storm', 'crescent'] } },
+  // --- the violet monarch: black plate veined with violet light, muscle of light through the chest, a mane of violet
+  // fire between crescent horns and a great crescent axe; hooks you in, cuts in arcs and splits the ground ---
+  monarcaAbismo: { name: 'Azrakh, Monarca de la Llama Violeta', scale: 2.64, hp: 78, speed: [3.4, 3.7], dmg: 44, reach: 4.9, windup: 0.72, heavy: true, points: 4700, glyph: '魔',
+                   look: { tint: 0x0a0710, mask: 0x100b17, eye: 0xd9a6ff, weapon: 'scythe', plated: true, spikes: true, colossal: true, crown: 'monarch' },
+                   robe: 0x0b0810, maskC: 0x100b17,
+                   moves: ['hook', 'eclipseSlash', 'bladeRush', 'quake'],
+                   boss: { aura: 0xb45cff, enraged: ['cataclysm', 'eclipseSlash', 'hook', 'whirlwind', 'shadowCut'], phase3: ['cataclysm', 'eclipseSlash', 'bladeRush', 'whirlwind', 'quake', 'shadowCut'] } },
   // --- final dungeon boss of La Fortaleza Abismal (dungeon.ts) ---
   senorCripta: { name: 'Shōgun de la Cripta', scale: 1.92, hp: 46, speed: [3.3, 3.6], dmg: 31, reach: 4.0, windup: 0.68, heavy: true, points: 2200, glyph: '♛',
                  look: { tint: 0x161224, mask: 0x9b3dff, eye: 0x62f2ff, weapon: 'sword', crest: 'horns', plated: true, spikes: true, thirdEye: true, cape: true },
