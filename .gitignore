@@ -7,3 +7,7 @@ dist/
 
 # paquetes completos de Quaternius UAL (CC0); se recortan con tools/trim-anim-glb.mjs
 tools/ual-source/*_Standard.glb
+
+# capturas en bruto del banco de arte (se regeneran con tools/capture-suite.sh; las hojas de comparativas/ sí se guardan)
+docs/arte/capturas/antes/*.png
+docs/arte/capturas/despues/*.png
