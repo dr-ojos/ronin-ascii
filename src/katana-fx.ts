@@ -1,4 +1,5 @@
 // Katana effects: blade light, sparks shed by the edge, and the vapour trail of each cut.
+import { LEGEND_PROFILE } from './legendary-art';
 import { LOOK_PROFILE } from './blade-looks';
 import { MANGA_PROFILE } from './manga-swords';
 import { JIN_BLADE_PROFILE } from './jin-blades';
@@ -255,6 +256,10 @@ const C1 = new THREE.Color(), C2 = new THREE.Color(), CG = new THREE.Color();
 let fxWeapon: Weapon | undefined;
 /** resolved blade metrics for the currently displayed weapon (handles manga models, looks & forms) */
 function bladeMetrics(w: Weapon) {
+  if (w.legend) {
+    const profile = LEGEND_PROFILE[w.legend];
+    return { base: profile.base, scale: 1, profile };
+  }
   if (w.mangaModel) {
     return { base: BLADE_PROFILE.base, scale: w.width ?? 1, profile: MANGA_PROFILE[w.mangaModel] };
   }
@@ -270,10 +275,10 @@ function setWeaponFx(w: Weapon) {
   const len = tipZ(w) - base, r = 0.027 * w.fx.halo;
   // the halo is a straight sleeve laid along the chord from the blade's root to its point;
   // broad-bellied twin blades, heavy cleavers and manga broadswords get a wider sleeve
-  const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel || w.jinBlade)
+  const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel || w.jinBlade || w.legend)
     ? scale * bladeSection(profile, 0.6).width / BLADE_PROFILE.width
     : scale;
-  const haloTight = w.id === 'verdugo-luna' ? 0.52 : 1;
+  const haloTight = w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
   const rise = bladeRise(w, 1);
   for (const glow of [halo, offhandHalo]) {
     const outer = glow.getObjectByName('outer')!, inner = glow.getObjectByName('inner')!;
@@ -289,6 +294,11 @@ function setWeaponFx(w: Weapon) {
   for (const fl of [bladeFlames, offhandFlames]) {
     fl.scale.set(flameW, flameW, flameLen);
     fl.position.set(0, 0.004 * width + rise / 2, base + flameLen * 0.46);
+    // Keep the furnace vents readable. Flames lick just over the spine.
+    if (w.legend === 'forge') {
+      fl.scale.set(.11, .17, len);
+      fl.position.y = .118;
+    }
     fl.rotation.x = -Math.atan2(rise, len);
   }
   bladeSheen.uBladeLightning.value = w.id === 'verdugo-luna' ? 1 : 0;
@@ -453,7 +463,7 @@ offhandSparks.onBeforeRender = edgeSparks.onBeforeRender;
 sam.offhand.add(markCombatFx(offhandSparks));
 function cuttingEdge(w: Weapon, t: number) {
   const { scale, profile } = bladeMetrics(w);
-  if (w.form === 'spear') return -BLADE_PROFILE.width * 0.52 * Math.pow(Math.sin(Math.PI * t), 0.72) * scale;
+  if (w.form === 'spear' && !w.legend) return -BLADE_PROFILE.width * 0.52 * Math.pow(Math.sin(Math.PI * t), 0.72) * scale;
   const { center, width } = bladeSection(profile, t);
   return (center - width * 0.5) * scale;
 }
@@ -918,6 +928,15 @@ export function updateSparks(dt: number, emit: boolean) {
   emit &&= !staged;
   const w = displayedWeapon(), grav = w.fx.gravity, dual = w.form === 'dual';
   const changed = w !== fxWeapon;
+  if (w.legend) {
+    const angle = state.time * (w.legend === 'winter' ? 0.55 : 1.15);
+    const seal = sam.katana.getObjectByName('seal');
+    if (seal) seal.rotation.x = angle;
+    if (dual) {
+      const twin = sam.offhand.getObjectByName('seal');
+      if (twin) twin.rotation.x = -angle;
+    }
+  }
   if (changed) setWeaponFx(w);
   sparkPts.visible = !displaying;
   trailK = w.fx.trail;
@@ -1061,6 +1080,7 @@ export function updateSparks(dt: number, emit: boolean) {
   if (hasFlames) {
     flameUniforms.uTime.value = state.time;
     flameUniforms.uIntensity.value = (displaying ? 1.15 : 0.82 + 0.25 * calm + hk * 0.85) * (0.94 + Math.random() * 0.12);
+    if (w.legend === 'forge') flameUniforms.uIntensity.value *= .48;
   }
   updateEdgeSparks(w, hk, displaying);
   // each blade's own flourish

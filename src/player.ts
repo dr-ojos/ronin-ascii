@@ -30,7 +30,7 @@ import { spawnJinCircularTrail, spawnJinComboCut } from './vfx-art';
 import { spray } from './particles';
 import { kuroOpeningCombat } from './kuro-castle';
 import { stepTravel } from './attack-timing';
-import type { AttackKind } from './types';
+import type { AttackKind, Enemy } from './types';
 import { moves, type Move, type Strike } from './combat-moves';
 
 const JUMP_VEL = 9.4;
@@ -277,6 +277,20 @@ function quake(at: THREE.Vector3, compactEffects: boolean) {
   sfx.taiko(0.8);
 }
 
+function legendBonus(w: Weapon, en: Enemy, distance: number, strike: Strike) {
+  switch (w.legend) {
+    case 'eclipse': return player.hp <= player.maxHp / 2 ? 1.35 : 1;
+    case 'storm': return distance > 3 ? 1.3 : 1;
+    case 'forge': return strike.quake ? 1.25 : 1;
+    case 'winter': return en.state === 'recover' ? 1.3 : 1;
+    case 'serpent': return en.hp <= en.maxHp / 3 ? 1.4 : 1;
+    case 'war': return KINDS[en.kind].boss ? 1.25 : 1;
+    case 'lotus': return en.hp >= en.maxHp ? 1.5 : 1;
+    case 'crane': return player.hp >= player.maxHp ? 1.2 : 1;
+    default: return 1;
+  }
+}
+
 function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, powerMultiplier: number) {
   if (depth > 0.1) ripple(player.pos.x + Math.sin(player.face) * 1.2, player.pos.z + Math.cos(player.face) * 1.2, heavy ? 1.3 : 0.9);
   const heading = player.face + (strike.offset ?? 0);
@@ -293,12 +307,13 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     const attack = en.attack;
     const parrying = en.state === 'windup' && attack?.move.shape === 'arc' && attack.move.parry
       && Math.abs(angDiff(incoming, attack.yaw)) < attack.move.angle;
-    const blocked = (guarding || parrying) && !heavy;
+    const blocked = (guarding || parrying) && !heavy && w.legend !== 'void';
+    const bonus = w.legend && !blocked ? legendBonus(w, en, d, strike) : 1;
     hits++; hitPan += panOf(en.g.position.x, en.g.position.z);
     // a critical blow (progression.ts): more damage, a golden spray and a harder stop
     const crit = !blocked && rollCrit();
     if (crit) crits++;
-    const dealt = strike.power * powerMultiplier * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
+    const dealt = strike.power * powerMultiplier * bonus * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
     en.hp -= dealt;
     if (!blocked) { onPlayerHit(en); bossHit(en, dealt, heavy); kiFromHit(crit); }
     en.flash = blocked ? 0.35 : 1;
@@ -324,6 +339,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     contact.y += Math.min(1.25 * en.scale, 1.65);
     const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8 : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
     impactStroke(contact, heading, slope, w.fx.glow, (heavy ? 1.24 : 1) * (kuroOpeningCombat() ? 0.78 : 1), !!blocked, crit);
+    if (bonus > 1 || (w.legend === 'void' && !heavy && (guarding || parrying))) burst(contact, w.glow, 9, 2.8, 0.09);
     if (crit) impactRing(en.g.position, 0xffc23a, 2.2);
     sparkBurst(contact, crit ? 14 : heavy ? 9 : 5, heavy ? 5.5 : 4.5);
   }

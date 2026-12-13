@@ -17,6 +17,7 @@ export interface Vault {
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
   weapon?: string; armor?: string; technique?: TechniqueId; technique2?: TechniqueId;
   weaponLevels?: Record<string, number>; weaponXp?: Record<string, number>;
+  legendWins?: Record<string, number>;
   jade?: number; mon?: number;
 }
 export const VAULT_PREFIX = 'ronin-ascii.items.';
@@ -44,6 +45,7 @@ export function parseVault(raw: string | null): Vault {
       companion2: str(v.companion2) as CompanionId | undefined,
       weapon: str(v.weapon), armor: str(v.armor), technique: str(v.technique) as TechniqueId | undefined,
       technique2: str(v.technique2) as TechniqueId | undefined,
+      legendWins: numMap(v.legendWins),
       weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp),
       jade: typeof v.jade === 'number' && Number.isFinite(v.jade) && v.jade >= 0 ? Math.floor(v.jade) : undefined,
       mon: typeof v.mon === 'number' && Number.isFinite(v.mon) && v.mon >= 0 ? Math.floor(v.mon) : undefined
@@ -74,7 +76,11 @@ function mergeWeaponProgress(
 }
 /** two vaults into one: every item of either, the gear worn from `b` */
 export function mergeVaults(a: Vault, b: Vault): Vault {
+  // The same win can appear in both saves. Never sum it twice or roll progress back.
+  const legendWins = { ...a.legendWins };
+  for (const [id, wins] of Object.entries(b.legendWins ?? {})) legendWins[id] = Math.max(legendWins[id] ?? 0, wins);
   return {
+    legendWins,
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
     orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
     companions: union(a.companions ?? [], b.companions ?? []), companion: b.companion ?? a.companion,
@@ -100,7 +106,7 @@ export function saveVault() {
     state.ownedCompanions, state.companion ?? '', state.companion2 ?? '',
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon,
-    JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp)
+    JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp)
   ].join('|');
   if (sig === lastSig) return;
   lastSig = sig;
@@ -109,6 +115,7 @@ export function saveVault() {
     orbs: state.learnedOrbs.slice(), rangedElement: state.rangedElement ?? undefined,
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
+    legendWins: { ...state.legendWins },
     weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp },
     jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon))
   };

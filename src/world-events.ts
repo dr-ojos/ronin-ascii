@@ -17,6 +17,7 @@ import { bolt, skyFlash } from './special';
 import { bossEventBanner, impactFlash } from './cinematic';
 import { showMsg } from './hud';
 import { addPoints } from './score';
+import { calamityPrize, legendChance, GUARANTEED_WIN } from './legendary';
 import { dropLoot } from './loot';
 import { grant, rollUpgrade, UPGRADES } from './upgrades';
 import { sfx, panOf } from './sfx';
@@ -296,6 +297,14 @@ function findEventSpot(allowNearShrine = false): [number, number] | null {
   return null;
 }
 
+function prizeHint(kind: EnemyKind) {
+  const w = calamityPrize(kind);
+  if (!w || state.owned.includes(w.id)) return '';
+  const wins = state.legendWins[w.id] ?? 0;
+  const chance = legendChance(wins);
+  return `✦ ${w.name} · ${chance === 1 ? 'garantizada' : Math.round(chance * 100) + ' % · victorias ' + wins + '/' + GUARANTEED_WIN}`;
+}
+
 /** Spawn a random (or specific) colossal boss world event near the player. */
 export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): boolean {
   if (active || state.dead) return false;
@@ -356,7 +365,7 @@ export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): b
   const dx = bossPos.x - player.pos.x, dz = bossPos.z - player.pos.z;
   const dist = Math.round(Math.hypot(dx, dz));
   showMsg(
-    `✦ EVENTO DE CALAMIDAD · ${def.name.toUpperCase()} ✦\n${def.bossTitle}\n${compassDir(dx, dz)} · ${dist} m · sigue el pilar de luz`,
+    `✦ EVENTO DE CALAMIDAD · ${def.name.toUpperCase()} ✦\n${def.bossTitle}\n${compassDir(dx, dz)} · ${dist} m · sigue el pilar de luz\n${prizeHint(def.boss)}`,
     4.2
   );
   return true;
@@ -420,7 +429,7 @@ export function onWorldEventBossPhase(boss: Enemy, phase: 2 | 3) {
 }
 
 /** Called from enemy-ai.ts when the colossal world-event boss is slain. */
-export function onWorldEventBossDefeat(boss: Enemy): boolean {
+export function onWorldEventBossDefeat(boss: Enemy, relicName: string | null): boolean {
   if (!active || boss.camp !== active.camp) return false;
   const { def } = active;
   const p = boss.g.position;
@@ -452,7 +461,7 @@ export function onWorldEventBossDefeat(boss: Enemy): boolean {
   sfx.taiko(1.4);
 
   bossEventBanner({
-    eyebrow: `CALAMIDAD ABATIDA · ${def.name.toUpperCase()}`,
+    eyebrow: relicName ? `LEGENDARIA · ${relicName.toUpperCase()}` : `CALAMIDAD ABATIDA · ${def.name.toUpperCase()}`,
     kanji: '討',
     title: `${def.bossTitle} Caído`,
     subtitle: `+${def.rewardPoints} pts · +${def.rewardJade} sellos de jade · vida al máximo${upNote}`,
@@ -601,6 +610,7 @@ export function activeWorldEvent() {
     id: active.def.id,
     name: active.def.name,
     bossName: active.def.bossTitle,
+    prize: prizeHint(active.def.boss),
     kanji: active.def.kanji,
     color: active.def.color,
     colorHex: active.def.colorHex,

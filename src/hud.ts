@@ -51,7 +51,7 @@ type THudRefs = {
   dash: HTMLElement; dashTxt: HTMLElement; snare: HTMLElement; mute: HTMLElement;
   meta: HTMLElement; ups: HTMLElement;
   mission: HTMLElement; mTitle: HTMLElement; mBar: HTMLProgressElement; mSub: HTMLElement;
-  eventCard: HTMLElement; evKanji: HTMLElement; evTitle: HTMLElement; evBoss: HTMLElement; evWhere: HTMLElement;
+  eventCard: HTMLElement; evKanji: HTMLElement; evTitle: HTMLElement; evBoss: HTMLElement; evWhere: HTMLElement; evPrize: HTMLElement;
   battleCard: HTMLElement; bCombo: HTMLElement; bSpirit: HTMLElement; bInfo: HTMLElement;
   bossCard: HTMLElement; bossName: HTMLElement; bossPhase: HTMLElement; bossAffix: HTMLElement;
   bossHp: HTMLProgressElement; bossStgRow: HTMLElement; bossStg: HTMLProgressElement; bossDazed: HTMLElement;
@@ -106,7 +106,7 @@ function mountTHud(): THudRefs {
       `<div class="th-msub" data-r="mSub"></div>` +
     `</section>` +
     `<section class="th-card th-event" data-r="eventCard" hidden>` +
-      `<div class="th-ev-row"><div class="th-ev-kanji" data-r="evKanji"></div><div class="th-ev-body"><div class="th-ev-title" data-r="evTitle"></div><div class="th-ev-boss" data-r="evBoss"></div><div class="th-ev-where" data-r="evWhere"></div></div></div>` +
+      `<div class="th-ev-row"><div class="th-ev-kanji" data-r="evKanji"></div><div class="th-ev-body"><div class="th-ev-title" data-r="evTitle"></div><div class="th-ev-boss" data-r="evBoss"></div><div class="th-ev-where" data-r="evWhere"></div><div class="th-ev-where y" data-r="evPrize"></div></div></div>` +
     `</section>` +
     `<section class="th-card th-battle" data-r="battleCard" hidden>` +
       `<div><span class="th-bcombo" data-r="bCombo"></span><span class="th-bspirit" data-r="bSpirit"></span></div>` +
@@ -136,7 +136,7 @@ function mountTHud(): THudRefs {
     dash: q('dash'), dashTxt: q('dashTxt'), snare: q('snare'), mute: q('mute'),
     meta: q('meta'), ups: q('ups'),
     mission: q('mission'), mTitle: q('mTitle'), mBar: q('mBar'), mSub: q('mSub'),
-    eventCard: q('eventCard'), evKanji: q('evKanji'), evTitle: q('evTitle'), evBoss: q('evBoss'), evWhere: q('evWhere'),
+    eventCard: q('eventCard'), evKanji: q('evKanji'), evTitle: q('evTitle'), evBoss: q('evBoss'), evWhere: q('evWhere'), evPrize: q('evPrize'),
     battleCard: q('battleCard'), bCombo: q('bCombo'), bSpirit: q('bSpirit'), bInfo: q('bInfo'),
     bossCard: q('bossCard'), bossName: q('bossName'), bossPhase: q('bossPhase'), bossAffix: q('bossAffix'),
     bossHp: q('bossHp'), bossStgRow: q('bossStgRow'), bossStg: q('bossStg'), bossDazed: q('bossDazed')
@@ -312,6 +312,8 @@ function updateTHud() {
     r.evKanji.textContent = ev.kanji;
     r.evTitle.textContent = `EVENTO · ${ev.name.toUpperCase()}`;
     r.evBoss.textContent = ev.bossName;
+    r.evPrize.hidden = !ev.prize;
+    r.evPrize.textContent = ev.prize;
     r.evWhere.textContent = ev.dist > 28 ? `${ev.compass} · ${ev.dist} m · sigue el pilar de luz` : '¡ EN COMBATE COLOSAL !';
   }
 

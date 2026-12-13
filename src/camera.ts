@@ -24,7 +24,7 @@ export function snapCamera() {
   camTarget.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
   resetHitFeel();
 }
-export function updateCamera(dt: number) {
+export function updateCamera(dt: number, bladeLength: number) {
   // the look menu (custom.ts) and the title screen frame the samurai close up, like the photo mode
   const dress = state.menu === 'custom' || (state.showcase && !state.menu);
   // photo mode close up (F + wheel): the camera comes down to eye level and frames the face
@@ -37,7 +37,9 @@ export function updateCamera(dt: number) {
       * THREE.MathUtils.smoothstep(cine?.dist ?? 1, 0.76, 1)
     : 0;
   const narrowShop = state.menu === 'shop' && !state.photo && innerWidth <= 680;
-  const zoom = narrowShop ? Math.min(0.66, camera.aspect * 1.2) : 1;
+  // Leave space above the hat for the tip of a raised ōdachi.
+  const longBlade = state.menu === 'shop' && !state.photo ? THREE.MathUtils.smoothstep(bladeLength, 1.54, 1.9) : 0;
+  const zoom = (1 - .22 * longBlade) * (narrowShop ? Math.min(0.66, camera.aspect * 1.2) : 1);
   const fov = gameFov + courtyard * 6;
   if (camera.zoom !== zoom || camera.fov !== fov) {
     camera.zoom = zoom;
@@ -50,11 +52,12 @@ export function updateCamera(dt: number) {
     const halfWidth = halfHeight * camera.aspect;
     shopRight.set(shopCameraPos.z - shopFocus.z, 0, shopFocus.x - shopCameraPos.x).normalize();
     if (narrowShop) {
-      camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, -halfWidth * 0.24).addScaledVector(camera.up, -halfHeight * 0.32));
+      camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, -halfWidth * 0.24).addScaledVector(camera.up, -halfHeight * (0.32 - .06 * longBlade)));
       return;
     }
     const occupied = Math.min(440, innerWidth * 0.41) + 24;
-    camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, halfWidth * occupied / innerWidth));
+    camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, halfWidth * occupied / innerWidth)
+      .addScaledVector(camera.up, halfHeight * .13 * longBlade));
     return;
   }
   // a technique's cinematic pushes the camera in, a little lower (cinematic.ts)

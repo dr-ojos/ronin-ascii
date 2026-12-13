@@ -10,8 +10,9 @@ import type { WeaponForm } from './types';
 import type { BladeLook } from './blade-looks';
 import type { MangaBlade } from './manga-swords';
 import type { ClassId } from './classes';
+import { LEGENDS, type Legend } from './legendary';
 import { CLASS_ARSENAL } from './arsenal';
-import { LEVEL_REQ } from './progression';
+import { LEVEL_REQ, levelOk } from './progression';
 import { readVault, saveVault, vaultReady } from './vault';
 import { weaponDmg, weaponLevel, weaponReach, weaponSpeed } from './weapon-upgrades';
 
@@ -24,6 +25,7 @@ export interface Weapon {
    *  (manga-swords.ts), and the class it was forged for (classes.ts canWield) */
   look?: BladeLook; mangaModel?: MangaBlade; cls?: ClassId;
   jinBlade?: boolean;
+  legend?: Legend;
   /** the level Masa asks before he sells it (folded into progression.ts LEVEL_REQ below) */
   lv?: number;
   /** damage multiplier, extra reach (m), attack duration multiplier (<1 = faster) */
@@ -185,7 +187,7 @@ export const WEAPONS: Weapon[] = [
     fx: { glow: 0xff622a, hot: 0xffe49c, cool: 0xa81c0e, gravity: -1, halo: 2.1, trail: 2.5, sparks: [0xff5522, 0xffb838, 0xff2820], extra: 'feathers' } }
 ];
 // the rest of the sōhei's, the xiákè's and the hwarang's stock: 21 weapons to buy for every class (arsenal.ts)
-WEAPONS.push(...CLASS_ARSENAL);
+WEAPONS.push(...CLASS_ARSENAL, ...LEGENDS);
 for (const w of WEAPONS) if (w.lv) LEVEL_REQ[w.id] = w.lv;
 const byId = new Map(WEAPONS.map(w => [w.id, w]));
 export const weaponById = (id: string) => byId.get(id);
@@ -212,10 +214,11 @@ export function weaponStats(w: Weapon) {
   return `daño x${dmg.toFixed(2).replace(/\.?0+$/, '')} · alcance ${reach} · ${sp}${daze}${forge}`;
 }
 
-export function buy(w: Weapon): 'ok' | 'poor' | 'owned' {
+export function buy(w: Weapon): 'ok' | 'poor' | 'owned' | 'locked' {
   if (owns(w.id)) return 'owned';
+  if (w.bossDrop || !levelOk(w.id) || !canWield(w)) return 'locked';
   if (state.mon < w.price) return 'poor';
-  state.mon -= w.price; state.owned.push(w.id); equip(w.id);
+  state.mon -= w.price; state.owned.push(w.id); equip(w.id); saveVault();
   return 'ok';
 }
 /** award a special weapon (e.g. from defeating a major boss) and persist it to the vault */
@@ -241,6 +244,7 @@ export function resetWeapons() {
   state.weapon = v.weapon && state.owned.includes(v.weapon) ? v.weapon : id;
   state.weaponLevels = { ...(v.weaponLevels ?? {}) };
   state.weaponXp = { ...(v.weaponXp ?? {}) };
+  state.legendWins = { ...v.legendWins };
   state.mon = v.mon ?? 0;   // the purse is kept from run to run too (vault.ts)
   applyWeapon();
   vaultReady();
@@ -253,7 +257,7 @@ export const displayedWeapon = () => displayed;
 export const tipZ = (w: Weapon) => (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
 export function applyWeapon(w = weapon()) {
   displayed = w;
-  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade);
+  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend);
   bladeMat.color.set(w.steel); bladeMat.emissive.set(w.glow);
 }
 applyWeapon();

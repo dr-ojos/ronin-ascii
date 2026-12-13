@@ -53,7 +53,7 @@ function frame() {
   updateSparks(dt, !state.dead);
   updateWorld();
   updateRain(dt);
-  updateCamera(dt);
+  updateCamera(dt, weapon.len);
   updateSky(camera.position);
   updateLightDir();
   updateHud(dt);

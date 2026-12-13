@@ -696,7 +696,7 @@ function kill(en: Enemy, i: number, gy: number) {
   if (en.big) state.shake = 0.6;
   dropLoot(g.position.x, g.position.z, camp.tier, !!(def.boss || def.elite));
   const relicName = def.boss ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
-  const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en);
+  const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);
   if (camp.roster.length === 0) campCleared(camp, en.kind, relicName, eventVictory);
   else if (def.boss && !eventVictory) {

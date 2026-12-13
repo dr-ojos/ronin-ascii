@@ -15,6 +15,8 @@ import { showMsg } from './hud';
 import { addPoints } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
 import { addPotions } from './potion';
+import { LEGENDS, legendChance, GUARANTEED_WIN } from './legendary';
+import { legendModel } from './legendary-art';
 import { grantWeapon, owns, weaponById } from './weapons';
 import { armorById, grantArmor, ownsArmor } from './armor';
 import { hasFixedArmor } from './classes';
@@ -279,6 +281,8 @@ export const BOSS_RELICS: Partial<Record<EnemyKind, BossRelic>> = {
   taikoDemonio: { kind: 'armor',  id: 'coraza-tambor',    color: 0xffb840 }
 };
 
+for (const w of LEGENDS) if (w.boss) BOSS_RELICS[w.boss] = { kind: 'weapon', id: w.id, color: w.glow };
+
 interface Pickup {
   m: THREE.Object3D;
   kind: 'mon' | 'onigiri' | 'weapon' | 'armor';
@@ -322,7 +326,16 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
   const beamMat = tagMat(new THREE.MeshBasicMaterial({ color: relic.color, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), CLS.fx);
   const beam = new THREE.Mesh(RELIC_BEAM, beamMat); beam.position.y = 1.65; m.add(beam);
   const halo = new THREE.Mesh(RELIC_RING, trimMat); halo.position.y = 0.42; halo.rotation.x = Math.PI / 3; m.add(halo);
-  if (relic.kind === 'weapon') {
+  const legend = relic.kind === 'weapon' && weaponById(relic.id)?.legend;
+  if (legend) {
+    for (const s of legend === 'serpent' ? [-1,1] : [1]) {
+      const model = legendModel(legend);
+      model.rotation.set(0, Math.PI / 2, Math.PI / 2 - s * (legend === 'serpent' ? .58 : .32), 'ZYX');
+      model.scale.setScalar(legend === 'winter' || legend === 'storm' ? .67 : 1);
+      model.position.y = legend === 'winter' || legend === 'storm' ? .69 : .27;
+      m.add(model);
+    }
+  } else if (relic.kind === 'weapon') {
     const sword = new THREE.Group();
     const blade = new THREE.Mesh(RELIC_BLADE, metalMat); blade.position.y = 0.22; sword.add(blade);
     const guard = new THREE.Mesh(RELIC_GUARD, trimMat); guard.position.y = -0.24; sword.add(guard);
@@ -341,7 +354,7 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
   const light = addLight({ x, y: y + 1.4, z, color: relic.color, intensity: 4.5, distance: 10, decay: 1.4, owner: m });
   const tag = document.createElement('div');
   tag.className = `tag relic ${relic.kind}`;
-  tag.innerHTML = `<b>✦ ${relic.kind === 'weapon' ? 'ARMA ESPECIAL' : 'ARMADURA ESPECIAL'}</b> <span class="y">${name}</span><i>${desc}</i>`;
+  tag.innerHTML = `<b>✦ ${legend ? 'ARMA LEGENDARIA' : relic.kind === 'weapon' ? 'ARMA ESPECIAL' : 'ARMADURA ESPECIAL'}</b> <span class="y">${name}</span><i>${desc}</i>`;
   tagLayer.appendChild(tag);
   burst(new THREE.Vector3(x, y + 1.0, z), relic.color, 90, 6, 0.16);
   pickups.push({ m, kind: relic.kind, value: 0, itemId: relic.id, color: relic.color, light, life: 180, vy: 5.5, y, tag });
@@ -360,6 +373,13 @@ export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | n
   if (owned || alreadyDropped) {
     addPickup('mon', 250, x + rnd(-0.7, 0.7), z + rnd(-0.7, 0.7));
     return null;
+  }
+  if (relic.kind === 'weapon' && weaponById(relic.id)?.legend) {
+    const wins = state.legendWins[relic.id] ?? 0;
+    // Keep the guarantee if the player leaves the drop on the ground.
+    state.legendWins[relic.id] = Math.min(wins + 1, GUARANTEED_WIN - 1);
+    saveVault();
+    if (Math.random() >= legendChance(wins)) return null;
   }
   const item = relic.kind === 'weapon' ? weaponById(relic.id) : armorById(relic.id);
   if (!item) return null;
@@ -416,7 +436,7 @@ export function updateLoot(dt: number) {
         if (w) {
           burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z), p.color ?? 0xffd060, 120, 6.5, 0.16);
           sfx.chime(true); sfx.taiko(1.1);
-          showMsg(`✦ ARMA ESPECIAL OBTENIDA ✦\n${w.name}\n${w.desc}\nequipada · Q para cambiar · I inventario`, 4.2);
+          showMsg(`✦ ARMA ${w.legend ? 'LEGENDARIA' : 'ESPECIAL'} OBTENIDA ✦\n${w.name}\n${w.desc}\nequipada · I para cambiar en el inventario`, 4.2);
         }
       } else if (p.kind === 'armor' && p.itemId) {
         const a = grantArmor(p.itemId, true);
