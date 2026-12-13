@@ -53,7 +53,7 @@ function inventoryRows(): MenuRow[] {
       cta: equipped ? 'Arma equipada' : 'Equipar arma',
       cls: equipped ? 'y' : 'b',
       equipped,
-      tag: w.sigil && (w.lv ?? 0) >= 40 ? 'LEGENDARIA · MASA' : w.legend ? (w.bossDrop ? 'LEGENDARIA · CALAMIDAD' : 'LEGENDARIA · MASA') : w.bossDrop ? 'RELIQUIA DE JEFE' : undefined,
+      tag: w.jade ? 'SUPREMA · MASA' : w.sigil && (w.lv ?? 0) >= 40 ? 'LEGENDARIA · MASA' : w.legend ? (w.bossDrop ? 'LEGENDARIA · CALAMIDAD' : 'LEGENDARIA · MASA') : w.bossDrop ? 'RELIQUIA DE JEFE' : undefined,
       image: itemImage('armas', w.id),
       accent: hex(w.glow),
       sparkColors: w.fx.sparks,

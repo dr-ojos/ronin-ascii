@@ -314,7 +314,10 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
       && Math.abs(angDiff(incoming, attack.yaw)) < attack.move.angle;
     const blocked = (guarding || parrying) && !heavy && w.legend !== 'void';
     const bonus = blocked ? 1 : w.sigil
-      ? sigilBonus(w.sigil, player.attackKind === 'light' && player.combo === 2, en.hp, en.maxHp)
+      ? sigilBonus(w.sigil, {
+        finisher: player.attackKind === 'light' && player.combo === 2, heavy,
+        hp: en.hp, maxHp: en.maxHp, boss: !!KINDS[en.kind].boss, playerHp: player.hp, playerMaxHp: player.maxHp
+      })
       : w.legend ? legendBonus(w, en, d, strike) : 1;
     hits++; hitPan += panOf(en.g.position.x, en.g.position.z);
     // a critical blow (progression.ts): more damage, a golden spray and a harder stop
@@ -336,7 +339,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     } else if (parrying && blocked) {
       if (en.t > 0.24) showMsg('¡ EL DUELISTA CONTRAATACA !', 0.7);
       en.t = Math.min(en.t, 0.24);
-    } else if ((strike.daze || (w.sigil === 'kite' && heavy)) && !blocked && en.state !== 'return') {
+    } else if ((strike.daze || ((w.sigil === 'kite' || w.sigil === 'seraph') && heavy)) && !blocked && en.state !== 'return') {
       // the staff rings the oni's head: big ones and bosses shake it off sooner
       const daze = (strike.daze ?? .4) * weaponDaze(w) * (en.big ? 0.35 : 1);
       staggerEnemy(en, daze);

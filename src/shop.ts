@@ -18,7 +18,7 @@ import { openCustom } from './custom';
 import { dressUp } from './outfit';
 import { createSmith } from './smith';
 import { SHOP_FLOOR as FY, shopRoninPos, shopStageActive, smithPos } from './shop-stage';
-import { WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon } from './weapons';
+import { WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon, hasCalamityRelic } from './weapons';
 import {
   MAX_WEAPON_LEVEL, forgeWeapon, weaponDisplayName, weaponLevel, weaponMasteryText,
   weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
@@ -182,14 +182,19 @@ const mon = (cost: number) => `${cost.toLocaleString('es-CL')} mon`;
 function restoreGear() { applyWeapon(); dressUp(); }
 
 // One source of truth for the list, the action button and the initial selection.
-function offer(cost: number, action: string, required = 0): Partial<MenuRow> {
-  const locked = required > level(), poor = cost > state.mon;
+const seals = (n: number) => `${n} ${n === 1 ? 'sello' : 'sellos'} de jade`;
+/** `jade`: seals asked on top of the mon · `relic`: Masa wants to see a calamity's relic first (hero-blades.ts) */
+function offer(cost: number, action: string, required = 0, jade = 0, relic = false): Partial<MenuRow> {
+  const low = required > level(), unproven = !low && relic && !hasCalamityRelic();
+  const locked = low || unproven, poor = cost > state.mon, noJade = jade > state.jade;
   return {
-    cost, value: locked ? `Nv. ${required}` : mon(cost),
-    cls: locked ? 'd' : poor ? 'r' : 'y',
-    disabled: locked || poor,
-    cta: locked ? `Requiere nivel ${required}` : poor ? `Te faltan ${mon(cost - state.mon)}` : action,
-    balance: locked || poor ? undefined : mon(state.mon - cost)
+    cost, jade: jade || undefined,
+    value: low ? `Nv. ${required}` : unproven ? 'Calamidad' : jade ? `${mon(cost)} + ${jade} jade` : mon(cost),
+    cls: locked ? 'd' : poor || noJade ? 'r' : 'y',
+    disabled: locked || poor || noJade,
+    cta: low ? `Requiere nivel ${required}` : unproven ? 'Trae una reliquia de Calamidad'
+      : poor ? `Te faltan ${mon(cost - state.mon)}` : noJade ? `Te faltan ${seals(jade - state.jade)}` : action,
+    balance: locked || poor || noJade ? undefined : mon(state.mon - cost)
   };
 }
 function owned(on: boolean, label: string): Partial<MenuRow> {
@@ -212,9 +217,11 @@ function shopRows(): MenuRow[] {
       label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
       sub: w.sigil ? `${w.form === 'dual' ? 'Espadas dobles' : 'Espada corta'} · ×${fmt(weaponDmg(w))}`
         : `Daño ×${fmt(weaponDmg(w))} · ${speedLabel(w, weaponSpeed(w))}`,
-      sparkColors: w.fx.sparks, tag: levelReq(w.id) >= 40 ? 'Legendaria' : undefined,
+      sparkColors: w.fx.sparks, tag: w.jade ? 'Suprema' : levelReq(w.id) >= 40 ? 'Legendaria' : undefined,
       desc: cap(w.desc), stats: weaponStatBars(w, eqW, on), chips: weaponChips(w),
-      ...mine ? owned(on, 'Arma equipada') : offer(w.price, 'Comprar y equipar', levelReq(w.id)),
+      note: w.jade && !mine ? `Encargo supremo: nivel ${levelReq(w.id)}, ${mon(w.price)} y ${seals(w.jade)}`
+        + (w.calamity ? ', y Masa quiere ver antes una reliquia de Calamidad.' : '.') : undefined,
+      ...mine ? owned(on, 'Arma equipada') : offer(w.price, 'Comprar y equipar', levelReq(w.id), w.jade, w.calamity),
       preview() { applyWeapon(w); dressUp(); },
       act() {
         if (mine) { equip(w.id); sfx.swing({ power: 0.8, pan: 0 }); }

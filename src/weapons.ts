@@ -33,6 +33,8 @@ export interface Weapon {
   profile?: import('./samurai').BladeProfile;
   /** the level Masa asks before he sells it (folded into progression.ts LEVEL_REQ below) */
   lv?: number;
+  /** jade seals Masa asks on top of the mon, and whether he wants to see a calamity relic first (hero-blades.ts) */
+  jade?: number; calamity?: boolean;
   /** damage multiplier, extra reach (m), attack duration multiplier (<1 = faster) */
   dmg: number; reach: number; speed: number;
   /** blade length multiplier, optional width multiplier, glow and steel colours */
@@ -199,6 +201,8 @@ export const weapon = () => byId.get(state.weapon) || byId.get(cls().weapon)!;
 /** what Masa can sell you: your class's non-relic weapons */
 export const forSale = () => WEAPONS.filter(w => !w.bossDrop && canWield(w)).sort((a, b) => a.price - b.price);
 export const owns = (id: string) => state.owned.includes(id);
+/** a calamity's relic is in the vault: the proof Masa asks for before his supreme commissions */
+export const hasCalamityRelic = () => LEGENDS.some(l => l.bossDrop && owns(l.id));
 
 /** a line of numbers for the shop: compared with the plain katana */
 export function weaponStats(w: Weapon) {
@@ -220,9 +224,10 @@ export function weaponStats(w: Weapon) {
 
 export function buy(w: Weapon): 'ok' | 'poor' | 'owned' | 'locked' {
   if (owns(w.id)) return 'owned';
-  if (w.bossDrop || !levelOk(w.id) || !canWield(w)) return 'locked';
-  if (state.mon < w.price) return 'poor';
+  if (w.bossDrop || !levelOk(w.id) || !canWield(w) || (w.calamity && !hasCalamityRelic())) return 'locked';
+  if (state.mon < w.price || state.jade < (w.jade ?? 0)) return 'poor';
   state.mon -= w.price;
+  state.jade -= w.jade ?? 0;
   acquireWeapon(w, true);
   return 'ok';
 }

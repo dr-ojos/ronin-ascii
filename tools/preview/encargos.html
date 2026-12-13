@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Rōnin · Encargos de Masa</title>
+<style>
+  body{background:#080a11;color:#fff4dc;margin:0 auto;max-width:1180px;text-align:center;padding:24px 16px;font:15px Georgia,serif}
+  h1{font-weight:400;margin:4px 0 18px}
+  main{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  article{border:1px solid #38302b;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--glow) 14%,#0b0d15),#0b0d15 72%);padding:8px 4px 12px}
+  article.new{border-color:#c9a250}
+  canvas{display:block;margin:auto;width:92%}
+  h2{font-size:16px;font-weight:400;margin:4px 0 2px}
+  small{font:11px monospace;color:#eac183}
+</style>
+<h1>Encargos de Masa · retratos de inventario</h1>
+<main></main>
+<script type="module">
+// Renders every commission the way the inventory shows it (512 px, transparent). The supreme ones are
+// framed in gold. window.exportPortraits(ids) returns { id: webp data url } for the capture tool.
+import * as T from 'three';
+import { heroBladeModel, lightHeroBlades } from '../../src/hero-blade-art.ts';
+import { HERO_BLADES } from '../../src/hero-blades.ts';
+
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+// premultipliedAlpha off: the game's materials write their ASCII class into alpha (materials.ts tagMat)
+const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
+renderer.setSize(512, 512);
+renderer.setPixelRatio(1);
+const camera = new T.OrthographicCamera(-1, 1, 1, -1, .01, 12);
+camera.position.z = 5;
+const scene = new T.Scene();
+scene.add(new T.HemisphereLight(0xf4f6ff, 0xe8c9ff, 1.45));
+for (const [x, y, z, c, k] of [[1, 4, 3, 0xfff3cc, 2.2], [-2, -3, 1, 0xa3cdff, 1.65], [0, 0, -2, 0xa3eeff, 3]]) {
+  const light = new T.DirectionalLight(c, k); light.position.set(x, y, z); scene.add(light);
+}
+lightHeroBlades(.35, 0);
+
+function portrait(w) {
+  const group = new T.Group();
+  const pair = w.form === 'dual';
+  for (const s of pair ? [1, -1] : [1]) {
+    const model = heroBladeModel(w.sigil, s < 0);
+    // blade along +z, edge along +y: lay it on the diagonal, hilt bottom-left, point top-right
+    model.rotation.set(0, Math.PI / 2, 0);
+    const holder = new T.Group();
+    holder.add(model);
+    holder.rotation.z = Math.PI / 4 + .04;
+    if (pair) holder.position.set(s * .075, -s * .075, s * .02);
+    group.add(holder);
+  }
+  const box = new T.Box3().setFromObject(group, true);
+  const size = box.getSize(new T.Vector3()), scale = 1.62 / Math.max(size.x, size.y);
+  group.scale.setScalar(scale);
+  group.position.copy(box.getCenter(new T.Vector3())).multiplyScalar(-scale);
+  scene.add(group); renderer.render(scene, camera); scene.remove(group);
+  const out = document.createElement('canvas'); out.width = out.height = 512;
+  const ctx = out.getContext('2d');
+  ctx.drawImage(renderer.domElement, 0, 0);
+  // alpha holds the class code, scaled by edge coverage: turn it back into plain coverage
+  const img = ctx.getImageData(0, 0, 512, 512), d = img.data;
+  let top = 0;
+  for (let i = 3; i < d.length; i += 4) top = Math.max(top, d[i]);
+  for (let i = 0; i < d.length; i += 4) {
+    const cover = Math.min(1, d[i + 3] / top);
+    if (cover > 0) for (let k = 0; k < 3; k++) d[i + k] = Math.min(255, d[i + k] / cover);
+    d[i + 3] = Math.round(cover * 255);
+  }
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+const canvases = {};
+for (const w of HERO_BLADES) {
+  const article = document.createElement('article');
+  if (w.jade) article.className = 'new';
+  article.style.setProperty('--glow', hex(w.glow));
+  const c = portrait(w);
+  canvases[w.id] = c;
+  article.append(c);
+  article.insertAdjacentHTML('beforeend', `<h2>${w.name}</h2><small>${w.cls} · Nv. ${w.lv ?? 1} · ${w.price.toLocaleString('es-CL')} mon${w.jade ? ' + ' + w.jade + ' jade' : ''}${w.calamity ? ' · Calamidad' : ''} · ×${w.dmg}</small>`);
+  document.querySelector('main').append(article);
+}
+window.exportPortraits = ids => Object.fromEntries(ids.map(id => [id, canvases[id].toDataURL('image/webp', .92)]));
+window.portraitsReady = true;
+</script>
+</html>

@@ -96,10 +96,17 @@ function sculpt(w: HeroBlade, left: boolean) {
     if(id==='sun') r*=.82+.35*Math.sin(2*pi*t)**2;
     if(id==='leaf') r*=.66+.57*Math.sin(pi*t);
     if(id==='elegy') r*=.94+.11*Math.cos(7*pi*t);
+    if(id==='comet') r*=.78+.42*t*t;
+    if(id==='prism') r*=.86+.22*Math.abs(Math.sin(3*pi*t));
+    if(id==='seraph') r*=.9+.3*Math.sin(pi*t)**2;
+    if(id==='abyss') r*=.84+.24*Math.sin(6*pi*t)**2;
+    if(id==='monarch') r*=1+.18*Math.sin(.9*pi*t);
+    if(id==='ruin') m+=.018*Math.sin(2*pi*t)*Math.sin(pi*t);
     r*=Math.min(1,Math.max(0,(1-t)/(id==='kite'?.21:.32))**.77);
     return {m,r};
   }
-  const spans:Point[]=id==='rift'?[[0,.32],[.352,.55],[.585,.735],[.765,.88],[.907,1]]:[[0,1]];
+  const spans:Point[]=id==='rift'?[[0,.32],[.352,.55],[.585,.735],[.765,.88],[.907,1]]
+    :id==='ruin'?[[0,.28],[.31,.5],[.535,.7],[.73,.86],[.885,1]]:[[0,1]];
   for(const [start,end] of spans) {
     for(const sign of [-1,1]){
       for(const [lo,hi,h,k,c] of [
@@ -202,6 +209,79 @@ function sculpt(w: HeroBlade, left: boolean) {
         }
       }
       halo(pearl,.02,0,.075,.006);
+      break;
+    // ---- supreme commissions
+    case 'comet':
+      // the comet's head rides near the point; its tail streams back to the guard
+      gem(pearl,.84,y(.84),.026,.05);
+      halo(secondary,.84,y(.84),.04,.005,true);
+      halo(trim,.84,y(.84),.052,.003);
+      for(let j=0;j<8;j++) add(new T.OctahedronGeometry(1).scale(.005,.03+.022*(j%2),.008)
+        .translate(0,.06,0).rotateX(pi*j/4).translate(0,y(.84),z(.84)),j%2?pearl:secondary,enamel);
+      for(const s of [-1,1]) for(let i=0;i<3;i++){
+        const v=s*(.018+i*.02);
+        thread(i===1?secondary:glow,[[.82,y(.82)+v*.4],[.58,y(.58)+v],[.3,y(.3)+v*1.4],[.02,v*1.8]],.0028-i*.0005,s*.0135,true);
+      }
+      for(let j=0;j<5;j++){ const t=.16+j*.13; gem(j%2?secondary:pearl,t,y(t)+(j%2?.028:-.028),.008,.014); }
+      halo(trim,.03,0,.072,.008); halo(glow,.03,0,.059,.003,true);
+      break;
+    case 'prism':
+      // crystal fins on both edges, each with an enamel core of its own colour; seven gems for the spectrum
+      for(const s of [-1,1]) for(let i=0;i<5;i++){
+        const t=.08+i*.17, {m,r}=bounds(t), c=[glow,secondary,pearl,trim,glow][i];
+        relief(i%2?pearl:w.steel,.018,[[t-.07,m+s*r*.8],[t+.02,m+s*(r+.07-i*.01)],[t+.09,m+s*r*.8]]);
+        relief(c,.024,[[t-.03,m+s*r*.9],[t+.02,m+s*(r+.045-i*.008)],[t+.05,m+s*r*.9]],true);
+      }
+      for(let j=0;j<7;j++){ const t=.13+j*.11; gem([0xff5a6a,0xffa53b,0xfff35a,0x5aff8a,0x5ad7ff,0x7a6aff,0xd35aff][j],t,y(t),.007,.013); }
+      halo(pearl,.03,0,.066,.005); halo(glow,.03,0,.055,.003,true);
+      break;
+    case 'seraph':
+      // wings of long feathers fanning back from the guard, each feather with a lit quill
+      for(const s of [-1,1]) for(let i=0;i<6;i++){
+        const th=1.45+i*.25, L=.3-i*.026, c=Math.cos(th), sn=Math.sin(th), half=.017-i*.0012;
+        const p0:Point=[.06-i*.012,s*.03], p1:Point=[p0[0]+L*c,p0[1]+s*L*sn];
+        const mid:Point=[p0[0]+L*.55*c,p0[1]+s*L*.55*sn], nx=-sn*half, ny=s*c*half;
+        relief(i%2?pearl:trim,.014+.002*(i%2),[p0,[mid[0]+nx,mid[1]+ny],p1,[mid[0]-nx,mid[1]-ny]]);
+        for(const x of [-.009,.009]) thread(glow,[p0,mid,[p0[0]+L*.92*c,p0[1]+s*L*.92*sn]],.0018,x,true);
+      }
+      halo(trim,.05,0,.1,.008); halo(glow,.05,0,.084,.004,true); halo(pearl,.05,0,.118,.003);
+      gem(pearl,.05,0,.03,.045);
+      for(let j=0;j<4;j++){ const t=.3+j*.16; gem(secondary,t,y(t),.008,.02); }
+      break;
+    case 'abyss':
+      // the jaws: hooked fangs along both edges, each with a lit inner tooth
+      for(const s of [-1,1]) for(let i=0;i<6;i++){
+        const t=.1+i*.13, {m,r}=bounds(t);
+        relief(i%2?ink:w.steel,.02,[[t-.05,m+s*r*.8],[t+.06,m+s*(r+.05-i*.004)],[t+.02,m+s*r*.8]]);
+        relief(glow,.024,[[t-.02,m+s*r*.86],[t+.04,m+s*(r+.03-i*.003)],[t+.012,m+s*r*.86]],true);
+      }
+      for(const s of [-1,1]) thread(trim,[[-.16,s*.03],[-.04,s*.085],[.1,s*.06],[.18,s*.02]],.008);
+      gem(secondary,.04,0,.028,.05);
+      break;
+    case 'monarch':
+      // a crown of ten spikes round the guard, and the king's spines along the back of the blade
+      for(let j=0;j<10;j++) add(new T.OctahedronGeometry(1).scale(.008,.045+.025*(j%2),.012)
+        .translate(0,.098,0).rotateX(pi*j/5).translate(0,0,z(.03)),j%2?glow:trim,j%2?enamel:metal);
+      halo(trim,.03,0,.092,.009); halo(secondary,.03,0,.076,.004,true);
+      for(let i=0;i<5;i++){
+        const t=.16+i*.15, {m,r}=bounds(t);
+        relief(i%2?ink:w.steel,.022,[[t-.07,m+r*.85],[t+.04,m+r+.06-i*.006],[t+.05,m+r*.85]]);
+        gem(secondary,t-.01,m-r*.55,.007,.016);
+      }
+      for(const x of [-.0145,.0145]) thread(secondary,[[.06,y(.06)+.012],[.4,y(.4)+.016],[.78,y(.78)+.01]],.0022,x,true);
+      break;
+    case 'ruin':
+      // two royal swords broken into floating pieces over a black fire, with shards and broken crowns
+      thread(secondary,[[0,0],[.5,y(.5)],[1,y(1)]],.005,0,true);
+      for(const s of [-1,1]){
+        relief(w.steel,.026,[[-.12,s*.04],[.06,s*.14],[.2,s*.13],[.08,s*.08],[.2,0],[0,0]]);
+        for(let i=0;i<4;i++){
+          const t=.3+i*.18, {m,r}=bounds(t);
+          relief(i%2?ink:w.steel,.022,[[t-.06,m+s*r*.9],[t-.12,m+s*(r+.07-i*.01)],[t+.02,m+s*(r+.02)],[t+.04,m+s*r*.9]]);
+          gem(i%2?glow:secondary,t-.06,m+s*(r+.045-i*.008),.008,.018);
+        }
+      }
+      halo(pearl,.04,0,.09,.005); halo(glow,.04,0,.076,.003,true);
       break;
   }
   // Double-sided compass in the guard. The opposite hand runs in counterphase.
