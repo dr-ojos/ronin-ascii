@@ -191,6 +191,20 @@ export function battleLine() {
     + `   <span class="d">bajas ${battle.kills} · quedan ${left} · remates ${battle.finishers}</span>\n`;
 }
 
+// ------------------------------------------------------------ music
+const MUSIC_HOLD = 3;   // seconds the fight music lingers after the last foe, so short lulls do not cut it
+let musicHold = 0, bossFight = false;
+/** picks the music from the fight: boss theme if a boss joined it, combat theme otherwise, silence while exploring */
+export function updateMusic(dt: number) {
+  if (!state.playing || state.dead) { musicHold = 0; bossFight = false; sfx.setMusic('none'); return; }
+  if (state.menu) return;   // paused: keep whatever is playing
+  if (battle.active) {
+    musicHold = MUSIC_HOLD;
+    if (!bossFight) bossFight = engagedNow().some(e => KINDS[e.kind].boss);   // once a boss is in, the fight keeps its theme
+    sfx.setMusic(bossFight ? 'boss' : 'combat');
+  } else if ((musicHold -= dt) <= 0) { bossFight = false; sfx.setMusic('none'); }
+}
+
 export function resetBattle() {
   Object.assign(battle, { active: false, t: 0, kills: 0, finishers: 0, hurt: 0, combo: 0, bestCombo: 0, lastHit: -99, foes: 0 });
   tokens.clear(); summaryT = -1; resetBossMechanics();

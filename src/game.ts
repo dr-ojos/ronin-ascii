@@ -7,7 +7,7 @@ import { updateKi } from './ki';
 import { updatePotion } from './potion';
 import { updateCompanions } from './companions';
 import { updateEnemies } from './enemy-ai';
-import { updateBattle } from './battle';
+import { updateBattle, updateMusic } from './battle';
 import { updateEncounters } from './encounters';
 import { updateDungeon } from './dungeon';
 import { updateWorldEvents } from './world-events';
@@ -31,6 +31,7 @@ export function update(dt: number) {
   cellMat.uniforms.uTime.value = state.time;
   cellMat.uniforms.uHit.value = Math.max(0, cellMat.uniforms.uHit.value - dt * 3);
   updateMsg(dt);
+  updateMusic(dt);
   updatePetals(dt);
   updateMenu(dt);
   // a menu (the smith's shop, your look) pauses everything; the look menu circles the camera round you

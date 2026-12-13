@@ -36,8 +36,14 @@ en Safari antiguos. Para golpes cortos, recorta el silencio del principio: cualq
 | `death` | Muere un oni | Monster death / impacto + caída |
 | `deathBig` | Muere un jefe | Igual, más largo. Si falta, usa `death` más grave |
 | `taiko` | Inicio de oleada (3 golpes, 6 con jefe) | Un solo golpe de taiko o tambor grave |
-| `rain` | Ambiente, tecla R | Loop de lluvia de 30 s o más, sin cortes |
-| `wind` | Ambiente continuo | Loop de viento suave |
+| `rain` | Solo mientras llueve (tecla R) | Loop de lluvia de 30 s o más, sin cortes |
+
+## Música
+
+La música no usa `manifest.json`: las pistas están en `music/` y se eligen en `MUSIC`, al principio de `src/audio.ts`
+(ahí se cambian el archivo y el volumen). Mientras exploras no suena nada; al empezar un combate entra `combat.mp3`,
+si se une un jefe suena `boss.mp3` hasta el final de la pelea, y al acabar se apaga poco a poco. Lo decide
+`updateMusic` en `src/battle.ts`. La tecla M silencia también la música.
 
 ## Ajustes finos (opcional)
 

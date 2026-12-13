@@ -1,6 +1,7 @@
 // Cinematic combat audio with WebAudio:
 // master bus with compressor + long hall reverb, layered katana swings, steel rings, body impacts,
-// taiko drums, oni roars, temple bells for loot, arrows, and a rain / wind / drone ambience bed.
+// taiko drums, oni roars, temple bells for loot, arrows, rain that only plays while it is raining,
+// and combat / boss music that crossfades in during fights (setMusic; silence while exploring).
 //
 // Recorded samples: every sound first looks for files listed in sounds/manifest.json (see sounds/LEEME.md).
 // A sample plays through the same reverb / panning / compressor chain; if a slot has no files (or they
@@ -9,7 +10,7 @@
 // Per-slot defaults; any of these can be overridden in the manifest with { "files": [...], "gain": .. }.
 //   gain  – level of the sample      wet   – reverb send       pitch – random ± playback-rate variation
 //   layer – level of the synth layer kept underneath the sample (0 = sample only)
-//   loop  – ambience bed that loops forever
+//   loop  – rain loop that plays while it rains
 interface SlotCfg { wet: number; gain: number; layer?: number; loop?: boolean; pitch?: number }
 /** settings once defaults and the manifest are merged in */
 type SlotSettings = SlotCfg & { pitch: number; layer: number; files?: string[] };
@@ -21,7 +22,7 @@ type ManifestEntry = string[] | (Partial<SlotCfg> & { files?: string[] });
 type PlayOpts = { t?: number; pan?: number; gain?: number; rate?: number };
 /** 'slot' or ['slot', { rate, gain }] for a re-pitched fallback */
 type Candidate = string | [string, PlayOpts];
-interface Ambience { rainBus: GainNode; windBus: GainNode; drone: GainNode; rainLevel: number; rainSample?: GainNode }
+interface Ambience { rainBus: GainNode; rainLevel: number; rainSample?: GainNode }
 
 const SLOTS = {
   swing:      { wet: 0.2,  gain: 0.9 },
@@ -37,10 +38,22 @@ const SLOTS = {
   deathBig:   { wet: 0.5,  gain: 1 },
   taiko:      { wet: 0.5,  gain: 1 },
   rain:       { wet: 0.15, gain: 0.14, loop: true, pitch: 0 },
-  wind:       { wet: 0.25, gain: 0.3,  loop: true, pitch: 0 },
 } satisfies Record<string, SlotCfg>;
 type SlotName = keyof typeof SLOTS;
 const SOUND_DIR = new URL(import.meta.env.BASE_URL + 'sounds/', location.href);
+
+// Music: long looping tracks, kept apart from the sample slots. Credits in sounds/CREDITOS.md.
+// Both files are normalised to about -15.5 LUFS, so equal gains sound equally loud.
+const MUSIC = {
+  combat: { file: 'music/combat.mp3', gain: 0.4 },   // Dream Raid I: heavy drums, low brass, tense strings
+  boss:   { file: 'music/boss.mp3',   gain: 0.4 },   // Colossal Boss Battle: choir chants and huge drums (seamless loop)
+} as const;
+export type MusicMode = keyof typeof MUSIC | 'none';
+const MUSIC_FADE_IN = 1.2, MUSIC_FADE_OUT = 2.8;   // seconds
+// fetch the bytes now (no AudioContext yet); they are decoded on the first click
+const musicPrefetch = Object.fromEntries((Object.keys(MUSIC) as (keyof typeof MUSIC)[]).map(k => [k,
+  fetch(new URL(MUSIC[k].file, SOUND_DIR)).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+    .catch(e => { console.warn(`[audio] no se pudo cargar sounds/${MUSIC[k].file} (${e.message})`); return null; })])) as Record<keyof typeof MUSIC, Promise<ArrayBuffer | null>>;
 
 // Download the manifest and the raw file bytes straight away (no AudioContext needed yet),
 // so the samples are usually ready by the time the player clicks to start.
@@ -62,7 +75,7 @@ function prefetchSamples(): Promise<[SlotName, SlotSettings & { raw: RawFile[] }
 export function createAudio() {
   // the WebAudio graph is built by init() on the first click; every sound checks ok() before using it
   let ctx!: AudioContext, master!: GainNode, verb!: ConvolverNode, verbSend!: GainNode, noise!: AudioBuffer;
-  let amb: Ambience | null = null, rainLevel = 1, muted = false, scale = 1, ready: Promise<Record<string, number>> | null = null;
+  let amb: Ambience | null = null, rainLevel = 0, muted = false, scale = 1, ready: Promise<Record<string, number>> | null = null;
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
   const prefetch = prefetchSamples();
   const slots: Record<string, Slot> = {}; // name -> { buffers: AudioBuffer[], gain, wet, pitch, layer, loop, last }
@@ -89,6 +102,16 @@ export function createAudio() {
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     startAmbience();
+    // music bus: a gentle treble cut so the score sits under the swords instead of shrilling over them
+    musicBus = ctx.createGain();
+    const shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 3500; shelf.gain.value = -5;
+    const top = ctx.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 11000; top.Q.value = 0.5;
+    musicBus.connect(shelf).connect(top).connect(master);
+    for (const k of Object.keys(MUSIC) as (keyof typeof MUSIC)[]) {
+      musicBuf[k] = musicPrefetch[k].then(data => data && ctx.decodeAudioData(data))
+        .catch(() => { console.warn(`[audio] formato no soportado: sounds/${MUSIC[k].file}`); return null; });
+    }
+    if (musicMode !== 'none') { const m = musicMode; musicMode = 'none'; setMusic(m); }
     ready = prefetch.then(entries => Promise.all(entries.map(async ([name, cfg]) => {
       const buffers = (await Promise.all(cfg.raw.map(({ f, data }) => ctx.decodeAudioData(data)
         .catch(() => { console.warn(`[audio] formato no soportado: sounds/${f}`); return null; })))).filter((b): b is AudioBuffer => b !== null);
@@ -555,38 +578,28 @@ export function createAudio() {
     n.connect(f).connect(ng); out(ng, { wet: 0.5, pan });
   }
 
-  // ------------------------------------------------------------ ambience bed
+  // ------------------------------------------------------------ rain
+  // No constant background bed: the only ambience is rain, and its level follows the weather (setRain), so it is
+  // silent while it is dry. The synth rain is a fallback, muted if the recorded rain loop loads.
   function startAmbience() {
     const t = ctx.currentTime;
     const rain = noiseSrc(t, 3600, 1), rh = ctx.createBiquadFilter(); rh.type = 'highpass'; rh.frequency.value = 1400;
     const rl = ctx.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 7000;
-    // rainBus follows the weather (0..1, see setRain); rg is the synth rain, muted if a recorded rain loop loads
     const rainBus = ctx.createGain(); rainBus.gain.value = rainLevel;
     const rg = ctx.createGain(); rg.gain.value = 0.02; rain.connect(rh).connect(rl).connect(rg).connect(rainBus); out(rainBus, { wet: 0.2 });
-    const wind = noiseSrc(t, 3600, 0.5), wl = ctx.createBiquadFilter(); wl.type = 'lowpass'; wl.frequency.value = 420;
-    const wg = ctx.createGain(); wg.gain.value = 0.05;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.08; const lg = ctx.createGain(); lg.gain.value = 0.035; lfo.connect(lg).connect(wg.gain); lfo.start(t);
-    // wind swells via the LFO on wg; windBus lets a recorded wind loop take over from the synth
-    const windBus = ctx.createGain(); windBus.gain.value = 1;
-    wind.connect(wl).connect(wg).connect(windBus); out(windBus, { wet: 0.3 });
-    const drone = ctx.createGain(); drone.gain.value = 0.022;
-    for (const f of [55, 82.4, 110.3]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.detune.value = rnd(-6, 6); o.connect(drone); o.start(t); }
-    const dl = ctx.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 300; drone.connect(dl); out(dl, { wet: 0.6 });
-    amb = { rainBus, windBus, drone, rainLevel };
+    amb = { rainBus, rainLevel };
   }
-  // Swap the synth rain / wind for recorded loops once they have decoded (crossfade over ~1 s).
+  // Swap the synth rain for the recorded loop once it has decoded (crossfade over ~1 s).
   function startSampleAmbience() {
     if (!amb) return;
+    const s = slots.rain; if (!s || !s.buffers.length) return;
     const t = ctx.currentTime;
-    for (const [name, bus] of [['rain', amb.rainBus], ['wind', amb.windBus]] as const) {
-      const s = slots[name]; if (!s || !s.buffers.length) continue;
-      const src = ctx.createBufferSource(); src.buffer = s.buffers[(Math.random() * s.buffers.length) | 0]; src.loop = true;
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(s.gain, t + 1.2);
-      bus.gain.setTargetAtTime(0, t, 0.3); // fade out the synth version
-      src.connect(g); const o = out(g, { wet: s.wet });
-      src.start(t, Math.random() * src.buffer!.duration);
-      if (name === 'rain') { amb.rainSample = o; o.gain.value = amb.rainLevel; }
-    }
+    const src = ctx.createBufferSource(); src.buffer = s.buffers[(Math.random() * s.buffers.length) | 0]; src.loop = true;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(s.gain, t + 1.2);
+    amb.rainBus.gain.setTargetAtTime(0, t, 0.3); // fade out the synth version
+    src.connect(g); const o = out(g, { wet: s.wet });
+    src.start(t, Math.random() * src.buffer!.duration);
+    amb.rainSample = o; o.gain.value = amb.rainLevel;
   }
   /** how hard it rains, 0 (dry) .. 1 (downpour); world.ts eases it in and out */
   function setRain(level: number) {
@@ -594,10 +607,38 @@ export function createAudio() {
     if (amb.rainSample) amb.rainSample.gain.setTargetAtTime(level, t, 0.15);
     else amb.rainBus.gain.setTargetAtTime(level, t, 0.15);
   }
+  // ------------------------------------------------------------ music
+  let musicBus: GainNode | null = null, musicMode: MusicMode = 'none';
+  const musicBuf: Partial<Record<keyof typeof MUSIC, Promise<AudioBuffer | null>>> = {};
+  const playing: Partial<Record<keyof typeof MUSIC, { src: AudioBufferSourceNode; g: GainNode }>> = {};
+  /** crossfade to a track ('none' fades the music out). Safe to call every frame: only a change does anything. */
+  function setMusic(mode: MusicMode) {
+    if (mode === musicMode) return;
+    musicMode = mode;
+    if (!ctx || !musicBus) return;   // remembered; init() starts it
+    const t = ctx.currentTime;
+    for (const k of Object.keys(playing) as (keyof typeof MUSIC)[]) {
+      if (k === mode) continue;
+      const p = playing[k]!; delete playing[k];
+      p.g.gain.cancelScheduledValues(t); p.g.gain.setValueAtTime(Math.max(p.g.gain.value, 0.0001), t);
+      p.g.gain.exponentialRampToValueAtTime(0.0001, t + MUSIC_FADE_OUT);
+      p.src.stop(t + MUSIC_FADE_OUT + 0.1);
+    }
+    if (mode === 'none' || playing[mode]) return;
+    const want = mode;
+    musicBuf[want]?.then(buf => {
+      if (!buf || musicMode !== want || playing[want] || !musicBus) return;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(MUSIC[want].gain, now + MUSIC_FADE_IN);
+      src.connect(g).connect(musicBus); src.start(now);
+      playing[want] = { src, g };
+    });
+  }
   function setMuted(m: boolean) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05); }
 
   return {
-    init, swing, hit, taiko, waveStart, roar, howl, growl, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMuted,
+    init, swing, hit, taiko, waveStart, roar, howl, growl, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
     get muted() { return muted; },
     // resolves to { slot: number of loaded files } once samples have decoded (after init)
     get ready() { return ready || Promise.resolve({}); },

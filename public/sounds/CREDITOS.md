@@ -1,7 +1,7 @@
 # Créditos de audio
 
-Todos los sonidos vienen de OpenGameArt.org y Freesound.org con licencia **CC0** (dominio público). No es obligatorio
-dar crédito, pero se agradece. Se han recortado, pasado a mono, normalizado, y los de oni se han bajado de tono
+Todos los efectos vienen de OpenGameArt.org y Freesound.org con licencia **CC0** (dominio público). No es obligatorio
+dar crédito, pero se agradece. La música tiene su propia sección más abajo: una de las pistas **exige** crédito. Se han recortado, pasado a mono, normalizado, y los de oni se han bajado de tono
 (entre un 10 y un 20 %).
 
 | Archivos | Origen | Autor |
@@ -21,3 +21,15 @@ dar crédito, pero se agradece. Se han recortado, pasado a mono, normalizado, y 
 
 Los golpes, el daño y los tajos se montan en capas (por ejemplo, estocada + raspado de hoja + puñetazo grave),
 como en las librerías comerciales. La esquiva reutiliza el tajo con un tono más grave.
+
+## Música
+
+| Archivo | Cuándo suena | Origen | Autor | Licencia |
+|---|---|---|---|---|
+| `music/combat.mp3` | Durante cualquier combate | [Dream Raid (Cinematic Action Soundtrack)](https://opengameart.org/content/dream-raid-cinematic-action-soundtrack), parte I, recortado el silencio final | Matthew Pablo (matthewpablo.com) | **CC-BY 3.0**: hay que darle crédito |
+| `music/boss.mp3` | Combate en el que entra un jefe | [Colossal Boss Battle Theme](https://opengameart.org/content/colossal-boss-battle-theme) ("Blackmoor Colossus Loop", con coro) | Matthew Pablo (matthewpablo.com) | **CC-BY 3.0**: hay que darle crédito |
+
+Las dos pistas están normalizadas a unos −15,5 LUFS y suenan con un recorte suave de agudos (en `audio.ts`).
+
+Si publicas el juego, pon en los créditos algo como:
+"Música: *Dream Raid* y *Colossal Boss Battle Theme* de Matthew Pablo (www.matthewpablo.com), CC-BY 3.0".
