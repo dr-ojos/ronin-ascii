@@ -190,6 +190,23 @@ const leafBlade = /* glsl */`
   diffuseColor.rgb = leaf + vec3(0.043, 0.062, 0.018) * (midrib + vein * 0.19);
   relief = midrib * 0.32 + vein * 0.15 + grit * 0.13;
 `;
+// Bedding follows the cliff across separate meshes. Narrow mineral seams
+// break up in the grain, with lichen only on damp upward-facing ledges.
+const boulder = /* glsl */`
+  vec3 stone = vSurfacePosition;
+  vec3 weather = surfaceSample(stone * 0.11, worldNormal);
+  float layer = dot(stone, vec3(0.108, 0.86, -0.195)) + weather.r * 0.81 + tex.r * 0.14;
+  float band = texture2D(uSurfaceTile, vec2(layer * 0.17, weather.g * 0.16)).r;
+  float line = abs(fract(layer * 0.49) - 0.5);
+  float split = (1.0 - smoothstep(0.003, 0.026 + fwidth(line), line)) * smoothstep(0.26, 0.68, weather.b);
+  float quartz = (1.0 - smoothstep(0.0, 0.032, abs(weather.g + tex.b * 0.06 - 0.54))) * stain;
+  float lichen = smoothstep(0.76, 0.98, worldNormal.y * 0.57 + weather.r * 0.52 + stain * 0.26 + grit * 0.12);
+  vec3 rock = mix(vec3(0.061, 0.073, 0.093), vec3(0.21, 0.175, 0.135), smoothstep(0.28, 0.78, band));
+  rock *= 0.53 + mineral * 0.76 + weather.g * 0.21;
+  rock += vec3(0.116, 0.111, 0.093) * quartz;
+  diffuseColor.rgb = mix(rock, vec3(0.064, 0.098, 0.032) * (0.42 + grit), lichen) * (1.0 - split * 0.74);
+  relief = mineral * 0.53 + band * 0.54 - split * 0.81 + lichen * 0.27 + quartz * 0.12;
+`;
 interface FinishSpec {
   scale: number;
   stretch: number;
@@ -203,7 +220,7 @@ interface FinishSpec {
 }
 const finishes = {
   stone: { scale: 0.46, stretch: 1, bump: 0.020, height: 'mineral', color: 'stoneTint', roughness: 0.78, sunGlow: 0.28 },
-  boulder: { scale: 0.46, stretch: 1, bump: 0.017, height: 'mineral', color: 'stoneTint', roughness: 0.86, sunGlow: 0.22 },
+  boulder: { scale: 0.46, stretch: 1, bump: 0.033, height: 'mineral', color: '', shader: boulder, roughness: 0.86, sunGlow: 0.22 },
   gravel: { scale: 0.73, stretch: 1, bump: 0.015, height: 'grit', color: 'gravelTint', roughness: 0.90 },
   wood: { scale: 0.48, stretch: 0.45, bump: 0.013, height: 'grain', color: 'woodTint', roughness: 0.68, sunGlow: 0.42 },
   boards: { scale: 0.48, stretch: 0.45, bump: 0.011, height: 'grain', color: 'woodTint', roughness: 0.70, sunGlow: 0.36 },
@@ -232,7 +249,7 @@ const finishes = {
 const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
   tiles: ASCII_TILES(false), sweptTiles: ASCII_TILES(true), clay: ASCII_MOTTLE, thatch: ASCII_THATCH,
   siding: ASCII_SIDING, plaster: ASCII_PLASTER, masonry: ASCII_MASONRY, wood: ASCII_WOOD, boards: ASCII_WOOD,
-  stone: ASCII_MOTTLE, wornPaving: ASCII_MOTTLE
+  stone: ASCII_MOTTLE, boulder: ASCII_MOTTLE, wornPaving: ASCII_MOTTLE
 };
 
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
@@ -308,7 +325,8 @@ ${ascii ? ASCII_HELPERS : ''}
 ` + sh.fragmentShader
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     if (uDetailedSurfaces > 0.5) {
-      ${smooth ? 'normal = normalize(vSurfaceNormal * faceDirection);' : ''}
+      ${style === 'boulder' ? 'normal = normalize(mix(normal, vSurfaceNormal * faceDirection, 0.56));'
+        : smooth ? 'normal = normalize(vSurfaceNormal * faceDirection);' : ''}
       vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
       vec3 p = vSurfacePosition * ${finish.scale.toFixed(2)};
       ${style === 'boards' ? `float board = vSurfacePosition.x / 0.29;
@@ -325,8 +343,6 @@ ${ascii ? ASCII_HELPERS : ''}
       vec3 woodTint = mix(vec3(0.43, 0.31, 0.24), vec3(1.32, 1.15, 0.98), grain * 0.7 + stain * 0.3);
       vec3 clayTint = mix(vec3(0.39, 0.44, 0.53), vec3(1.07, 1.03, 0.96), mineral);
       vec3 leafTint = mix(vec3(0.68, 0.66, 0.62), vec3(1.14, 1.16, 1.07), grit);
-      ${style === 'boulder' ? `float moss = smoothstep(0.44, 0.92, worldNormal.y * 0.76 + stain * 0.50);
-        diffuseColor.rgb = mix(vec3(0.108, 0.115, 0.132), vec3(0.042, 0.084, 0.029), moss);` : ''}
       ${finish.color ? `diffuseColor.rgb *= ${finish.color};` : ''}
       ${style === 'terrain' ? `vec3 turf = meadowAt(vSurfacePosition.xz).rgb * (0.36 + 0.44 * stain);
         turf = mix(turf, vec3(0.016, 0.062, 0.020), smoothstep(0.55, 0.92, 1.0 - grit) * 0.30);

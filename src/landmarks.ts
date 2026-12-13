@@ -70,16 +70,34 @@ function campDecor(s: CampSpot) {
   const { x, z } = s, g = new THREE.Group(); g.position.set(x, groundY(x, z), z);
   // bonfire: crossed logs in a ring of stones, a flickering light you can see from far away
   campfire(g, x, g.position.y, z, 0.95);
-  disc(x, z, 3);
+  disc(x, z, 3.5);
   // hide tents around the fire, the camp's chest in front of the biggest one
   const tents = Math.min(3, 1 + Math.floor(s.size / 2)), a0 = rnd(0, Math.PI * 2);
   for (let i = 0; i < tents; i++) {
     const a = a0 + (i / tents) * Math.PI * 2, r = 6.5, tx = Math.cos(a) * r, tz = Math.sin(a) * r, ry = Math.atan2(-tx, -tz);
     tent(g, 'hide', tx, local(x, z, tx, tz), tz, ry, 0.8);
     solidBox(x + tx, z + tz, 2.6, 3.5, ry, false);
+    disc(x + tx, z + tz, 2.35);
   }
   const ca = a0 + Math.PI / tents, cr = 3.4;
   s.chest = [x + Math.cos(ca) * cr, z + Math.sin(ca) * cr, Math.atan2(-Math.cos(ca), -Math.sin(ca))];
+  const [chestX, chestZ, yaw] = s.chest;
+  disc(chestX, chestZ, 1.85);
+  const baseY = groundY(chestX, chestZ) - g.position.y;
+  box(g, s.boss ? 1.86 : 1.58, 0.55, s.boss ? 1.28 : 1.1, MT.stone, chestX - x, baseY - 0.55, chestZ - z, yaw);
+  // Stack the spare firewood off the line between the fire and the chest.
+  const wood = new THREE.InstancedMesh(G.cyl, MT.woodL, 6), stick = new THREE.Object3D();
+  for (let i = 0; i < wood.count; i++) {
+    const row = i < 3 ? 0 : i < 5 ? 1 : 2;
+    const shift = i < 3 ? i - 1 : i < 5 ? i - 3.5 : 0;
+    const u = Math.sin(ca) * 2.22 + Math.cos(ca) * shift * 0.21;
+    const v = -Math.cos(ca) * 2.22 + Math.sin(ca) * shift * 0.21;
+    stick.position.set(u, local(x, z, u, v) + row * 0.181, v);
+    stick.rotation.set(Math.PI / 2, -ca, 0, 'YXZ');
+    stick.scale.set(0.21, 1.04 + 0.14 * Math.sin(i * 5), 0.21); stick.updateMatrix();
+    wood.setMatrixAt(i, stick.matrix);
+  }
+  g.add(wood);
   // crested banners on tall poles, a few sharpened stakes with skulls
   const banners = 2 + Math.floor(s.size / 2);
   for (let i = 0; i < banners; i++) {

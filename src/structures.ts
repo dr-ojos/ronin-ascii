@@ -203,7 +203,10 @@ export const blockers: { o: Obj; x: number; z: number; r: number }[] = [];
 export function site(o: Obj, x: number, z: number, r: number, blocker = true) {
   shadowTree(o); scene.add(o); sites.push({ o, x, z, r });
   if (blocker) blockers.push({ o, x, z, r });
-  o.traverse(c => { const m = (c as THREE.Mesh).material; if (m && ((m as THREE.Material) === MT.fire || m === MT.chochin || m === MT.shoji || m === MT.gold)) c.castShadow = false; });
+  o.traverse(c => {
+    const m = (c as THREE.Mesh).material;
+    if (m === MT.fire || m === MT.chochin || m === MT.shoji || m === MT.gold || c.userData.noShadow) c.castShadow = false;
+  });
   return o;
 }
 export function updateStructures(px: number, pz: number) {
@@ -468,10 +471,15 @@ export function wadeDepth(x: number, z: number) {
 }
 
 // ------------------------------------------------------------ the village of Kiri
+export const villageDoors: P2[] = [];
+export const villagePorches: {x: number; z: number; yaw: number; w: number}[] = [];
 function house(p: Obj, x: number, z: number, ry: number, w: number, d: number, lit: boolean) {
   const y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
   box(g, w + 0.8, 0.45, d + 0.8, MT.foundation, 0, -0.1, 0);
   box(g, w, 2.5, d, MT.siding, 0, 0.35, 0);
+  villageDoors.push(toWorld(x, z, ry, 0, d / 2 + 1.48));
+  const [px, pz] = toWorld(x, z, ry, 0, d / 2);
+  villagePorches.push({ x: px, z: pz, yaw: ry, w });
   const n = Math.max(2, Math.floor(w / 1.6));
   for (let i = 0; i < n; i++) add(g, G.plane, lit && i % 3 !== 1 ? MT.shoji : MT.shojiDark, (i - (n - 1) / 2) * (w / n), 1.5, d / 2 + 0.02, w / n * 0.86, 1.9, 1);
   for (const sx of [-w / 2, w / 2]) for (const sz of [-d / 2, d / 2]) post(g, 0.13, 2.85, MT.woodL, sx, 0.35, sz);
@@ -482,12 +490,8 @@ function house(p: Obj, x: number, z: number, ry: number, w: number, d: number, l
   if (lit) { post(g, 0.06, 2.2, MT.wood, w / 2 + 1.6, 0, d / 2 + 1.7); box(g, 0.08, 0.08, 0.9, MT.wood, w / 2 + 1.6, 2.1, d / 2 + 1.35); hangingLantern(g, w / 2 + 1.6, 1.75, d / 2 + 1.0, 0.6); const [lx, lz] = toWorld(x, z, ry, 0, d / 2 + 1.6); addLight({ x: lx, y: y + 2, z: lz, color: 0xffa050, intensity: 5, distance: 12, decay: 1.4 }); }
   solidBox(x, z, w + 0.8, d + 0.8, ry);
 }
-function buildVillage() {
-  const pl = place('aldea'), y = pl.level!, g = new THREE.Group();
-  // paved plaza with a central well and strings of lanterns
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 40), MT.pavers); plaza.rotation.x = -Math.PI / 2; plaza.position.set(pl.x, y + 0.06, pl.z); plaza.receiveShadow = true; g.add(plaza);
-  disc(pl.x, pl.z, 15.5);
-  const well = new THREE.Group(); well.position.set(pl.x, y, pl.z); g.add(well);
+export function villageWell(g: Obj, x: number, y: number, z: number) {
+  const well = new THREE.Group(); well.position.set(x, y, z); g.add(well);
   const lining = new THREE.CylinderGeometry(1, 1, 0.8, 24, 1, true);
   const innerWall = tagMat(M(0x363741, { side: THREE.DoubleSide }), CLS.ground);
   add(well, lining, innerWall, 0, 0.45, 0, 1, 1, 1);
@@ -510,6 +514,13 @@ function buildVillage() {
   for (const sx of [-1.05, 1.05]) hangingLantern(well, sx, 1.99, 0.78, 0.55);
   for (const s of [-1, 1]) post(well, 0.08, 2.4, MT.wood, s * 0.9, 0, 0);
   pyr(well, 2.6, 0.9, 2, MT.roof, 0, 2.3, 0);
+}
+function buildVillage() {
+  const pl = place('aldea'), y = pl.level!, g = new THREE.Group();
+  // paved plaza with a central well and strings of lanterns
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 40), MT.pavers); plaza.rotation.x = -Math.PI / 2; plaza.position.set(pl.x, y + 0.06, pl.z); plaza.receiveShadow = true; g.add(plaza);
+  disc(pl.x, pl.z, 15.5);
+  villageWell(g, pl.x, y, pl.z);
   addCollider({ x: pl.x, z: pl.z, r: 1.3 });
   addLight({ x: pl.x, y: y + 3, z: pl.z, color: 0xff9040, intensity: 8, distance: 22, decay: 1.3, flicker: 0.4 });
   // houses facing the plaza, keeping the roads clear

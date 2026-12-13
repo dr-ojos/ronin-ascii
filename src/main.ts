@@ -33,6 +33,7 @@ import { devSetLevel, gainXp } from './progression';
 import { activeWorldEvent, resetWorldEvents, showcaseWorldEvent, triggerWorldEvent } from './world-events';
 import { buildDungeonPortal, enterDungeon, enterKuroCastle, exitDungeon, spawnOverworldPortal } from './dungeon';
 import { enemies } from './enemies';
+import { updateVillagers } from './villagers';
 
 const clock = new THREE.Clock();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
@@ -52,6 +53,7 @@ function frame() {
   updateOutfit(dt);
   updateSparks(dt, !state.dead);
   updateWorld();
+  updateVillagers(state.menu || state.photo ? 0 : dt);
   updateRain(dt);
   updateCamera(dt, weapon.len);
   updateSky(camera.position);

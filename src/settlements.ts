@@ -13,7 +13,7 @@ import { addCollider } from './physics';
 import { addLight } from './lights';
 import { groundY } from './terrain';
 import { place, seeded, FOOTPRINTS, type Line } from './map';
-import { MT, G, add, box, post, pyr, hangingLantern, stoneLantern, miniShrine, torii, solidBox, disc, site, ribbon, toWorld, type Obj } from './structures';
+import { MT, G, add, box, post, pyr, hangingLantern, stoneLantern, miniShrine, torii, solidBox, disc, site, ribbon, toWorld, villageDoors, villagePorches, villageWell, type Obj } from './structures';
 import { CAMP_SPOTS } from './landmarks';
 
 const TAU = Math.PI * 2;
@@ -65,6 +65,60 @@ function bake(g: THREE.Group) {
   return out;
 }
 
+// A shared dye and crest for each trade. The circular mon is drawn as petals
+// so the hanging curtains remain legible even without Japanese system fonts.
+const insignia = ['茶屋', '米屋', '旅籠', '染物'].map((name, i) => {
+  function paint(sign: boolean) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = sign ? 320 : 128;
+    const ctx = c.getContext('2d')!;
+    const paper = i === 3 ? '#293654' : '#ffedbd';
+    ctx.fillStyle = ['#222e51', '#9e3526', '#2c5245', '#ead7a8'][i];
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = ctx.fillStyle = paper;
+    ctx.lineWidth = 5;
+    if (sign) {
+      ctx.strokeRect(8, 8, 112, 304);
+      ctx.font = 'bold 88px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(name[0], 64, 102); ctx.fillText(name[1], 64, 212);
+      ctx.fillStyle = '#dd5835'; ctx.fillRect(75, 265, 28, 28);
+    } else {
+      ctx.translate(64, 64);
+      ctx.beginPath(); ctx.arc(0, 0, 52, 0, TAU); ctx.stroke();
+      for (let k = 0; k < i + 4; k++) {
+        ctx.rotate(TAU / (i + 4)); ctx.beginPath(); ctx.ellipse(0, -26, 11, 18, 0.2, 0, TAU); ctx.fill();
+      }
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    return tagMat(M(0xffffff, {map, roughness: 0.9, side: THREE.DoubleSide}), CLS.wood);
+  }
+  return {sign: paint(true), crest: paint(false)};
+});
+
+function noren(g: Obj, x: number, y: number, z: number, cloth: THREE.Material, motif: number) {
+  box(g, 2.12, 0.07, 0.07, MT.woodL, x, y, z);
+  for (let j = -1; j <= 1; j++) {
+    const u = x + j * 0.61;
+    add(g, G.plane, cloth, u, y - 0.49, z, 0.584, 0.96, 1);
+    add(g, G.plane, insignia[motif].crest, u, y - 0.46, z + 0.013, 0.47, 0.47, 1);
+    box(g, 0.58, 0.026, 0.02, MT.cloth, u, y - 0.89, z + 0.01);
+  }
+}
+
+function planter(g: Obj, x: number, z: number, flower: THREE.Material) {
+  box(g, 1.32, 0.33, 0.53, MAT.crate, x, 0, z);
+  box(g, 1.4, 0.068, 0.57, MT.wood, x, 0.29, z);
+  for (let i = -2; i <= 2; i++) {
+    const u = x + i * 0.237, h = 0.47 + Math.sin(i * 3.7) * 0.085;
+    for (const s of [-1, 1]) {
+      const leaf = add(g, G.sphere, MT.lily, u + s * 0.076, h, z, 0.13, 0.41, 0.24);
+      leaf.rotation.z = -s * 0.62;
+      add(g, G.sphere, flower, u + s * 0.058, h + 0.145, z + s * 0.08, 0.116, 0.094, 0.12);
+    }
+  }
+}
+
 function shopFront(g: THREE.Group, w: number, d: number, door: number, lit: boolean) {
   const trim = new THREE.Group();
   trim.userData.detailedFacade = true;
@@ -99,16 +153,26 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
   box(g, w + 0.3, 0.35, d + 0.3, MT.foundation, 0, -0.15, 0);
   box(g, w, 3, d, MT.siding, 0, 0.2, 0);
   const door = rnd(-w / 4, w / 4);
+  villageDoors.push(toWorld(wx, wz, ry, door, d / 2 + 1));
   if (lit) add(g, G.plane, MT.shoji, -door * 0.5 + (door > 0 ? -w / 4 : w / 4), 1.6, d / 2 + 0.03, w * 0.42, 2.1, 1);
   else for (let sx = -w / 2 + 0.3; sx < w / 2 - 0.2; sx += 0.32) if (Math.abs(sx - door) > 0.8) box(g, 0.07, 2.5, 0.07, MT.woodL, sx, 0.35, d / 2 + 0.05);
-  add(g, G.plane, pick(MAT.noren), door, 2.45, d / 2 + 0.08, 1.4, 0.9, 1);                     // noren over the door
+  const motif = (Math.floor(R() * 2) + villageDoors.length) % 4;
+  const cloth = MAT.noren[motif], front = d / 2;
+  noren(g, door, 2.91, front + 0.23, cloth, motif);
+  box(g, 1.92, 0.22, 0.76, MT.stone, door, -0.05, front + 0.42);
+  const side = door < 0 ? 1 : -1;
+  planter(g, side * (w / 2 - 1), front + 0.49, MAT.produce[motif % 3]);
   const eave = box(g, w + 0.6, 0.12, 1.5, MT.roof, 0, 3.15, d / 2 + 0.55); eave.rotation.x = 0.32;  // pent roof
   box(g, w - 0.2, 2.3, d - 1.4, R() < 0.5 ? MT.plaster : MT.siding, 0, 3.2, -0.7);
   add(g, G.plane, MT.shojiDark, 0, 4.35, d / 2 - 1.38, w * 0.6, 0.9, 1);                        // mushiko window
   roof(g, d - 1.4 + 1.8, 1.9, w + 1.1, MT.roof, 0, 5.45, -0.7, Math.PI / 2);
   box(g, w + 1.1, 0.22, 0.4, MT.roofL, 0, 7.25, -0.7);
   shopFront(g, w, d, door, lit);
-  if (R() < 0.55) { box(g, 0.55, 1.7, 0.08, MT.woodL, door + 1.2, 0.8, d / 2 + 0.25); }       // shop sign board
+  const sx = (w / 2 - rnd(0.65, 1.35)) * side;
+  box(g, 0.12, 0.12, 1.52, MT.black, sx, 2.84, front + 0.74);
+  const sign = new THREE.Group(); sign.position.set(sx, 2.11, front + 1.04); sign.rotation.y = Math.PI / 2; g.add(sign);
+  box(sign, 0.65, 1.56, 0.09, MT.woodL, 0, -0.78, 0);
+  for (const s of [-1, 1]) add(sign, G.plane, insignia[motif].sign, 0, 0, s * 0.05, 0.56, 1.44, 1, s > 0 ? 0 : Math.PI);
   if (lit) {
     hangingLantern(g, door - 0.9, 2.3, d / 2 + 0.85, 0.5);
     const [lx, lz] = toWorld(wx, wz, ry, door, d / 2 + 1.5);
@@ -127,32 +191,54 @@ function cottage(p: Obj, x: number, y: number, z: number, ry: number, w: number,
   if (R() < 0.4) { const b = add(g, G.cyl, MT.woodL, w / 2 + 0.8, 0.6, d / 2 - 0.4, 0.7, 0.8, 0.7); void b; }
   solidBox(wx, wz, w + 0.6, d + 0.6, ry);
 }
+export const marketStalls: {x: number; z: number; yaw: number}[] = [];
 function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number, cloth?: THREE.Material) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
-  for (const sx of [-1.3, 1.3]) for (const sz of [-0.9, 0.9]) post(g, 0.06, 2.2, MT.woodL, sx, 0, sz);
-  box(g, 2.8, 0.12, 1.9, MT.woodL, 0, 0.85, 0);
-  const canvas = cloth ?? pick(MAT.awning);
-  const aw = add(g, G.plane, canvas, 0, 2.3, 0.2, 3.2, 2.4, 1); aw.rotation.x = -Math.PI / 2 + 0.3;
-  box(g, 3.25, 0.09, 0.10, MT.wood, 0, 1.92, 1.31);
-  for (let k = -2; k <= 2; k++) {
-    add(g, G.plane, canvas, k * 0.62, 1.75, 1.34, 0.59, 0.38, 1);
-    add(g, G.plane, MT.cloth, k * 0.62, 1.61, 1.35, 0.59, 0.039, 1);
+  marketStalls.push({x: wx, z: wz, yaw: ry});
+  for (const sx of [-1.3, 1.3]) for (const sz of [-1.18, 0.9]) {
+    post(g, 0.063, sz < 0 ? 2.96 : 2.56, MT.woodL, sx, 0, sz);
+    post(g, 0.079, 0.09, MT.thatch, sx, 0.77, sz);
   }
-  hangingLantern(g, -1.34, 1.52, 1.35, 0.46);
-  if (cloth === undefined) {
-    for (let i = 0; i < 4; i++) box(g, rnd(0.35, 0.6), rnd(0.25, 0.45), rnd(0.35, 0.5), R() < 0.5 ? MAT.crate : MT.woodL, rnd(-1, 1), 0.97, rnd(-0.6, 0.6));
-  } else {
-    // Three trays with a raised lip and a row of stacked goods behind them.
-    for (let i = 0; i < 3; i++) {
-      const u = (i - 1) * 0.82;
-      box(g, 0.76, 0.15, 0.7, MAT.crate, u, 0.97, 0.43);
-      box(g, 0.79, 0.09, 0.05, MT.woodL, u, 1.08, 0.77);
-      box(g, 0.68, 0.36 + 0.12 * (i % 2), 0.54, MT.woodL, u, 0.97, -0.48);
-      const fruit = MAT.produce[(i + Math.round(Math.abs(wx))) % 3];
-      for (let f = 0; f < 6; f++) {
-        add(g, G.sphere, fruit, u + (f % 3 - 1) * 0.22, 1.18, 0.3 + Math.floor(f / 3) * 0.24, 0.21, 0.2, 0.21);
-      }
+  box(g, 2.8, 0.12, 1.43, MT.woodL, 0, 0.83, 0.19);
+  for (const sx of [-1.23, 1.23]) {
+    post(g, 0.068, 0.84, MT.woodL, sx, 0, -0.45);
+    box(g, 0.089, 0.09, 1.4, MT.wood, sx, 0.23, 0.22);
+  }
+  const canvas = cloth ?? pick(MAT.awning);
+  const aw = add(g, G.plane, canvas, 0, 2.76, -0.1, 3.28, 3.1, 1); aw.rotation.x = -Math.PI / 2 + 0.18;
+  for (const sx of [-1.31, 1.31]) {
+    const beam = box(g, 0.09, 0.09, 3.13, MT.wood, sx, 2.655, -0.1); beam.rotation.x = 0.18;
+  }
+  box(g, 3.3, 0.09, 0.1, MT.wood, 0, 2.38, 1.4);
+  for (let k = -2; k <= 2; k++) {
+    add(g, G.plane, canvas, k * 0.64, 2.245, 1.43, 0.61, 0.45, 1);
+    add(g, G.plane, MT.cloth, k * 0.64, 2.09, 1.44, 0.61, 0.034, 1);
+  }
+  box(g, 2.53, 0.65, 0.06, canvas, 0, 0.18, 0.85);
+  box(g, 2.54, 0.04, 0.08, MT.cloth, 0, 0.26, 0.85);
+  add(g, G.plane, insignia[marketStalls.length % 4].crest, 0, 0.54, 0.9, 0.44, 0.44, 1);
+  for (const s of [-1, 1]) {
+    post(g, 0.012, 0.47, MT.black, s * 1.36, 1.94, 1.34);
+    hangingLantern(g, s * 1.36, 1.79, 1.34, 0.58);
+  }
+  // Preserve the seeded stream used for the rest of Asagiri. Its four old
+  // crates become four trays with slightly different piles of goods.
+  const count = cloth ? 3 : 4, width = 2.46 / count;
+  for (let i = 0; i < count; i++) {
+    const u = (i - (count - 1) / 2) * width, tray = cloth ? MAT.crate : pick([MAT.crate, MT.woodL]);
+    const h = cloth ? 0.14 : rnd(0.12, 0.18), d = cloth ? 0.71 : rnd(0.65, 0.76);
+    const fruit = MAT.produce[(i + Math.round(Math.abs(wx))) % 3];
+    box(g, width - 0.04, h, d, tray, u, 0.95, 0.47);
+    box(g, width - 0.02, 0.07, 0.05, MT.woodL, u, 0.92 + h, 0.47 + d / 2);
+    const size = cloth ? 0.21 : rnd(0.159, 0.193);
+    for (let f = 0; f < 8; f++) {
+      add(g, G.sphere, fruit, u + (f % 3 - (f < 6 ? 1 : 0.5)) * size, 1.01 + h + (f < 6 ? 0 : 0.132),
+        f < 6 ? 0.32 + Math.floor(f / 3) * size : 0.43, size, size, size);
     }
+    const jar = cloth ? 0.27 : rnd(0.21, 0.34), hue = cloth ? MT.cloth : pick([MT.roofL, MT.cloth]);
+    add(g, G.sphere, hue, u, 0.95 + jar / 2, -0.21, 0.31, jar, 0.31);
+    post(g, 0.084, 0.095, hue, u, 0.91 + jar, -0.21);
+    post(g, 0.095, 0.03, MT.wood, u, 0.99 + jar, -0.21);
   }
   for (const h of [0.1, 0.66]) add(g, G.cyl, MT.black, 1.8, h, 0.6, 0.63, 0.06, 0.63);
   add(g, G.cyl, MAT.crate, 1.8, 0.4, 0.6, 0.6, 0.8, 0.6);
@@ -221,8 +307,10 @@ function buildTown() {
     }
   }
   // the plaza: well, fire-watch tower, notice board, market stalls, stone lanterns
-  add(g, G.cyl, MT.stone, 0, 0.45, 0, 2.4, 0.9, 2.4); for (const s of [-1, 1]) post(g, 0.08, 2.4, MT.wood, s * 1, 0, 0);
-  pyr(g, 2.8, 0.9, 2.2, MT.roof, 0, 2.3, 0); addCollider({ x: cx, z: cz, r: 1.4 });
+  const well = new THREE.Group();
+  villageWell(well, cx, L, cz);
+  site(well, cx, cz, 2);
+  addCollider({ x: cx, z: cz, r: 1.4 });
   watchTower(g, 11, ly(11, -11), -11); for (const sx of [-1.4, 1.4]) for (const sz of [-1.4, 1.4]) addCollider({ x: cx + 11 + sx, z: cz - 11 + sz, r: 0.35 });
   box(g, 3.4, 0.5, 0.25, MT.wood, -11, 2.0, -12.5); for (const s of [-1, 1]) post(g, 0.1, 2.6, MT.wood, -11 + s * 1.5, 0, -12.5);
   add(g, G.plane, MT.cloth, -11, 1.6, -12.35, 3, 0.9, 1); addCollider({ x: cx - 11, z: cz - 12.5, r: 1.6 });
@@ -432,4 +520,17 @@ export function buildSettlements() {
     marketStall(market, x, kiri.level! + 0.06, z, Math.atan2(kiri.x - x, kiri.z - z), x, z, MAT.awning[i % 4]);
   }
   site(bake(market), kiri.x, kiri.z, 14);
+  const porches = new THREE.Group();
+  for (const [i, {x, z, yaw, w}] of villagePorches.entries()) {
+    const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = yaw; porches.add(g);
+    noren(g, 0, 2.69, 0.28, MAT.noren[i % 4], i % 4);
+    for (const s of [-1, 1]) {
+      post(g, 0.088, 2.72, MT.woodL, s * (w / 2 - 0.08), 0, 1.02);
+      box(g, w / 2 - 1, 0.09, 0.12, MT.woodL, s * (w / 4 + 0.5), 1.19, 1.04);
+      for (let u = 1; u < w / 2; u += 0.42) post(g, 0.036, 0.61, MT.woodL, s * u, 0.61, 1.04);
+    }
+    box(g, 1.86, 0.32, 0.65, MT.woodL, 0, -0.02, 1.55);
+    planter(g, w / 2 - 1, 1.56, MAT.produce[i % 3]);
+  }
+  site(bake(porches), kiri.x, kiri.z, 52, false);
 }

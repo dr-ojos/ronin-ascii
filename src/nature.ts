@@ -558,7 +558,19 @@ export function createKit(o: KitOpts) {
   }
   /** a mossy rock; shape stretches it (sx across, sy up, sz along), turns it (ry) and sets its centre height (y) */
   function rock(x: number, z: number, k: number, solid = true, shape?: { sx?: number; sy?: number; sz?: number; ry?: number; y?: number }) {
-    const g = jitter(new THREE.IcosahedronGeometry(k, 1), k * 0.22);
+    // Sheared fracture planes, squared shoulders and a broken, slanted cap.
+    // Use the position for variation so the chunk's seeded placement stays stable.
+    const g = jitter(new THREE.IcosahedronGeometry(k, 1), k * 0.165);
+    const pos = g.attributes.position, lean = Math.sin(x * 2.7 + z) * 0.23;
+    const cap = 0.79 + 0.12 * Math.cos(z * 3.52 - x);
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i) / k, v = pos.getY(i) / k, w = pos.getZ(i) / k;
+      const h = Math.min(v, cap + lean * u - 0.16 * w);
+      const shelf = 1.12 - 0.14 * h + 0.075 * Math.sin(8 * h + x);
+      const a = THREE.MathUtils.clamp(u * shelf, -0.88 - 0.16 * w, 0.86 + 0.21 * w);
+      const b = THREE.MathUtils.clamp(w * shelf, -0.89 + lean * u, 0.91 - 0.19 * u);
+      pos.setXYZ(i, (a + lean * h) * k, h * k, b * k);
+    }
     if (shape) g.scale(shape.sx ?? 1, shape.sy ?? 1, shape.sz ?? 1); else g.scale(1, rnd(0.45, 0.75), 1);
     g.computeVertexNormals();
     const n = g.attributes.normal, cols: number[] = [];
