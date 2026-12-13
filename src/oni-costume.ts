@@ -251,8 +251,12 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
     if (!look.tengu && !helmet && !conical && !hood) {
       // unequal horns read from above and from behind: the right one sweeps longer and further back,
       // the left one was broken in some old fight and ends in a blunt, splintered stump
+      // (only the common club oni: every other plain-horned kind keeps its matched pair)
       const r = heavy ? 0.034 : 0.024;
-      if (side > 0) {
+      if (!brute(look)) {
+        mesh(taper([[0.074 * side, 0.079, 0.043], [0.119 * side, 0.15, 0.032],
+          [(heavy ? 0.186 : 0.135) * side, 0.218, 0.016], [(heavy ? 0.212 : 0.14) * side, heavy ? 0.281 : 0.242, -0.057]], r, 0.001), bone, g);
+      } else if (side > 0) {
         mesh(taper([[0.074, 0.079, 0.043], [0.125, 0.158, 0.03],
           [heavy ? 0.2 : 0.152, heavy ? 0.236 : 0.238, 0.004], [heavy ? 0.232 : 0.165, heavy ? 0.31 : 0.282, -0.078]], r * 1.08, 0.001), bone, g);
       } else {
@@ -529,9 +533,9 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     }
   }
   for (const side of [-1, 1]) {
-    // the common oni guards one side: its left shoulder (the one it leads with) carries an extra iron lame
+    // the common club oni guards one side: its left shoulder (the one it leads with) carries an extra iron lame
     // and sits a little higher and wider, so the upper mass reads lopsided and heavy from the game camera
-    const guarded = !heavy && !look.colossal && !look.neonTrim && side < 0;
+    const guarded = brute(look) && side < 0;
     const shoulder = grp(chest, side * (look.colossal ? 0.24 : heavy ? 0.215 : guarded ? 0.198 : 0.184), look.colossal ? -0.015 : guarded ? -0.018 : -0.03, -0.012);
     shoulder.rotation.z = side * (look.colossal ? -0.44 : guarded ? -0.42 : -0.52);
     if (guarded) shoulder.scale.setScalar(1.12);

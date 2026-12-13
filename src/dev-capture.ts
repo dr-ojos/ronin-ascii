@@ -13,6 +13,18 @@ import { renderer, camera } from './renderer';
 import { player, state, keys } from './state';
 import { sam } from './avatar';
 import { dressUp } from './outfit';
+import { enterKuroCastle, exitDungeon } from './dungeon';
+// the art pilot's posture switch, when the tree has it (the "before" copy of a delivery may not)
+const roninArt = import.meta.glob('./ronin-art.ts');
+type PostureFX = { on: number; err: number[]; run: (w?: number) => void };
+const postureFX: PostureFX = { on: 1, err: [], run: () => {} };
+for (const load of Object.values(roninArt)) void load().then(m => {
+  const fx = (m as { postureFX?: PostureFX }).postureFX;
+  if (!fx) return;
+  Object.defineProperty(postureFX, 'on', { get: () => fx.on, set: v => { fx.on = v; } });
+  Object.defineProperty(postureFX, 'err', { get: () => fx.err });
+  postureFX.run = w => fx.run(w);
+});
 import { wearArmor } from './armor';
 import { enemies, spawnEnemy, despawn } from './enemies';
 import { surfaceY } from './structures';
@@ -21,7 +33,7 @@ import { snapCamera } from './camera';
 import type { Quality } from './quality';
 import type { Camp, Enemy, EnemyKind } from './types';
 
-type View = 'game' | 'portrait' | 'front' | 'profile' | 'back' | 'top' | 'pair';
+type View = 'game' | 'portrait' | 'front' | 'profile' | 'back' | 'top' | 'pair' | 'pairWide';
 type Mode = '3d' | 'hybrid' | 'ascii';
 interface SceneOpts {
   view?: View; armor?: string; mode?: Mode; time?: number; hud?: boolean;
@@ -31,6 +43,14 @@ interface SceneOpts {
   turn?: number;
   /** the player at (x, z); the plan's reference is (0, 4) on the shrine path */
   at?: [number, number];
+  /** turn the ronin to this angle from the camera (0 = facing it) instead of the view's own */
+  face?: number;
+  /** rain falling at full strength (it is off otherwise) */
+  rain?: boolean;
+  /** inside the Kuro castle, where the interior session puts the player */
+  kuro?: boolean;
+  /** fixed steps to settle (default 60): more after a long jump, while the terrain streams in */
+  settle?: number;
 }
 
 // Camera as the plan fixes it: game view (distance 21, tilt 0.92, turn 0) and the close portrait
@@ -42,7 +62,8 @@ const VIEWS: Record<View, { dist: number; pitch: number; yaw: number; face: numb
   front:    { dist: 4.85, pitch: 0.19, yaw: -0.52, face: 0 },
   profile:  { dist: 4.85, pitch: 0.19, yaw: -0.52, face: Math.PI / 2 },
   back:     { dist: 4.85, pitch: 0.19, yaw: -0.52, face: Math.PI },
-  pair:     { dist: 7.5,  pitch: 0.24, yaw: -0.52, face: Math.PI / 2 }        // side-on, room for the oni beside him
+  pair:     { dist: 7.5,  pitch: 0.24, yaw: -0.52, face: Math.PI / 2 },       // side-on, room for the oni beside him
+  pairWide: { dist: 12.5, pitch: 0.24, yaw: -0.52, face: Math.PI / 2 }        // the same, wide enough for an oni at 7 m
 };
 
 let frozen = false, pending = 0, stepDt = 1 / 60;
@@ -129,13 +150,17 @@ async function scene(o: SceneOpts = {}) {
   const armorId = o.armor ?? 'kimono';
   if (!state.ownedArmor.includes(armorId)) state.ownedArmor.push(armorId);
   if (state.armor !== armorId) { if (armorId === 'kimono') state.armor = 'kimono'; else wearArmor(armorId); dressUp(); }
-  const [px, pz] = o.at ?? [0, 4];
-  player.pos.set(px, surfaceY(px, pz), pz);
+  if (o.kuro && !state.inKuroCastle) { if (state.inDungeon) exitDungeon(true); enterKuroCastle(); await frames(10); }
+  else if (!o.kuro && state.inDungeon) { exitDungeon(true); await frames(10); }
+  if (!o.kuro) {
+    const [px, pz] = o.at ?? [0, 4];
+    player.pos.set(px, surfaceY(px, pz), pz);
+  }
   player.attackT = -1; player.dashT = 0; player.moving = 0; player.walk = 0; player.jumpY = 0; player.vy = 0; player.landT = 0;
   player.hp = player.maxHp; player.invuln = 0;
   state.yaw = v.yaw; state.pitch = v.pitch; state.camDistUser = v.dist;
-  player.face = v.yaw + v.face + (o.turn ?? 0);
-  state.raining = false; state.rainAmt = 0; state.rainT = 1e9;
+  player.face = v.yaw + (o.face ?? v.face) + (o.turn ?? 0);
+  state.raining = !!o.rain; state.rainAmt = o.rain ? 1 : 0; state.rainT = 1e9;
   state.time = o.time ?? 40; state.shake = 0; state.hitStop = 0;
   state.viewMode = o.mode ?? '3d'; state.asciiOn = state.viewMode === 'ascii';
   dispatchEvent(new Event('resize'));   // main.ts resizes the ASCII buffers for the new mode
@@ -143,7 +168,13 @@ async function scene(o: SceneOpts = {}) {
   hud(o.hud ?? false);
   snapCamera();
   // let the cloth, the camera and the mocap settle at rest for one second of game time
-  await step(60);
+  await step(o.settle ?? 60);
+  // camps near the spot spawn their own while the terrain streams in: only the test oni stays
+  const strays = enemies.filter(en => !pinned.has(en));
+  if (strays.length) {
+    for (const en of strays) { despawn(en); enemies.splice(enemies.indexOf(en), 1); }
+    await step(2);
+  }
   return { pos: player.pos.toArray(), face: player.face, dpr: renderer.getPixelRatio(), size: [renderer.domElement.width, renderer.domElement.height], camera: camera.position.toArray() };
 }
 
@@ -216,9 +247,9 @@ const debug = () => ({
 });
 
 /** a light cut from rest, captured every `every` fixed steps: the hit (oni in reach) or the miss (out of reach) */
-async function strike(prefix: string, oniDist: number, every = 3, steps = 30, heavy = false) {
-  await scene({ view: 'pair', oni: true, oniDist });
-  player.face = state.yaw + Math.PI / 2;            // side-on to the camera: blade, contact and reaction all visible
+async function strike(prefix: string, oniDist: number, every = 3, steps = 30, heavy = false, view: View = 'pair', turn = Math.PI / 2) {
+  await scene({ view, oni: true, oniDist });
+  player.face = state.yaw + turn;                   // side-on to the camera (π/2): blade, contact and reaction all visible
   const en = enemies[enemies.length - 1];
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   en.g.position.set(player.pos.x + fx * oniDist, en.g.position.y, player.pos.z + fz * oniDist);
@@ -235,7 +266,7 @@ async function strike(prefix: string, oniDist: number, every = 3, steps = 30, he
 }
 
 /** the same set of shots for the "before" and the "after" of each delivery */
-const SECTIONS = ['vistas', 'siluetas', 'mov', 'modos', 'golpe'] as const;
+const SECTIONS = ['vistas', 'siluetas', 'mov', 'modos', 'golpe', 'golpeancho', 'orient', 'entornos'] as const;
 async function suite(label: string, armor = 'kimono', parts: readonly string[] = SECTIONS) {
   const out: Record<string, unknown> = {};
   const p = (n: string) => `${label}/${armor}-${n}`;
@@ -272,12 +303,31 @@ async function suite(label: string, armor = 'kimono', parts: readonly string[] =
   if (has('golpe')) {
     out.hit = await strike(p('golpe'), 1.9);
     out.miss = await strike(p('fallo'), 7);   // beyond the lunge and the aim assist: a true miss
+
     await fetch('/__capture?name=' + encodeURIComponent(`${label}/${armor}-registro.json`), { method: 'POST', body: JSON.stringify(out, null, 2) });
+  }
+  // the same two framed wide and cut on a diagonal away from the camera, so an oni out of reach stays in the picture
+  if (has('golpeancho')) {
+    out.hitWide = await strike(p('golpe-ancho'), 1.9, 3, 30, false, 'pairWide', 2.3);
+    out.missWide = await strike(p('fallo-ancho'), 7, 3, 30, false, 'pairWide', 2.3);
+    await fetch('/__capture?name=' + encodeURIComponent(`${label}/${armor}-registro-ancho.json`), { method: 'POST', body: JSON.stringify(out, null, 2) });
+  }
+  // eight orientations at the portrait distance, every 45°
+  if (has('orient')) for (let k = 0; k < 8; k++) {
+    await scene({ view: 'portrait', armor, face: k * Math.PI / 4 });
+    await shot(p(`orient-${k * 45}`));
+  }
+  // environments: rain on the shrine path, the pine forest, inside the Kuro castle
+  if (has('entornos')) {
+    for (const view of ['game', 'portrait'] as View[]) { await scene({ view, armor, rain: true, oni: view === 'game', settle: 120 }); await shot(p('lluvia-' + view)); }
+    for (const view of ['game', 'portrait'] as View[]) { await scene({ view, armor, at: [-372, -318], oni: view === 'game', settle: 240 }); await shot(p('bosque-' + view)); }
+    for (const view of ['game', 'portrait'] as View[]) { await scene({ view, armor, kuro: true, settle: 120 }); await shot(p('kuro-' + view)); }
+    await scene({ view: 'game', armor });
   }
   await scene({ view: 'game', armor });
   return out;
 }
 
 Object.assign((window as unknown as { __ronin: object }).__ronin, {
-  cap: { debug, scene, shot, step, freeze, press, attack, strike, suite, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
+  cap: { keys, postureFX, debug, scene, shot, step, freeze, press, attack, strike, suite, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
 });

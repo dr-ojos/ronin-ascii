@@ -141,7 +141,11 @@ export function setupRoninArt(opts: {
   kasa?: THREE.Mesh; waist?: THREE.Object3D;
 }) {
   rootRef = opts.root;
-  legBones = opts.bones;
+  // the skinned skeleton's own bones: outfit.ts's dictionary also holds the alternative model's
+  // (samurai.ts) joint groups under the same names, and those are not the bones the mesh follows
+  legBones = {};
+  opts.root.traverse(o => { if ((o as THREE.Bone).isBone && /^mixamorig/.test(o.name)) legBones[o.name.replace(/^mixamorig:?/, '')] = o; });
+  if (!legBones.LeftUpLeg) legBones = opts.bones;
   // the dyed cloth of the travelling outfit (the look's "cloth" and "scarf" roles): the painted body
   // (kimono and hakama; its skin is left out per pixel), the simulated robe and sleeves, obi and scarf
   opts.root.traverse(o => {
@@ -164,8 +168,136 @@ export function dressRoninArt() {
   inkClothFX.uInkCloth.value = state.cls === 'ronin' ? 1 : 0;
 }
 
-/** every frame: the sash tails */
+// ── posture: sloped shoulders and air between the elbows and the ribs ────────────────────────────────────
+// Applied after the animation (outfit.ts runs after animSamurai) and exact at the hands: each hand keeps its
+// world position and orientation, so the blade, its trail, the two-handed grip and every strike read the same.
+//   · the clavicle drops a little, and a two-bone solve of the arm puts the hand back where it was;
+//   · the arm then swivels about the shoulder→hand line, swinging the elbow away from the body.
+export const postureFX = { on: 1, err: [0] as number[], run: (w = 1) => posture(legBones, w) };   // the bench switches it off to compare
+const SHOULDER_DROP = 0.13;      // rad
+const ELBOW_SWING = 0.24;        // rad
+const _q = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _n = new V();
+/** the rotations written last frame: a bone the animation did not overwrite since is put back first */
+const written = new Map<THREE.Object3D, { mine: THREE.Quaternion; base: THREE.Quaternion }>();
+function own(bone: THREE.Object3D) {
+  const w = written.get(bone);
+  if (w && bone.quaternion.equals(w.mine)) bone.quaternion.copy(w.base);
+  return bone;
+}
+function settle(bones: THREE.Object3D[], base: THREE.Quaternion[]) {
+  bones.forEach((b, i) => {
+    const w = written.get(b) ?? { mine: new THREE.Quaternion(), base: new THREE.Quaternion() };
+    w.base.copy(base[i]); w.mine.copy(b.quaternion); written.set(b, w);
+  });
+}
+// The solve runs in the space of the clavicle's parent (the upper spine), measured on the bones' real matrices.
+// The animation mixer leaves the joint quaternions a fraction off unit length (|q| 0.997–1.006), which shears
+// the composed matrices; the arm's are normalised first, and the hand is then brought back by measurement to
+// within a tenth of a millimetre and a tenth of a degree of where the animation put it.
+let space: THREE.Object3D;
+const _mr = new THREE.Matrix4(), _p = new V(), _s = new V();
+/** a bone's rotation relative to `space`, from its real matrix */
+function relQ(bone: THREE.Object3D, out: THREE.Quaternion) {
+  if (bone === space) return out.identity();
+  _mr.multiplyMatrices(_m, bone.matrixWorld).decompose(_p, out, _s);
+  return out.normalize();
+}
+// While solving, only the four bones of the arm are kept up to date, by hand (fingers, blade and sleeves follow
+// once at the end), and positions are read straight off those matrices.
+const relP = (bone: THREE.Object3D, out: THREE.Vector3) => out.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(_m);
+let chainNow: THREE.Object3D[] = [];
+function refresh(from: number) {
+  for (let i = from; i < chainNow.length; i++) {
+    const o = chainNow[i];
+    o.updateMatrix();
+    o.matrixWorld.multiplyMatrices(o.parent!.matrixWorld, o.matrix);
+  }
+}
+/** turn a bone of the arm by `q`, expressed in `space` */
+function turn(bone: THREE.Object3D, q: THREE.Quaternion) {
+  relQ(bone, _qa).premultiply(q);
+  relQ(bone.parent!, _qb);
+  bone.quaternion.copy(_qb.invert().multiply(_qa)).normalize();
+  refresh(chainNow.indexOf(bone));
+}
+function posture(b: Record<string, THREE.Object3D>, weight: number) {
+  for (const [side, sign] of [['Left', 1], ['Right', -1]] as const) {
+    const sh = b[side + 'Shoulder'], arm = b[side + 'Arm'], fore = b[side + 'ForeArm'], hand = b[side + 'Hand'];
+    if (!sh?.parent || !arm || !fore || !hand) continue;
+    const chain = [sh, arm, fore, hand].map(own), base = chain.map(o => o.quaternion.clone());
+    if (weight <= 0) { for (const o of chain) written.delete(o); continue; }
+    space = sh.parent;
+    chainNow = chain;
+    sh.updateWorldMatrix(true, false);
+    refresh(1);
+    _m.copy(space.matrixWorld).invert();
+    const H = relP(hand, new V()), Qh = relQ(hand, new THREE.Quaternion());
+    // unit quaternions from here on: the arm becomes rigid and the solve exact (the hand is aimed at where the
+    // animation put it, so all that changes there is the mixer's sub-percent shear)
+    for (const o of chain) o.quaternion.normalize();
+    refresh(0);
+    const down = new V(0, -1, 0).transformDirection(_m);
+    const outward = new V(sign, 0, 0).transformDirection(rootRef!.matrixWorld).transformDirection(_m);
+    // 1. the clavicle tips down about the body's forward line; the upper arm keeps its orientation. A nearly
+    //    straight arm could no longer reach the hand from the lowered shoulder: the drop shrinks until it can.
+    const S0 = relP(sh, _a), tip = relP(arm, _b);
+    const L1 = tip.distanceTo(relP(fore, _c)), L2 = _c.distanceTo(relP(hand, _d)), reach = (L1 + L2) * 0.995;
+    _n.subVectors(tip, S0).cross(down);
+    let drop = SHOULDER_DROP * weight;
+    if (_n.lengthSq() > 1e-12) {
+      _n.normalize();
+      _e.subVectors(tip, S0);
+      for (let i = 0; i < 6 && drop > 0.005; i++, drop *= 0.6) {
+        if (_d.copy(_e).applyAxisAngle(_n, drop).add(S0).distanceTo(H) <= reach) break;
+      }
+      if (drop > 0.005) {
+        turn(sh, _q.setFromAxisAngle(_n, drop));
+        turn(arm, _q.invert());
+      }
+    }
+    const S = relP(arm, _a).clone();
+    // 2. swivel the elbow out, about the shoulder→hand line
+    _e.subVectors(H, S).normalize();
+    const off = relP(fore, _b).sub(S);
+    off.addScaledVector(_e, -off.dot(_e));
+    if (off.lengthSq() > 1e-10) {
+      const dir = Math.sign(_n.crossVectors(_e, off).dot(outward)) || 1;
+      turn(arm, _q.setFromAxisAngle(_e, dir * ELBOW_SWING * weight));
+    }
+    // 3. bring the hand back: bend the elbow to the shoulder→hand distance, aim the arm, measure, repeat
+    const unit = _s.setFromMatrixScale(space.matrixWorld).x || 1;
+    const tol = 0.0001 / unit;                                          // 0.1 mm in this space's units
+    for (let pass = 0; pass < 6 && relP(hand, _c).distanceTo(H) > tol; pass++) {
+      const E = relP(fore, _b), Hn = relP(hand, _c);
+      const l1 = S.distanceTo(E), l2 = E.distanceTo(Hn);
+      const d = THREE.MathUtils.clamp(S.distanceTo(H), Math.abs(l1 - l2) + 1e-6, l1 + l2 - 1e-6);
+      _d.subVectors(S, E); _e.subVectors(Hn, E);
+      _n.crossVectors(_d, _e);
+      if (_n.lengthSq() > 1e-14) {
+        _n.normalize();
+        const want = Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+        turn(fore, _q.setFromAxisAngle(_n, want - _d.angleTo(_e)));
+      }
+      relP(hand, _c);
+      _d.subVectors(_c, S).normalize(); _e.subVectors(H, S).normalize();
+      turn(arm, _q.setFromUnitVectors(_d, _e));
+    }
+    // 4. the hand gets its orientation back (measured, a pass or two)
+    for (let pass = 0; pass < 4; pass++) {
+      relQ(hand, _qa);
+      if (_qa.angleTo(Qh) < 0.0017) break;
+      turn(hand, _q.copy(Qh).multiply(_qa.invert()));
+    }
+    if (import.meta.env.DEV) postureFX.err = [relP(hand, _c).distanceTo(H) * unit * 1000, relQ(hand, _qa).angleTo(Qh) * 57.3, drop];
+    sh.updateMatrixWorld(true);                                         // the rest of the arm follows, once
+    settle(chain, base);
+  }
+}
+
+/** every frame: posture of the arms, then the sash tails */
 export function updateRoninArt(dt: number) {
+  if (rootRef?.visible) posture(legBones, state.cls === 'ronin' ? postureFX.on : 0);
   if (!tails.length || !rootRef || !tails[0].cloth.mesh.parent?.visible || !rootRef.visible) return;
   const b = legBones, wp = (n: string, out: THREE.Vector3) => b[n]?.getWorldPosition(out);
   if (!b.LeftUpLeg || !b.LeftLeg || !b.LeftFoot || !b.RightUpLeg || !b.RightLeg || !b.RightFoot) return;

@@ -1,0 +1,25 @@
+{
+  "label": "despues-baja-opt-3",
+  "quality": "baja",
+  "dpr": 1,
+  "frames": 1198,
+  "frameMs": {
+    "median": 16.7,
+    "p95": 17.2
+  },
+  "cpuMs": {
+    "median": 16.4,
+    "p95": 16.9
+  },
+  "calls": {
+    "median": 732,
+    "max": 732
+  },
+  "triangles": {
+    "median": 3628467,
+    "max": 3628467
+  },
+  "textures": 50,
+  "geometries": 569,
+  "programs": 202
+}

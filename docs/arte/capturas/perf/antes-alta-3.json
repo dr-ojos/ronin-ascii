@@ -1,0 +1,25 @@
+{
+  "label": "antes-alta-3",
+  "quality": "alta",
+  "dpr": 2,
+  "frames": 1137,
+  "frameMs": {
+    "median": 17.6,
+    "p95": 18.1
+  },
+  "cpuMs": {
+    "median": 17.3,
+    "p95": 17.8
+  },
+  "calls": {
+    "median": 727,
+    "max": 727
+  },
+  "triangles": {
+    "median": 3626650,
+    "max": 3626650
+  },
+  "textures": 59,
+  "geometries": 563,
+  "programs": 128
+}

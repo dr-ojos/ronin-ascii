@@ -1,0 +1,25 @@
+{
+  "label": "antes-media-3",
+  "quality": "media",
+  "dpr": 1.5,
+  "frames": 1174,
+  "frameMs": {
+    "median": 17,
+    "p95": 17.6
+  },
+  "cpuMs": {
+    "median": 16.8,
+    "p95": 17.3
+  },
+  "calls": {
+    "median": 723,
+    "max": 723
+  },
+  "triangles": {
+    "median": 3626646,
+    "max": 3626646
+  },
+  "textures": 50,
+  "geometries": 563,
+  "programs": 197
+}

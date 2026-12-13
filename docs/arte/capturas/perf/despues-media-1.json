@@ -1,0 +1,25 @@
+{
+  "label": "despues-media-1",
+  "quality": "media",
+  "dpr": 1.5,
+  "frames": 1136,
+  "frameMs": {
+    "median": 17.6,
+    "p95": 18.3
+  },
+  "cpuMs": {
+    "median": 17.3,
+    "p95": 18
+  },
+  "calls": {
+    "median": 735,
+    "max": 735
+  },
+  "triangles": {
+    "median": 3628470,
+    "max": 3628470
+  },
+  "textures": 53,
+  "geometries": 569,
+  "programs": 202
+}

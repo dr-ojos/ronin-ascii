@@ -1,0 +1,25 @@
+{
+  "label": "despues-alta-2",
+  "quality": "alta",
+  "dpr": 2,
+  "frames": 1131,
+  "frameMs": {
+    "median": 17.6,
+    "p95": 18.3
+  },
+  "cpuMs": {
+    "median": 17.4,
+    "p95": 17.9
+  },
+  "calls": {
+    "median": 739,
+    "max": 739
+  },
+  "triangles": {
+    "median": 3628474,
+    "max": 3628474
+  },
+  "textures": 56,
+  "geometries": 569,
+  "programs": 131
+}
