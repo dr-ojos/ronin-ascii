@@ -1,5 +1,6 @@
 // The player's samurai (mocap rig if the model loaded, procedural otherwise) and its per-frame animation.
 import * as THREE from 'three';
+import { heroSpin } from './hero-spin';
 import { rigGltf } from './assets';
 import { createSamurai } from './samurai';
 import { createRealSamurai } from './rig';
@@ -64,7 +65,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
   }
   sam.root.position.copy(trading ? shopRoninPos : player.pos);
   if (showcase) sam.root.position.y += 0.087; // surface of the raised stone paving
-  let facing = showcase ? state.yaw + (state.cls === 'igris' ? -0.13 : 0.12) + 0.15 * Math.sin(state.time * 0.58) + state.showcaseTurn : player.face;
+  let facing = showcase ? state.yaw + (state.cls === 'igris' ? -0.13 : 0.12) + 0.15 * Math.sin(state.time * 0.58) + state.showcaseTurn : player.face + heroSpin.yaw;   // Espadas Voladoras: he turns twice with the whirl
   if (trading) facing = shopRoninFacing - 0.15 + 0.19 * Math.sin(state.time * 0.83);
   sam.root.rotation.y = facing;
   let look = 0, best = 12;

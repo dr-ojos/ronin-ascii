@@ -6,7 +6,7 @@ export const TECHNIQUES = {
   rayo: { name: 'Rayo de Raijin', short: 'Rayo', kanji: '雷', color: 0xaacbff,
     description: 'Una tormenta de 3 s: hasta 8 rayos caen sobre los onis a 15 m, una réplica vuelve a golpear a 5 y un último rayo doble castiga al más cercano. Se gana venciendo al guardián del Templo del Rayo.' },
   viento: { name: 'Corte del Vendaval', short: 'Vendaval', kanji: '風', color: 0x81ffcc, cost: 2,
-    description: 'Lanza un tajo que atraviesa a los onis en línea recta hasta 24 m.' },
+    description: 'Lanzas tres olas de viento, cada una más ancha que la anterior, que atraviesan a los onis en línea recta hasta 24 m.' },
   fuego: { name: 'Anillo de Brasas', short: 'Brasas', kanji: '炎', color: 0xff993f, cost: 3,
     description: 'Tres oleadas de fuego se expanden desde ti hasta 10 m: cada una quema, aturde y empuja a los onis.' },
   agua: { name: 'Marea Lunar', short: 'Marea Lunar', kanji: '潮', color: 0x76c5ff, cost: 4,
@@ -20,7 +20,7 @@ export const TECHNIQUES = {
     description: 'Seis sutras de luz giran a tu alrededor durante 12 s. Cada una detiene un golpe y estalla contra los onis que te rodean.' },
   // the swordsmen from across the sea start with their own
   feijian: { name: 'Espadas Voladoras', short: 'Feijian', kanji: '飛剣', color: 0x7dffc0,
-    description: 'Seis espadas de luz salen de tu espalda y vuelan hasta 6 onis a 15 m: cada una hiere, aturde y los empuja.' },
+    description: 'Seis espadas de luz giran contigo dos vueltas completas cortando a los onis pegados a ti, y luego vuelan hasta 6 onis a 15 m: cada una hiere, aturde y los empuja.' },
   petalos: { name: 'Tormenta de Pétalos', short: 'Pétalos', kanji: '花嵐', color: 0xff8ab8,
     description: 'Tres remolinos de pétalos de 10 m brotan de ti: hieren y aturden a los onis, te curan por cada uno (4 el primero, 2 los siguientes) y te vuelven intocable 1 s.' },
   // every class's second technique, ready on J from the first run (arts.ts)
