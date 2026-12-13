@@ -279,14 +279,15 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('◎', dx, dy);
     if (isBig) {
-      ctx.font = `bold ${Math.round(fs * 0.85)}px ${FONT}`;
+      ctx.font = `bold ${Math.max(11, Math.round(fs * .85))}px ${FONT}`;
       ctx.textAlign = 'left';
       ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
-      const lbl = dPortal.hard
-        ? 'portal rojo · difícil'
-        : `${dPortal.label.toLowerCase()}: ${dPortal.name.toLowerCase()}`;
-      ctx.strokeText(lbl, dx + fs * 0.8, dy);
-      ctx.fillText(lbl, dx + fs * 0.8, dy);
+      const label = `${dPortal.name}${dPortal.hard ? ' · difícil' : ''} · ${dPortal.seconds} s`;
+      const w = ctx.canvas.width / ctx.getTransform().a;
+      const width = ctx.measureText(label).width;
+      const left = clamp(dx - width / 2, 6, w - width - 6);
+      ctx.strokeText(label, left, dy - fs * 1.2);
+      ctx.fillText(label, left, dy - fs * 1.2);
     }
     ctx.restore();
   }
@@ -656,6 +657,15 @@ export function updateMinimap(dt: number) {
   if (t > 0) return; t = 0.05;
   paintQueued(6);
   if (saveT <= 0) { saveT = 4; saveMinimap(); }
+  const portal = state.playing && !state.dead && !state.inDungeon && activeDungeonPortal();
+  if (portal) {
+    const distance = Math.round(Math.hypot(player.pos.x - portal.x, player.pos.z - portal.z));
+    const label = `◎ ${portal.hard ? 'Portal rojo' : 'Portal'} · ${distance} m · ${portal.seconds} s`;
+    if (zone.dataset.portal !== label) {
+      zone.dataset.portal = label;
+      zone.style.setProperty('--portal', portal.seconds <= 10 ? '#ff8b78' : portal.colorHex);
+    }
+  } else delete zone.dataset.portal;
   if (state.inDungeon) {
     const d = dungeonMapData();
     zone.textContent = `${dungeonZoneName().toLowerCase()} · ${d.isKuro ? 'castillo kuro' : 'mazmorra'}`;

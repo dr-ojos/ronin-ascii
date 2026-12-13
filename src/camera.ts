@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { camera } from './renderer';
 import { kuroCourtyardFraming } from './kuro-castle';
 import { updateKuroGatehouseView, updatePavilionView } from './structures';
+import { updateDungeonView } from './dungeon-architecture';
 import { updateTempleView } from './temple-grounds';
 import { bufSize, cellMat } from './ascii';
 import { nearBlockers, moonDir, keyLight } from './world';
@@ -88,6 +89,7 @@ export function updateCamera(dt: number, bladeLength: number) {
   camRay.far = camDist;
   const hit = camRay.intersectObjects(nearBlockers(player.pos.x, player.pos.z), true)[0];
   if (hit && pt < 0.55) camera.position.copy(camTarget).addScaledVector(tmp, Math.max(1.5, hit.distance - 0.4));
+  if (state.inDungeon) updateDungeonView(camera.position, camTarget);
   // never dig into a hillside
   const gy = (state.inDungeon ? dungeonFloorY(camera.position.x, camera.position.z) : groundY(camera.position.x, camera.position.z)) + 1.2;
   if (camera.position.y < gy) camera.position.y = gy;

@@ -26,7 +26,7 @@ import { applyWeapon, weapon } from './weapons';
 import { updateWeaponMastery } from './weapon-upgrades';
 import { state } from './state';
 
-export function update(dt: number) {
+export function update(dt: number, elapsed = dt) {
   state.time += dt;
   cellMat.uniforms.uTime.value = state.time;
   cellMat.uniforms.uHit.value = Math.max(0, cellMat.uniforms.uHit.value - dt * 3);
@@ -53,7 +53,8 @@ export function update(dt: number) {
   updateEnemies(dt);
   updateBattle(dt);
   updateEncounters(dt);
-  updateDungeon(dt);
+  // Portal deadlines use active play time even during hit stop or slow frames.
+  updateDungeon(dt, elapsed);
   if (!state.inDungeon) {
     updateWorldEvents(dt);
     updateLiberation(dt);

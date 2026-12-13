@@ -1,12 +1,12 @@
 // Dynamic Portal Dungeon System (Minecraft Dungeons-style castle & caverns).
-// - Portals open in the overworld, close upon completing the dungeon, and respawn randomly
-//   across the map after a cooldown with a new layout archetype (optionally mirrored) and final boss.
+// - Each gateway lasts one minute or until used. Its interior stays active until the player leaves.
 // - 3 distinct structural archetypes x 2 mirror orientations (6 shapes) + 6 rotating final bosses.
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { CLS, tagMat, shadowTree } from './materials';
-import { addCollider, removeColliders, collide } from './physics';
+import { addCollider, removeColliders, collide, isFree } from './physics';
 import { addLight, removeLights } from './lights';
+import { inLake, lineDist, PLACES, RIVER, ROADS, WORLD_R } from './map';
 import { groundY } from './terrain';
 import { sam } from './avatar';
 import { snapCamera } from './camera';
@@ -22,6 +22,9 @@ import { saveVault } from './vault';
 import { equipmentThreat } from './equipment-threat';
 import { buildPortalGateway, PORTAL_PALETTES, type PortalVisual } from './portal-art';
 import { DUNGEON_ORIGIN, dungeonElev, dungeonFloorY, player, state } from './state';
+import { bakeStonework, clearDungeonView, gate, medallion, registerPassage, registerWall, wallBay } from './dungeon-architecture';
+import { basaltRock } from './dungeon-minerals';
+import { cavePaving, dungeonFinishes } from './dungeon-finishes';
 import { rnd } from './utils';
 import {
   DM, addPropBox, buildBannerStand, buildBrazier, buildCastleWallSeg, buildCaveWallSeg,
@@ -63,25 +66,31 @@ interface PortalSpot {
   x: number; z: number; ry: number; label: string;
 }
 
-/** Curated scenic overworld spots where random dungeon portals can open (never fixed to one spot). */
-const PORTAL_SPOTS: PortalSpot[] = [
-  { x: 135, z: 225, ry: 0.4, label: 'Valle de los Cerezos' },
-  { x: 355, z: 95, ry: -0.9, label: 'Bosque de Bambú' },
-  { x: -235, z: 130, ry: 0.8, label: 'Orilla del Lago Espejo' },
-  { x: -215, z: -240, ry: 0.5, label: 'Pagoda de los Cinco Vientos' },
-  { x: 85, z: -455, ry: -0.3, label: 'Cercanías del Castillo Kuro' },
-  { x: -465, z: 55, ry: 1.1, label: 'Campamento Ronin' },
-  { x: 95, z: 445, ry: -0.6, label: 'Cementerio de las Linternas' },
-  { x: 560, z: 620, ry: -0.8, label: 'Llanura de los Susurros' },
-  { x: -490, z: -760, ry: 0.6, label: 'Ruinas de Takamori' },
-  { x: 205, z: -165, ry: -0.5, label: 'Afueras de Aldea de Kiri' },
-  { x: -340, z: -310, ry: 0.9, label: 'Altos de los Pinos' },
-  { x: 740, z: -220, ry: -1.1, label: 'Afueras de Pueblo de Asagiri' },
-  { x: -760, z: -410, ry: 0.3, label: 'Lindes del Bosque Negro' },
-  { x: 340, z: 890, ry: -0.7, label: 'Pedregal de los Cuervos' },
-  { x: -820, z: 150, ry: 1.2, label: 'Riscos del Viento' },
-  { x: 280, z: -860, ry: -0.4, label: 'Canchal del Norte' }
-];
+const PORTAL_LIFETIME = 60;
+
+// Pick within walking distance. Roads have permanent clearings even outside streamed chunks.
+function findPortalSpot(previous?: PortalSpot): PortalSpot | null {
+  const { x: px, z: pz } = player.pos;
+  const inRange = (x: number, z: number) => {
+    const d = Math.hypot(x - px, z - pz);
+    return d >= 85 && d <= 225 && Math.hypot(x, z) < WORLD_R - 24
+      && (!previous || Math.hypot(x - previous.x, z - previous.z) >= 65);
+  };
+  const paths = ROADS.flatMap(r => r.pts.filter(([x, z], i) => i % 4 === 0 && inRange(x, z)));
+  for (let i = 0; i < 96; i++) {
+    const a = rnd(0, Math.PI * 2), d = rnd(85, 225);
+    const [x, z] = paths.length && i < 32
+      ? paths.splice(Math.floor(Math.random() * paths.length), 1)[0]
+      : [px + Math.sin(a) * d, pz + Math.cos(a) * d];
+    if (!inRange(x, z) || inLake(x, z, 6) || lineDist(x, z, RIVER) < 12 || !isFree(x, z, 4.5)) continue;
+    if (PLACES.some(p => p.flat && Math.hypot(x - p.x, z - p.z) < p.flat + 6)) continue;
+    const y = groundY(x, z);
+    if ([[3, 0], [-3, 0], [0, 3], [0, -3]].some(([dx, dz]) => Math.abs(groundY(x + dx, z + dz) - y) > .65)) continue;
+    const nearest = PLACES.reduce((p, q) => Math.hypot(x - p.x, z - p.z) < Math.hypot(x - q.x, z - q.z) ? p : q);
+    return { x, z, ry: Math.atan2(px - x, pz - z), label: nearest.name.toLowerCase() };
+  }
+  return null;
+}
 
 // ------------------------------------------------------------ 3 Distinct Dungeon Layout Archetypes
 
@@ -217,7 +226,7 @@ const ARCHETYPE_CATACUMBAS: DungeonArchetype = {
     { gx0: 4, gx1: 12, gz0: -62, gz1: -55, theme: 'cave', name: 'Lago de Cristales' },
     { gx0: 13, gx1: 14, gz0: -59, gz1: -58, theme: 'cave', name: 'Altar Oculto' },
     // Final swing back to Center for Crypt + Obsidian Bridge + Boss Sanctum
-    { gx0: -4, gx1: 3, gz0: -59, gz1: -58, theme: 'castle', name: 'Corredor de Obsidiana' },
+    { gx0: -4, gx1: 3, gz0: -60, gz1: -58, theme: 'castle', name: 'Corredor de Obsidiana' },
     { gx0: -5, gx1: 5, gz0: -70, gz1: -61, theme: 'castle', name: 'Sanctasanctórum de los Huesos' },
     { gx0: -1, gx1: 1, gz0: -77, gz1: -71, theme: 'bridge', name: 'Puente del Juicio' },
     { gx0: -1, gx1: 1, gz0: -80, gz1: -78, theme: 'boss', name: 'Escalinata del Trono' },
@@ -345,18 +354,19 @@ interface ActiveVariant {
   spot: PortalSpot;
 }
 
+const initialSpot = { x: 0, z: 0, ry: 0, label: '' };
 let activeVariant: ActiveVariant = {
   archetype: ARCHETYPE_FORTALEZA,
   boss: DUNGEON_BOSSES[0],
   mirrorX: false,
-  spot: PORTAL_SPOTS[0]
+  spot: initialSpot
 };
 let inKuroCastle = false;
 let kuroConquered = false;
 let activeRects: DungeonRect[] = [];
 let activeBounds = { minX: -70, maxX: 70, minZ: -380, maxZ: 12 };
-let overworldPortalOpen = false;
-let portalRespawnT = 0;
+let portalRemaining = 0;
+let portalRespawnT = rnd(8, 16);
 
 /** Returns the active interior configuration (either Castle Kuro or the current random portal dungeon). */
 function currentInterior(): { archetype: DungeonArchetype; boss: BossPreset; mirrorX: boolean } {
@@ -387,7 +397,7 @@ function portalName(boss: BossPreset) {
 
 /** Current open overworld portal info (or null while closed / waiting to respawn). */
 export function activeDungeonPortal() {
-  if (!overworldPortalOpen) return null;
+  if (!overworldPortal) return null;
   return {
     x: activeVariant.spot.x,
     z: activeVariant.spot.z,
@@ -396,7 +406,8 @@ export function activeDungeonPortal() {
     hard: !!activeVariant.boss.hardPortal,
     colorHex: activeVariant.boss.colorHex,
     bossName: KINDS[activeVariant.boss.kind].name,
-    spotLabel: activeVariant.spot.label
+    spotLabel: activeVariant.spot.label,
+    seconds: Math.ceil(portalRemaining)
   };
 }
 
@@ -410,7 +421,8 @@ function destroyOverworldPortal() {
   }
   removeColliders(OVERWORLD_PORTAL_OWNER);
   removeLights(OVERWORLD_PORTAL_OWNER);
-  overworldPortalOpen = false;
+  portalRemaining = 0;
+  if (nearPortal === 'enter') nearPortal = null;
 }
 
 function compassDir(dx: number, dz: number): string {
@@ -419,27 +431,22 @@ function compassDir(dx: number, dz: number): string {
   return dirs[Math.round(deg / 45) % 8];
 }
 
-let lastArchId: DungeonArchetype['id'] | null = null;
-let lastBossKind: EnemyKind | null = null;
-let lastSpotLabel: string | null = null;
-
-function pickNextVariant(): ActiveVariant {
-  const otherArchs = lastArchId ? ARCHETYPES.filter(a => a.id !== lastArchId) : ARCHETYPES;
-  const archetype = otherArchs[Math.floor(Math.random() * otherArchs.length)];
-  const otherBosses = lastBossKind ? DUNGEON_BOSSES.filter(b => b.kind !== lastBossKind) : DUNGEON_BOSSES;
-  const boss = otherBosses[Math.floor(Math.random() * otherBosses.length)];
-  const otherSpots = lastSpotLabel ? PORTAL_SPOTS.filter(s => s.label !== lastSpotLabel) : PORTAL_SPOTS;
-  const spot = otherSpots[Math.floor(Math.random() * otherSpots.length)];
-  const mirrorX = Math.random() < 0.5;
-  lastArchId = archetype.id;
-  lastBossKind = boss.kind;
-  lastSpotLabel = spot.label;
-  return { archetype, boss, mirrorX, spot };
+function pickNextVariant(spot: PortalSpot): ActiveVariant {
+  const previous = activeVariant.spot === initialSpot ? null : activeVariant;
+  const archetype = pickFrom(ARCHETYPES.filter(a => a !== previous?.archetype));
+  const boss = pickFrom(DUNGEON_BOSSES.filter(b => b !== previous?.boss));
+  return { archetype, boss, mirrorX: Math.random() < 0.5, spot };
 }
 
-export function spawnOverworldPortal(_initial = false, announce = true) {
+export function spawnOverworldPortal(announce = true) {
+  if (state.inDungeon) return;
+  const next = findPortalSpot(activeVariant.spot === initialSpot ? undefined : activeVariant.spot);
+  if (!next) {
+    portalRespawnT = 3;
+    return;
+  }
   destroyOverworldPortal();
-  activeVariant = pickNextVariant();
+  activeVariant = pickNextVariant(next);
   const { spot, boss, archetype } = activeVariant;
   const y = groundY(spot.x, spot.z);
   overworldPortal = buildPortalGateway(scene, spot.x, y, spot.z, spot.ry, 'overworld', boss.portalColors);
@@ -448,7 +455,7 @@ export function spawnOverworldPortal(_initial = false, announce = true) {
     addCollider({ x: spot.x + sx * c, z: spot.z - sx * s, r: 0.68 }, OVERWORLD_PORTAL_OWNER);
   }
   addLight({ x: spot.x, y: y + 2.6, z: spot.z, color: boss.lightColor, intensity: 7.8, distance: 19, decay: 1.35, owner: OVERWORLD_PORTAL_OWNER });
-  overworldPortalOpen = true;
+  portalRemaining = PORTAL_LIFETIME;
   portalRespawnT = 0;
 
   if (announce && state.playing && !state.dead) {
@@ -459,14 +466,10 @@ export function spawnOverworldPortal(_initial = false, announce = true) {
     sfx.chime(true);
     const title = boss.hardPortal ? 'PORTAL ROJO · DIFÍCIL' : `NUEVO ${portalName(boss).toUpperCase()}`;
     showMsg(
-      `✦ ${title} ✦\n${archetype.name} en ${spot.label} (${dir} · ${dist} m)\nJefe: ${KINDS[boss.kind].name} · Míralo en el mapa (N)`,
-      4.8
+      `✦ ${title} ✦\n${archetype.name} · ${dir} a ${dist} m\n${PORTAL_LIFETIME} s para entrar · Mapa [N]`,
+      4.8, 'portal'
     );
   }
-}
-
-export function buildDungeonPortal() {
-  if (!overworldPortal) spawnOverworldPortal(true, false);
 }
 
 // ------------------------------------------------------------ Dungeon 3D Geometry Builder (rebuilt per variant!)
@@ -477,16 +480,20 @@ const dungeonLightSpecs: LightSpec[] = [];
 const dungeonColliderSpecs: ColliderSpec[] = [];
 
 function disposeDungeonGeometry() {
+  clearDungeonView();
   resetDungeonFire();
   entrancePortal?.dispose();
   victoryPortal?.dispose();
   entrancePortal = victoryPortal = null;
   if (dungeonGroup) {
     scene.remove(dungeonGroup);
+    const localMaterials = new Set<THREE.Material>();
     dungeonGroup.traverse(o => {
       const m = o as THREE.Mesh;
       if (m.isMesh && m.geometry) m.geometry.dispose();
+      if (m.material instanceof THREE.Material && m.material.userData.dungeonOnly) localMaterials.add(m.material);
     });
+    for (const mat of localMaterials) mat.dispose();
     dungeonGroup = null;
   }
   dungeonLightSpecs.length = 0;
@@ -503,6 +510,21 @@ function buildDungeonGeometry() {
   g.visible = false;
   scene.add(g);
   dungeonGroup = g;
+
+  const f = archetype.id === 'castilloKuro' ? null : dungeonFinishes(archetype.id);
+  if (f) dungeonElev.style = f.style;
+  function arch(x: number, y: number, z: number, w: number, across: boolean, obsidian: boolean) {
+    if (f) gate(g, f, x, y, z, w, across);
+    else buildStoneArchway(g, x, y, z, w, across, obsidian);
+  }
+  function carpet(x: number, y: number, z: number, w: number, d: number) {
+    const mat = f?.runner ?? (z >= KURO_FIRST_HALL_END ? DM.kuroCarpet : DM.carpet);
+    const rug = addPropBox(g, w, .04, d, mat, x, y, z, false);
+    if (f) {
+      const uv = rug.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.max(1, Math.round(d / (2 * w))));
+    }
+  }
 
   // Update dynamic floor elevation bounds for this archetype
   const stairZ0 = archetype.stairGzStart * CELL + CELL / 2;
@@ -554,8 +576,15 @@ function buildDungeonGeometry() {
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const y = r.theme === 'boss' ? 1.4 : 0;
     const kuroOpening = inKuroCastle && r.gx0 <= 0 && r.gx1 >= 0 && r.gz0 * CELL > KURO_FIRST_HALL_END;
-    const mat = kuroOpening ? DM.kuroFloor : r.theme === 'cave' ? DM.caveFloor : r.theme === 'boss' ? DM.bossFloor : DM.stoneFloor;
-    addPropBox(g, w + 0.25, 0.75, d + 0.25, mat, cx, y - 0.75, cz, false);
+    const mat = kuroOpening ? DM.kuroFloor : r.theme === 'cave' ? (f ? cavePaving() : DM.caveFloor)
+      : r.theme === 'boss' ? DM.bossFloor : f?.floor ?? DM.stoneFloor;
+    const overlap = f ? 0 : .25;
+    const floor = addPropBox(g, w + overlap, .75, d + overlap, mat, cx, y - .75, cz, false);
+    if (f && mat.map) {
+      // Anchor the tile pattern in metres across room joins, including mirrored rooms.
+      const { uv, position } = floor.geometry.attributes;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (cx + position.getX(i)) / 8, -(cz + position.getZ(i)) / 8);
+    }
   }
 
   // Stepped Boss Stairway
@@ -564,7 +593,7 @@ function buildDungeonGeometry() {
     const h = ((i + 1) / 6) * 1.4;
     const cz = stairZ0 - 1 - i * 2;
     addPropBox(g, 12.2, h + 0.7, 2.05, DM.obsidian, bx, -0.7, cz, false);
-    addPropBox(g, 4.6, 0.05, 2.05, DM.carpet, bx, h, cz, false);
+    carpet(bx, h, cz, 4.6, 2.05);
   }
 
   // 3) Auto-generate perimeter walls & exact colliders
@@ -575,6 +604,7 @@ function buildDungeonGeometry() {
     { dx: -1, dz: 0, lowForCam: false },
     { dx: 1, dz: 0, lowForCam: false }
   ];
+  const bays = new Map<string, THREE.Group>();
   for (const [k, room] of cellMap) {
     const [gx, gz] = k.split(',').map(Number);
     const cx = gx * CELL, cz = gz * CELL;
@@ -586,31 +616,46 @@ function buildDungeonGeometry() {
       const wz = cz + dir.dz * (CELL / 2 + WALL_T / 2 - 0.15);
       const isBridge = room.theme === 'bridge';
       const h = isBridge ? 0.95 : dir.lowForCam ? 1.25 : room.theme === 'boss' ? 6.0 : room.theme === 'cave' ? 5.2 : 4.5;
-      if (isBridge) {
+      let wall = g;
+      const slot = Math.abs(alongZ ? gz : gx);
+      if (f && room.theme !== 'cave') {
+        const key = cKey(Math.floor(gx / 6), Math.floor(gz / 6));
+        if (!bays.has(key)) bays.set(key, new THREE.Group());
+        wall = bays.get(key)!;
+        wallBay(wall, f, wx, y0, wz, Math.atan2(-dir.dx, -dir.dz), isBridge, h > 3, slot % 2 === 0);
+      }
+      if (isBridge && !f) {
         addPropBox(g, alongZ ? 0.85 : CELL + 0.2, h, alongZ ? CELL + 0.2 : 0.85, DM.castleTrim, wx, y0, wz, true);
       } else if (room.theme === 'cave') {
-        buildCaveWallSeg(g, wx, y0, wz, CELL + 0.35, WALL_T, h, alongZ, gx * 73 + gz * 137 + dir.dx * 11 + dir.dz * 23);
-      } else {
-        buildCastleWallSeg(g, wx, y0, wz, CELL + 0.2, WALL_T, h, alongZ);
+        buildCaveWallSeg(g, wx, y0, wz, CELL + 0.35, WALL_T, h, alongZ, gx * 73 + gz * 137 + dir.dx * 11 + dir.dz * 23, f ? basaltRock : DM.caveRock);
+        if (f && !dir.lowForCam && slot % 3 === 1) {
+          buildCrystalSpire(g, wx - dir.dx * 1.17, y0, wz - dir.dz * 1.17, OX, OZ, dungeonLightSpecs,
+            slot % 4 !== 0, .49 + (slot % 5) * .17, slot % 2 === 0);
+        }
+      } else if (!isBridge) {
+        buildCastleWallSeg(wall, wx, y0, wz, CELL + .2, WALL_T, h, alongZ, f?.wall);
       }
       const halfX = alongZ ? WALL_T / 2 : CELL / 2;
       const halfZ = alongZ ? CELL / 2 : WALL_T / 2;
+      if (f && !isBridge) registerWall(wx, y0, wz, halfX + .26, halfZ + .26, h + (room.theme === 'cave' ? .3 : 1.2));
       dungeonColliderSpecs.push({ rect: [OX + wx - halfX, OX + wx + halfX, OZ + wz - halfZ, OZ + wz + halfZ] });
 
       // Mount path-guiding fire torches along tall walls at regular intervals to light every corridor & room
       const kuroOpening = inKuroCastle && Math.abs(cx) <= 20 && cz >= KURO_FIRST_HALL_END;
       const torchSlot = kuroOpening ? alongZ && (gz === -3 || gz === -5 || gz === -9)
         : (Math.abs(gx * 3 + gz * 5) % 4) === 0;
-      if (!isBridge && !dir.lowForCam && torchSlot) {
+      if (!isBridge && !dir.lowForCam && torchSlot && !(f && room.theme === 'cave')) {
         const twx = OX + wx - dir.dx * 0.65, twz = OZ + wz - dir.dz * 0.65;
         const tooClose = dungeonLightSpecs.some(l => Math.hypot(l.x - twx, l.z - twz) < 9.5);
         if (!tooClose) {
-          const isArcane = room.theme === 'boss' || gz <= -55;
-          buildWallTorch(g, wx, y0, wz, -dir.dx, -dir.dz, OX, OZ, dungeonLightSpecs, isArcane, kuroOpening);
+          const isArcane = room.theme === 'boss' || gz <= -55 || f?.style === 'catacumbas';
+          buildWallTorch(g, wx, y0, wz, -dir.dx, -dir.dz, OX, OZ, dungeonLightSpecs, isArcane, kuroOpening || !!f);
         }
       }
     }
   }
+
+  for (const bay of bays.values()) g.add(bakeStonework(bay));
 
   // 4) Entrance / Retreat Portal
   dungeonLightSpecs.push({ x: OX, y: 2.5, z: OZ + ENTRANCE_PORTAL_LOCAL.z, color: boss.lightColor,
@@ -620,29 +665,43 @@ function buildDungeonGeometry() {
     dungeonLightSpecs.push({ x: OX, y: 5.2, z: OZ - 22, color: 0xb5c9ee, intensity: 15, distance: 15, decay: 1.3 });
     dungeonLightSpecs.push({ x: OX, y: 6.5, z: OZ - 35, color: 0xa3bcde, intensity: 17, distance: 18, decay: 1.35 });
   }
-  buildBrazier(g, -7.2, 0, 4, OX, OZ, dungeonLightSpecs);
-  buildBrazier(g, 7.2, 0, 4, OX, OZ, dungeonLightSpecs);
-  buildBannerStand(g, -7.6, 0, -6, Math.PI / 2);
-  buildBannerStand(g, 7.6, 0, -6, -Math.PI / 2);
+  if (f) {
+    medallion(g, f, 0, 0, -1, 4.45);
+    dungeonLightSpecs.push({ x: OX, y: 5, z: OZ - 5, color: f.light, intensity: 16, distance: 17, decay: 1.25 });
+    for (const room of archetype.roomSpecs) {
+      if (room.bossRoom) continue;
+      dungeonLightSpecs.push({ x: OX + mx(room.lx), y: 6, z: OZ + room.lz, color: f.light, intensity: 18, distance: 22, decay: 1.25 });
+    }
+  }
+  for (const s of [-1, 1]) {
+    if (f?.style === 'cavernas') {
+      buildCrystalSpire(g, s * 6.75, 0, -6, OX, OZ, dungeonLightSpecs, true, 1.75);
+      buildCrystalSpire(g, s * 7.4, 0, 4, OX, OZ, dungeonLightSpecs, false, 1.25);
+    } else {
+      buildBrazier(g, s * 7.2, 0, 4, OX, OZ, dungeonLightSpecs, f?.style === 'catacumbas');
+      buildBannerStand(g, s * 7.6, 0, -6, -s * (f ? .55 : Math.PI / 2), false, f?.banner);
+    }
+  }
 
   // 5) Archetype Set-Dressing Props (automatically mirrored if mirrorX!)
   for (const p of archetype.props) {
     const px = mx(p.x), py = p.y ?? 0, pz = p.z;
     const ry = mirrorX ? -(p.ry ?? 0) : (p.ry ?? 0);
     if (p.kind === 'carpet') {
-      const mat = inKuroCastle && pz >= KURO_FIRST_HALL_END ? DM.kuroCarpet : DM.carpet;
-      addPropBox(g, p.w ?? 4, 0.04, p.d ?? 16, mat, px, py, pz, false);
-    } else if (p.kind === 'arch') buildStoneArchway(g, px, py, pz, p.w ?? 9.6, !!p.alongZ, !!p.obsidian);
+      carpet(px, py, pz, p.w ?? 4, p.d ?? 16);
+    } else if (p.kind === 'arch') arch(px, py, pz, p.w ?? 9.6, !!p.alongZ, !!p.obsidian);
     else if (p.kind === 'brazier') buildBrazier(g, px, py, pz, OX, OZ, dungeonLightSpecs, !!p.violet);
-    else if (p.kind === 'banner') buildBannerStand(g, px, py, pz, ry, !!p.violet);
+    else if (p.kind === 'banner') buildBannerStand(g, px, py, pz, ry, !!p.violet, f?.banner);
     else if (p.kind === 'column') buildColumn(g, px, py, pz, OX, OZ, dungeonColliderSpecs, p.h ?? 4.8, p.r ?? 0.85, !!p.obsidian);
     else if (p.kind === 'sarcophagus') buildSarcophagus(g, px, py, pz, ry, OX, OZ, dungeonColliderSpecs);
     else if (p.kind === 'rack') buildWeaponRack(g, px, py, pz, ry);
     else if (p.kind === 'web') buildCobweb(g, px, py, pz, ry, p.scale ?? 2.2);
     else if (p.kind === 'crystal') buildCrystalSpire(g, px, py, pz, OX, OZ, dungeonLightSpecs, !!p.cyan, p.scale ?? 1.3, p.withLight ?? true);
     else if (p.kind === 'pool') buildGlowingPool(g, px, py, pz, p.w ?? 4.8, p.d ?? 3.8);
+    else if (p.kind === 'ritualRing' && f) medallion(g, f, px, py, pz, 6.15);
     else if (p.kind === 'ritualRing') {
       const m = tagMat(new THREE.MeshBasicMaterial({ color: boss.lightColor, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.fx);
+      m.userData.dungeonOnly = true;
       const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 40), m);
       ring.rotation.x = -Math.PI / 2; ring.position.set(px, 0.05, pz); g.add(ring);
     } else if (p.kind === 'chasm') {
@@ -656,8 +715,9 @@ function buildDungeonGeometry() {
 
   // 6) Boss Sanctum Architecture (tinted to the current boss!)
   const by = 1.4;
-  buildStoneArchway(g, bx, 0.5, stairZ0 - 4, 11.2, false, true);
-  addPropBox(g, 4.8, 0.04, 34, DM.carpet, bx, by, bossCenterZ + 5, false);
+  arch(bx, 0.5, stairZ0 - 4, 11.2, false, true);
+  carpet(bx, by, bossCenterZ + (f ? 4 : 5), 4.8, f ? 32 : 34);
+  if (f) medallion(g, f, bx, by, bossCenterZ, 7.6);
   for (const [dx, dz] of [[-16, 12], [16, 12], [-19, 0], [19, 0], [-16, -12], [16, -12]] as [number, number][]) {
     buildColumn(g, bx + dx, by, bossCenterZ + dz, OX, OZ, dungeonColliderSpecs, 6.4, 1.1, true);
     buildBrazier(g, bx + dx + (dx < 0 ? 1.8 : -1.8), by, bossCenterZ + dz, OX, OZ, dungeonLightSpecs, !inKuroCastle);
@@ -681,7 +741,9 @@ function buildDungeonGeometry() {
   const sigilMat = tagMat(new THREE.MeshBasicMaterial({
     color: boss.lightColor, transparent: true, opacity: 0.48, depthWrite: false, blending: THREE.AdditiveBlending
   }), CLS.fx);
-  for (const [r0, r1] of [[7.6, 8.1], [4.6, 4.95], [2.2, 2.45]] as [number, number][]) {
+  sigilMat.userData.dungeonOnly = true;
+  const rings = f ? [[7.6, 7.79]] : [[7.6, 8.1], [4.6, 4.95], [2.2, 2.45]];
+  for (const [r0, r1] of rings) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48), sigilMat);
     ring.rotation.x = -Math.PI / 2; ring.position.set(bx, by + 0.05, bossCenterZ); g.add(ring);
   }
@@ -689,14 +751,21 @@ function buildDungeonGeometry() {
   // Stepped Obsidian Throne Dais
   const daisCenterZ = victoryPortalLocal.z - 1.5;
   addPropBox(g, 19, 0.5, 10, DM.obsidian, bx, by, daisCenterZ, false);
-  addPropBox(g, 19.4, 0.08, 10.4, DM.gold, bx, by + 0.46, daisCenterZ, false);
+  addPropBox(g, 19.4, .08, 10.4, DM.gold, bx, by + (f ? .36 : .46), daisCenterZ, false);
+  if (f) {
+    addPropBox(g, 19.1, .065, 10.1, f.floor, bx, by + .44, daisCenterZ, false);
+    carpet(bx, by + .51, daisCenterZ, 4.8, 10);
+    const crest = new THREE.Mesh(new THREE.CircleGeometry(1.7, 48), f.crest);
+    crest.position.set(bx, by + 3.06, daisCenterZ - 2.97); g.add(crest);
+  }
   addPropBox(g, 4.2, 4.6, 1.2, DM.obsidian, bx, by + 0.5, daisCenterZ - 3.6, true);
   addPropBox(g, 5.0, 0.42, 1.4, DM.gold, bx, by + 5.1, daisCenterZ - 3.6, false);
-  buildBannerStand(g, bx - 7.2, by + 0.5, daisCenterZ - 2.5, 0, true);
-  buildBannerStand(g, bx + 7.2, by + 0.5, daisCenterZ - 2.5, 0, true);
+  buildBannerStand(g, bx - 7.2, by + 0.5, daisCenterZ - 2.5, 0, true, f?.banner);
+  buildBannerStand(g, bx + 7.2, by + 0.5, daisCenterZ - 2.5, 0, true, f?.banner);
 
   shadowTree(g);
   entrancePortal = buildPortalGateway(g, ENTRANCE_PORTAL_LOCAL.x, 0, ENTRANCE_PORTAL_LOCAL.z, Math.PI, 'retreat', boss.portalColors);
+  if (f) registerPassage(entrancePortal.group, 5, 0, 6.5);
   // The victory portal stays hidden until the boss falls.
   victoryPortal = buildPortalGateway(g, victoryPortalLocal.x, by + 0.5, victoryPortalLocal.z, 0, 'victory', PORTAL_PALETTES.victory);
   victoryPortal.group.visible = false;
@@ -822,7 +891,9 @@ function populateDungeonRun() {
   const combatScale = boss.hardPortal ? RED_PORTAL_COMBAT : undefined;
   const subBosses = rollDungeonSubBosses(archetype);
 
-  for (const sc of archetype.secretChests) {
+  // Portal runs reward both roaming sub-bosses, one secret and the final boss.
+  const secrets = inKuroCastle ? archetype.secretChests : [pickFrom(archetype.secretChests)];
+  for (const sc of secrets) {
     const c = makeChest(OX + mx(sc.lx), OZ + sc.lz, mirrorX ? -sc.ry : sc.ry, 'oculto', sc.tier, false, DUNGEON_OWNER);
     c.dungeon = true;
     run.chests.push(c);
@@ -833,7 +904,7 @@ function populateDungeonRun() {
     const rolled = rollDungeonSquad(sp, boss, subBosses.get(sp.id));
     const kinds = rolled.kinds;
     let chest: Chest | undefined;
-    if (sp.chest) {
+    if (sp.chest && (inKuroCastle || sp.bossRoom || subBosses.has(sp.id))) {
       chest = makeChest(OX + mx(sp.chest.lx), OZ + sp.chest.lz, mirrorX ? -sp.chest.ry : sp.chest.ry, sp.chest.kind, tier, sp.chest.sealed, DUNGEON_OWNER);
       chest.dungeon = true;
       run.chests.push(chest);
@@ -939,7 +1010,7 @@ export function onDungeonCampCleared(camp: Camp): boolean {
       inKuroCastle
         ? `✦ ¡ ${KINDS[boss.kind].name.toUpperCase()} DERROTADO ! ✦\n+${bonus} puntos · +${jadeGain} sellos de jade · vida al máximo\n¡Has conquistado el Castillo Kuro! Abre el cofre real y cruza el PORTAL DE REGRESO`
         : `✦ ¡ ${KINDS[boss.kind].name.toUpperCase()} ABATIDO ! ✦\n+${bonus} puntos · +${jadeGain} sellos de jade · vida al máximo\nAbre el cofre del jefe y cruza el PORTAL DE REGRESO`,
-      5.2
+      5.2, 'portal'
     );
     return true;
   }
@@ -956,6 +1027,11 @@ export function onDungeonCampCleared(camp: Camp): boolean {
 // ------------------------------------------------------------ enter / exit transitions
 function startInteriorSession(isKuro: boolean) {
   if (state.inDungeon || !state.playing || state.dead || state.menu) return;
+  if (!isKuro) {
+    if (!overworldPortal) return;
+    destroyOverworldPortal();
+  }
+  nearPortal = null;
   inKuroCastle = isKuro;
   state.inKuroCastle = isKuro;
   buildDungeonGeometry();
@@ -966,7 +1042,8 @@ function startInteriorSession(isKuro: boolean) {
     run.returnPos.set(gate.returnX, groundY(gate.returnX, gate.returnZ), gate.returnZ);
   } else {
     const { spot } = activeVariant;
-    run.returnPos.set(spot.x - 3.6, groundY(spot.x - 3.6, spot.z + 2.6), spot.z + 2.6);
+    const x = spot.x + Math.sin(spot.ry) * 3, z = spot.z + Math.cos(spot.ry) * 3;
+    run.returnPos.set(x, groundY(x, z), z);
   }
 
   for (let i = enemies.length - 1; i >= 0; i--) {
@@ -988,9 +1065,10 @@ function startInteriorSession(isKuro: boolean) {
   player.vy = 0;
   player.airDashUsed = false;
   player.invuln = Math.max(player.invuln, 1.2);
-  player.pos.set(OX, 0, OZ + 3.0);
-  player.face = Math.PI;
-  state.yaw = 0;
+  player.pos.set(OX, 0, OZ + (isKuro ? 3 : -1));
+  // The crypt passage runs sideways, and can open to either side of the atrium.
+  state.yaw = archetype.id === 'catacumbas' ? (activeVariant.mirrorX ? 1 : -1) * Math.PI / 2 : 0;
+  player.face = state.yaw + Math.PI;
   sam.root.position.copy(player.pos);
   sam.root.rotation.y = player.face;
   snapCamera();
@@ -1003,8 +1081,8 @@ function startInteriorSession(isKuro: boolean) {
   showMsg(
     isKuro
       ? `✦ INTERIOR DEL CASTILLO KURO ✦\nExplora las alas del torreón, vence a sus 4 jefes y desafía al Señor Kuro`
-      : `✦ ${archetype.name.toUpperCase()}${boss.hardPortal ? ' · DIFÍCIL' : ''} ✦\nExplora sus pasillos y cofres · Jefe final: ${KINDS[boss.kind].name}`,
-    4.5
+      : `✦ ${archetype.name.toUpperCase()}${boss.hardPortal ? ' · DIFÍCIL' : ''} ✦\nJefe final · ${KINDS[boss.kind].name}`,
+    4.5, 'portal'
   );
 }
 
@@ -1028,7 +1106,8 @@ export function exitDungeon(silent = false, targetPos?: THREE.Vector3) {
   inKuroCastle = false;
   state.inKuroCastle = false;
   state.indoors = false;
-  if (dungeonGroup) dungeonGroup.visible = false;
+  nearPortal = null;
+  disposeDungeonGeometry();
 
   const dest = targetPos ?? run.returnPos;
   const y = groundY(dest.x, dest.z);
@@ -1046,17 +1125,13 @@ export function exitDungeon(silent = false, targetPos?: THREE.Vector3) {
   sam.root.rotation.y = player.face;
   snapCamera();
 
-  // If completed a random overworld portal dungeon: close the portal and schedule a brand-new random one later!
+  // The gateway was consumed on entry. Only start the next wait once back outside.
   if (completed && !wasKuro) {
     const py = groundY(portalSpot.x, portalSpot.z);
     burst(new THREE.Vector3(portalSpot.x, py + 2.0, portalSpot.z), activeVariant.boss.lightColor, 100, 7.2, 0.16);
     impactRing(new THREE.Vector3(portalSpot.x, py + 0.15, portalSpot.z), 0x52ffb4, 5.5);
-    destroyOverworldPortal();
-    disposeDungeonGeometry();
-    portalRespawnT = rnd(55, 95);
-  } else if (wasKuro) {
-    disposeDungeonGeometry();
   }
+  if (!wasKuro) portalRespawnT = rnd(55, 95);
 
   if (!silent) {
     const col = completed ? 0x52ffb4 : wasKuro ? KURO_CASTLE_BOSS.lightColor : activeVariant.boss.lightColor;
@@ -1072,8 +1147,8 @@ export function exitDungeon(silent = false, targetPos?: THREE.Vector3) {
           : `✦ PATIO DEL CASTILLO KURO ✦\nHas salido del interior del torreón`)
         : (completed
           ? `✦ PORTAL SELLADO ✦\nHas conquistado ${completedName}\nUn nuevo portal aparecerá en otro lugar del mundo`
-          : `✦ HAS SALIDO DE LA MAZMORRA ✦\nDe vuelta en ${portalSpot.label}`),
-      3.8
+          : `✦ HAS SALIDO DE LA MAZMORRA ✦\nEl portal se cerró · Cerca de ${portalSpot.label}`),
+      3.8, 'portal'
     );
   }
 }
@@ -1090,16 +1165,25 @@ export function resetDungeon() {
   run.bossDefeated = false;
   run.returnPortalOpen = false;
   run.clearedRuns = 0;
-  portalRespawnT = 0;
-  spawnOverworldPortal(true, false);
+  nearPortal = null;
+  destroyOverworldPortal();
+  portalRespawnT = rnd(8, 16);
 }
 
 // ------------------------------------------------------------ per-frame update & interaction
 let nearPortal: 'enter' | 'enterKuro' | 'retreat' | 'victory' | null = null;
 let roomScanT = 0;
 
-export function updateDungeon(dt: number) {
-  overworldPortal?.update(state.time);
+export function updateDungeon(dt: number, elapsed = dt) {
+  if (overworldPortal) {
+    portalRemaining -= elapsed;
+    if (portalRemaining <= 1e-8) {
+      destroyOverworldPortal();
+      portalRespawnT = rnd(30, 60);
+    } else overworldPortal.update(state.time);
+  } else if (!state.inDungeon && (portalRespawnT -= elapsed) <= 0) {
+    spawnOverworldPortal();
+  }
   if (state.inDungeon) {
     entrancePortal?.update(state.time);
     if (victoryPortal?.group.visible) victoryPortal.update(state.time);
@@ -1117,20 +1201,12 @@ export function updateDungeon(dt: number) {
         ? '[ E ] Volver a entrar al interior del Castillo Kuro'
         : '[ E ] Entrar al interior del Castillo Kuro · 4 jefes';
     }
-    // Handle random portal respawn timer after completing a dungeon
-    if (!overworldPortalOpen && state.playing && !state.dead) {
-      portalRespawnT -= dt;
-      if (portalRespawnT <= 0) {
-        spawnOverworldPortal(false, true);
-      }
-      return;
-    }
-    if (overworldPortalOpen && !nearPortal) {
+    if (overworldPortal && !nearPortal) {
       const { spot, archetype, boss } = activeVariant;
       const d = Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z);
       if (d < 3.6 && !state.dead) {
         nearPortal = 'enter';
-        state.prompt = `[ E ] ${portalName(boss)} · ${archetype.name}${boss.hardPortal ? ' · Difícil' : ''}`;
+        state.prompt = `[ E ] ${portalName(boss)} · ${archetype.name}${boss.hardPortal ? ' · Difícil' : ''} · ${Math.ceil(portalRemaining)} s`;
       }
     }
     return;

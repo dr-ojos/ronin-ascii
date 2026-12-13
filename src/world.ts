@@ -19,7 +19,7 @@ import { buildSettlements } from './settlements';
 import { buildCanyons } from './canyons';
 import { buildMesas } from './mesas';
 import { buildTemples, templeDusk } from './temple-grounds';
-import { player, state } from './state';
+import { dungeonElev, player, state } from './state';
 import { rnd } from './utils';
 import { kuroOpeningLightWeight } from './kuro-castle';
 import { sfx } from './sfx';
@@ -222,7 +222,7 @@ const KURO_OPENING = {
   skyline: new THREE.Color(0x252e3c)
 };
 let atmosRain = -1;
-let dungeonAtmos = 0; // 0 = overworld, 1 = portal dungeon, 2 = kuro castle interior
+let dungeonAtmos: 'kuro' | typeof dungeonElev.style | null = null;
 let kuroLightWeight = 0;
 let templeWeight = 0;
 const twilight = {
@@ -251,7 +251,7 @@ function gradeKuroOpening(weight: number, interior: boolean) {
 
 function applyDungeonAtmosphere() {
   const kuro = state.inDungeon && state.inKuroCastle;
-  dungeonAtmos = kuro ? 2 : 1;
+  dungeonAtmos = kuro ? 'kuro' : dungeonElev.style;
   sky.visible = false;
   if (kuro) {
     // Torchlit crimson-obsidian Japanese fortress interior
@@ -271,20 +271,22 @@ function applyDungeonAtmosphere() {
       scene.fog.density = 0.017;
     }
   } else {
-    moonLight.color.setHex(0x6e6aa8);
-    moonLight.intensity = 1.65;
-    hemiLight.color.setHex(0x4c4878);
-    hemiLight.groundColor.setHex(0x16121e);
-    hemiLight.intensity = 0.85;
-    rimLight.color.setHex(0x8c7cff);
-    rimLight.intensity = 1.5;
-    keyLight.color.setHex(0xdcc8ff);
-    keyLight.intensity = 4.2;
-    renderer.toneMappingExposure = 1.16;
-    (scene.background as THREE.Color).setHex(0x07060e);
+    const ice = dungeonElev.style === 'cavernas', crypt = dungeonElev.style === 'catacumbas';
+    moonLight.color.setHex(ice ? 0x8ac6cc : crypt ? 0xa493c6 : 0xc6bcad);
+    moonLight.intensity = 2.05;
+    hemiLight.color.setHex(ice ? 0x779fb7 : crypt ? 0x9185af : 0x998e89);
+    hemiLight.groundColor.setHex(ice ? 0x123334 : crypt ? 0x271d35 : 0x38211d);
+    hemiLight.intensity = 1.18;
+    rimLight.color.setHex(ice ? 0x56e5ec : crypt ? 0xb688ff : 0xff935a);
+    rimLight.intensity = 2.0;
+    keyLight.color.setHex(ice ? 0xc6efff : crypt ? 0xe7d6ff : 0xffe5bd);
+    keyLight.intensity = 4.5;
+    renderer.toneMappingExposure = 1.12;
+    const haze = ice ? 0x0a252f : crypt ? 0x1e142c : 0x23151b;
+    (scene.background as THREE.Color).setHex(haze);
     if (scene.fog instanceof THREE.FogExp2) {
-      scene.fog.color.setHex(0x0d0b1a);
-      scene.fog.density = 0.019;
+      scene.fog.color.setHex(haze);
+      scene.fog.density = ice ? .025 : .022;
     }
   }
   if (kuro) gradeKuroOpening(kuroLightWeight, true);
@@ -292,7 +294,7 @@ function applyDungeonAtmosphere() {
 }
 function applyAtmosphere(r: number) {
   if (state.inDungeon) { applyDungeonAtmosphere(); return; }
-  dungeonAtmos = 0;
+  dungeonAtmos = null;
   sky.visible = true;
   atmosRain = r;
   const a = sunsetMode ? ATMOS.sunsetDry : ATMOS.nightDry;
@@ -583,7 +585,7 @@ updateChunks(player.pos.x, player.pos.z, 99);
 
 /** per frame: stream forest chunks, hide far landmarks, hand the lantern lights to the nearest lanterns */
 export function updateWorld() {
-  const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 2 : 1) : 0;
+  const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 'kuro' : dungeonElev.style) : null;
   const nextKuroWeight = kuroOpeningLightWeight();
   const dusk = !wantAtmos && sunsetMode ? templeDusk(player.pos.x, player.pos.z) : 0;
   if (wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {

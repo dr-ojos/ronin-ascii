@@ -1,6 +1,7 @@
 // Shared, mutable game state. Modules import these objects and read / write their fields
 // (an imported `let` can't be reassigned from another module, so loose variables live in `state`).
 import * as THREE from 'three';
+import type { DungeonStyle } from './dungeon-finishes';
 import type { AttackKind } from './types';
 import type { TechniqueId } from './techniques';
 import type { ClassId } from './classes';
@@ -71,7 +72,7 @@ export const keys: Record<string, boolean> = {};
 
 /** Isolated coordinate origin and dynamic walkable floor elevation for the active dungeon (dungeon.ts). */
 export const DUNGEON_ORIGIN = { x: 3000, z: 0 };
-export const dungeonElev = { stairZ0: -326, stairZ1: -338, daisZ: -366, bossX: 0 };
+export const dungeonElev = { style: 'fortaleza' as DungeonStyle, stairZ0: -326, stairZ1: -338, daisZ: -366, bossX: 0 };
 export function dungeonFloorY(wx: number, wz: number): number {
   const lz = wz - DUNGEON_ORIGIN.z;
   const lx = wx - DUNGEON_ORIGIN.x - dungeonElev.bossX;

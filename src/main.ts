@@ -31,7 +31,7 @@ import './account';
 import './title';
 import { devSetLevel, gainXp } from './progression';
 import { activeWorldEvent, resetWorldEvents, showcaseWorldEvent, triggerWorldEvent } from './world-events';
-import { buildDungeonPortal, enterDungeon, enterKuroCastle, exitDungeon, spawnOverworldPortal } from './dungeon';
+import { enterDungeon, enterKuroCastle, exitDungeon, spawnOverworldPortal } from './dungeon';
 import { enemies } from './enemies';
 import { sfx } from './sfx';
 import { updateVillagers } from './villagers';
@@ -40,14 +40,15 @@ const clock = new THREE.Clock();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
-  let dt = Math.min(clock.getDelta(), 0.05);
-  if (import.meta.env.DEV) dt = devHooks.dt(dt);
+  let elapsed = clock.getDelta();
+  if (import.meta.env.DEV) elapsed = devHooks.dt(elapsed);
+  let dt = Math.min(elapsed, 0.05);
   // a technique's cinematic slows time (cinematic.ts), on its own clock
   updateCinematic(dt);
   if (!state.menu) dt *= cineTimeScale();
   if (state.hitStop > 0) { state.hitStop -= dt; dt *= 0.1; }
   // photo mode freezes the game: never leave the ronin hidden mid-blink
-  if (state.photo) { state.time += dt; state.yaw += dt * 0.35; sam.root.visible = true; } else update(dt);
+  if (state.photo) { state.time += dt; state.yaw += dt * 0.35; sam.root.visible = true; } else update(dt, elapsed);
   setSunsetLighting(state.viewMode !== 'ascii');
   const weapon = displayedWeapon();
   animSamurai(dt, weapon.form ?? 'katana', weapon.jinBlade);
@@ -93,7 +94,7 @@ addEventListener('resize', () => {
 
 // dev only: lets the browser console move the samurai around the world (__ronin.player.pos.set(x, 0, z))
 if (import.meta.env.DEV) {
-  Object.assign(window, { __ronin: { state, player, scene, renderer, camera, THREE, enemies, sfx, progress: { gainXp, setLevel: devSetLevel }, triggerEvent: triggerWorldEvent, showcaseEvent: showcaseWorldEvent, activeEvent: activeWorldEvent, resetEvents: resetWorldEvents, dungeon: { enter: enterDungeon, exit: exitDungeon, spawnPortal: () => spawnOverworldPortal(false, true) }, kuroCastle: { enter: enterKuroCastle, exit: exitDungeon } } });
+  Object.assign(window, { __ronin: { state, player, scene, renderer, camera, THREE, enemies, sfx, progress: { gainXp, setLevel: devSetLevel }, triggerEvent: triggerWorldEvent, showcaseEvent: showcaseWorldEvent, activeEvent: activeWorldEvent, resetEvents: resetWorldEvents, dungeon: { enter: enterDungeon, exit: exitDungeon, spawnPortal: () => spawnOverworldPortal() }, kuroCastle: { enter: enterKuroCastle, exit: exitDungeon } } });
   // Dev-only hotkeys (4–9, 0 and -) to summon and inspect each colossal world-event boss right in front of you
   addEventListener('keydown', e => {
     if (e.repeat || !state.playing || state.dead || state.menu) return;
@@ -108,7 +109,6 @@ if (import.meta.env.DEV) {
   });
 }
 
-buildDungeonPortal();
 // dev only: repeatable scenes, captures and frame statistics for the art direction (dev-capture.ts)
 if (import.meta.env.DEV) void import('./dev-capture');
 frame();

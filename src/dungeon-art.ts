@@ -2,6 +2,7 @@
 // with flickering dynamic path lighting, and detailed architectural / cavern prop kits for the dungeons.
 import * as THREE from 'three';
 import { M, CLS, tagMat } from './materials';
+import { basaltRock, mineralCluster, mineralPool, updateMinerals } from './dungeon-minerals';
 import { surfaceMaterial } from './surfaces';
 
 function seeded(seed: number) {
@@ -348,9 +349,6 @@ export const DM = {
   gold: tagMat(M(0xffcf5c, { emissive: 0x996814, emissiveIntensity: 0.85, metalness: 0.84, roughness: 0.22 }), CLS.light),
   coals: tagMat(M(0x3a0c04, { emissive: 0xff4a0a, emissiveIntensity: 1.9, roughness: 0.9 }), CLS.light),
   violetCoals: tagMat(M(0x200836, { emissive: 0x9e30ff, emissiveIntensity: 1.9, roughness: 0.9 }), CLS.light),
-  crystalCyan: tagMat(new THREE.MeshPhysicalMaterial({ color: 0x52eeff, emissive: 0x16a4d6, emissiveIntensity: 1.55, roughness: 0.10, metalness: 0.22, clearcoat: 1, flatShading: true }), CLS.light),
-  crystalViolet: tagMat(new THREE.MeshPhysicalMaterial({ color: 0xbe6aff, emissive: 0x6f24cf, emissiveIntensity: 1.55, roughness: 0.10, metalness: 0.22, clearcoat: 1, flatShading: true }), CLS.light),
-  glowPool: tagMat(new THREE.MeshBasicMaterial({ color: 0x26d8f2, transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.water),
   web: tagMat(new THREE.MeshBasicMaterial({ color: 0xd8dce8, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }), CLS.fx),
   chasm: tagMat(M(0x05040b, { roughness: 1 }), CLS.ground)
 };
@@ -479,6 +477,7 @@ export function resetDungeonFire() {
 /** Per-frame animation for all volumetric fire shaders and rising torch embers. */
 export function updateDungeonFire(time: number) {
   fireTimeUniform.value = time;
+  updateMinerals(time);
   for (let i = 0; i < activeEmbers.length; i++) {
     const e = activeEmbers[i];
     const cyc = (time * e.speed + e.phase) % 1;
@@ -555,14 +554,14 @@ export function buildCastleWallSeg(
   parent: THREE.Object3D,
   lx: number, y0: number, lz: number,
   len: number, thickness: number, height: number,
-  alongZ: boolean
+  alongZ: boolean, masonry = DM.castleWall
 ) {
   const w = alongZ ? thickness : len;
   const d = alongZ ? len : thickness;
   // Stepped stone baseboard plinth
   addPropBox(parent, w + 0.24, 0.46, d + 0.24, DM.castleTrim, lx, y0, lz, false);
   // Main high-res weathered masonry body
-  addPropBox(parent, w, height, d, DM.castleWall, lx, y0 + 0.30, lz, height > 1.8);
+  addPropBox(parent, w, height, d, masonry, lx, y0 + 0.30, lz, height > 1.8);
   // Mid horizontal stone stringcourse molding
   if (height >= 3.2) {
     addPropBox(parent, w + 0.14, 0.18, d + 0.14, DM.castleTrim, lx, y0 + height * 0.56, lz, false);
@@ -576,7 +575,7 @@ export function buildCastleWallSeg(
     addPropBox(parent, bw, height + 0.38, bd, DM.castleTrim, lx, y0, lz, true);
     const mw = alongZ ? thickness * 0.85 : len * 0.38;
     const md = alongZ ? len * 0.38 : thickness * 0.85;
-    addPropBox(parent, mw, 0.56, md, DM.castleWall, lx, y0 + 0.60 + height, lz, false);
+    addPropBox(parent, mw, 0.56, md, masonry, lx, y0 + 0.60 + height, lz, false);
   }
 }
 
@@ -586,18 +585,18 @@ export function buildCaveWallSeg(
   lx: number, y0: number, lz: number,
   len: number, thickness: number, height: number,
   alongZ: boolean,
-  seed: number
+  seed: number, rockMat = DM.caveRock
 ) {
   const r = seeded(seed);
   const w = alongZ ? thickness : len;
   const d = alongZ ? len : thickness;
-  addPropBox(parent, w, height * 0.86, d, DM.caveRock, lx, y0, lz, height > 1.8);
+  addPropBox(parent, w, height * .86, d, rockMat, lx, y0, lz, height > 1.8);
   const clusters = height > 2.2 ? 3 : 2;
   for (let i = 0; i < clusters; i++) {
     const t = (i / Math.max(1, clusters - 1) - 0.5) * (len * 0.64);
     const ox = lx + (alongZ ? (r() - 0.5) * 0.65 : t);
     const oz = lz + (alongZ ? t : (r() - 0.5) * 0.65);
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), DM.caveRock);
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockMat);
     const rx = 1.05 + r() * 0.8;
     const ry = (height * (0.45 + r() * 0.5)) * 0.66;
     const rz = 1.05 + r() * 0.8;
@@ -761,27 +760,10 @@ export function buildCrystalSpire(
   scale = 1,
   withLight = true
 ) {
-  const g = new THREE.Group();
+  const g = mineralCluster(lx, lz, cyan);
   g.position.set(lx, y0, lz);
+  g.scale.setScalar(scale);
   parent.add(g);
-
-  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 * scale, 0), DM.caveRock);
-  rock.scale.set(1.2, 0.55, 1.1); rock.position.y = 0.2 * scale; g.add(rock);
-
-  const mat = cyan ? DM.crystalCyan : DM.crystalViolet;
-  const shards: [number, number, number, number, number, number][] = [
-    [0, 1.25, 0, 0.30, 2.5, 0.08],
-    [0.38, 0.85, 0.22, 0.22, 1.7, -0.28],
-    [-0.35, 0.75, -0.20, 0.19, 1.5, 0.30],
-    [0.16, 0.58, -0.36, 0.16, 1.2, 0.22],
-    [-0.22, 0.52, 0.34, 0.14, 1.0, -0.24]
-  ];
-  for (const [cx, cy, cz, r, h, tilt] of shards) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r * scale, h * scale, 5), mat);
-    m.position.set(cx * scale, cy * scale, cz * scale);
-    m.rotation.set(tilt, cx * 5, -tilt * 0.85);
-    g.add(m);
-  }
   if (withLight) {
     lights.push({
       x: ox + lx, y: y0 + 1.7 * scale, z: oz + lz,
@@ -837,7 +819,7 @@ export function buildSarcophagus(
 }
 
 /** Hanging feudal war banner on a vertical pole. */
-export function buildBannerStand(parent: THREE.Object3D, lx: number, y0: number, lz: number, ry: number, violet = false) {
+export function buildBannerStand(parent: THREE.Object3D, lx: number, y0: number, lz: number, ry: number, violet = false, fabric?: THREE.Material) {
   const g = new THREE.Group();
   g.position.set(lx, y0, lz);
   g.rotation.y = ry;
@@ -846,8 +828,18 @@ export function buildBannerStand(parent: THREE.Object3D, lx: number, y0: number,
   pole.position.y = 1.9; g.add(pole);
   const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.25, 6), DM.gold);
   cross.rotation.z = Math.PI / 2; cross.position.y = 3.55; g.add(cross);
-  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.35), violet ? DM.bannerViolet : DM.bannerRed);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.35, 16, 6), fabric ?? (violet ? DM.bannerViolet : DM.bannerRed));
   cloth.position.set(0, 2.32, 0.06); g.add(cloth);
+  if (fabric) {
+    const pos = cloth.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const t = 1.18 - pos.getY(i);
+      pos.setZ(i, .042 * Math.cos(24 * pos.getX(i)) + .067 * t * t);
+    }
+    cloth.geometry.computeVertexNormals();
+    addPropBox(g, .58, .36, .58, DM.castleTrim, 0, 0, 0);
+    return;
+  }
   const crest = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 12), DM.gold);
   crest.position.set(0, 2.55, 0.08); g.add(crest);
 }
@@ -872,16 +864,17 @@ export function buildWeaponRack(parent: THREE.Object3D, lx: number, y0: number, 
 
 /** Glowing subterranean crystal/mana pool in cave chambers. */
 export function buildGlowingPool(parent: THREE.Object3D, lx: number, y0: number, lz: number, rx: number, rz: number) {
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 24), DM.glowPool);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1, 64), mineralPool);
   pool.rotation.x = -Math.PI / 2;
   pool.scale.set(rx, rz, 1);
   pool.position.set(lx, y0 + 0.05, lz);
   parent.add(pool);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32 + (i % 3) * 0.12, 0), DM.caveRock);
+  const rand = seeded(Math.round(lx * 23 + lz * 71));
+  for (let i = 0; i < 29; i++) {
+    const a = (i + rand() * .68) / 29 * Math.PI * 2;
+    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(.14 + rand() ** 2 * .65, 0), basaltRock);
     p.position.set(lx + Math.cos(a) * rx * 1.02, y0 + 0.12, lz + Math.sin(a) * rz * 1.02);
-    p.scale.set(1.2, 0.55, 1.1);
+    p.scale.set(1.54, .64, 1.1); p.rotation.y = -a + Math.PI / 2;
     parent.add(p);
   }
 }

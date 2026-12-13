@@ -144,7 +144,12 @@ function mountTHud(): THudRefs {
 }
 
 let msgTimer = 0;
-export function showMsg(t: string, d = 1.8) { msgEl.textContent = t; msgEl.style.opacity = '1'; msgTimer = d; }
+export function showMsg(t: string, d = 1.8, style?: 'portal') {
+  msgEl.classList.toggle('portal', style === 'portal');
+  msgEl.textContent = t;
+  msgEl.style.opacity = '1';
+  msgTimer = d;
+}
 export function updateMsg(dt: number) {
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.style.opacity = '0'; }
   if (state.dead) promptEl.textContent = '';
