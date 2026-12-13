@@ -152,6 +152,8 @@ export const statDash = () => (1 - 0.008 * prof.stats.agilidad) * (hasPerk('pies
 export const chargeMult = (t: TechniqueId = state.technique) => (1 + 0.02 * prof.stats.espiritu) * (hasPerk('meditacion') ? 1.25 : 1) * rankCharge(rank(t));
 /** technique damage: the rank of the one cast last (state.casting) */
 export const techMult = () => (1 + 0.015 * prof.stats.espiritu) * rankPower(rank(state.casting));
+/** how much of every mon earned actually reaches the purse (points, chests, drops and level-ups alike): lower = mon harder to get */
+export const MON_GAIN = 0.5;
 export const monMult = () => 1 + 0.02 * prof.stats.fortuna;
 export const xpMult = () => 1 + 0.01 * prof.stats.fortuna;
 export const critChance = () => 0.05 + (hasPerk('halcon') ? 0.08 : 0) + 0.003 * prof.stats.fortuna;
@@ -187,7 +189,6 @@ export const foeSpeed = () => foeSpeedAt(prof.level);
 export const foeWindup = () => foeWindupAt(prof.level);
 export const foeRecovery = () => foeRecoveryAt(prof.level);
 /** mon at the start of every run: the reputation of a seasoned ronin */
-export const stipend = () => 60 * (prof.level - 1);
 
 // ------------------------------------------------------------ gaining levels
 export interface LevelUp {
@@ -218,7 +219,7 @@ function levelUp(from: number, to: number) {
   const e: LevelUp = { from, to, points: pointsAt(to) - pointsAt(from), mon: 0, jade: 0, heal: 0, maxHp: levelHp(to) - levelHp(from), perks: [], items: [] };
   for (let l = from + 1; l <= to; l++) {
     const big = isMilestone(l);
-    e.mon += Math.round((100 + 30 * l) * (big ? 3 : 1) * monMult() / 5) * 5;
+    e.mon += Math.round((100 + 30 * l) * (big ? 3 : 1) * MON_GAIN * monMult() / 5) * 5;
     if (big) e.jade++;
     e.perks.push(...PERKS.filter(p => p.level === l));
     e.items.push(...Object.keys(LEVEL_REQ).filter(id => LEVEL_REQ[id] === l));
@@ -283,10 +284,9 @@ export function respec(): 'ok' | 'poor' | 'empty' {
 let windReady = 0, graceUntil = 0;
 /** a moment of grace after a level-up (damage.ts): no blow lands */
 export const levelGrace = () => state.time < graceUntil;
-/** a new run starts (input.ts, after the reset): the purse of a known ronin, the awakened technique */
+/** a new run starts (input.ts, after the reset): the awakened technique (no purse: the mon are kept from run to run, vault.ts) */
 export function startRun() {
   windReady = 0; graceUntil = 0;
-  state.mon += stipend();
   if (hasPerk('despertar')) state.special = state.special2 = 1;
 }
 /** damage.ts asks before you fall: true if the second wind keeps you standing */

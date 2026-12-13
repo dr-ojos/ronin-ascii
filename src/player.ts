@@ -3,6 +3,7 @@ import { onPlayerHit, spirit } from './battle';
 import { bossHit, damageTaken } from './boss-mechanics';
 import * as THREE from 'three';
 import { sam } from './avatar';
+import { sigilBonus } from './hero-blades';
 import { impactStroke, signatureImpact } from './combat-strokes';
 import { sparkBurst } from './katana-fx';
 import { enemies, KINDS } from './enemies';
@@ -312,7 +313,9 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     const parrying = en.state === 'windup' && attack?.move.shape === 'arc' && attack.move.parry
       && Math.abs(angDiff(incoming, attack.yaw)) < attack.move.angle;
     const blocked = (guarding || parrying) && !heavy && w.legend !== 'void';
-    const bonus = w.legend && !blocked ? legendBonus(w, en, d, strike) : 1;
+    const bonus = blocked ? 1 : w.sigil
+      ? sigilBonus(w.sigil, player.attackKind === 'light' && player.combo === 2, en.hp, en.maxHp)
+      : w.legend ? legendBonus(w, en, d, strike) : 1;
     hits++; hitPan += panOf(en.g.position.x, en.g.position.z);
     // a critical blow (progression.ts): more damage, a golden spray and a harder stop
     const crit = !blocked && rollCrit();
@@ -333,9 +336,9 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     } else if (parrying && blocked) {
       if (en.t > 0.24) showMsg('¡ EL DUELISTA CONTRAATACA !', 0.7);
       en.t = Math.min(en.t, 0.24);
-    } else if (strike.daze && !blocked && en.state !== 'return') {
+    } else if ((strike.daze || (w.sigil === 'kite' && heavy)) && !blocked && en.state !== 'return') {
       // the staff rings the oni's head: big ones and bosses shake it off sooner
-      const daze = strike.daze * weaponDaze(w) * (en.big ? 0.35 : 1);
+      const daze = (strike.daze ?? .4) * weaponDaze(w) * (en.big ? 0.35 : 1);
       staggerEnemy(en, daze);
       if (daze > 0.9) burst(new THREE.Vector3(en.g.position.x, en.g.position.y + 2 * en.scale, en.g.position.z), 0xffe27a, 10, 1.6, 0.1);
     } else if ((en.state === 'windup' || en.state === 'charge') && !en.big) staggerEnemy(en, 0.5);

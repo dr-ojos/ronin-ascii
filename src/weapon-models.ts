@@ -3,6 +3,8 @@ import { BLADE_PROFILE, CLEAVER_PROFILE, DUAL_PROFILE, MAT, ODACHI_PROFILE, RAPI
 import type { Avatar, WeaponForm } from './types';
 import { createBladeLooks, type BladeLook } from './blade-looks';
 import { createMangaSwords, type MangaBlade } from './manga-swords';
+import { heroBladeModel } from './hero-blade-art';
+import type { Sigil } from './hero-blades';
 import { legendModel } from './legendary-art';
 import type { Legend } from './legendary';
 import { ACTOR_LAYER } from './ascii';
@@ -169,32 +171,40 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
   const showJin = createJinBlades(sam.katana, sam.offhand);
   const thickness: Partial<Record<WeaponForm, number>> = { broad: 1.9, odachi: 1.35, rapier: 0.85, cleaver: 2.35 };
   const right = grp(sam.katana), left = grp(sam.offhand);
-  let current: Legend | undefined;
-  function showLegend(id?: Legend) {
-    if (current === id) return;
-    current = id;
+  let current: Legend | Sigil | undefined;
+  function showSpecial(legend?: Legend, sigil?: Sigil, dual = false) {
+    if (current === (legend ?? sigil)) return;
+    current = legend ?? sigil;
     right.clear();
     left.clear();
-    if (!id) return;
-    const model = legendModel(id);
-    model.traverse(o => o.layers.enable(ACTOR_LAYER));
-    right.add(model);
-    if (id === 'serpent') left.add(model.clone());
+    if (!current) return;
+    const attach = (parent: THREE.Object3D, model: THREE.Group) => {
+      model.traverse(o => o.layers.enable(ACTOR_LAYER));
+      parent.add(model);
+    };
+    if (sigil) {
+      attach(right, heroBladeModel(sigil));
+      if (dual) attach(left, heroBladeModel(sigil, true));
+    } else if (legend) {
+      const model = legendModel(legend);
+      attach(right, model);
+      if (dual) attach(left, model.clone());
+    }
   }
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false) => {
-    showLegend(legend);
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil) => {
+    showSpecial(legend, sigil, form === 'dual');
     shortL.blade.material = aurora ? rose : steel;
     for (const key of Object.keys(models) as WeaponForm[]) {
-      models[key].visible = key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend;
+      models[key].visible = key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
     }
     showLook(form === 'katana' && !manga ? look : undefined, length);
     showManga(manga, length, widthMult);
-    showJin(jinBlade, form === 'dual', length, widthMult);
+    showJin(jinBlade && !sigil, form === 'dual', length, widthMult);
     // a longer staff: the shaft and its head stretch with the weapon's length
     if (form === 'staff') staff.scale.set(1, 1, length / 0.9);
     sam.offhand.visible = form === 'dual';
-    shortL.group.visible = form === 'dual' && !jinBlade && !legend;
-    if (manga || jinBlade || legend) return;
+    shortL.group.visible = form === 'dual' && !jinBlade && !legend && !sigil;
+    if (manga || jinBlade || legend || sigil) return;
     const layout = BLADE_LAYOUT[form];
     const tx = thickness[form] ?? 1;
     for (const blade of blades[form]) {

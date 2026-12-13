@@ -50,7 +50,7 @@ export function speedLabel(w: Weapon, spd: number) {
   if (w.form === 'broad') return 'Lenta';
   if (w.form === 'odachi') return 'Gran arco';
   if (w.form === 'rapier') return 'Estocada veloz';
-  if (w.form === 'dual') return 'Doble tajo';
+  if (w.form === 'dual' && !w.sigil) return 'Doble tajo';
   return spd < 0.8 ? 'Muy rápida' : spd < 0.97 ? 'Rápida' : spd > 1.15 ? 'Lenta' : 'Normal';
 }
 
@@ -97,7 +97,8 @@ export function weaponStatBars(w: Weapon, eq: Weapon, isEq: boolean): StatBar[] 
 
 export function weaponChips(w: Weapon): string[] {
   const chips: string[] = [];
-  if (w.form && FORM_LABEL[w.form]) chips.push(FORM_LABEL[w.form]);
+  if (w.sigil) chips.push(w.form === 'dual' ? 'Espadas dobles' : 'Espada corta');
+  else if (w.form && FORM_LABEL[w.form]) chips.push(FORM_LABEL[w.form]);
   const heal = weaponHeal(w);
   if (heal) chips.push(`Cura +${heal} vida/golpe`);
   const chg = weaponCharge(w);

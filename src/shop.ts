@@ -200,12 +200,18 @@ function owned(on: boolean, label: string): Partial<MenuRow> {
 }
 function shopRows(): MenuRow[] {
   const eqW = weapon(), eqA = armor();
-  const rows: MenuRow[] = [{ label: 'Armas', kanji: '刀', head: true, sub: weaponDisplayName(eqW) }];
-  for (const w of forSale()) {
+  const stock = forSale();
+  const commissions = stock.filter(w => w.sigil);
+  const rows: MenuRow[] = [];
+  if (commissions.length) rows.push({ label: cls().name, kanji: cls().kanji, head: true, sub: weaponDisplayName(eqW) });
+  const general = stock.filter(w => !w.sigil);
+  for (const w of [...commissions, ...general]) {
+    if (w === general[0]) rows.push({ label: 'Armas', kanji: '刀', head: true, sub: weaponDisplayName(eqW) });
     const mine = owns(w.id), on = state.weapon === w.id;
     rows.push({
       label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
-      sub: `Daño ×${fmt(weaponDmg(w))} · ${speedLabel(w, weaponSpeed(w))}`,
+      sub: w.sigil ? `${w.form === 'dual' ? 'Espadas dobles' : 'Espada corta'} · ×${fmt(weaponDmg(w))}`
+        : `Daño ×${fmt(weaponDmg(w))} · ${speedLabel(w, weaponSpeed(w))}`,
       sparkColors: w.fx.sparks, tag: levelReq(w.id) >= 40 ? 'Legendaria' : undefined,
       desc: cap(w.desc), stats: weaponStatBars(w, eqW, on), chips: weaponChips(w),
       ...mine ? owned(on, 'Arma equipada') : offer(w.price, 'Comprar y equipar', levelReq(w.id)),

@@ -1,4 +1,5 @@
 // Katana effects: blade light, sparks shed by the edge, and the vapour trail of each cut.
+import { lightHeroBlades } from './hero-blade-art';
 import { LEGEND_PROFILE } from './legendary-art';
 import { LOOK_PROFILE } from './blade-looks';
 import { MANGA_PROFILE } from './manga-swords';
@@ -167,7 +168,7 @@ const halo = new THREE.Group();
 }
 sam.katana.add(halo);
 const offhandHalo = halo.clone();
-const roseLight = new THREE.Color(0xff2889);
+const leftLight = new THREE.Color();
 offhandHalo.visible = false;
 sam.offhand.add(offhandHalo);
 
@@ -257,6 +258,7 @@ const C1 = new THREE.Color(), C2 = new THREE.Color(), CG = new THREE.Color();
 let fxWeapon: Weapon | undefined;
 /** resolved blade metrics for the currently displayed weapon (handles manga models, looks & forms) */
 function bladeMetrics(w: Weapon) {
+  if (w.profile) return { base: w.profile.base, scale: 1, profile: w.profile };
   if (w.legend) {
     const profile = LEGEND_PROFILE[w.legend];
     return { base: profile.base, scale: 1, profile };
@@ -270,6 +272,7 @@ function bladeMetrics(w: Weapon) {
 /** the blade's colours changed (another weapon in hand) */
 function setWeaponFx(w: Weapon) {
   fxWeapon = w;
+  leftLight.set(w.accent ?? (w.id === 'aurora-lumen' ? 0xff2889 : w.fx.glow));
   CG.set(w.fx.glow); C1.set(w.fx.hot); C2.set(w.fx.cool);
   haloMat.color.copy(CG); haloCore.color.copy(CG).lerp(WHITE, 0.35); bladeLight.color.copy(CG);
   const { base, scale, profile } = bladeMetrics(w);
@@ -279,7 +282,7 @@ function setWeaponFx(w: Weapon) {
   const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel || w.jinBlade || w.legend)
     ? scale * bladeSection(profile, 0.6).width / BLADE_PROFILE.width
     : scale;
-  const haloTight = w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
+  const haloTight = w.sigil ? .46 : w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
   const rise = bladeRise(w, 1);
   for (const glow of [halo, offhandHalo]) {
     const span = glow === offhandHalo && w.id === 'aurora-lumen' ? len * 0.56 : len;
@@ -300,7 +303,7 @@ function setWeaponFx(w: Weapon) {
     if (w.legend === 'forge') {
       fl.scale.set(.11, .17, len);
       fl.position.y = .118;
-    }
+    } else if (w.sigil) fl.scale.set(.055,.076,len);
     fl.rotation.x = -Math.atan2(rise, len);
   }
   bladeSheen.uBladeLightning.value = w.id === 'verdugo-luna' ? 1 : 0;
@@ -472,7 +475,7 @@ function cuttingEdge(w: Weapon, t: number) {
 /** height of the blade's centre line at `t` (0 root … 1 point): curved blades rise off the hilt's axis */
 function bladeRise(w: Weapon, t: number) {
   const { scale, profile } = bladeMetrics(w);
-  return (w.form === 'dual' || w.form === 'odachi' || w.jinBlade) ? bladeSection(profile, t).center * scale : 0;
+  return (w.form === 'dual' || w.form === 'odachi' || w.jinBlade || w.sigil) ? bladeSection(profile, t).center * scale : 0;
 }
 const katanaWorldQ = new THREE.Quaternion(), katanaInvQ = new THREE.Quaternion(), localDown = new THREE.Vector3();
 function updateEdgeSparks(w: Weapon, heat: number, displaying: boolean) {
@@ -841,7 +844,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     }
     pushKey(keys, base, tip, 0, swing);
   }
-  const tint = track === leftTrail && fxWeapon?.id === 'aurora-lumen' ? roseLight : CG;
+  const tint = track === leftTrail ? leftLight : CG;
   HOT.copy(tint).lerp(tmpC.set(0xffffff), 0.4);
   const hiRes = state.viewMode === '3d';
   const kn = keys.length;
@@ -941,6 +944,12 @@ export function updateSparks(dt: number, emit: boolean) {
       const twin = sam.offhand.getObjectByName('seal');
       if (twin) twin.rotation.x = -angle;
     }
+  }
+  if (w.sigil) {
+    const right = sam.katana.getObjectByName('constellation');
+    const left = dual && sam.offhand.getObjectByName('constellation');
+    if (right) right.rotation.x = state.time * 1.7;
+    if (left) left.rotation.x = -state.time * 1.7;
   }
   if (changed) setWeaponFx(w);
   sparkPts.visible = !displaying;
@@ -1072,6 +1081,7 @@ export function updateSparks(dt: number, emit: boolean) {
   bladeLight.intensity = (0.5 * (0.3 + 0.7 * calm) + swingF * 4 + bladeHeat * 1.5) * fl * (0.8 + w.fx.halo * 0.4);
   // the halo breathes at rest and flares with the cut
   const hk = Math.min(1, swingF * 1.2 + bladeHeat * 0.5);
+  if (w.sigil) lightHeroBlades(state.time, hk);
   haloMat.opacity = (0.1 + 0.05 * Math.sin(state.time * 3)) * w.fx.halo * 0.7 * calm + hk * 0.2 + edgeGlow * 0.14;
   haloCore.opacity = 0.08 * calm + hk * 0.25;
   if (w.fx.sparks) { haloMat.opacity *= 0.65; haloCore.opacity *= 0.45; }
@@ -1086,7 +1096,7 @@ export function updateSparks(dt: number, emit: boolean) {
   if (hasFlames) {
     flameUniforms.uTime.value = state.time;
     flameUniforms.uIntensity.value = (displaying ? 1.15 : 0.82 + 0.25 * calm + hk * 0.85) * (0.94 + Math.random() * 0.12);
-    if (w.legend === 'forge') flameUniforms.uIntensity.value *= .48;
+    if (w.legend === 'forge' || w.sigil) flameUniforms.uIntensity.value *= .48;
   }
   updateEdgeSparks(w, hk, displaying);
   // each blade's own flourish

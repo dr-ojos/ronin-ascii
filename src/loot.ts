@@ -12,7 +12,7 @@ import { surfaceY } from './structures';
 import { burst } from './fx';
 import { sfx } from './sfx';
 import { showMsg } from './hud';
-import { addPoints } from './score';
+import { addPoints, monOf } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
 import { addPotions } from './potion';
 import { LEGENDS, legendChance, GUARANTEED_WIN } from './legendary';
@@ -232,7 +232,7 @@ function openChest(c: Chest) {
   state.chests++;
   const lines: string[] = [];
   const mon = Math.round((c.kind === 'jefe' ? 300 : c.kind === 'guardian' ? 210 : c.kind === 'oculto' ? 130 : 70) * (1 + c.tier * 1.5) / 10) * 10;
-  addPoints(mon, 'mon del cofre', false, 1); lines.push(`+${mon} mon`);
+  lines.push(`+${addPoints(mon, 'mon del cofre', false, 1)} mon`);
   const jade = c.kind === 'jefe' ? 3 : c.kind === 'guardian' ? 2 : 1;
   state.jade += jade;
   saveVault();
@@ -298,7 +298,7 @@ interface Pickup {
 // a floating label over every drop still on the ground, so you know what it is before you walk over it
 const tagLayer = document.getElementById('tags')!;
 const TAG_TEXT: Record<'mon' | 'onigiri', (v: number) => string> = {
-  mon: v => `<b>MON</b> <span class="y">+${v}</span><i>monedas · puntos y compras con Masa</i>`,
+  mon: v => `<b>MON</b> <span class="y">+${monOf(v, 1)}</span><i>monedas · puntos y compras con Masa</i>`,
   onigiri: v => `<b>ONIGIRI</b> <span class="g">+${v} vida</span><i>bola de arroz · cura al comerla</i>`
 };
 function removePickup(i: number) {

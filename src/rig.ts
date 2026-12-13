@@ -633,6 +633,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   // chūdan-no-kamae: both fists a forearm in front of the navel, the blade rising ~30° towards
   // the opponent's throat, edge down. On the run the guard sinks and flattens (~17°).
   // The armoured torso is deep: the fists sit well clear of it, elbows slightly bent.
+  const showShort = key([-.08,1.095,.32], [.78,.62,.09], [.62,-.78,.17]);
   const elfReady = key([-0.31, 1.04, 0.31], [-0.42, -0.79, 0.55], [0,-1,0]);
   const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
   const hunterReady = key([-0.31, 0.98, 0.25], [-0.52, -0.83, 0.22], [0,-1,0]);
@@ -1341,7 +1342,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     else if (jin) jinAnimation.sample(s, phase, L.move, L.runW, false, tPos, tQ, ky);
     else if (grip) { sampleGrip(grip, s, gait, tPos, tQ); if (!atk && !s.dash && !showingWeapon) sinkWithGuard(tPos); }
     else if (atk) sampleKeys(ATTACKS[atk.combo].keys, p, tPos, tQ);
-    else if (showingWeapon) { tPos.copy(SHOW_WEAPON.pos); tQ.copy(SHOW_WEAPON.q); }
+    else if (showingWeapon) {
+      const pose = s.style === 'lumen' || s.style === 'jinwoo' ? showShort : SHOW_WEAPON;
+      tPos.copy(pose.pos); tQ.copy(pose.q);
+    }
     else if (s.dash) { tPos.copy(DASH.pos); tQ.copy(DASH.q); }
     else {
       tPos.lerpVectors(LOW.pos, LOW_RUN.pos, m); tQ.slerpQuaternions(LOW.q, LOW_RUN.q, m);

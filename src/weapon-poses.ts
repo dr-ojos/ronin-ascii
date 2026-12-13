@@ -180,7 +180,7 @@ function dualGrip(side: -1 | 1): Grip {
   return {
     idle,
     run: key([side * 0.34, 0.99, 0.11], [side * 0.57, -0.32, 0.74], [0, -1, 0]),
-    show: key([side * 0.29, 1.10 - side * 0.03, 0.29], [side * 0.58, 0.75, 0.27], [0, -0.3, 1]),
+    show: key([side * 0.26, 1.055 - side * 0.03, 0.29], [side * 0.36, 0.92, 0.09], [side, -0.32, 0.15]),
     dash: key([side * 0.37, 0.94, 0.04], [side * 0.49, 0.12, -0.86], [0, -1, 0]),
     attacks: [oneTwo(side < 0, -1, [wind, strike, follow]), oneTwo(side > 0, 1, [low, rising, high]), {
       keys: [[0, idle], [0.24, wind], [0.49, cross], [0.57, cross], [0.7, open], [0.82, open], [1, idle]],

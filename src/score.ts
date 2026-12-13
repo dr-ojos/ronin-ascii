@@ -2,7 +2,7 @@
 // Kills close together build a streak (x2, x3 ... up to x5); getting hit breaks it. The best score is kept in the browser.
 import { state } from './state';
 import { streakBonus } from './upgrades';
-import { gainXp, maxStreak, monMult } from './progression';
+import { gainXp, maxStreak, MON_GAIN, monMult } from './progression';
 
 const STREAK_WINDOW = 6;   // seconds to land the next kill and keep the streak
 const BEST_KEY = 'ronin-ascii.best';
@@ -11,16 +11,19 @@ try { state.best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch { /* no 
 export const POINTS = { camp: 150, bossCamp: 800, eliteCamp: 500, place: 250, corner: 75 };
 /** share of the points earned that also go to the purse (mon found in chests and drops goes in whole) */
 export const MON_RATE = 0.5;
+/** the mon `n` points bring at `monRate` (MON_GAIN and the fortuna stat applied, rounded to 5) */
+export const monOf = (n: number, monRate = MON_RATE) => Math.round(n * monRate * MON_GAIN * monMult() / 5) * 5;
 
 /** add points (and MON_RATE of them as mon, or `monRate`) and as much experience (progression.ts);
- *  `streak` ones are multiplied and extend the streak */
+ *  `streak` ones are multiplied and extend the streak; returns the mon that went to the purse */
 export function addPoints(n: number, label: string, streak = false, monRate = MON_RATE) {
   if (streak) {
     n *= state.mult;
     state.mult = Math.min(maxStreak(), state.mult + 1);
     state.streakT = STREAK_WINDOW + streakBonus();
   }
-  state.score += n; state.mon += Math.round(n * monRate * monMult() / 5) * 5;
+  const mon = monOf(n, monRate);
+  state.score += n; state.mon += mon;
   // every point won fighting or exploring is also experience (mon picked up is only money)
   if (monRate !== 1) gainXp(n);
   state.gain = `+${n} ${label}`; state.gainT = 2.2;
@@ -28,6 +31,7 @@ export function addPoints(n: number, label: string, streak = false, monRate = MO
     state.best = state.score;
     try { localStorage.setItem(BEST_KEY, String(state.best)); } catch { /* ignore */ }
   }
+  return mon;
 }
 
 export function breakStreak() { state.mult = 1; state.streakT = 0; }
