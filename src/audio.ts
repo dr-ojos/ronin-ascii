@@ -45,8 +45,8 @@ const SOUND_DIR = new URL(import.meta.env.BASE_URL + 'sounds/', location.href);
 // Music: long looping tracks, kept apart from the sample slots. Credits in sounds/CREDITOS.md.
 // Both files are normalised to about -15.5 LUFS, so equal gains sound equally loud.
 const MUSIC = {
-  combat: { file: 'music/combat.mp3', gain: 0.4 },   // Dream Raid I: heavy drums, low brass, tense strings
-  boss:   { file: 'music/boss.mp3',   gain: 0.4 },   // Colossal Boss Battle: choir chants and huge drums (seamless loop)
+  combat: { file: 'music/combat.mp3', gain: 0.8 },   // Dream Raid I: heavy drums, low brass, tense strings
+  boss:   { file: 'music/boss.mp3',   gain: 0.8 },   // Colossal Boss Battle: choir chants and huge drums (seamless loop)
 } as const;
 export type MusicMode = keyof typeof MUSIC | 'none';
 const MUSIC_FADE_IN = 1.2, MUSIC_FADE_OUT = 2.8;   // seconds
@@ -104,7 +104,7 @@ export function createAudio() {
     startAmbience();
     // music bus: a gentle treble cut so the score sits under the swords instead of shrilling over them
     musicBus = ctx.createGain();
-    const shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 3500; shelf.gain.value = -5;
+    const shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 3500; shelf.gain.value = -3;
     const top = ctx.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 11000; top.Q.value = 0.5;
     musicBus.connect(shelf).connect(top).connect(master);
     for (const k of Object.keys(MUSIC) as (keyof typeof MUSIC)[]) {
@@ -640,6 +640,8 @@ export function createAudio() {
   return {
     init, swing, hit, taiko, waveStart, roar, howl, growl, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
     get muted() { return muted; },
+    /** what the music is doing (for the dev console) */
+    get music() { return { mode: musicMode, playing: Object.keys(playing), ctx: ctx?.state ?? 'sin iniciar' }; },
     // resolves to { slot: number of loaded files } once samples have decoded (after init)
     get ready() { return ready || Promise.resolve({}); },
   };
