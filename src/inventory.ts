@@ -6,7 +6,12 @@ import { sfx } from './sfx';
 import { state } from './state';
 import { equipTechnique, SLOT_KEY, slotOf, TECHNIQUES, type Slot } from './techniques';
 import { UPGRADES, lvl, roman, type UpgradeId } from './upgrades';
-import { WEAPONS, equip, owns, weapon, type Weapon } from './weapons';
+import { battle } from './battle';
+import { cinematicActive } from './cinematic';
+import { saveVault } from './vault';
+import { weaponNotices } from './weapon-rewards';
+import './weapon-rewards.css';
+import { WEAPONS, equip, owns, weapon, weaponById, type Weapon } from './weapons';
 import {
   MAX_WEAPON_LEVEL, weaponCharge, weaponDisplayName, weaponDmg, weaponHeal,
   weaponLevel, weaponMasteryText, weaponNextBonusText, weaponReach, weaponSpeed
@@ -20,7 +25,11 @@ import {
 } from './companions';
 
 export const inventoryButton = document.querySelector<HTMLButtonElement>('#inventory-btn')!;
-const ownedWeapons = () => WEAPONS.filter(w => owns(w.id));
+const viewed = new Set<string>();
+function ownedWeapons() {
+  const fresh = state.newWeapons.map(id => weaponById(id)!);
+  return [...fresh, ...WEAPONS.filter(w => owns(w.id) && !state.newWeapons.includes(w.id))];
+}
 /** legendary gear (progression.ts) has no picture of its own yet: it shows its closest kin */
 const IMAGE_KIN: Record<string, string> = {
   kusanagi: 'masamune', 'ame-nuboko': 'yari-marea', 'hoo-tsubasa': 'gemelas-ocaso', tenrai: 'espada-montana', mugen: 'aurora',
@@ -78,7 +87,7 @@ function weaponStatBars(w: Weapon, eq: Weapon, isEq: boolean): StatBar[] {
   return [
     {
       label: 'Daño',
-      value: clamp01(dmg / 3.0),
+      value: clamp01(dmg / Math.max(5, dmg, eqDmg)),
       text: `×${fmt(dmg)}`,
       delta: Math.abs(dDmg) > 0.005 ? dDmg : 0,
       deltaText: Math.abs(dDmg) > 0.005 ? `${dDmg > 0 ? '+' : '−'}${fmt(Math.abs(dDmg))}` : undefined
@@ -187,6 +196,8 @@ function inventoryRows(): MenuRow[] {
     const lv = weaponLevel(w.id);
     rows.push({
       label: weaponDisplayName(w),
+      fresh: state.newWeapons.includes(w.id),
+      preview() { viewed.add(w.id); },
       sub: `Daño ×${fmt(weaponDmg(w))} · ${speedLabel(w, weaponSpeed(w))}${lv > 0 ? ` · +${lv}` : ''}`,
       value: equipped ? 'equipada' : 'equipar',
       cta: equipped ? 'Arma equipada' : 'Equipar arma',
@@ -386,14 +397,51 @@ function inventoryRows(): MenuRow[] {
   return rows;
 }
 
-export function updateInventoryButton() {
+const count = document.createElement('span');
+count.className = 'weapon-count';
+count.hidden = true;
+inventoryButton.append(count);
+
+const notice = document.createElement('aside');
+notice.id = 'weapon-notice';
+notice.hidden = true;
+notice.setAttribute('role', 'status');
+notice.setAttribute('aria-atomic', 'true');
+document.body.append(notice);
+
+export function updateInventoryButton(dt: number) {
   const hidden = !state.playing || state.dead || state.photo;
   if (inventoryButton.hidden !== hidden) inventoryButton.hidden = hidden;
+  const n = state.newWeapons.length;
+  if (count.textContent !== String(n)) {
+    count.textContent = String(n);
+    count.hidden = n === 0;
+    count.setAttribute('aria-label', n === 1 ? '1 arma nueva' : `${n} armas nuevas`);
+  }
+
+  const blocked = hidden || !!state.menu || state.bigMap || battle.active || cinematicActive()
+    || document.body.classList.contains('leveling');
+  const id = weaponNotices.update(dt, blocked);
+  if (!id) {
+    if (!notice.hidden) notice.hidden = true;
+    return;
+  }
+  if (notice.dataset.weapon !== id) {
+    const w = weaponById(id)!;
+    notice.dataset.weapon = id;
+    notice.style.setProperty('--steel', hex(w.glow));
+    notice.innerHTML = `<img src="${itemImage('armas', id)}" alt="">` +
+      `<div><strong>✦ ${w.legend ? 'Arma legendaria' : 'Arma especial'} obtenida</strong>` +
+      `<h2>${weaponDisplayName(w)}</h2><p>Daño ×${fmt(weaponDmg(w))} <span>·</span> <kbd>I</kbd> Inventario</p></div>`;
+    sfx.taiko(1.1);
+  }
+  if (notice.hidden) notice.hidden = false;
 }
 
 export function toggleInventory(restoreFocus = false) {
   if (state.menu === 'inventory') return closeMenu();
   if (!state.playing || state.dead || state.photo || state.menu) return;
+  viewed.clear();
   inventoryButton.setAttribute('aria-expanded', 'true');
   openMenu({
     id: 'inventory', title: 'INVENTARIO', rows: inventoryRows,
@@ -418,10 +466,16 @@ export function toggleInventory(restoreFocus = false) {
     ],
     foot: '',
     onClose() {
+      // Keep the badges and ordering stable until the player closes the inventory.
+      weaponNotices.dismissViewed(viewed);
+      if (state.newWeapons.some(id => viewed.has(id))) {
+        state.newWeapons = state.newWeapons.filter(id => !viewed.has(id));
+        saveVault();
+      }
       inventoryButton.setAttribute('aria-expanded', 'false');
       if (restoreFocus) inventoryButton.focus();
     }
-  }, 1 + Math.max(0, ownedWeapons().findIndex(w => w.id === state.weapon)));
+  }, state.newWeapons.length ? 1 : 1 + Math.max(0, ownedWeapons().findIndex(w => w.id === state.weapon)));
 }
 
 inventoryButton.addEventListener('click', e => toggleInventory(e.detail === 0));

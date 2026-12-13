@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LEGENDS, calamityPrize, legendChance } from '../src/legendary.ts';
 import { moves } from '../src/combat-moves.ts';
+import { createWeaponNotices, mergeNewWeapons } from '../src/weapon-rewards.ts';
 
 test('Each calamity has one exclusive prize and its own guarantee', () => {
   const bosses = ['gashadokuro','susanooTempestad','amaterasuCeniza','tsukuyomiHielo','orochiVeneno','bishamontenOro','kuroganeVacio'];
@@ -32,4 +33,48 @@ test('Distinct models, inventory portraits and compatible attack chains', () => 
     const image = readFileSync(new URL('../public/inventory/armas/' + w.id + '.webp', import.meta.url));
     assert.equal(image.toString('ascii',8,12), 'WEBP', w.id);
   }
+});
+
+test('All nine legends gain 30% base damage before tempering or situational bonuses', () => {
+  const original = { eclipse: 3.18, storm: 2.86, forge: 3.72, winter: 3.12, serpent: 2.68,
+    war: 3.36, void: 3.42, lotus: 2.92, crane: 3.65 };
+  for (const w of LEGENDS) assert.ok(Math.abs(w.dmg - original[w.legend] * 1.3) < 1e-9, w.id);
+});
+
+test('Reward cards wait for combat, pause on interruptions and show each drop once', () => {
+  const notices = createWeaponNotices();
+  notices.enqueue('one');
+  notices.enqueue('two');
+  notices.enqueue('two');
+  assert.equal(notices.update(25, true), undefined);
+  assert.equal(notices.update(.01, false), 'one');
+  assert.equal(notices.update(4, false), 'one');
+  assert.equal(notices.update(30, true), undefined);
+  assert.equal(notices.update(.5, false), 'one');
+  assert.equal(notices.update(.6, false), 'two');
+  assert.equal(notices.update(5, false), undefined);
+  notices.enqueue('three');
+  notices.reset();
+  assert.equal(notices.update(.01, false), undefined);
+});
+
+test('Inspecting a reward dismisses only an already shown card', () => {
+  const notices = createWeaponNotices();
+  notices.enqueue('first');
+  notices.enqueue('second');
+  const seen = new Set(['first', 'second']);
+  notices.dismissViewed(seen);
+  assert.equal(notices.update(.01, false), 'first');
+  notices.dismissViewed(seen);
+  assert.equal(notices.update(.01, false), 'second');
+});
+
+test('New flags survive a vault merge until viewed and do not mark an old collection', () => {
+  const previous = { weapons: ['katana'] };
+  const earned = { weapons: ['katana', 'one', 'two'], newWeapons: ['two', 'one'] };
+  const viewed = { ...earned, newWeapons: ['one'] };
+  assert.deepEqual(mergeNewWeapons(previous, previous), []);
+  assert.deepEqual(mergeNewWeapons(previous, earned), ['two', 'one']);
+  assert.deepEqual(mergeNewWeapons(earned, viewed), ['one']);
+  assert.deepEqual(mergeNewWeapons(viewed, earned), ['one']);
 });

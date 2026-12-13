@@ -60,7 +60,7 @@ function frame() {
   updateLightDir();
   updateHud(dt);
   updatePickupTags();
-  updateInventoryButton();
+  updateInventoryButton(dt);
   updateInfoButton();
   updateTeleport(dt);
   updateMinimap(dt);

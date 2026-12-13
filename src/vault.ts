@@ -5,6 +5,7 @@
 //
 // Saving is a union: an item once in the vault never leaves it, so no ordering of resets can lose one.
 // A cheap check every second and a half writes the vault when what the ronin owns or wears has changed.
+import { mergeNewWeapons } from './weapon-rewards';
 import { state } from './state';
 import type { ClassId } from './classes';
 import type { TechniqueId } from './techniques';
@@ -17,6 +18,7 @@ export interface Vault {
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
   weapon?: string; armor?: string; technique?: TechniqueId; technique2?: TechniqueId;
   weaponLevels?: Record<string, number>; weaponXp?: Record<string, number>;
+  newWeapons?: string[];
   legendWins?: Record<string, number>;
   jade?: number; mon?: number;
 }
@@ -45,6 +47,7 @@ export function parseVault(raw: string | null): Vault {
       companion2: str(v.companion2) as CompanionId | undefined,
       weapon: str(v.weapon), armor: str(v.armor), technique: str(v.technique) as TechniqueId | undefined,
       technique2: str(v.technique2) as TechniqueId | undefined,
+      newWeapons: strings(v.newWeapons),
       legendWins: numMap(v.legendWins),
       weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp),
       jade: typeof v.jade === 'number' && Number.isFinite(v.jade) && v.jade >= 0 ? Math.floor(v.jade) : undefined,
@@ -80,7 +83,7 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
   const legendWins = { ...a.legendWins };
   for (const [id, wins] of Object.entries(b.legendWins ?? {})) legendWins[id] = Math.max(legendWins[id] ?? 0, wins);
   return {
-    legendWins,
+    newWeapons: mergeNewWeapons(a, b), legendWins,
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
     orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
     companions: union(a.companions ?? [], b.companions ?? []), companion: b.companion ?? a.companion,
@@ -102,7 +105,7 @@ export function holdVault() { ready = false; }
 export function saveVault() {
   if (!ready) return;
   const sig = [
-    state.cls, state.owned, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
+    state.cls, state.owned, state.newWeapons, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
     state.ownedCompanions, state.companion ?? '', state.companion2 ?? '',
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon,
@@ -115,7 +118,7 @@ export function saveVault() {
     orbs: state.learnedOrbs.slice(), rangedElement: state.rangedElement ?? undefined,
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
-    legendWins: { ...state.legendWins },
+    newWeapons: state.newWeapons.slice(), legendWins: { ...state.legendWins },
     weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp },
     jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon))
   };

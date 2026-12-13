@@ -435,8 +435,7 @@ export function updateLoot(dt: number) {
         const w = grantWeapon(p.itemId, true);
         if (w) {
           burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z), p.color ?? 0xffd060, 120, 6.5, 0.16);
-          sfx.chime(true); sfx.taiko(1.1);
-          showMsg(`✦ ARMA ${w.legend ? 'LEGENDARIA' : 'ESPECIAL'} OBTENIDA ✦\n${w.name}\n${w.desc}\nequipada · I para cambiar en el inventario`, 4.2);
+          sfx.chime(true);
         }
       } else if (p.kind === 'armor' && p.itemId) {
         const a = grantArmor(p.itemId, true);

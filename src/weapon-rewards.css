@@ -1,0 +1,63 @@
+#weapon-notice {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  left: 50%;
+  bottom: clamp(78px, 15vh, 160px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(414px, calc(100vw - 24px));
+  padding: 8px 18px 8px 10px;
+  color: #fff5dd;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  background: radial-gradient(ellipse at 12% 50%, color-mix(in srgb, var(--steel) 23%, transparent), transparent 55%), #0a101cf7;
+  border: 1px solid #b88b49;
+  border-radius: 7px;
+  box-shadow: 0 6px 32px #000a, inset 0 0 0 3px #0a101c, inset 0 0 0 4px #ebc67533;
+}
+#weapon-notice[hidden] { display: none }
+#weapon-notice img { width: clamp(70px, 22vw, 100px); aspect-ratio: 1; object-fit: contain; flex: none }
+#weapon-notice strong { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #ffd27a }
+#weapon-notice h2 { font: 700 clamp(19px, 4vw, 24px)/1.12 Georgia, serif; margin: 4px 0 7px }
+#weapon-notice p { margin: 0; color: #dce5f4; font-size: 12px }
+#weapon-notice p span { margin: 0 5px; color: #b88b49 }
+#weapon-notice kbd { border: 1px solid #748198; border-radius: 3px; padding: 0 4px; color: #fff }
+@media (prefers-reduced-motion: no-preference) {
+  #weapon-notice { animation: prize-in .36s ease-out both }
+  @keyframes prize-in { from { opacity: 0; transform: translate(-50%, 14px) } }
+}
+#inventory-btn .weapon-count, #menu[data-menu="inventory"] .inv-new {
+  padding: 2px 7px;
+  font: 800 10px/1.3 system-ui, sans-serif;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  border-radius: 4px;
+  color: #082523;
+  background: #84ffda;
+}
+#inventory-btn .weapon-count {
+  position: absolute;
+  top: -9px;
+  right: 2px;
+  border-radius: 99px;
+  box-shadow: 0 0 0 2px #0a101c;
+}
+body[data-menu="inventory"] :is(#levelup, #levelup-flash) { visibility: hidden }
+#menu[data-menu="inventory"] .inv-item.fresh .inv-thumb {
+  position: relative;
+  border-color: #84ffda;
+  box-shadow: 0 0 12px #4bedbf44;
+}
+#menu[data-menu="inventory"] .fresh .inv-thumb img { height: 76%; align-self: start }
+#menu[data-menu="inventory"] .inv-thumb .inv-new {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  padding: 1px 0;
+  text-align: center;
+  border-radius: 0;
+  font-size: 9px;
+}

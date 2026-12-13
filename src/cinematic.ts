@@ -167,6 +167,7 @@ export function updateCinematic(dt: number) {
   flashV = Math.max(0, flashV - dt * 3.5);
   flashEl.style.opacity = flashV.toFixed(3);
 }
+export const cinematicActive = () => frameT > 0;
 export const cineTimeScale = () => scale;
 /** camera.ts: how much closer, lower and tilted the shot is */
 export const cineCam = () => cam;

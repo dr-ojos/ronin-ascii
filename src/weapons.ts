@@ -10,6 +10,7 @@ import type { WeaponForm } from './types';
 import type { BladeLook } from './blade-looks';
 import type { MangaBlade } from './manga-swords';
 import type { ClassId } from './classes';
+import { weaponNotices } from './weapon-rewards';
 import { LEGENDS, type Legend } from './legendary';
 import { CLASS_ARSENAL } from './arsenal';
 import { LEVEL_REQ, levelOk } from './progression';
@@ -218,16 +219,27 @@ export function buy(w: Weapon): 'ok' | 'poor' | 'owned' | 'locked' {
   if (owns(w.id)) return 'owned';
   if (w.bossDrop || !levelOk(w.id) || !canWield(w)) return 'locked';
   if (state.mon < w.price) return 'poor';
-  state.mon -= w.price; state.owned.push(w.id); equip(w.id); saveVault();
+  state.mon -= w.price;
+  acquireWeapon(w, true);
   return 'ok';
+}
+function acquireWeapon(w: Weapon, autoEquip: boolean) {
+  state.owned.push(w.id);
+  state.newWeapons.unshift(w.id);
+  if (autoEquip) equip(w.id);
+  saveVault();
 }
 /** award a special weapon (e.g. from defeating a major boss) and persist it to the vault */
 export function grantWeapon(id: string, autoEquip = true): Weapon | null {
   const w = byId.get(id);
   if (!w) return null;
-  if (!owns(w.id)) state.owned.push(w.id);
-  if (autoEquip) equip(w.id);
-  saveVault();
+  if (!owns(w.id)) {
+    acquireWeapon(w, autoEquip);
+    weaponNotices.enqueue(w.id);
+  } else if (autoEquip) {
+    equip(w.id);
+    saveVault();
+  }
   return w;
 }
 export function equip(id: string) {
@@ -244,6 +256,8 @@ export function resetWeapons() {
   state.weapon = v.weapon && state.owned.includes(v.weapon) ? v.weapon : id;
   state.weaponLevels = { ...(v.weaponLevels ?? {}) };
   state.weaponXp = { ...(v.weaponXp ?? {}) };
+  state.newWeapons = (v.newWeapons ?? []).filter(id => owns(id) && !starter.includes(id));
+  weaponNotices.reset();
   state.legendWins = { ...v.legendWins };
   state.mon = v.mon ?? 0;   // the purse is kept from run to run too (vault.ts)
   applyWeapon();

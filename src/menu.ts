@@ -35,6 +35,7 @@ export interface MenuRow {
   /** a ribbon over the picture: "RELIQUIA DE JEFE" */
   tag?: string;
   equipped?: boolean;
+  fresh?: boolean;
   /** the detail panel's main button (defaults to the value) */
   cta?: string;
   /** optional secondary action in the detail panel (e.g. upgrading a technique rank) */
@@ -209,7 +210,7 @@ function detailHtml(r: MenuRow | undefined, sec: Section) {
   return `<aside class="inv-detail" aria-label="Detalle de ${esc(name)}"${accentStyle}>` +
     `<div class="inv-hero${r.equipped ? ' eq' : ''}${r.tag ? ' relic' : ''}">${picture(r, true)}${r.tag ? `<span class="inv-tag">${esc(r.tag)}</span>` : ''}` +
       `${r.equipped ? '<span class="inv-eqmark">EQUIPADO</span>' : ''}</div>` +
-    `<h3 class="inv-name">${esc(name)}${sparksOf(r)}</h3>` +
+    `<h3 class="inv-name">${esc(name)}${r.fresh ? '<span class="inv-new">Nueva</span>' : ''}${sparksOf(r)}</h3>` +
     (r.sub ? `<p class="inv-dsub">${esc(r.sub)}</p>` : '') +
     (r.desc ? `<p class="inv-desc">${esc(r.desc)}</p>` : '') +
     (r.stats?.length ? `<div class="inv-stats">${r.stats.map(statHtml).join('')}</div>` : '') +
@@ -228,6 +229,7 @@ function renderInventory(def: MenuDef, revealSelection: boolean) {
   if (!sec.items.length) sel = Math.max(0, sec.start);
   tabPick[t] = sel;
   const r = rows[sel];
+  r.preview?.();
   const tabChanged = el.dataset.tab !== String(t);
   el.dataset.tab = String(t);
   const scroll = tabChanged ? 0 : el.querySelector<HTMLElement>('.inv-list')?.scrollTop ?? 0;
@@ -242,8 +244,8 @@ function renderInventory(def: MenuDef, revealSelection: boolean) {
     const state = it.equipped
       ? `<span class="inv-state eq">● ${esc(it.value ?? 'equipado')}</span>`
       : it.value !== undefined ? `<span class="inv-state ${it.cls || ''}">${esc(it.value)}</span>` : '';
-    return `<button class="mr inv-item${i === sel ? ' on' : ''}${it.equipped ? ' eq' : ''}${it.tag ? ' relic' : ''}" type="button" data-i="${i}" data-f="row-${i}"` +
-      `${i === sel ? ' aria-current="true"' : ''}><span class="inv-thumb">${picture(it, false)}</span>` +
+    return `<button class="mr inv-item${i === sel ? ' on' : ''}${it.equipped ? ' eq' : ''}${it.tag ? ' relic' : ''}${it.fresh ? ' fresh' : ''}" type="button" data-i="${i}" data-f="row-${i}"` +
+      `${i === sel ? ' aria-current="true"' : ''}><span class="inv-thumb">${picture(it, false)}${it.fresh ? '<span class="inv-new">Nueva</span>' : ''}</span>` +
       `<span class="inv-txt"><span class="ml">${it.tag ? '<b class="inv-star" aria-hidden="true">✦</b>' : ''}${esc(it.label.replace(/^✦\s*/, ''))}</span>` +
       `${it.sub ? `<span class="inv-sub">${esc(it.sub)}</span>` : ''}</span>${state}</button>`;
   }).join('');
