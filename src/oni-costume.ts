@@ -121,8 +121,10 @@ const [brocadeTex, brocadeBump] = (() => {
   return [color, bump] as const;
 })();
 
-const bone = weather(new THREE.MeshStandardMaterial({ color: 0xd8c9ab, roughness: 1, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.008 }), 'bone');
-const iron = weather(new THREE.MeshPhysicalMaterial({ color: 0x40444b, metalness: 0.8, roughness: 1, roughnessMap: lacquerRough, clearcoat: 0.1, clearcoatRoughness: 0.4, bumpMap: damascusBump, bumpScale: 0.011 }), 'metal');
+const bone = weather(new THREE.MeshStandardMaterial({ color: 0xe4d6b4, roughness: 1, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.008 }), 'bone');
+// oxidised iron: a warm rust-brown cast and blotchy oxide, rubbed back to grey steel on the edges, so it never
+// reads as the same material as the lacquer even when both are dark
+const iron = weather(new THREE.MeshPhysicalMaterial({ color: 0x4d4038, metalness: 0.72, roughness: 1, roughnessMap: lacquerRough, clearcoat: 0.06, clearcoatRoughness: 0.5, bumpMap: damascusBump, bumpScale: 0.013 }), 'metal', { mottle: 0.7, grime: 0.6, wear: 0.26 });
 const brass = weather(new THREE.MeshPhysicalMaterial({ color: 0xc9a258, metalness: 0.88, roughness: 0.8, roughnessMap: lacquerRough, clearcoat: 0.18, clearcoatRoughness: 0.35, bumpMap: lacquerBump, bumpScale: 0.008 }), 'metal', { under: 0xfff0c0, grime: 0.5, mottle: 0.35 });
 const cord = weather(new THREE.MeshStandardMaterial({ color: 0x9b8768, roughness: 0.92, bumpMap: brocadeBump, bumpScale: 0.006 }), 'cloth', { scale: 24 });
 const recess = weather(new THREE.MeshPhysicalMaterial({ color: 0x110e12, roughness: 1, metalness: 0.22, clearcoat: 0.22, clearcoatRoughness: 0.4, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.005 }), 'lacquer', { wear: 0.1, under: 0x5a2418 });
@@ -247,8 +249,17 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
     patch(bright, [[0.018, 0.044], [0.055, 0.063], [0.093, 0.052], [0.082, 0.046], [0.05, 0.053]], 0.006);
     patch(iron, [[0.044, -0.024], [0.093, 0.004], [0.085, -0.035], [0.059, -0.075], [0.067, -0.04]], 0.009);
     if (!look.tengu && !helmet && !conical && !hood) {
-      mesh(taper([[0.074 * side, 0.079, 0.043], [0.119 * side, 0.15, 0.032],
-        [(heavy ? 0.186 : 0.135) * side, 0.218, 0.016], [(heavy ? 0.212 : 0.14) * side, heavy ? 0.281 : 0.242, -0.057]], heavy ? 0.034 : 0.024, 0.001), bone, g);
+      // unequal horns read from above and from behind: the right one sweeps longer and further back,
+      // the left one was broken in some old fight and ends in a blunt, splintered stump
+      const r = heavy ? 0.034 : 0.024;
+      if (side > 0) {
+        mesh(taper([[0.074, 0.079, 0.043], [0.125, 0.158, 0.03],
+          [heavy ? 0.2 : 0.152, heavy ? 0.236 : 0.238, 0.004], [heavy ? 0.232 : 0.165, heavy ? 0.31 : 0.282, -0.078]], r * 1.08, 0.001), bone, g);
+      } else {
+        mesh(taper([[-0.074, 0.079, 0.043], [-0.116, 0.142, 0.033], [heavy ? -0.165 : -0.128, heavy ? 0.19 : 0.178, 0.022]], r * 1.04, r * 0.62), bone, g);
+        // the break: a ragged cap of darker bone
+        mesh(new THREE.DodecahedronGeometry(r * 0.62, 0), recess, g, heavy ? -0.165 : -0.128, heavy ? 0.19 : 0.178, 0.022).scale.set(1, 0.55, 1);
+      }
     }
   }
   inlay(g, recess, [[-0.054, -0.07], [-0.037, -0.037], [0, -0.049], [0.037, -0.037], [0.054, -0.07], [0, -0.089]], 0.009);
@@ -424,8 +435,13 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
     inlay(g, eye, [[-0.086, 0.052], [0, 0.064], [0.086, 0.052], [0, 0.057]], 0.016);
   }
   if (heavy || look.colossal) g.scale.set(1.18, 1.07, 1.15);
+  // the common brute carries its head low and forward, sunk between the shoulders (baked in by packed())
+  if (brute(look)) g.position.set(0, -0.03, 0.012);
   return g;
 }
+/** the plain club oni: no helmet, hood, hat or boss regalia */
+const brute = (look: OniLook) => !look.big && !look.colossal && !look.tengu && !look.plated && !look.shield
+  && !look.crest && look.weapon === 'club' && look.neonTrim === undefined;
 
 // High-resolution 512x256 Japanese ō-yoroi kozane lamellar armor (color + bump + roughness maps)
 const [scales, scalesBump, scalesRough] = (() => {
@@ -513,9 +529,13 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
     }
   }
   for (const side of [-1, 1]) {
-    const shoulder = grp(chest, side * (look.colossal ? 0.24 : heavy ? 0.215 : 0.184), look.colossal ? -0.015 : -0.03, -0.012);
-    shoulder.rotation.z = side * (look.colossal ? -0.44 : -0.52);
-    const count = look.colossal ? 4 : heavy ? 3 : bound ? 2 : 1;
+    // the common oni guards one side: its left shoulder (the one it leads with) carries an extra iron lame
+    // and sits a little higher and wider, so the upper mass reads lopsided and heavy from the game camera
+    const guarded = !heavy && !look.colossal && !look.neonTrim && side < 0;
+    const shoulder = grp(chest, side * (look.colossal ? 0.24 : heavy ? 0.215 : guarded ? 0.198 : 0.184), look.colossal ? -0.015 : guarded ? -0.018 : -0.03, -0.012);
+    shoulder.rotation.z = side * (look.colossal ? -0.44 : guarded ? -0.42 : -0.52);
+    if (guarded) shoulder.scale.setScalar(1.12);
+    const count = look.colossal ? 4 : heavy ? 3 : bound ? 2 : guarded ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const partMat = look.neonTrim !== undefined
         ? (i === count - 1 ? eye : i === 0 ? recess : lames)
@@ -583,6 +603,8 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       flap.rotation.set(-0.19, side * 0.61, side * -0.16);
     }
   }
+  // a broad, top-heavy upper mass for the brute: the costume torso and its shoulder guards spread wider
+  if (brute(look)) chest.scale.set(1.12, 1, 1.04);
   return { chest, belt, backDrums, backCape };
 }
 

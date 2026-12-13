@@ -1,0 +1,25 @@
+{
+  "label": "despues-game-2",
+  "quality": "alta",
+  "dpr": 2,
+  "frames": 1048,
+  "frameMs": {
+    "median": 19,
+    "p95": 20.1
+  },
+  "cpuMs": {
+    "median": 18.8,
+    "p95": 19.8
+  },
+  "calls": {
+    "median": 739,
+    "max": 739
+  },
+  "triangles": {
+    "median": 3628474,
+    "max": 3628474
+  },
+  "textures": 56,
+  "geometries": 569,
+  "programs": 131
+}

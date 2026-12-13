@@ -16,7 +16,9 @@ export const LOOK_OPTIONS = {
   ],
   cloth: [
     { name: 'turquesa', c: 0x2b7f8c }, { name: 'carmesí', c: 0x9a1a1c }, { name: 'tinta', c: 0x1c1d24 }, { name: 'blanco', c: 0xd8d4cc },
-    { name: 'morado', c: 0x5d2c72 }, { name: 'musgo', c: 0x4a5e2a }, { name: 'ocre', c: 0xb07a30 }
+    { name: 'morado', c: 0x5d2c72 }, { name: 'musgo', c: 0x4a5e2a }, { name: 'ocre', c: 0xb07a30 },
+    // appended (saved looks store indices): the ronin's default, deep indigo that the ink finish turns mineral blue in the light
+    { name: 'índigo', c: 0x34558c }
   ],
   scarf: [{ name: 'negra', c: 0x0b0a0c }, { name: 'carmesí', c: 0x8e1d14 }, { name: 'blanca', c: 0xe8e4dc }, { name: 'añil', c: 0x22336e }, { name: 'dorada', c: 0xc9a227 }],
   hat: [{ name: 'kasa de paja', c: 0xffffff }, { name: 'kasa lacada', c: 0xff6a50 }, { name: 'kasa de hielo', c: 0x9fd0ff }, { name: 'sin sombrero', c: 0xffffff, hidden: true }],
@@ -38,7 +40,7 @@ const KEY = 'ronin-ascii.look';
 const keyOf = (c: ClassId) => c === 'ronin' ? KEY : `${KEY}.${c}`;
 // the sōhei starts in an ink-black habit, a golden kesa and a white hood
 const DEFAULTS: Record<ClassId, Look> = {
-  ronin: { name: 'Ronin', lacquer: 0, cloth: 0, scarf: 0, hat: 0, mask: 0 },
+  ronin: { name: 'Ronin', lacquer: 0, cloth: 7, scarf: 0, hat: 0, mask: 0 },
   sohei: { name: 'Benkei', lacquer: 3, cloth: 2, scarf: 2, hat: 3, mask: 0 },
   // a moss-green hanfu with gilt hems and a white veil; a white dopo with a vermilion cord and amber gat beads
   xia: { name: 'Li Mu', lacquer: 3, cloth: 5, scarf: 2, hat: 3, mask: 0 },

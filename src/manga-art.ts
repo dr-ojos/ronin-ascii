@@ -26,6 +26,10 @@ export const roninRobe = {
   uRoninLinen: { value: new THREE.Color() }
 };
 
+/** ink cloth (ronin-art.ts): how much of the indigo/mineral-blue finish the flagged cloth wears right now (0..1),
+ *  shared by every flagged material so the class that wears the shared robe decides */
+export const inkClothFX = { uInkCloth: { value: 1 } };
+
 /** Live animated elemental surface shader uniforms for Fire (1), Electricity (2), Black Fire (3), White Fire (4), and Neon (5) */
 export const armorElemFX = {
   uArmorElem: { value: 0 },
@@ -154,6 +158,18 @@ const RONIN_CLOTH = /* glsl */`
   // painted occlusion in the armpits and between the legs
   float ao = 1.0 - 0.35 * exp(-pow((ax - 20.0) / 5.0, 2.0) - pow((z - 130.0) / 7.0, 2.0))
                  - 0.3 * exp(-pow(ax / 6.0, 2.0) - pow((z - 92.0) / 7.0, 2.0));
+#ifdef INK_CLOTH
+  // ink pilot (the ronin only, ronin-art.ts): cloth gathered and compressed under the obi, the collar lapping
+  // over the neck, creases behind the knees and inside the elbows, where the folds start
+  if (pixelCls < 0.63) {
+    float gather = 0.5 + 0.5 * sin(b.x * 1.1 + 0.6 * sin(b.y * 0.5));
+    float folds = (0.16 + 0.12 * gather) * exp(-pow((z - 97.5) / 3.2, 2.0)) * step(ax, 24.0)
+                + 0.2 * exp(-pow((z - 150.5) / 2.2, 2.0)) * step(ax, 13.0)
+                + 0.18 * exp(-pow((z - 49.0) / 4.0, 2.0)) * smoothstep(1.0, -5.0, b.y) * step(ax, 22.0)
+                + 0.16 * exp(-pow((ax - 43.0) / 3.0, 2.0)) * step(124.0, z) * smoothstep(-1.0, 4.0, b.y);
+    ao -= folds * uInkCloth;
+  }
+#endif
   diffuseColor.rgb = col * (0.96 + 0.04 * sin(b.x * 5.1) * sin(z * 5.3)) * ao;
 }
 `;
@@ -318,10 +334,20 @@ const RIM = /* glsl */`
     float sunRim = smoothstep(-0.35, 0.75, dot(normal, sunV));
     float broadRim = pow(rimRaw, 1.9);
     float crispRim = smoothstep(0.42, 0.90, rimRaw);
+#ifdef INK_CLOTH
+    // ink cloth: the broad wash flattened the weave and turned dark silk grey; keep a thin contour only
+    broadRim *= 1.0 - 0.85 * inkCloth;
+    crispRim *= 1.0 - 0.62 * inkCloth;
+#endif
     vec3 rimCol = mix(vec3(0.55, 0.72, 0.96), vec3(1.0, 0.90, 0.62), sunRim);
     // Dramatic afternoon contour rim + restrained shadow lift for deep chiaroscuro
     totalEmissiveRadiance += mix(diffuseColor.rgb, rimCol, 0.64) * (broadRim * 0.68 + crispRim * 0.50 * (0.40 + 0.60 * sunRim));
+#ifdef INK_CLOTH
+    // the shadow lift goes to deep indigo instead of a grey of the cloth's own colour
+    totalEmissiveRadiance += mix(diffuseColor.rgb * 0.08 + vec3(0.010, 0.012, 0.016), vec3(0.010, 0.014, 0.040), inkCloth);
+#else
     totalEmissiveRadiance += diffuseColor.rgb * 0.08 + vec3(0.010, 0.012, 0.016);
+#endif
   } else {
     float rimF = rimRaw * rimRaw * rimRaw;
     totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(0.55, 0.72, 1.0), 0.55) * rimF * 0.3;
@@ -336,6 +362,10 @@ const RIM = /* glsl */`
 export const formKey = { value: new THREE.Vector3(-0.55, 0.55, 0.62).normalize() };
 const FORM = /* glsl */`
 {
+#ifdef INK_CLOTH
+  // matte dyed cloth: the strong sunset key gave near-black silk a grey specular sheen that hid its colour
+  outgoingLight -= totalSpecular * 0.8 * inkCloth;
+#endif
   float ndl = dot(normal, uFormKey);
   float lit = smoothstep(-0.18, 0.42, ndl);                              // soft terminator
   if (uHeroSunset > 0.5) {
@@ -343,8 +373,19 @@ const FORM = /* glsl */`
     float core = 1.0 - 0.24 * exp(-turn * turn);                           // sculpted chiaroscuro core shadow
     float form = mix(0.54, 1.65, lit) * core;
     vec3 litPart = (outgoingLight - totalEmissiveRadiance) * form;
+#ifdef INK_CLOTH
+    // dyed cloth: shadows fall to deep indigo and the lit planes turn mineral blue, whatever the dye; the
+    // player's colour stays the mid-tone. Darker core = the figure separates from pale stone in grey scale
+    litPart *= mix(vec3(1.0), mix(vec3(0.40, 0.46, 0.86), vec3(0.90, 0.98, 1.06), lit), inkCloth);
+    litPart *= 1.0 - 0.16 * inkCloth * (1.0 - lit);
+#endif
     // Dramatic warm afternoon sheen on the side facing the key light
+#ifdef INK_CLOTH
+    // on dyed cloth the sheen takes the dye's own colour: a fixed warm white turned black silk grey
+    litPart += mix(mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.55), diffuseColor.rgb * 0.8, inkCloth) * pow(max(ndl, 0.0), 4.0) * 0.36;
+#else
     litPart += mix(diffuseColor.rgb, vec3(1.0, 0.90, 0.66), 0.55) * pow(max(ndl, 0.0), 4.0) * 0.36;
+#endif
     outgoingLight = litPart + totalEmissiveRadiance;
   } else {
     float turn = (ndl + 0.02) / 0.14;
@@ -396,8 +437,11 @@ function install(mat: THREE.MeshStandardMaterial) {
     outgoingLight = wash + reflected + edge * (base * 0.06 + vec3(0.012, 0.016, 0.030));
   }` : FORM;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey.bind(mat);
+  // ink cloth (ronin-art.ts flags the dyed cloth): read when the program compiles, so it can be set after install
+  const inkOf = () => Math.max(0, Math.min(1, Number(mat.userData.inkCloth) || 0));
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
+    const ink = inkOf();
     if (paint) {
       Object.assign(sh.uniforms, {
         uSkin: { value: c3(paint.skin) }, uHakama: { value: c3(paint.hakama) }, uTrim: { value: c3(paint.trim) },
@@ -413,13 +457,17 @@ function install(mat: THREE.MeshStandardMaterial) {
       Object.assign(sh.uniforms, armorElemFX);
       sh.vertexShader = 'varying vec3 vElemPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvElemPos = position;');
     }
+    if (ink > 0) Object.assign(sh.uniforms, inkClothFX);
     sh.uniforms.uFormKey = formKey;
     sh.uniforms.uHeroSunset = detailedSurfaces;
     sh.uniforms.uHeroSunDir = sunsetSunDir;
     sh.fragmentShader = 'uniform vec3 uFormKey;\nuniform float uHeroSunset;\nuniform vec3 uHeroSunDir;\n'
+      + (ink > 0 ? '#define INK_CLOTH\nuniform float uInkCloth;\n' : '')
       + (hasElemFx ? ELEM_HELPERS : '')
       + sh.fragmentShader
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (illustrated ? '' : RIM) + (hasElemFx ? ELEM_SURFACE : ''))
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n'
+          + (ink > 0 ? (paint ? `float inkCloth = pixelCls > 0.63 ? 0.0 : uInkCloth * ${ink.toFixed(2)};\n` : `float inkCloth = uInkCloth * ${ink.toFixed(2)};\n`) : '')
+          + (illustrated ? '' : RIM) + (hasElemFx ? ELEM_SURFACE : ''))
         .replace('#include <opaque_fragment>', (paint?.kind === 'ronin'
           ? `if (uRoninOutfit > 2.5 && uRoninOutfit < 3.5) {
             outgoingLight = diffuseColor.rgb * 0.53 + min(outgoingLight * 0.20, diffuseColor.rgb * 0.26);
@@ -430,6 +478,7 @@ function install(mat: THREE.MeshStandardMaterial) {
   const glyphKey = glyphs ? '|glyph' + sub + (glyphOptions.rest ? 'r' : '') + (glyphOptions.in3d ? '3d' : '')
     + (glyphOptions.yUp ? 'y' : '') + (fine ? 'fine' : '') + (glyphOptions.luminous ? 'light' : '') : '';
   mat.customProgramCacheKey = () => prevKey() + '|manga2' + (illustratedFace ? '|ink-face' : illustrated ? '|ink' : '')
+    + (inkOf() > 0 ? '|ink-cloth' + inkOf().toFixed(2) : '')
     + (paint ? '-' + paint.kind : '') + (hasElemFx ? '|elemfx' : '') + glyphKey;
   mat.needsUpdate = true;
 }

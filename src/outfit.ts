@@ -16,6 +16,7 @@ import { ARMORS, armor, type Armor, type AuraKind, type RobeSpec } from './armor
 import { player, state } from './state';
 import type { ClassId } from './classes';
 import { armorElemFX, mangaFinish, roninRobe } from './manga-art';
+import { dressRoninArt, setupRoninArt, updateRoninArt } from './ronin-art';
 import {
   buildClassArmor, brocadeKesaTex, cloudSilkTex, plumSilkTex, tronPlateMaps, blackFirePlateMaps, specialRobeMaps,
   roninLamellarPBR, roninHachiPBR, roninMonTex,
@@ -80,6 +81,8 @@ const sleeveOrig = sleeveMeshes.map(m => ({
   emissiveMap: m.material.emissiveMap,
   emissiveIntensity: m.material.emissiveIntensity
 }));
+// the travelling ronin's art-direction pilot: thick straw brim, vermilion side knot, ink-dyed cloth (ronin-art.ts)
+setupRoninArt({ root, bones, kasa: kasaMesh, waist: rigWaist });
 /** put `obj` beside `twin` (same bone, same place, turn and size), so it follows it exactly */
 function overlay(id: string, twin: THREE.Object3D, obj: THREE.Object3D) {
   finish(obj);
@@ -1102,6 +1105,7 @@ let vagabondHakamaTex: { map: THREE.CanvasTexture; normal: THREE.CanvasTexture }
 let vagabondSleeveTex: { map: THREE.CanvasTexture; normal: THREE.CanvasTexture } | null = null;
 export function dressUp(cur = armor()) {
   applyLook(root);
+  dressRoninArt();
   const isMonarca = state.cls === 'monarca', isVagabundo = state.cls === 'vagabundo';
   const fixedHero = isMonarca || isVagabundo;
   // every class but the ronin wears its own garb when it has no armour of its own on, its own culturally
@@ -1233,6 +1237,7 @@ const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 /** every frame: swing hinged kusazuri skirt panels ahead of striding legs and animate the auras */
 export function updateOutfit(dt = 0) {
   armorElemFX.uElemTime.value = state.time;
+  updateRoninArt(dt);
   // Dynamically hinge each kusazuri tasset outward when either leg swings toward it so legs never clip the skirt
   if (activeSkirt && bones.Hips && bones.LeftLeg && bones.RightLeg) {
     root.worldToLocal(bones.Hips.getWorldPosition(tmpHip));

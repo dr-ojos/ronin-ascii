@@ -1,5 +1,6 @@
 // Ronin ASCII: entry point. Wires the modules together and runs the frame loop.
 import * as THREE from 'three';
+import { devHooks } from './dev-hooks';   // first: a dev `?seed=` must replace Math.random before the world is built
 import './assets';   // first: shows "cargando..." while the character model loads
 import { renderer, scene, camera } from './renderer';
 import { renderWorld, worldSceneDepth } from './world-effects';
@@ -38,6 +39,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   let dt = Math.min(clock.getDelta(), 0.05);
+  if (import.meta.env.DEV) dt = devHooks.dt(dt);
   // a technique's cinematic slows time (cinematic.ts), on its own clock
   updateCinematic(dt);
   if (!state.menu) dt *= cineTimeScale();
@@ -77,6 +79,7 @@ function frame() {
   }
   else renderWorld();
   if (state.cls === 'monarca' && !state.dead) renderJinOutline(sam, state.viewMode === '3d' ? worldSceneDepth : asciiSceneDepth);
+  if (import.meta.env.DEV) devHooks.after();
 }
 
 addEventListener('resize', () => {
@@ -102,4 +105,6 @@ if (import.meta.env.DEV) {
 }
 
 buildDungeonPortal();
+// dev only: repeatable scenes, captures and frame statistics for the art direction (dev-capture.ts)
+if (import.meta.env.DEV) void import('./dev-capture');
 frame();

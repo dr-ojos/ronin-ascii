@@ -1,0 +1,283 @@
+// Development-only test bench for the character art direction (docs/PLAN-ARTE-PERSONAJES-CLAUDE.md).
+// Loaded from main.ts only under `import.meta.env.DEV`, so none of this reaches the production build.
+//
+// From the console (or the preview tools):
+//   const c = __ronin.cap;
+//   await c.scene({ view: 'game', armor: 'kimono', oni: true });   // repeatable shot on the shrine path
+//   await c.shot('antes/juego-kimono');                             // PNG of the composited canvas → docs/arte/capturas
+//   await c.attack(); await c.step(12); await c.shot(...);          // frame-by-frame combat
+//   await c.perf(30, 'base-alta');                                  // per-frame renderer.info + timings
+import * as THREE from 'three';
+import { devHooks } from './dev-hooks';
+import { renderer, camera } from './renderer';
+import { player, state, keys } from './state';
+import { sam } from './avatar';
+import { dressUp } from './outfit';
+import { wearArmor } from './armor';
+import { enemies, spawnEnemy, despawn } from './enemies';
+import { surfaceY } from './structures';
+import { setQuality } from './apply-quality';
+import { snapCamera } from './camera';
+import type { Quality } from './quality';
+import type { Camp, Enemy, EnemyKind } from './types';
+
+type View = 'game' | 'portrait' | 'front' | 'profile' | 'back' | 'top' | 'pair';
+type Mode = '3d' | 'hybrid' | 'ascii';
+interface SceneOpts {
+  view?: View; armor?: string; mode?: Mode; time?: number; hud?: boolean;
+  /** an oni in front of the ronin: true = common oni at 2.4 m, or a kind and a distance */
+  oni?: boolean | EnemyKind; oniDist?: number; oniFace?: number;
+  /** turn the ronin relative to the view's own facing (radians): π/2 = side-on, the oni beside him */
+  turn?: number;
+  /** the player at (x, z); the plan's reference is (0, 4) on the shrine path */
+  at?: [number, number];
+}
+
+// Camera as the plan fixes it: game view (distance 21, tilt 0.92, turn 0) and the close portrait
+// (4.85, 0.19, −0.52). `face` turns the ronin relative to the camera: 0 = towards it.
+const VIEWS: Record<View, { dist: number; pitch: number; yaw: number; face: number }> = {
+  game:     { dist: 21,   pitch: 0.92, yaw: 0,     face: Math.PI },          // the starting shot: seen from behind
+  top:      { dist: 21,   pitch: 1.35, yaw: 0,     face: Math.PI },
+  portrait: { dist: 4.85, pitch: 0.19, yaw: -0.52, face: 0.52 },             // three-quarter front
+  front:    { dist: 4.85, pitch: 0.19, yaw: -0.52, face: 0 },
+  profile:  { dist: 4.85, pitch: 0.19, yaw: -0.52, face: Math.PI / 2 },
+  back:     { dist: 4.85, pitch: 0.19, yaw: -0.52, face: Math.PI },
+  pair:     { dist: 7.5,  pitch: 0.24, yaw: -0.52, face: Math.PI / 2 }        // side-on, room for the oni beside him
+};
+
+let frozen = false, pending = 0, stepDt = 1 / 60;
+const waiters: { n: number; done: () => void }[] = [];
+const pinned = new Set<Enemy>();
+let shotReq: { name: string; grey: boolean; done: (p: string) => void } | null = null;
+let perfRec: { frames: number[]; cpu: number[]; calls: number[]; tris: number[]; t0: number; last: number; start: number } | null = null;
+let frameStart = 0;
+
+devHooks.dt = dt => {
+  frameStart = performance.now();
+  if (perfRec) renderer.info.reset();
+  for (const en of pinned) { en.speed = 0; en.reach = 0; en.cd = 1e9; }
+  if (!frozen) return dt;
+  if (pending > 0) { pending--; return stepDt; }
+  return 0;
+};
+devHooks.after = () => {
+  const now = performance.now();
+  if (perfRec) {
+    if (perfRec.last) perfRec.frames.push(now - perfRec.last);
+    perfRec.last = now;
+    perfRec.cpu.push(now - frameStart);
+    perfRec.calls.push(renderer.info.render.calls);
+    perfRec.tris.push(renderer.info.render.triangles);
+  }
+  for (let i = waiters.length - 1; i >= 0; i--) if (--waiters[i].n <= 0) { waiters[i].done(); waiters.splice(i, 1); }
+  if (shotReq) {
+    const req = shotReq; shotReq = null;
+    const src = renderer.domElement;
+    // the WebGL canvas keeps an alpha channel (the ASCII pass reads it): composite it over the page's
+    // background the way the browser does, so the file matches what the player sees
+    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+    const x = c.getContext('2d')!;
+    x.fillStyle = getComputedStyle(document.body).backgroundColor || '#05060a'; x.fillRect(0, 0, c.width, c.height);
+    if (req.grey) x.filter = 'grayscale(1)';
+    x.drawImage(src, 0, 0);
+    const url = c.toDataURL('image/png');
+    void fetch('/__capture?name=' + encodeURIComponent(req.name), { method: 'POST', body: url })
+      .then(r => r.text()).then(req.done);
+  }
+};
+
+const frames = (n = 1) => new Promise<void>(done => waiters.push({ n, done }));
+/** advance n fixed steps of 1/60 s (frozen mode) or simply wait n frames */
+async function step(n = 1, dt = 1 / 60) { stepDt = dt; if (frozen) pending += n; await frames(n + 1); }
+function freeze(on = true) { frozen = on; pending = 0; }
+
+function hud(show: boolean) {
+  for (const el of Array.from(document.body.children) as HTMLElement[]) {
+    if (el === renderer.domElement || el.tagName === 'SCRIPT') continue;
+    el.style.visibility = show ? '' : 'hidden';
+  }
+}
+
+function clearEnemies() {
+  for (const en of [...enemies]) despawn(en);
+  enemies.length = 0;                               // despawn() only takes them out of the scene
+  pinned.clear();
+}
+
+const testCamp = (x: number, z: number, kind: EnemyKind): Camp => ({
+  x, z, r: 8, leash: 40, size: 1, kinds: [kind], roster: [kind], tier: 0, active: true, clearedAt: -1, temp: true
+});
+
+/** one oni (or any kind) standing still at distance `dist` in front of the ronin, facing him */
+function placeOni(kind: EnemyKind, dist: number, faceOff = 0) {
+  const fx = Math.sin(player.face), fz = Math.cos(player.face);
+  const x = player.pos.x + fx * dist, z = player.pos.z + fz * dist;
+  spawnEnemy(testCamp(x, z, kind), kind, x, z);
+  const en = enemies[enemies.length - 1];
+  en.g.rotation.y = Math.atan2(player.pos.x - x, player.pos.z - z) + faceOff;
+  en.hp = en.maxHp = 1e6;
+  pinned.add(en);
+  return en;
+}
+
+async function scene(o: SceneOpts = {}) {
+  const v = VIEWS[o.view ?? 'game'];
+  if (!state.playing) { (document.getElementById('go') as HTMLButtonElement | null)?.click(); await frames(10); }
+  freeze(true);
+  for (const k of Object.keys(keys)) keys[k] = false;
+  clearEnemies();
+  const armorId = o.armor ?? 'kimono';
+  if (!state.ownedArmor.includes(armorId)) state.ownedArmor.push(armorId);
+  if (state.armor !== armorId) { if (armorId === 'kimono') state.armor = 'kimono'; else wearArmor(armorId); dressUp(); }
+  const [px, pz] = o.at ?? [0, 4];
+  player.pos.set(px, surfaceY(px, pz), pz);
+  player.attackT = -1; player.dashT = 0; player.moving = 0; player.walk = 0; player.jumpY = 0; player.vy = 0; player.landT = 0;
+  player.hp = player.maxHp; player.invuln = 0;
+  state.yaw = v.yaw; state.pitch = v.pitch; state.camDistUser = v.dist;
+  player.face = v.yaw + v.face + (o.turn ?? 0);
+  state.raining = false; state.rainAmt = 0; state.rainT = 1e9;
+  state.time = o.time ?? 40; state.shake = 0; state.hitStop = 0;
+  state.viewMode = o.mode ?? '3d'; state.asciiOn = state.viewMode === 'ascii';
+  dispatchEvent(new Event('resize'));   // main.ts resizes the ASCII buffers for the new mode
+  if (o.oni) placeOni(o.oni === true ? 'oni' : o.oni, o.oniDist ?? 2.4, o.oniFace ?? 0);
+  hud(o.hud ?? false);
+  snapCamera();
+  // let the cloth, the camera and the mocap settle at rest for one second of game time
+  await step(60);
+  return { pos: player.pos.toArray(), face: player.face, dpr: renderer.getPixelRatio(), size: [renderer.domElement.width, renderer.domElement.height], camera: camera.position.toArray() };
+}
+
+/** PNG of the canvas (the whole composited 3D/ASCII frame, no DOM interface) saved under docs/arte/capturas */
+function shot(name: string, grey = false) {
+  return new Promise<string>(done => { shotReq = { name, grey, done }; });
+}
+
+/** press a key for `hold` fixed steps (K light, L heavy, J sweep, V dodge, W/A/S/D move) */
+async function press(code: string, hold = 1) {
+  dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase() }));
+  keys[code] = true;
+  await step(hold);
+  keys[code] = false;
+  dispatchEvent(new KeyboardEvent('keyup', { code, key: code.replace('Key', '').toLowerCase() }));
+}
+const attack = (heavy = false) => press(heavy ? 'KeyL' : 'KeyK');
+
+/** silhouette pass: every actor mesh drawn flat black (no light, no colour, no effects) */
+const silSaved = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+const silMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+function silhouette() {
+  const roots = [sam.root, ...enemies.map(e => e.g)];
+  for (const r of roots) r.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible || silSaved.has(m)) return;
+    silSaved.set(m, m.material);
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    // glows, halos and trails are not part of the silhouette
+    if (mats.some(x => x.transparent || x.blending === THREE.AdditiveBlending)) m.visible = false;
+    else m.material = silMat;
+  });
+}
+function unsilhouette() {
+  for (const [m, mat] of silSaved) { m.material = mat; m.visible = true; }
+  silSaved.clear();
+}
+
+const pct = (a: number[], p: number) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))] ?? 0; };
+/** live frame statistics over `seconds` (unfrozen): frame interval, CPU time of the frame and draw calls */
+async function perf(seconds = 30, label = 'perf', warm = 3) {
+  freeze(false);
+  await new Promise(r => setTimeout(r, warm * 1000));
+  renderer.info.autoReset = false;
+  perfRec = { frames: [], cpu: [], calls: [], tris: [], t0: performance.now(), last: 0, start: performance.now() };
+  await new Promise(r => setTimeout(r, seconds * 1000));
+  const rec = perfRec; perfRec = null;
+  renderer.info.autoReset = true;
+  const res = {
+    label, quality: localStorage.getItem('ronin-quality') ?? 'alta', dpr: renderer.getPixelRatio(), frames: rec.frames.length,
+    frameMs: { median: +pct(rec.frames, 0.5).toFixed(2), p95: +pct(rec.frames, 0.95).toFixed(2) },
+    cpuMs: { median: +pct(rec.cpu, 0.5).toFixed(2), p95: +pct(rec.cpu, 0.95).toFixed(2) },
+    calls: { median: pct(rec.calls, 0.5), max: Math.max(...rec.calls) },
+    triangles: { median: pct(rec.tris, 0.5), max: Math.max(...rec.tris) },
+    textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length ?? 0
+  };
+  void fetch('/__capture?name=' + encodeURIComponent('perf/' + label + '.json'), { method: 'POST', body: JSON.stringify(res, null, 2) });
+  return res;
+}
+
+function quality(q: Quality) { setQuality(q); }
+
+let frameCount = 0;
+const _after = devHooks.after;
+devHooks.after = () => { frameCount++; _after(); };
+/** what the bench is waiting for (tools/capture.mjs prints it when a run times out) */
+const debug = () => ({
+  frozen, pending, waiters: waiters.length, shotPending: !!shotReq, frames: frameCount, time: state.time,
+  menu: state.menu, dead: state.dead, playing: state.playing, mode: state.viewMode, hidden: document.hidden
+});
+
+/** a light cut from rest, captured every `every` fixed steps: the hit (oni in reach) or the miss (out of reach) */
+async function strike(prefix: string, oniDist: number, every = 3, steps = 30, heavy = false) {
+  await scene({ view: 'pair', oni: true, oniDist });
+  player.face = state.yaw + Math.PI / 2;            // side-on to the camera: blade, contact and reaction all visible
+  const en = enemies[enemies.length - 1];
+  const fx = Math.sin(player.face), fz = Math.cos(player.face);
+  en.g.position.set(player.pos.x + fx * oniDist, en.g.position.y, player.pos.z + fz * oniDist);
+  en.g.rotation.y = player.face + Math.PI;
+  await step(20);
+  const hp0 = en.hp, log: { f: number; hp: number; flash: number; hitStop: number; attackT: number }[] = [];
+  await attack(heavy);
+  for (let f = 1; f <= steps; f++) {
+    await step(1);
+    log.push({ f, hp: +(hp0 - en.hp).toFixed(2), flash: +((en as { flash?: number }).flash ?? 0).toFixed(2), hitStop: +state.hitStop.toFixed(3), attackT: +player.attackT.toFixed(3) });
+    if (f % every === 0) await shot(`${prefix}-f${String(f).padStart(2, '0')}`);
+  }
+  return log;
+}
+
+/** the same set of shots for the "before" and the "after" of each delivery */
+const SECTIONS = ['vistas', 'siluetas', 'mov', 'modos', 'golpe'] as const;
+async function suite(label: string, armor = 'kimono', parts: readonly string[] = SECTIONS) {
+  const out: Record<string, unknown> = {};
+  const p = (n: string) => `${label}/${armor}-${n}`;
+  const has = (s: string) => parts.includes(s);
+  if (has('vistas')) for (const view of ['game', 'top', 'portrait', 'front', 'profile', 'back'] as View[]) {
+    await scene({ view, armor, oni: view === 'game' || view === 'top' });
+    await shot(p(view));
+    if (view !== 'game' && view !== 'top') await shot(p(view + '-gris'), true);
+  }
+  // silhouettes (flat black, no glows): front, back and from above
+  if (has('siluetas')) for (const view of ['game', 'front', 'back', 'profile'] as View[]) {
+    await scene({ view, armor, oni: view === 'game' });
+    silhouette(); await step(1); await shot(p('silueta-' + view)); unsilhouette();
+  }
+  // the oni close up beside the ronin
+  if (has('vistas')) {
+  await scene({ view: 'pair', armor, oni: true, oniDist: 2.3 });
+  await shot(p('pareja'));
+  }
+  // locomotion: running away from the camera, the dodge and a jump
+  if (has('mov')) {
+  await scene({ view: 'game', armor });
+  keys.KeyW = true; await step(36); await shot(p('carrera')); keys.KeyW = false;
+  await scene({ view: 'portrait', armor });
+  keys.KeyD = true; await step(20); await shot(p('carrera-cerca')); await press('KeyV'); await step(3); await shot(p('esquiva')); keys.KeyD = false;
+  await step(30); await shot(p('recuperacion'));
+  }
+  // the view modes
+  if (has('modos')) for (const mode of ['hybrid', 'ascii'] as Mode[]) {
+    await scene({ view: 'game', armor, mode, oni: true }); await shot(p('modo-' + mode));
+    await scene({ view: 'portrait', armor, mode }); await shot(p('modo-' + mode + '-cerca'));
+  }
+  // a hit and a miss, every 3 fixed frames of 1/60 s
+  if (has('golpe')) {
+    out.hit = await strike(p('golpe'), 1.9);
+    out.miss = await strike(p('fallo'), 7);   // beyond the lunge and the aim assist: a true miss
+    await fetch('/__capture?name=' + encodeURIComponent(`${label}/${armor}-registro.json`), { method: 'POST', body: JSON.stringify(out, null, 2) });
+  }
+  await scene({ view: 'game', armor });
+  return out;
+}
+
+Object.assign((window as unknown as { __ronin: object }).__ronin, {
+  cap: { debug, scene, shot, step, freeze, press, attack, strike, suite, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
+});

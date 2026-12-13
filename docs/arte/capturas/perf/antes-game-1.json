@@ -1,0 +1,25 @@
+{
+  "label": "antes-game-1",
+  "quality": "alta",
+  "dpr": 2,
+  "frames": 1047,
+  "frameMs": {
+    "median": 19.1,
+    "p95": 20.2
+  },
+  "cpuMs": {
+    "median": 18.8,
+    "p95": 19.9
+  },
+  "calls": {
+    "median": 739,
+    "max": 739
+  },
+  "triangles": {
+    "median": 3760882,
+    "max": 3760882
+  },
+  "textures": 59,
+  "geometries": 563,
+  "programs": 128
+}

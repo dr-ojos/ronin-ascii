@@ -38,7 +38,7 @@ type KindDef = {
 export const KINDS: Record<EnemyKind, KindDef> = {
   // the club-wielding oni: the common one
   oni:      { name: 'oni', scale: 1, hp: 3, speed: [2.8, 3.6], dmg: 11, reach: 1.55, windup: 0.55, heavy: false, points: 100, glyph: 'o',
-              look: { tint: 0x23202a, mask: 0x8e1d14, weapon: 'club' }, robe: 0x6a2a6a, maskC: 0xe6ddc8 },
+              look: { tint: 0x23202a, mask: 0x66301f, weapon: 'club' }, robe: 0x6a2a6a, maskC: 0xe6ddc8 },   // fired-clay skin
   // a quick spearman: weak, fast, strikes from further away with almost no warning
   ashigaru: { name: 'lancero', scale: 0.88, hp: 2, speed: [4.2, 4.8], dmg: 8, reach: 2.3, windup: 0.34, heavy: false, points: 120, glyph: 'y',
               look: { tint: 0x1c2a3a, mask: 0x2f5f8e, eye: 0xbfe8ff, weapon: 'spear' }, robe: 0x2a3a5a, maskC: 0x6a9ac8 },
