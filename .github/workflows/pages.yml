@@ -29,7 +29,6 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -38,5 +37,3 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
-          # Pages sometimes spends more than the default 10 min in "syncing_files"; wait up to 30 before giving up
-          timeout: 1800000
