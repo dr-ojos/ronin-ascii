@@ -1027,10 +1027,11 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const swing = Math.sin(phase) * -side;
     pos.z += swing * m * lerp(0.11, 0.18, run);
     pos.y += (0.02 + Math.max(0, swing) * lerp(0.06, 0.09, run) - Math.max(0, -swing) * 0.03) * m;
-    pos.x -= side * m * 0.025 * swing;                     // the hand going forward comes in across the body
+    pos.x -= side * m * (0.025 * swing + lerp(0.10, 0.13, run));   // hands in close, the forward one across the body
     const lagged = Math.sin(phase - 0.36) * -side;           // the blade follows the wrist a beat late
     q.premultiply(strideQ.setFromAxisAngle(AX_X, -lagged * lerp(0.24, 0.42, run) * m));
     q.premultiply(strideQ.setFromAxisAngle(AX_Z, side * m * 0.035 * Math.cos(phase)));
+    q.premultiply(strideQ.setFromAxisAngle(UP, -side * m * lerp(0.5, 0.6, run)));   // points forward, not flared out
   };
   void retargetClips('./models/anim/ual-sword-1.glb', ['Sword_Idle'], rig.model, B, rig.skinned.skeleton).then(clips => {
     const clip = clips.Sword_Idle;
