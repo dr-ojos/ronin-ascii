@@ -36,6 +36,13 @@ en Safari antiguos. Para golpes cortos, recorta el silencio del principio: cualq
 | `death` | Muere un oni | Monster death / impacto + caída |
 | `deathBig` | Muere un jefe | Igual, más largo. Si falta, usa `death` más grave |
 | `taiko` | Inicio de oleada (3 golpes, 6 con jefe) | Un solo golpe de taiko o tambor grave |
+| `wolfHowl` | Una manada de lobos te descubre | Aullido de lobo, 5–7 s |
+| `wolfSnarl` | Un lobo prepara el mordisco | Gruñido o rugido corto de perro/lobo |
+| `wolfYelp` | Muere un lobo | Gañido o gemido de perro |
+| `boarGrunt` | Un jabalí te descubre o embiste | Gruñido de jabalí o cerdo |
+| `boarSqueal` | Muere un jabalí | Chillido de cerdo, con los agudos recortados |
+| `bearGrowl` | Un oso te descubre o ataca | Gruñido de oso, grave |
+| `bearDeath` | Muere un oso | Rugido largo y grave |
 | `rain` | Solo mientras llueve (tecla R) | Loop de lluvia de 30 s o más, sin cortes |
 
 ## Música

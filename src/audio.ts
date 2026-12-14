@@ -37,6 +37,14 @@ const SLOTS = {
   death:      { wet: 0.4,  gain: 1 },
   deathBig:   { wet: 0.5,  gain: 1 },
   taiko:      { wet: 0.5,  gain: 1 },
+  // wild animals (field recordings): wolves howl, snarl and yelp; boars grunt and squeal; bears growl
+  wolfHowl:   { wet: 0.55, gain: 0.45, pitch: 0.06 },
+  wolfSnarl:  { wet: 0.25, gain: 0.5 },
+  wolfYelp:   { wet: 0.3,  gain: 0.5 },
+  boarGrunt:  { wet: 0.25, gain: 0.55 },
+  boarSqueal: { wet: 0.3,  gain: 0.45 },
+  bearGrowl:  { wet: 0.35, gain: 0.6 },
+  bearDeath:  { wet: 0.45, gain: 0.65 },
   rain:       { wet: 0.15, gain: 0.14, loop: true, pitch: 0 },
 } satisfies Record<string, SlotCfg>;
 type SlotName = keyof typeof SLOTS;
@@ -52,6 +60,7 @@ const MUSIC = {
   boss:    { file: 'music/boss.mp3',    gain: 0.9 },    // Colossal Boss Battle: choir chants and huge drums
 } as const;
 type MusicTrack = keyof typeof MUSIC;
+export type BeastCry = 'alert' | 'attack' | 'death';
 export type MusicMode = MusicTrack | 'none';
 const MUSIC_FADE_IN = 1.5, MUSIC_FADE_OUT = 2.8;   // seconds
 /** the exploration theme picks up where it left off; a fight theme starts from its opening every fight */
@@ -263,7 +272,9 @@ export function createAudio() {
     o.start(t); o.stop(t + dur + 0.1); trem.start(t); trem.stop(t + dur + 0.1);
   }
   function howl(pan = 0) {
-    if (!ok()) return;
+    if (ok()) voice(['wolfHowl'], { pan }, () => howlSynth(pan));
+  }
+  function howlSynth(pan: number) {
     const t = ctx.currentTime, duration = 1.1;
     const voice = ctx.createOscillator(), wobble = ctx.createOscillator();
     const vibrato = ctx.createGain(), loudness = ctx.createGain(), filter = ctx.createBiquadFilter();
@@ -279,6 +290,21 @@ export function createAudio() {
   }
   function growl(pan = 0, big = true) {
     if (ok()) roarSynth(ctx.currentTime, big, pan);
+  }
+  // Wild animals: 'alert' when the pack or the beast spots the player, 'attack' as it winds up, 'death' as it falls.
+  // An alpha (big) plays its cries a little lower. Spiders and scorpions keep their own sounds above.
+  const CRIES: Record<string, Record<BeastCry, SlotName>> = {
+    wolf: { alert: 'wolfHowl', attack: 'wolfSnarl', death: 'wolfYelp' },
+    boar: { alert: 'boarGrunt', attack: 'boarGrunt', death: 'boarSqueal' },
+    bear: { alert: 'bearGrowl', attack: 'bearGrowl', death: 'bearDeath' },
+  };
+  const lastCry: Record<string, number> = {};
+  function beastCry(species: string, act: BeastCry, pan = 0, big = false) {
+    const slot = CRIES[species]?.[act]; if (!ok() || !slot) return;
+    // a pack winding up together would stack the same cry: one every quarter second is enough
+    const t = ctx.currentTime; if (t - (lastCry[slot] ?? -1) < 0.25) return; lastCry[slot] = t;
+    const heavy = species === 'bear' || big;
+    voice([slot], { pan, rate: big ? 0.88 : 1 }, () => act === 'alert' && species === 'wolf' ? howlSynth(pan) : roarSynth(t, heavy, pan));
   }
   // ------------------------------------------------------------ Spider & Crystal Scorpion combat SFX
   function spiderHiss(pan = 0) {
@@ -647,7 +673,7 @@ export function createAudio() {
   function setMuted(m: boolean) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05); }
 
   return {
-    init, swing, hit, taiko, waveStart, roar, howl, growl, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
+    init, swing, hit, taiko, waveStart, roar, howl, growl, beastCry, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
     get muted() { return muted; },
     /** what the music is doing (for the dev console) */
     get music() { return { mode: musicMode, playing: (Object.keys(MUSIC) as MusicTrack[]).filter(k => !musicEls[k].paused), ctx: ctx?.state ?? 'sin iniciar' }; },

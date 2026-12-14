@@ -55,7 +55,7 @@ export function alertCamp(camp: Camp) {
     if (camp.wildlife === 'lobos') sfx.howl(pan);
     else if (camp.wildlife === 'aranas') sfx.spiderHiss(pan);
     else if (camp.wildlife === 'escorpiones') sfx.scorpionChitter(pan);
-    else sfx.growl(pan, camp.wildlife === 'oso');
+    else sfx.beastCry(camp.wildlife === 'oso' ? 'bear' : 'boar', 'alert', pan);
     showMsg(`¡ ${WILDLIFE_NAMES[camp.wildlife]} !`, 1.5);
     return;
   }
@@ -580,7 +580,7 @@ export function updateEnemies(dt: number) {
             const p = panOf(g.position.x, g.position.z);
             if (def.beast.species === 'spider') sfx.spiderHiss(p);
             else if (def.beast.species === 'scorpion') sfx.scorpionChitter(p);
-            else sfx.growl(p, def.beast.species === 'bear');
+            else sfx.beastCry(def.beast.species, 'attack', p, !!def.beast.alpha);
           } else sfx.warn(panOf(g.position.x, g.position.z));
         } else if (!turn && d < move.range + 4) {
           walk = circle(en, tmp.x, tmp.z, d, speed, dt);   // not its turn: circle and wait (battle.ts)
@@ -734,7 +734,7 @@ function kill(en: Enemy, i: number, gy: number) {
   const pan = panOf(g.position.x, g.position.z);
   if (def.clone) { /* shatterReflection has already rung */ } else if (def.beast?.species === 'scorpion') sfx.crystalShatter(pan);
   else if (def.beast?.species === 'spider') { sfx.spiderHiss(pan); sfx.hit({ heavy: false, pan }); }
-  else if (def.beast) sfx.hit({ heavy: en.big, pan });
+  else if (def.beast) { sfx.hit({ heavy: en.big, pan }); sfx.beastCry(def.beast.species, 'death', pan, !!def.beast.alpha); }
   else sfx.death({ big: en.big, pan });
   addPoints(Math.round(def.points * (1 + camp.tier * 0.5) * (1 + (camp.threat?.rank ?? 0) * 0.08) / 10) * 10, def.name, true);
   gainWeaponXp(def.boss ? 120 : def.elite ? 55 : 22, weapon(), () => applyWeapon());
