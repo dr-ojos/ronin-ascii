@@ -22,6 +22,7 @@ import { armorById, grantArmor, ownsArmor } from './armor';
 import { hasFixedArmor } from './classes';
 import { dressUp } from './outfit';
 import { saveVault } from './vault';
+import { PARTS, addPart, partCount, partsDropped, type PartId } from './forge-parts';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { Chest, EnemyKind } from './types';
@@ -285,9 +286,10 @@ for (const w of LEGENDS) if (w.boss) BOSS_RELICS[w.boss] = { kind: 'weapon', id:
 
 interface Pickup {
   m: THREE.Object3D;
-  kind: 'mon' | 'onigiri' | 'weapon' | 'armor';
+  kind: 'mon' | 'onigiri' | 'weapon' | 'armor' | 'part';
   value: number;
   itemId?: string;
+  part?: PartId;
   color?: number;
   light?: LightAnchor;
   life: number;
@@ -317,6 +319,54 @@ function addPickup(kind: 'mon' | 'onigiri', value: number, x: number, z: number)
   m.position.set(x, y + 0.6, z); scene.add(m);
   const tag = document.createElement('div'); tag.className = `tag ${kind}`; tag.innerHTML = TAG_TEXT[kind](value); tagLayer.appendChild(tag);
   pickups.push({ m, kind, value, life: 45, vy: 4, y, tag });
+}
+
+// ------------------------------------------------------------ forge parts (forge-parts.ts)
+// Each part has its own little shape in its own glowing colour: a crystal sting, a curved fang, a spool of
+// silk, a beetle's shell, a horn, a shard of obsidian, a boss's soul.
+const PART_GEO: Record<PartId, THREE.BufferGeometry> = {
+  aguijon: new THREE.ConeGeometry(0.09, 0.5, 5).rotateZ(0.5),
+  colmillo: new THREE.ConeGeometry(0.08, 0.4, 6).rotateZ(-0.35),
+  seda: new THREE.TorusGeometry(0.13, 0.07, 8, 16),
+  caparazon: new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1.3),
+  cuerno: new THREE.ConeGeometry(0.1, 0.46, 7).rotateZ(0.25),
+  obsidiana: new THREE.OctahedronGeometry(0.2).scale(0.8, 1.3, 0.8),
+  alma: new THREE.IcosahedronGeometry(0.18, 1)
+};
+const PART_RING = new THREE.TorusGeometry(0.3, 0.018, 6, 24);
+const partMats = new Map<PartId, { body: THREE.Material; ring: THREE.Material }>();
+function partMat(id: PartId) {
+  let m = partMats.get(id);
+  if (!m) {
+    const c = PARTS[id].color;
+    m = {
+      body: tagMat(M(c, { emissive: c, emissiveIntensity: id === 'alma' ? 1.6 : 0.9, metalness: 0.4, roughness: 0.25 }), CLS.light),
+      ring: tagMat(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.fx)
+    };
+    partMats.set(id, m);
+  }
+  return m;
+}
+function addPartPickup(id: PartId, n: number, x: number, z: number) {
+  const m = new THREE.Group(), mat = partMat(id);
+  for (let i = 0; i < Math.min(n, 3); i++) {
+    const piece = new THREE.Mesh(PART_GEO[id], mat.body);
+    piece.position.set((i - (Math.min(n, 3) - 1) / 2) * 0.22, 0.05 * i, 0);
+    m.add(piece);
+  }
+  const ring = new THREE.Mesh(PART_RING, mat.ring); ring.rotation.x = Math.PI / 2; ring.position.y = -0.2; m.add(ring);
+  const y = surfaceY(x, z);
+  m.position.set(x, y + 0.7, z); scene.add(m);
+  const P = PARTS[id], col = '#' + P.color.toString(16).padStart(6, '0');
+  const tag = document.createElement('div'); tag.className = 'tag part';
+  tag.innerHTML = `<b style="color:${col}">${P.kanji} PIEZA</b> <span class="y">${n > 1 ? `${n} ${P.plural}` : P.name}</span><i>material de forja · Masa despierta armas +10</i>`;
+  tagLayer.appendChild(tag);
+  burst(new THREE.Vector3(x, y + 0.9, z), P.color, 26, 3.5, 0.1);
+  pickups.push({ m, kind: 'part', part: id, value: n, color: P.color, life: 90, vy: 4.5, y, tag });
+}
+/** a slain foe may leave forge parts: its own (a scorpion its sting...), a horn from a sub-boss, a soul from a boss */
+export function dropParts(kind: EnemyKind, elite: boolean, boss: boolean, points: number, x: number, z: number) {
+  for (const [id, n] of partsDropped(kind, elite, boss, points)) addPartPickup(id, n, x + rnd(-0.9, 0.9), z + rnd(-0.9, 0.9));
 }
 
 function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number, z: number) {
@@ -430,6 +480,13 @@ export function updateLoot(dt: number) {
     m.visible = p.life > 5 || Math.floor(p.life * 6) % 2 === 0;
     if (d < (p.itemId ? 1.3 : 1.1) && !state.dead) {
       if (p.kind === 'mon') { addPoints(p.value, 'mon', false, 1); sfx.coin(); }
+      else if (p.kind === 'part' && p.part) {
+        addPart(p.part, p.value); saveVault();
+        const P = PARTS[p.part];
+        state.gain = `+${p.value} ${p.value === 1 ? P.name : P.plural} (${partCount(p.part)})`; state.gainT = 2.2;
+        burst(new THREE.Vector3(player.pos.x, player.pos.y + 1, player.pos.z), P.color, 30, 4, 0.1);
+        sfx.coin(true);
+      }
       else if (p.kind === 'onigiri') { player.hp = Math.min(player.maxHp, player.hp + p.value); state.gain = `+${p.value} vida`; state.gainT = 1.6; sfx.coin(true); }
       else if (p.kind === 'weapon' && p.itemId) {
         const w = grantWeapon(p.itemId, true);

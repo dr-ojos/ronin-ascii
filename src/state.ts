@@ -33,8 +33,10 @@ export const state = {
   chests: 0, upgrades: {} as Record<string, number>, prompt: '',
   // the purse: every point earned is also mon to spend at the smith's (weapons.ts); buying never lowers the score
   mon: 0, weapon: 'katana' as string, owned: ['katana'] as string[], armor: 'kimono' as string, ownedArmor: ['kimono'] as string[],
-  // weapon tempering / mastery progression (weapon-upgrades.ts): level (+0..+10) and XP per weapon id
+  // weapon tempering / mastery progression (weapon-upgrades.ts): level (+0..+15) and XP per weapon id
   weaponLevels: {} as Record<string, number>, weaponXp: {} as Record<string, number>,
+  // forge parts dropped by certain foes (forge-parts.ts): awaken a +10 blade up to +15 together with mon
+  parts: {} as Record<string, number>,
   // armour tempering at Masa's forge (armor.ts): level (+0..+5) per armour id
   armorLevels: {} as Record<string, number>,
   newWeapons: [] as string[],

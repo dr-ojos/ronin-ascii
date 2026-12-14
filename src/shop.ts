@@ -20,9 +20,10 @@ import { createSmith } from './smith';
 import { SHOP_FLOOR as FY, shopRoninPos, shopStageActive, smithPos } from './shop-stage';
 import { WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon, hasCalamityRelic } from './weapons';
 import {
-  MAX_WEAPON_LEVEL, forgeWeapon, weaponDisplayName, weaponLevel, weaponMasteryText,
+  MAX_WEAPON_LEVEL, MASTERY_MAX, forgeWeapon, isAwakening, weaponDisplayName, weaponLevel, weaponMasteryText,
   weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
 } from './weapon-upgrades';
+import { PARTS, PART_IDS, awakenRecipe, hasRecipe, missingText, partCount, partLabel, recipeEntries, recipeText } from './forge-parts';
 import { cls, hasFixedArmor } from './classes';
 import {
   ARMORS, armorsForSale, armor, ownsArmor, buyArmor, wearArmor, canWear, armorDisplayName, armorHp, armorGuardOf,
@@ -270,22 +271,37 @@ function shopRows(): MenuRow[] {
   if (ownedBlades.length) {
     rows.push({ label: 'Forja', kanji: '鍛', head: true });
     for (const w of ownedBlades) {
-      const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL;
+      const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL, awaken = !maxed && isAwakening(lv);
+      const recipe = awaken ? awakenRecipe(lv) : null;
+      const lacking = recipe && !hasRecipe(recipe);
+      const buy = maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Despertar máximo' }
+        : offer(weaponUpgradeCost(w), awaken ? `Despertar a +${lv + 1}` : `Templar a +${lv + 1}`);
+      // the parts are checked after the mon: what is still missing goes on the button
+      if (lacking && !buy.disabled) Object.assign(buy, { cls: 'r', disabled: true, cta: 'Faltan piezas', balance: undefined });
       rows.push({
         label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
         sub: cap(weaponMasteryText(w.id)), sparkColors: w.fx.sparks,
-        desc: maxed ? 'Has alcanzado el temple máximo.' : `Bonos ${weaponNextBonusText(w)}`,
+        desc: maxed ? 'Has alcanzado el despertar máximo.' : awaken
+          ? `Despertar con piezas · ${weaponNextBonusText(w)}`
+          : `Bonos ${weaponNextBonusText(w)}`,
+        chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${PARTS[id].kanji} ${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
         stats: weaponStatBars(w, w, true),
-        note: maxed ? undefined : 'Al templar se reinicia la maestría del nivel actual.',
-        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Temple máximo' }
-          : offer(weaponUpgradeCost(w), `Templar a +${lv + 1}`),
+        note: maxed ? undefined : recipe
+          ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `Masa fundirá ${recipeText(recipe)}.`)
+          : lv === MASTERY_MAX - 1 ? 'Desde +10 Masa despierta el arma con piezas que sueltan ciertos enemigos.'
+          : 'Al templar se reinicia la maestría del nivel actual.',
+        parts: recipe ? recipeEntries(recipe).map(([id, n]) => partLabel(id, n)).join(', ') : undefined,
+        ...buy,
         preview() { applyWeapon(w); dressUp(); },
         act() {
-          if (forgeWeapon(w) !== 'ok') return menuStatus('No se pudo templar esta arma.');
-          sparkBurst(anvil, 18, 4.5);
+          const res = forgeWeapon(w);
+          if (res === 'parts' && recipe) return menuStatus(`Faltan piezas: ${missingText(recipe)}`);
+          if (res !== 'ok') return menuStatus('No se pudo templar esta arma.');
+          sparkBurst(anvil, awaken ? 36 : 18, awaken ? 6 : 4.5);
           sfx.anvil(0, 0.9);
           sfx.chime(true);
-          menuStatus(`«Acero más puro.» · ${weaponDisplayName(w)}`);
+          if (awaken) sfx.taiko(1);
+          menuStatus(awaken ? `«El acero despierta.» · ${weaponDisplayName(w)}` : `«Acero más puro.» · ${weaponDisplayName(w)}`);
         }
       });
     }
@@ -376,11 +392,14 @@ function shopRows(): MenuRow[] {
   });
   return rows;
 }
+/** the forge parts carried, each in its own colour (forge-parts.ts) */
+const partsStock = () => PART_IDS.filter(id => partCount(id) > 0)
+  .map(id => `<span title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].kanji} ${partCount(id)}</span>`).join('');
 export function openShop(at = 1) {
   showMsg('', 0.01);
   openMenu({
     id: 'shop', title: `Tienda de ${SMITH_NAME}`,
-    sub: () => `<span>Nivel ${level()}</span><b>${mon(state.mon)}</b>`,
+    sub: () => `<span>Nivel ${level()}</span>${partsStock()}<b>${mon(state.mon)}</b>`,
     rows: shopRows, get foot() { return threatLabel(); },
     hints: [['← →', 'Categoría'], ['↑ ↓', 'Vista previa'], ['E / Enter', 'Confirmar']],
     onClose: restoreGear

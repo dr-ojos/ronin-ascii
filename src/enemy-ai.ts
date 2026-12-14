@@ -16,7 +16,7 @@ import { surfaceY, wadeDepth } from './structures';
 import { navTarget } from './navigation';
 import { wader, splash, WADE_SINK } from './water';
 import { addPoints, POINTS } from './score';
-import { dropBossRelic, dropLoot, unseal } from './loot';
+import { dropBossRelic, dropLoot, dropParts, unseal } from './loot';
 import { lifesteal } from './upgrades';
 import { foeRecovery, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
@@ -742,6 +742,7 @@ function kill(en: Enemy, i: number, gy: number) {
   if (lifesteal()) player.hp = Math.min(player.maxHp, player.hp + lifesteal());
   if (en.big) state.shake = 0.6;
   if (!def.clone) dropLoot(g.position.x, g.position.z, camp.tier, !!(def.boss || def.elite));
+  if (!def.clone) dropParts(en.kind, !!def.elite, !!def.boss, def.points, g.position.x, g.position.z);
   const relicName = def.boss ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
   const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);

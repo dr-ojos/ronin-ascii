@@ -24,6 +24,8 @@ export interface Vault {
   newWeapons?: string[];
   legendWins?: Record<string, number>;
   jade?: number; mon?: number;
+  /** forge parts (forge-parts.ts): spent like the mon, so the newest count wins */
+  parts?: Record<string, number>;
 }
 export const VAULT_PREFIX = 'ronin-ascii.items.';
 const key = (id: ClassId) => VAULT_PREFIX + id;
@@ -55,7 +57,8 @@ export function parseVault(raw: string | null): Vault {
       legendWins: numMap(v.legendWins),
       weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp), armorLevels: numMap(v.armorLevels),
       jade: typeof v.jade === 'number' && Number.isFinite(v.jade) && v.jade >= 0 ? Math.floor(v.jade) : undefined,
-      mon: typeof v.mon === 'number' && Number.isFinite(v.mon) && v.mon >= 0 ? Math.floor(v.mon) : undefined
+      mon: typeof v.mon === 'number' && Number.isFinite(v.mon) && v.mon >= 0 ? Math.floor(v.mon) : undefined,
+      parts: v.parts && typeof v.parts === 'object' ? numMap(v.parts) : undefined
     };
   } catch { /* broken save */ }
   return { weapons: [], armors: [], techniques: [], orbs: [], weaponLevels: {}, weaponXp: {} };
@@ -97,7 +100,7 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
     companion2: b.companion2 ?? a.companion2,
     weapon: b.weapon ?? a.weapon, armor: b.armor ?? a.armor, technique: b.technique ?? a.technique,
     technique2: b.technique2 ?? a.technique2,
-    jade: b.jade ?? a.jade, mon: b.mon ?? a.mon,
+    jade: b.jade ?? a.jade, mon: b.mon ?? a.mon, parts: b.parts ?? a.parts,
     ...mergeWeaponProgress(a.weaponLevels, a.weaponXp, b.weaponLevels, b.weaponXp)
   };
 }
@@ -117,7 +120,7 @@ export function saveVault() {
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon,
     JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
-    JSON.stringify(state.armorLevels)
+    JSON.stringify(state.armorLevels), JSON.stringify(state.parts)
   ].join('|');
   if (sig === lastSig) return;
   lastSig = sig;
@@ -129,7 +132,8 @@ export function saveVault() {
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
     newWeapons: state.newWeapons.slice(), legendWins: { ...state.legendWins },
     weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp }, armorLevels: { ...state.armorLevels },
-    jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon))
+    jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon)),
+    parts: { ...state.parts }
   };
   try { localStorage.setItem(key(state.cls), JSON.stringify(mergeVaults(readVault(), now))); } catch { /* no storage */ }
 }

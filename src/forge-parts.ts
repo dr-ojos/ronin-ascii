@@ -1,0 +1,72 @@
+// Forge parts: materials certain foes leave behind (the crystal scorpion's sting, the spider's silk, a wolf's
+// fang...). Masa folds them, together with mon, into a blade already tempered to +10 to awaken it up to +15
+// (weapon-upgrades.ts). They are kept in the class vault (vault.ts) like the mon.
+import { state } from './state';
+import type { EnemyKind } from './types';
+
+export type PartId = 'colmillo' | 'seda' | 'aguijon' | 'caparazon' | 'cuerno' | 'obsidiana' | 'alma';
+
+export interface PartDef { name: string; plural: string; kanji: string; color: number; from: string }
+export const PARTS: Record<PartId, PartDef> = {
+  colmillo:  { name: 'colmillo de lobo',       plural: 'colmillos de lobo',       kanji: '牙', color: 0xf0e2c4, from: 'lobos, lobos alfa y el Raijū' },
+  seda:      { name: 'hilo de seda',           plural: 'hilos de seda',           kanji: '糸', color: 0xe4d4ff, from: 'arañas de seda' },
+  aguijon:   { name: 'aguijón de cristal',     plural: 'aguijones de cristal',    kanji: '棘', color: 0x7fe6ff, from: 'escorpiones de cristal' },
+  caparazon: { name: 'caparazón de ónice',     plural: 'caparazones de ónice',    kanji: '甲', color: 0x9a7aff, from: 'escarabajos de ónice' },
+  cuerno:    { name: 'cuerno de oni',          plural: 'cuernos de oni',          kanji: '角', color: 0xff6a4a, from: 'brutos, verdugos y subjefes' },
+  obsidiana: { name: 'esquirla de obsidiana',  plural: 'esquirlas de obsidiana',  kanji: '黒', color: 0xc070ff, from: 'colosos de obsidiana' },
+  alma:      { name: 'alma de jefe',           plural: 'almas de jefe',           kanji: '魂', color: 0xffd27a, from: 'los grandes jefes' }
+};
+export const PART_IDS = Object.keys(PARTS) as PartId[];
+
+/** which part each kind of foe can leave, how likely and how many */
+const DROPS: Partial<Record<EnemyKind, { part: PartId; chance: number; n?: [number, number] }>> = {
+  lobo:      { part: 'colmillo', chance: 0.3 },
+  loboAlfa:  { part: 'colmillo', chance: 0.75, n: [1, 2] },
+  raiju:     { part: 'colmillo', chance: 1, n: [2, 3] },
+  oso:       { part: 'colmillo', chance: 0.6, n: [1, 2] },
+  arana:     { part: 'seda', chance: 0.4 },
+  escorpion: { part: 'aguijon', chance: 0.45 },
+  kabuto:    { part: 'caparazon', chance: 0.4 },
+  bruto:     { part: 'cuerno', chance: 0.3 },
+  verdugo:   { part: 'cuerno', chance: 0.7, n: [1, 2] },
+  coloso:    { part: 'obsidiana', chance: 0.55, n: [1, 2] }
+};
+const roll = ([a, b]: [number, number]) => a + Math.floor(Math.random() * (b - a + 1));
+
+/** what a slain foe leaves for the forge: its own part, a horn from any sub-boss, a soul from a great boss */
+export function partsDropped(kind: EnemyKind, elite: boolean, boss: boolean, points: number): [PartId, number][] {
+  const out: [PartId, number][] = [];
+  const d = DROPS[kind];
+  if (d && Math.random() < d.chance) out.push([d.part, d.n ? roll(d.n) : 1]);
+  if (boss) out.push(['alma', points >= 3000 ? 2 : 1]);
+  else if (elite) out.push(['cuerno', roll([1, 2])]);
+  return out;
+}
+
+export const partCount = (id: PartId) => Math.max(0, Math.floor(state.parts[id] || 0));
+export function addPart(id: PartId, n = 1) {
+  state.parts[id] = partCount(id) + n;
+}
+export const partLabel = (id: PartId, n: number) => `${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}`;
+
+// ------------------------------------------------------------ awakening recipes (+11 .. +15)
+export type Recipe = Partial<Record<PartId, number>>;
+const RECIPES: Recipe[] = [
+  { colmillo: 3, cuerno: 2 },                          // +11
+  { seda: 3, aguijon: 3 },                             // +12
+  { caparazon: 4, obsidiana: 2, colmillo: 3 },         // +13
+  { aguijon: 5, cuerno: 4, alma: 1 },                  // +14
+  { obsidiana: 4, caparazon: 4, seda: 4, alma: 2 }     // +15
+];
+/** the parts to go from `lv` to `lv + 1` (only past the mastery cap of +10) */
+export const awakenRecipe = (lv: number): Recipe | null => RECIPES[lv - 10] ?? null;
+export const recipeEntries = (r: Recipe) => PART_IDS.filter(id => r[id]).map(id => [id, r[id]!] as [PartId, number]);
+export const hasRecipe = (r: Recipe) => recipeEntries(r).every(([id, n]) => partCount(id) >= n);
+export function spendRecipe(r: Recipe) {
+  for (const [id, n] of recipeEntries(r)) state.parts[id] = partCount(id) - n;
+}
+/** "3/3 colmillos de lobo · 1/2 cuernos de oni" */
+export const recipeText = (r: Recipe) =>
+  recipeEntries(r).map(([id, n]) => `${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}`).join(' · ');
+export const missingText = (r: Recipe) =>
+  recipeEntries(r).filter(([id, n]) => partCount(id) < n).map(([id, n]) => partLabel(id, n - partCount(id))).join(', ');

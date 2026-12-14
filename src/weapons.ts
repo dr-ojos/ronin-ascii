@@ -268,6 +268,7 @@ export function resetWeapons() {
   weaponNotices.reset();
   state.legendWins = { ...v.legendWins };
   state.mon = v.mon ?? 0;   // the purse is kept from run to run too (vault.ts)
+  state.parts = { ...(v.parts ?? {}) };   // and the forge parts (forge-parts.ts)
   applyWeapon();
   vaultReady();
 }

@@ -1,3 +1,4 @@
+import { PARTS, PART_IDS, partCount } from './forge-parts';
 import { ARMORS, armor, ownsArmor, wearArmor, armorDisplayName, armorHp, armorGuardOf } from './armor';
 import { cls, hasFixedArmor } from './classes';
 import { closeMenu, menuStatus, openMenu, type MenuRow } from './menu';
@@ -290,7 +291,9 @@ export function toggleInventory(restoreFocus = false) {
       return `<span class="inv-pill lv"><b>Nv. ${level()}</b></span>` +
         (pts ? `<span class="inv-pill pts"><b>${pts}</b> ${pts === 1 ? 'pto' : 'pts'}</span>` : '') +
         `<span class="inv-pill mon"><b>${state.mon.toLocaleString('es-ES')}</b> mon</span>` +
-        `<span class="inv-pill jade"><b>${state.jade}</b> ${state.jade === 1 ? 'sello' : 'sellos'}</span>`;
+        `<span class="inv-pill jade"><b>${state.jade}</b> ${state.jade === 1 ? 'sello' : 'sellos'}</span>` +
+        PART_IDS.filter(id => partCount(id) > 0).map(id =>
+          `<span class="inv-pill part" title="${PARTS[id].plural} · ${PARTS[id].from}" style="color:#${PARTS[id].color.toString(16).padStart(6, '0')}">${PARTS[id].kanji} <b>${partCount(id)}</b></span>`).join('');
     },
     pinnedAction: {
       label: 'Atributos',

@@ -25,6 +25,8 @@ export interface MenuRow {
   cost?: number;
   /** jade seals asked on top of the mon (Masa's supreme commissions) */
   jade?: number;
+  /** forge parts asked on top of the mon (awakening a blade past +10, forge-parts.ts) */
+  parts?: string;
   balance?: string;
   disabled?: boolean;
   /** heads: the tab's emblem · items: the glyph drawn when there is no picture */
@@ -236,7 +238,7 @@ function detailHtml(r: MenuRow | undefined, sec: Section) {
 function shopDetail(r: MenuRow, sec: Section) {
   const balance = r.balance ? `<span>Saldo restante <b>${esc(r.balance)}</b></span>` : '';
   const price = r.cost !== undefined
-    ? `<div class="shop-price"><span>Precio <b>${esc(r.cost.toLocaleString('es-CL'))} mon</b>${r.jade ? ` + <b>${r.jade} ${r.jade === 1 ? 'sello' : 'sellos'} de jade</b>` : ''}</span>${balance}</div>` : '';
+    ? `<div class="shop-price"><span>Precio <b>${esc(r.cost.toLocaleString('es-CL'))} mon</b>${r.jade ? ` + <b>${r.jade} ${r.jade === 1 ? 'sello' : 'sellos'} de jade</b>` : ''}${r.parts ? ` + <b>${esc(r.parts)}</b>` : ''}</span>${balance}</div>` : '';
   const comparison = sec.sub && !r.equipped ? `Frente a ${sec.sub}` : 'Atributos';
   return `<aside class="shop-detail" aria-label="Detalle de ${esc(r.label)}" style="--accent:${esc(r.accent ?? '#ffd27a')}">` +
     `<div class="shop-info" tabindex="0" data-f="info">` +
