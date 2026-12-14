@@ -194,15 +194,15 @@ export function battleLine() {
 // ------------------------------------------------------------ music
 const MUSIC_HOLD = 3;   // seconds the fight music lingers after the last foe, so short lulls do not cut it
 let musicHold = 0, bossFight = false;
-/** picks the music from the fight: boss theme if a boss joined it, combat theme otherwise, silence while exploring */
+/** picks the music: boss theme if a boss joined the fight, combat theme for any other fight, the deep ambient theme while exploring */
 export function updateMusic(dt: number) {
-  if (!state.playing || state.dead) { musicHold = 0; bossFight = false; sfx.setMusic('none'); return; }
+  if (!state.playing || state.dead) { musicHold = 0; bossFight = false; sfx.setMusic('explore'); return; }
   if (state.menu) return;   // paused: keep whatever is playing
   if (battle.active) {
     musicHold = MUSIC_HOLD;
     if (!bossFight) bossFight = engagedNow().some(e => KINDS[e.kind].boss);   // once a boss is in, the fight keeps its theme
     sfx.setMusic(bossFight ? 'boss' : 'combat');
-  } else if ((musicHold -= dt) <= 0) { bossFight = false; sfx.setMusic('none'); }
+  } else if ((musicHold -= dt) <= 0) { bossFight = false; sfx.setMusic('explore'); }
 }
 
 export function resetBattle() {
