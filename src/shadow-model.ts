@@ -8,7 +8,22 @@ import { createHunterModel } from './hunter-model';
 import { finalizeCompanionRoot, type CompanionModel } from './companion-models';
 import { glyphShader } from './surface-glyphs';
 import { SHADOW_CYAN } from './shadow-bonds';
+import { CLS, tagMat } from './materials';
+import { spray } from './particles';
 import type { EnemyKind, EnemyAnimStyle } from './types';
+
+/** fingers, toes and twist helpers would crowd the embers into the hands and feet */
+const SMALL_BONE = /finger|thumb|index|middle|ring|pinky|toe|twist|end|_ik|ik_/i;
+/** smooth 3D value noise in [0, 1] for the shadow's cyan fire */
+const FIRE_NOISE = /* glsl */`
+float fireHash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float fireNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(fireHash(i), fireHash(i + vec3(1,0,0)), f.x), mix(fireHash(i + vec3(0,1,0)), fireHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(fireHash(i + vec3(0,0,1)), fireHash(i + vec3(1,0,1)), f.x), mix(fireHash(i + vec3(0,1,1)), fireHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+`;
 
 export const SHADOW_RISE = .78;
 export function riseFromSeal(root: THREE.Object3D, ground: number, age: number) {
@@ -72,6 +87,46 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
       mvPosition.xyz += normalize(rimNormal) * clamp(-mvPosition.z * .0013, .005, .024);
       gl_Position = projectionMatrix * mvPosition;`);
   };
+  // Around that edge burns a neon-cyan fire: a wider back-face shell whose surface is pushed out by
+  // noise that climbs the body, licking upward into tongues that tear apart at their tips.
+  const fireTime = { value: 0 }, fireGain = { value: 1 };
+  const fire = tagMat(new THREE.MeshBasicMaterial({
+    color: SHADOW_CYAN, side: THREE.BackSide, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, toneMapped: false
+  }), CLS.fx);
+  fire.customProgramCacheKey = () => 'shadow-fire';
+  fire.onBeforeCompile = sh => {
+    sh.uniforms.uFireTime = fireTime;
+    sh.uniforms.uFireGain = fireGain;
+    sh.vertexShader = 'uniform float uFireTime, uFireGain;\nvarying float vFire;\nvarying vec3 vFirePos;\n' + FIRE_NOISE + sh.vertexShader
+      .replace('#include <project_vertex>', `
+        #include <project_vertex>
+        #ifdef USE_SKINNING
+          vec3 fireNormal = normalize(-transformedNormal);
+        #else
+          vec3 fireNormal = normalize(normalMatrix * normal);
+        #endif
+        vec3 fw = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        float climb = fireNoise(fw * vec3(6., 1.7, 6.) - vec3(0., uFireTime * 3.2, 0.));
+        float lick = fireNoise(fw * vec3(9., 4.5, 9.) - vec3(0., uFireTime * 4.4, 0.));
+        vFire = climb * .7 + lick * .3;
+        vFirePos = fw;
+        vec3 viewUp = normalize(mat3(viewMatrix) * vec3(0., 1., 0.));
+        float reach = clamp(-mvPosition.z * .0042, .016, .075) * min(uFireGain, 1.4);
+        float tongue = smoothstep(.3, .85, vFire);
+        mvPosition.xyz += fireNormal * reach * (.35 + .9 * tongue) + viewUp * reach * 1.8 * tongue * (.45 + .55 * max(fireNormal.y, 0.));
+        gl_Position = projectionMatrix * mvPosition;`);
+    sh.fragmentShader = 'uniform float uFireTime, uFireGain;\nvarying float vFire;\nvarying vec3 vFirePos;\n' + FIRE_NOISE + sh.fragmentShader
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float flick = fireNoise(vFirePos * vec3(17., 4.5, 17.) - vec3(0., uFireTime * 7., 0.));
+        float heat = vFire * .58 + flick * .55;
+        float body = smoothstep(.4, .66, heat);
+        float core = smoothstep(.62, .95, heat);
+        diffuseColor.rgb = mix(vec3(0., .48, 1.), vec3(.72, 1., 1.), core) * (1.15 + 1.4 * core);
+        diffuseColor.a = body * min(uFireGain, 1.6);
+        if (diffuseColor.a < .02) discard;`);
+  };
   const shells: THREE.Mesh[] = [];
   root.traverseVisible(o => {
     if (!(o instanceof THREE.Mesh) || o === actor?.ring || o.material instanceof THREE.ShaderMaterial) return;
@@ -89,6 +144,35 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
     shell.scale.setScalar(1);
     shell.castShadow = shell.receiveShadow = false;
     part.add(shell);
+    const flame = shell.clone(false);
+    flame.material = fire;
+    flame.renderOrder = 2;
+    part.add(flame);
+  }
+  // The fire sheds ASCII embers from the limbs (or, on a procedural body, from its silhouette).
+  const bones: THREE.Bone[] = [];
+  root.traverse(o => { if ((o as THREE.Bone).isBone && !SMALL_BONE.test(o.name)) bones.push(o as THREE.Bone); });
+  let embers = 0;
+  const at = new THREE.Vector3();
+  function shedEmbers(dt: number, rate: number) {
+    if (!root.parent || !root.visible) return;
+    embers += dt * rate;
+    const s = root.scale.y;
+    while (embers >= 1) {
+      embers--;
+      const a = Math.random() * Math.PI * 2;
+      if (bones.length) {
+        // a bone sits inside the body: push the ember out past the silhouette so it is not hidden
+        bones[Math.floor(Math.random() * bones.length)].getWorldPosition(at);
+        const out = (.2 + Math.random() * .14) * s;
+        at.x += Math.sin(a) * out;
+        at.z += Math.cos(a) * out;
+      } else at.set(Math.sin(a) * .42 * s, (.15 + Math.random() * 1.9) * s, Math.cos(a) * .42 * s).add(root.position);
+      const glyph = Math.random() < .72 ? 'flame' : 'vapor';
+      spray(glyph, at, SHADOW_CYAN, 1, .55, (glyph === 'flame' ? .16 : .12) * Math.min(1.25, s), {
+        gravity: -3.4, life: 1.05, drag: .93, flutter: .45, jitter: .16 * s, lift: 1.4, color2: 0xb8ffff, noFloor: true
+      });
+    }
   }
   const pool = new THREE.Mesh(poolGeo, new THREE.MeshBasicMaterial({
     color: 0x01020a, transparent: true, opacity: .8, depthWrite: false
@@ -116,6 +200,9 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
       const wind = o.state === 'windup', strike = o.state === 'strike';
       light.value = 1 + .16 * Math.sin(age * 3) + surge * 2 + (wind || strike ? .9 : 0);
       ui.ring.material.opacity = .36 + surge * .58 + (wind ? .35 : 0);
+      fireTime.value = age % 1000;
+      fireGain.value = .9 + .12 * Math.sin(age * 5.3) + surge * 1.1 + (wind ? .35 : strike ? .55 : 0);
+      shedEmbers(dt, 55 + surge * 70 + (wind || strike ? 30 : 0) + o.moving * 10);
       pool.scale.setScalar(.64 + .85 * surge);
       pool.material.opacity = .44 + .52 * surge;
       shards.count = rise < 1 ? 24 : 9;
@@ -148,6 +235,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
       shards.dispose();
       trim.dispose();
       outline.dispose();
+      fire.dispose();
       ink.forEach(m => m.dispose());
     }
   };
