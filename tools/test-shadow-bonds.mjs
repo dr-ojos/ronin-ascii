@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { restoredBosses, shadowDef, shadowId } from '../src/shadow-bonds.ts';
+import {
+  keepOneShadow, mergeCompanions, restoredBosses, shadowDef, shadowId, SHADOW_HP_RATIO, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON
+} from '../src/shadow-bonds.ts';
 
 const boss = { name: 'Enma, juez del infierno', scale: 1.7, boss: {}, look: { weapon: 'sword' } };
 
@@ -50,4 +52,25 @@ test('Ranged, tank, sweeper and duelist roles have distinct companion stats', ()
   assert.ok(profile('bow').ranged && profile('staff').reach > profile('sword').reach);
   assert.ok(profile('drum').tauntRadius && profile('spear').aoeRadius);
   for (const d of roles) assert.ok(d.hpRatio > 0 && d.hpRatio < 1 && d.rechargeTime > 0);
+});
+
+test('A shadow costs 100 000 mon and 30 jade, has 75 % of the hero\'s health and five falls', () => {
+  assert.ok(SHADOW_PRICE_MON >= 100_000 && SHADOW_PRICE_JADE >= 30);
+  assert.equal(SHADOW_HP_RATIO, .75);
+  assert.equal(SHADOW_LIVES, 5);
+  for (const w of ['staff','bigclub','scythe','sword']) assert.equal(shadowDef('enma', { ...boss, look: { weapon: w } }).hpRatio, .75);
+});
+
+test('An old save with several shadows keeps only the one worn', () => {
+  const ids = ['lobo','sombra:kuro','sombra:enma','golem'];
+  assert.deepEqual(keepOneShadow(ids, ['golem','sombra:enma']), ['lobo','sombra:enma','golem']);
+  assert.deepEqual(keepOneShadow(ids, [undefined, undefined]), ['lobo','sombra:kuro','golem']);
+  assert.deepEqual(keepOneShadow(['lobo','sombra:kuro'], []), ['lobo','sombra:kuro']);
+});
+
+test('A faded shadow stays gone after a save merge; bought companions never leave', () => {
+  const stored = { companions: ['lobo','sombra:kuro'], shadowFalls: 4 };
+  assert.deepEqual(mergeCompanions(stored, { companions: ['golem'], shadowFalls: 0 }), ['lobo','golem']);
+  assert.deepEqual(mergeCompanions(stored, { companions: ['sombra:enma'], shadowFalls: 0 }), ['lobo','sombra:enma']);
+  assert.deepEqual(mergeCompanions({ companions: ['sombra:a'] }, { companions: ['sombra:b'] }), ['sombra:a','sombra:b']);
 });

@@ -12,7 +12,7 @@ import { cinematicActive } from './cinematic';
 import { saveVault } from './vault';
 import { weaponNotices } from './weapon-rewards';
 import './weapon-rewards.css';
-import { shadowId } from './shadow-bonds';
+import { shadowId, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON } from './shadow-bonds';
 import './shadow-notice.css';
 import { WEAPONS, equip, owns, weapon, weaponById } from './weapons';
 import {
@@ -24,7 +24,8 @@ import {
   freePoints, level, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
 } from './progression';
 import {
-  COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion
+  COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
+  shadowRecruitBlock, SHADOW_PRICE_TEXT
 } from './companions';
 import {
   armorChips, armorStatBars, cap, clamp01, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
@@ -192,6 +193,8 @@ function inventoryRows(): MenuRow[] {
       else if (c.aoeRadius) chips.push('Daño en área');
       if (c.ranged) chips.push('A distancia');
       const available = !ownsCompanion(id);
+      const blocked = available && c.shadow ? shadowRecruitBlock(c.shadow) : undefined;
+      if (c.shadow && !available) chips.push(`Caídas ${state.shadowFalls}/${SHADOW_LIVES}`);
       const image = c.shadow ? itemImage('sombras', c.shadow) : id === 'esqueleto' ? itemImage('companeros', id) : undefined;
       rows.push({
         label: c.name,
@@ -200,17 +203,22 @@ function inventoryRows(): MenuRow[] {
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
-        value: available ? 'reclutar' : slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
-        cta: available ? 'Alzar sombra' : slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
-        cls: slot ? 'y' : 'b',
+        value: available ? `${(SHADOW_PRICE_MON / 1000).toLocaleString('es-ES')}k mon · ${SHADOW_PRICE_JADE} jade` : slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
+        cta: available ? (blocked ? 'No puedes alzarla ahora' : 'Alzar sombra') : slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
+        cls: slot ? 'y' : blocked ? 'r' : 'b',
         equipped: Boolean(slot),
+        disabled: Boolean(blocked),
         desc: cap(c.desc),
         stats: companionStatBars(c),
         chips,
-        note: available ? 'Reclútala para siempre. Si hay una ranura libre, se unirá al combate de inmediato.'
-          : 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',
+        note: available
+          ? blocked ?? `Cuesta ${SHADOW_PRICE_TEXT}. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece y debes volver a reclutarla.`
+          : c.shadow
+            ? `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa R para invocarla.`
+            : 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',
         act() {
           if (available && c.shadow) {
+            if (blocked) { sfx.warn(); return menuStatus(blocked); }
             closeMenu();
             recruitShadow(c.shadow);
             return;
@@ -287,7 +295,7 @@ export function updateInventoryButton(dt: number) {
     shadowCard.dataset.kind = kind;
     const d = COMPANIONS[shadowId(kind)];
     shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate</strong>` +
-      `<h2>${d.name}</h2><p><kbd>C</kbd> Reclutar ahora <span>·</span> <kbd>I</kbd> Compañeros</p></div>`;
+      `<h2>${d.name}</h2><p><kbd>C</kbd> Reclutar · ${SHADOW_PRICE_TEXT} <span>·</span> <kbd>I</kbd> Compañeros</p></div>`;
   }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;
