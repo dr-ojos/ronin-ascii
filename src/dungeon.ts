@@ -391,6 +391,29 @@ export function dungeonZoneName(wx = player.pos.x, wz = player.pos.z): string {
   return currentInterior().archetype.name;
 }
 
+const onRect = (lx: number, lz: number) =>
+  activeRects.some(r => lx >= r.x0 && lx <= r.x1 && lz >= r.z0 && lz <= r.z1);
+
+/** Is the world point on the dungeon floor, `margin` metres clear of the outer walls? (Walls stand on
+ * the rect edges and reach 0.15 m inside, so a margin of 1 fits a foe of radius 0.75.) */
+export function onDungeonFloor(x: number, z: number, margin = 1) {
+  const lx = x - OX, lz = z - OZ;
+  return onRect(lx - margin, lz - margin) && onRect(lx + margin, lz - margin)
+    && onRect(lx - margin, lz + margin) && onRect(lx + margin, lz + margin);
+}
+
+/** Slide `p` back towards `home` (a point on the floor) until it stands inside the dungeon, never
+ * past a wall: a spot sampled around a narrow corridor's centre easily lands behind its walls. */
+export function pullOntoDungeonFloor(p: { x: number; z: number }, home: { x: number; z: number }, margin = 1) {
+  const x = p.x, z = p.z;
+  for (let t = 1; t > 0.01; t -= 0.1) {
+    p.x = home.x + (x - home.x) * t; p.z = home.z + (z - home.z) * t;
+    if (onDungeonFloor(p.x, p.z, margin)) return p;
+  }
+  p.x = home.x; p.z = home.z;
+  return p;
+}
+
 function portalName(boss: BossPreset) {
   if (boss.hardPortal) return 'Portal rojo';
   return boss.portalColors.stone === 'white' ? 'Portal blanco' : 'Portal';
@@ -972,6 +995,7 @@ function spawnDungeonRoom(camp: Camp) {
       const angle = (idx / camp.roster.length) * Math.PI * 2 + rnd(-0.25, 0.25) + attempt * 2.4;
       const dist = kind === camp.boss ? 0 : rnd(2.8, Math.min(10.5, camp.r * 0.72));
       const point = { x: camp.x + Math.cos(angle) * dist, z: camp.z + Math.sin(angle) * dist };
+      pullOntoDungeonFloor(point, camp);
       collide(point, 0.75);
       return point;
     });

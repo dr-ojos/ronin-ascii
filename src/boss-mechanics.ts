@@ -9,6 +9,7 @@ import { hurtPlayer } from './damage';
 import { burst, impactRing } from './fx';
 import { showMsg } from './hud';
 import { collide, isFree } from './physics';
+import { pullOntoDungeonFloor } from './dungeon';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { foeRecovery, level } from './progression';
@@ -110,7 +111,9 @@ export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
       x = b.x + Math.cos(a) * r; z = b.z + Math.sin(a) * r;
       if (isFree(x, z, 1)) break;
     }
-    const p = { x, z }; collide(p, 0.6);
+    const p = { x, z };
+    if (state.inDungeon) pullOntoDungeonFloor(p, b);   // isFree ignores walls seen from behind
+    collide(p, 0.6);
     spawnEnemy(camp, kind, p.x, p.z);
     const e = enemies[enemies.length - 1];
     e.state = 'chase'; e.t = rnd(0.4, 1);
