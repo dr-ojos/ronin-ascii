@@ -21,6 +21,8 @@ export interface Vault {
   weapon?: string; armor?: string; technique?: TechniqueId; technique2?: TechniqueId;
   weaponLevels?: Record<string, number>; weaponXp?: Record<string, number>;
   armorLevels?: Record<string, number>;
+  /** refinement ranks bought for each weapon (weapon-mods.ts): "weaponId.modId" → rank */
+  weaponMods?: Record<string, number>;
   newWeapons?: string[];
   legendWins?: Record<string, number>;
   jade?: number; mon?: number;
@@ -56,6 +58,7 @@ export function parseVault(raw: string | null): Vault {
       newWeapons: strings(v.newWeapons),
       legendWins: numMap(v.legendWins),
       weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp), armorLevels: numMap(v.armorLevels),
+      weaponMods: numMap(v.weaponMods),
       jade: typeof v.jade === 'number' && Number.isFinite(v.jade) && v.jade >= 0 ? Math.floor(v.jade) : undefined,
       mon: typeof v.mon === 'number' && Number.isFinite(v.mon) && v.mon >= 0 ? Math.floor(v.mon) : undefined,
       parts: v.parts && typeof v.parts === 'object' ? numMap(v.parts) : undefined
@@ -90,9 +93,12 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
   const legendWins = { ...a.legendWins };
   const armorLevels = { ...a.armorLevels };
   for (const [id, lv] of Object.entries(b.armorLevels ?? {})) armorLevels[id] = Math.max(armorLevels[id] ?? 0, lv);
+  // refinements are bought once and kept: the higher rank of either save
+  const weaponMods = { ...a.weaponMods };
+  for (const [k, n] of Object.entries(b.weaponMods ?? {})) weaponMods[k] = Math.max(weaponMods[k] ?? 0, n);
   for (const [id, wins] of Object.entries(b.legendWins ?? {})) legendWins[id] = Math.max(legendWins[id] ?? 0, wins);
   return {
-    newWeapons: mergeNewWeapons(a, b), legendWins, armorLevels,
+    newWeapons: mergeNewWeapons(a, b), legendWins, armorLevels, weaponMods,
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
     orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
@@ -120,7 +126,7 @@ export function saveVault() {
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon,
     JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
-    JSON.stringify(state.armorLevels), JSON.stringify(state.parts)
+    JSON.stringify(state.armorLevels), JSON.stringify(state.parts), JSON.stringify(state.weaponMods)
   ].join('|');
   if (sig === lastSig) return;
   lastSig = sig;
@@ -132,6 +138,7 @@ export function saveVault() {
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
     newWeapons: state.newWeapons.slice(), legendWins: { ...state.legendWins },
     weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp }, armorLevels: { ...state.armorLevels },
+    weaponMods: { ...state.weaponMods },
     jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon)),
     parts: { ...state.parts }
   };

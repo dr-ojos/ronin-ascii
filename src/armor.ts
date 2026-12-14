@@ -186,8 +186,8 @@ export const armorsForSale = () => ARMORS.filter(a => !a.bossDrop && canWear(a) 
 export const armor = () => byId.get(state.armor) || ARMORS[0];
 export const ownsArmor = (id: string) => state.ownedArmor.includes(id);
 
-// ------------------------------------------------------------ tempering at Masa's forge (+0..+5)
-export const MAX_ARMOR_LEVEL = 5;
+// ------------------------------------------------------------ tempering at Masa's forge (+0..+10)
+export const MAX_ARMOR_LEVEL = 10;
 export const armorLevel = (id: string) => Math.min(MAX_ARMOR_LEVEL, Math.max(0, state.armorLevels[id] || 0));
 /** the armour's numbers with its temper: more life, a little more guard and regeneration */
 export const armorHp = (a: Armor, lv = armorLevel(a.id)) => Math.round(a.hp * (1 + 0.12 * lv));

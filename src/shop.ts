@@ -23,6 +23,7 @@ import {
   MAX_WEAPON_LEVEL, MASTERY_MAX, forgeWeapon, isAwakening, weaponDisplayName, weaponLevel, weaponMasteryText,
   weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
 } from './weapon-upgrades';
+import { MODS, MOD_IDS, buyMod, modCost, modRank, withNextRank } from './weapon-mods';
 import { PARTS, PART_IDS, awakenRecipe, hasRecipe, missingText, partCount, partLabel, recipeEntries, recipeText } from './forge-parts';
 import { cls, hasFixedArmor } from './classes';
 import {
@@ -272,7 +273,7 @@ function shopRows(): MenuRow[] {
     rows.push({ label: 'Forja', kanji: '鍛', head: true });
     for (const w of ownedBlades) {
       const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL, awaken = !maxed && isAwakening(lv);
-      const recipe = awaken ? awakenRecipe(lv) : null;
+      const recipe = awaken ? awakenRecipe(lv - MASTERY_MAX) : null;
       const lacking = recipe && !hasRecipe(recipe);
       const buy = maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Despertar máximo' }
         : offer(weaponUpgradeCost(w), awaken ? `Despertar a +${lv + 1}` : `Templar a +${lv + 1}`);
@@ -288,7 +289,7 @@ function shopRows(): MenuRow[] {
         stats: weaponStatBars(w, w, true),
         note: maxed ? undefined : recipe
           ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `Masa fundirá ${recipeText(recipe)}.`)
-          : lv === MASTERY_MAX - 1 ? 'Desde +10 Masa despierta el arma con piezas que sueltan ciertos enemigos.'
+          : lv === MASTERY_MAX - 1 ? `Desde +${MASTERY_MAX} Masa despierta el arma con piezas que sueltan ciertos enemigos.`
           : 'Al templar se reinicia la maestría del nivel actual.',
         parts: recipe ? recipeEntries(recipe).map(([id, n]) => partLabel(id, n)).join(', ') : undefined,
         ...buy,
@@ -302,6 +303,35 @@ function shopRows(): MenuRow[] {
           sfx.chime(true);
           if (awaken) sfx.taiko(1);
           menuStatus(awaken ? `«El acero despierta.» · ${weaponDisplayName(w)}` : `«Acero más puro.» · ${weaponDisplayName(w)}`);
+        }
+      });
+    }
+  }
+  {
+    // refinements for the blade in hand: dear, rank by rank (weapon-mods.ts)
+    const w = eqW;
+    rows.push({ label: 'Refinamientos', kanji: '研', head: true });
+    for (const id of MOD_IDS) {
+      const m = MODS[id], rank = modRank(w.id, id), maxed = rank >= m.max;
+      const now = weaponStatBars(w, w, true);
+      const stats = maxed ? now : withNextRank(w, id, () => weaponStatBars(w, w, true)).map((b, i) =>
+        b.text !== now[i].text ? { ...b, delta: 1, deltaText: `antes ${now[i].text}` } : b);
+      rows.push({
+        label: `${m.name} · ${weaponDisplayName(w)}`, kanji: m.kanji, image: itemImage('armas', w.id), accent: hex(w.glow),
+        sub: `${m.stat} · rango ${rank} de ${m.max}${rank ? ` (${m.bonus(rank)})` : ''}`,
+        desc: `${m.desc} ${maxed ? 'Ya no se puede refinar más.' : `Rango ${rank + 1}: ${m.bonus(rank + 1)} en total.`}`,
+        chips: [`${m.stat}`, `Rango ${rank}/${m.max}`, 'Solo esta arma'],
+        note: 'Se aplica al arma equipada. Equipa otra en Armas para refinarla.',
+        stats,
+        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Refinamiento máximo' }
+          : offer(modCost(w, id), `Refinar a rango ${rank + 1}`),
+        preview() { applyWeapon(w); dressUp(); },
+        act() {
+          if (buyMod(w, id) !== 'ok') return menuStatus('No se pudo refinar esta arma.');
+          sparkBurst(anvil, 26, 5);
+          sfx.anvil(0, 1);
+          sfx.chime(true);
+          menuStatus(`«${m.stat}: ${m.bonus(rank + 1)}.» · ${weaponDisplayName(w)}`);
         }
       });
     }

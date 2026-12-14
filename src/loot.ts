@@ -359,7 +359,7 @@ function addPartPickup(id: PartId, n: number, x: number, z: number) {
   m.position.set(x, y + 0.7, z); scene.add(m);
   const P = PARTS[id], col = '#' + P.color.toString(16).padStart(6, '0');
   const tag = document.createElement('div'); tag.className = 'tag part';
-  tag.innerHTML = `<b style="color:${col}">${P.kanji} PIEZA</b> <span class="y">${n > 1 ? `${n} ${P.plural}` : P.name}</span><i>material de forja · Masa despierta armas +10</i>`;
+  tag.innerHTML = `<b style="color:${col}">${P.kanji} PIEZA</b> <span class="y">${n > 1 ? `${n} ${P.plural}` : P.name}</span><i>material de forja · Masa despierta armas +15</i>`;
   tagLayer.appendChild(tag);
   burst(new THREE.Vector3(x, y + 0.9, z), P.color, 26, 3.5, 0.1);
   pickups.push({ m, kind: 'part', part: id, value: n, color: P.color, life: 90, vy: 4.5, y, tag });
