@@ -394,6 +394,10 @@ function particleGlyphAtlas(glyphs: string) {
 }
 
 export const vaporTex = particleGlyphAtlas(VAPOR_GLYPHS);
+/** licks and sparks shed by a burning plume (Shiden's flame topknot), from tongue to the faintest ash */
+const FLAME_GLYPHS = "^*'\"`~;.";
+export const FLAME_GLYPH_COUNT = FLAME_GLYPHS.length;
+export const flameGlyphTex = particleGlyphAtlas(FLAME_GLYPHS);
 export const jinAuraGlyphTex = particleGlyphAtlas(JIN_AURA_GLYPHS);
 export const JIN_AURA_GLYPH_COUNT = JIN_AURA_GLYPHS.length;
 /** Hachiman's halo of letters, from the faintest dust to the densest mark (glyph-halo.ts) */
@@ -569,7 +573,7 @@ export const fissureTex = makeCanvasTex(256, 128, (ctx, w, h) => {
 /** Shared shader time uniform (updated every frame by updateVfxArt) */
 export const vfxTime = { value: 0 };
 
-const NOISE_GLSL = /* glsl */`
+export const NOISE_GLSL = /* glsl */`
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -1227,7 +1231,8 @@ interface VfxProp {
 }
 const vfxProps: VfxProp[] = [];
 
-function addVfxProp(obj: THREE.Object3D, mats: THREE.Material[], life: number, tick: VfxProp['tick'], geos?: THREE.BufferGeometry[]) {
+/** a short-lived effect: ticked every frame (special.ts updateVfxArt), its materials and geometries freed at the end */
+export function addVfxProp(obj: THREE.Object3D, mats: THREE.Material[], life: number, tick: VfxProp['tick'], geos?: THREE.BufferGeometry[]) {
   scene.add(obj);
   const p: VfxProp = { obj, mats, geos, t: 0, life, tick };
   vfxProps.push(p);

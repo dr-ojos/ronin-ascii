@@ -56,10 +56,10 @@ export interface DungeonRect {
 
 const DUNGEON_BOSSES: BossPreset[] = [
   { kind: 'senorCripta', escort: ['espectro', 'duelista'], portalColors: PORTAL_PALETTES.senorCripta, colorHex: '#c996ff', lightColor: 0xa45eff },
-  { kind: 'enma', escort: ['piromante', 'guadanero'], portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff655c', lightColor: 0xff493b },
   { kind: 'yukiOnna', escort: ['espectro', 'sombra'], portalColors: PORTAL_PALETTES.yukiOnna, colorHex: '#f4f0e5', lightColor: 0xf4f0e5 },
   { kind: 'kagutsuchi', escort: ['piromante', 'bruto'], portalColors: PORTAL_PALETTES.kagutsuchi, colorHex: '#ff9e4a', lightColor: 0xff8428 },
-  { kind: 'shuten', escort: ['coloso', 'tambor'], portalColors: PORTAL_PALETTES.shuten, hardPortal: true, colorHex: '#ff5864', lightColor: 0xf03044 },
+  // every red portal ends in Shiden's throne room (shiden-boss.ts)
+  { kind: 'shidenCarmesi', escort: ['sombra', 'duelista'], portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff5a1e', lightColor: 0xff4a1e },
   { kind: 'daimyoHueso', escort: ['espectro', 'escudero', 'arquero'], portalColors: PORTAL_PALETTES.daimyoHueso, colorHex: '#74ffc2', lightColor: 0x52ffb4 }
 ];
 
@@ -840,9 +840,10 @@ function pickFrom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function rollDungeonSubBosses(archetype: DungeonArchetype) {
+function rollDungeonSubBosses(archetype: DungeonArchetype, boss: BossPreset) {
   const rooms = archetype.roomSpecs.filter(sp => sp.lz < -40 && !sp.bossRoom && !sp.bossKind && !sp.eliteKind);
-  const kinds = HUNTERS.map(([kind]) => kind);
+  // under Shiden's throne his wandering self does not stand guard in a side room
+  const kinds = HUNTERS.map(([kind]) => kind).filter(kind => !(boss.kind === 'shidenCarmesi' && kind === 'shidenNeon'));
   const subBosses = new Map<string, EnemyKind>();
   // Draw without replacement so each encounter has its own room and opponent.
   while (subBosses.size < 2 && rooms.length && kinds.length) {
@@ -914,7 +915,7 @@ function populateDungeonRun() {
   const mx = (v: number) => (mirrorX ? -v : v);
   const threat = equipmentThreat();
   const combatScale = boss.hardPortal ? RED_PORTAL_COMBAT : undefined;
-  const subBosses = rollDungeonSubBosses(archetype);
+  const subBosses = rollDungeonSubBosses(archetype, boss);
 
   // Portal runs reward both roaming sub-bosses, one secret and the final boss.
   const secrets = inKuroCastle ? archetype.secretChests : [pickFrom(archetype.secretChests)];

@@ -76,7 +76,8 @@ export type EnemyKind = LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'e
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
   | 'kensei' | 'tengu' | 'raijin'
-  | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon';
+  | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon'
+  | 'shidenCarmesi' | 'shidenHielo' | 'shidenFuego';
 export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invocador' | 'errante' | 'espinoso';
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
 
@@ -139,6 +140,12 @@ interface EnemyBase {
   affixT?: number;
   /** the coloured glow that follows a boss or guardian */
   aura?: LightAnchor;
+  /** wind-up and recovery multiplier of its moves (below 1: it attacks and recovers faster) */
+  tempo?: number;
+  /** an ice reflection conjured by this boss (shiden-boss.ts) */
+  cloneOf?: Enemy;
+  /** shattered when its maker fell: it leaves without loot or camp bookkeeping */
+  shattered?: boolean;
   state: EnemyState;
   t: number;
   knock: THREE.Vector3;

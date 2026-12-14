@@ -15,7 +15,8 @@ type Move = {
 } & (
   | { shape: 'arc'; radius: number; angle: number; innerRadius?: number; pull?: number; parry?: boolean; heal?: number }
   | { shape: 'charge'; length: number; width: number; duration?: number }
-  | { shape: 'wave'; length: number; width: number }
+  /** `fan`: that many waves thrown at once, `spread` radians apart (the middle one follows the ground mark) */
+  | { shape: 'wave'; length: number; width: number; fan?: number; spread?: number }
   | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' }
   | { shape: 'volley'; arrows: number; angle: number }
 );
@@ -43,6 +44,11 @@ const MOVES = {
   hook:       { shape: 'arc', range: 3.6, radius: 4.45, angle: 1.06, windup: 0.78, recovery: 0.9, power: 0.8, pull: 1.55, color: 0xc6e4a7 },
   staffStrike: { shape: 'arc', range: 2.8, radius: 3.5, angle: 0.9, windup: 0.62, recovery: 0.8, power: 1, color: 0xffaf50 },
   fire:       { shape: 'zones', range: 12, radius: 2.35, layout: 'single', effect: 'fire', windup: 0.98, recovery: 1.38, power: 0.78, color: 0xff7530 },
+  // the wandering Shiden's flourishes: a lightning-fast step through you, and three crescents fanned out
+  flashStep:  { shape: 'charge', range: 10, length: 11.5, width: 1.3, duration: 0.26, windup: 0.62, recovery: 0.72, power: 1.15, color: 0x57e8ff },
+  neonFan:    { shape: 'wave', range: 11, length: 13, width: 1.15, fan: 3, spread: 0.34, windup: 0.92, recovery: 1.12, power: 0.95, color: 0x57e8ff },
+  // Shiden's answer to a cut: a short, fast draw straight back at you (shiden-boss.ts)
+  counterCut: { shape: 'arc', range: 3.8, radius: 4.3, angle: 1.2, windup: 0.42, recovery: 0.72, power: 1.0, color: 0xff6a2a },
   riposte:    { shape: 'arc', range: 3.0, radius: 3.75, angle: 0.58, windup: 0.88, recovery: 1.02, power: 1.10, parry: true, color: 0xe7c47a },
   rally:      { shape: 'arc', range: 8.5, radius: 7, angle: Math.PI, windup: 0.85, recovery: 1.45, power: 0, heal: 0.24, color: 0x8bdc7a },
   shadowCut:  { shape: 'arc', range: 3.35, radius: 4.0, angle: 1.45, windup: 0.57, recovery: 0.82, power: 1, color: 0xcaa2ff },
@@ -223,7 +229,7 @@ export function chargeBlocked(en: Enemy, x: number, z: number) {
 
 export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3, yaw: number): EnemyAttack {
   const origin = en.g.position.clone(), fx = Math.sin(yaw), fz = Math.cos(yaw);
-  const windup = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * foeWindup();
+  const windup = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindup();
   const zones: XZ[] = [];
   let outlines: XZ[][], length = 0;
   if (move.shape === 'charge' || move.shape === 'wave') {

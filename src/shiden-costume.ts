@@ -5,6 +5,11 @@ import { spray, type SprayOpts } from './particles';
 import { BLADE_PROFILE, mesh, openCyl } from './samurai';
 import type { TailoredPalette } from './jin-outfit';
 import { weather } from './weathering';
+import { CLS, tagMat } from './materials';
+
+/** The red-portal boss wears its plume burning, its ice reflection frozen, the wanderer's fire
+ *  reflection is all embers (shiden-boss.ts). */
+export type ShidenVariant = 'neon' | 'flame' | 'ice' | 'ember';
 
 const TAU = Math.PI * 2;
 const { lerp, smoothstep } = THREE.MathUtils;
@@ -113,25 +118,84 @@ function fixedStrip(mat: THREE.Material, points: number[][], width: number, twis
   return new THREE.Mesh(geo, mat);
 }
 
+// The burning plume: the band keeps the plume's cut, but it is drawn as fire. White-gold at the knot,
+// orange along the body, and it tears into flickering licks that redden towards the forked tip.
+const FLAME_GLSL = /* glsl */`
+  float h = clamp(1.0 - vUv.y, 0.0, 1.0);
+  float across = abs(vUv.x - 0.5) * 2.0;
+  float ft = uFlameT;
+  float n = 0.5 + 0.26 * sin(vUv.x * 17.0 + h * 9.0 - ft * 9.0) + 0.24 * sin(vUv.x * 41.0 - h * 23.0 - ft * 15.0 + 1.7);
+  float n2 = 0.5 + 0.5 * sin(h * 31.0 - ft * 19.0 + vUv.x * 7.0);
+  float body = 1.0 - smoothstep(0.62 - 0.34 * h, 1.02 - 0.3 * h, across + (n - 0.5) * 0.7 * h);
+  float licks = smoothstep(0.12 + h * 0.62, 0.3 + h * 0.62, n * 0.7 + n2 * 0.3 + (1.0 - h) * 0.25);
+  float heat = body * mix(1.0, licks, smoothstep(0.22, 0.88, h));
+  if (heat < 0.34) discard;
+  float k = clamp(h * 0.92 + across * 0.42 + (1.0 - heat) * 0.55, 0.0, 1.0);
+  vec3 fire = mix(vec3(1.0, 0.94, 0.64), vec3(1.0, 0.5, 0.11), smoothstep(0.0, 0.45, k));
+  fire = mix(fire, vec3(0.88, 0.14, 0.04), smoothstep(0.45, 1.0, k));
+  diffuseColor.rgb = fire * (1.2 + 0.4 * n2);
+`;
+
+function flameMaterial(clock: { value: number }) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, toneMapped: false });
+  mat.defines = { USE_UV: '' };
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uFlameT = clock;
+    sh.fragmentShader = 'uniform float uFlameT;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + FLAME_GLSL);
+  };
+  mat.customProgramCacheKey = () => 'shiden-flame';
+  mat.userData.noGlyphs = true;
+  return tagMat(mat, CLS.light);
+}
+
+/** Sheds rising ASCII flame glyphs from random points of the burning bands, in world space. */
+function flameSparks(meshes: THREE.Mesh[]) {
+  const at = new THREE.Vector3(), drift = new THREE.Vector3(), scale = new THREE.Vector3();
+  const opts: SprayOpts = {
+    gravity: -2.7, life: 0.78, drag: 0.95, grow: -0.85, flutter: 0.34,
+    jitter: 0.025, drift, noFloor: true, color2: 0xff3412
+  };
+  let credit = 0;
+  return (dt: number, moving: number) => {
+    credit += dt * (62 + moving * 34);
+    while (credit >= 1) {
+      credit -= 1;
+      const mesh = meshes[Math.random() < 0.7 ? 0 : meshes.length - 1];
+      const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      // mostly from the upper half and the tips, where a real flame tears loose
+      const rows = TAIL_ROWS + 1, row = Math.min(rows - 1, Math.floor(rows * Math.sqrt(Math.random())));
+      at.fromBufferAttribute(pos, row * TAIL_COLS + Math.floor(Math.random() * TAIL_COLS)).applyMatrix4(mesh.matrixWorld);
+      const k = scale.setFromMatrixScale(mesh.matrixWorld).x;
+      drift.set(0, 0.45 * k, 0);
+      const hot = row < rows * 0.45;
+      spray('flame', at, hot ? 0xffe08a : 0xffa040, 1, 0.42 * k, (hot ? 0.055 : 0.07) * k, opts);
+    }
+  };
+}
 /** A cloth plume tied into the helmet's rear crest. It uses the player's world-space cloth solver. */
-function shidenKnot(color: number) {
+function shidenKnot(color: number, variant: ShidenVariant) {
   ribbon ??= fabricTexture(true);
-  const red = new THREE.MeshStandardMaterial({
+  const burning = variant === 'flame' || variant === 'ember', clock = { value: Math.random() * 10 };
+  const red = burning ? flameMaterial(clock) : new THREE.MeshStandardMaterial({
     color, ...ribbon, bumpScale: 0.009, roughness: 0.98, side: THREE.DoubleSide
   });
-  red.userData.illustrated = true;
+  red.userData.illustrated = !burning;
   const group = new THREE.Group();
   group.name = 'shiden-knot';
   group.position.set(0.002, 0.176, -0.084);
   group.add(fixedStrip(red, [[-0.029, -0.01, 0.017], [-0.019, 0.011, -0.009], [0.01, 0.014, -0.016],
     [0.035, -0.005, -0.009]], 0.047, -0.42));
 
-  const tailMaterial = red.clone();
-  tailMaterial.userData.glyphRest = true;
+  const tailMaterial = burning ? red : red.clone();
+  tailMaterial.userData.glyphRest = !burning;
+  // a flame rises and never hangs still: upward pull and a constant flicker through the band
+  const physics = burning
+    ? { gravity: -2.4, drape: 20, drapeMoving: 11, drag: 4.4, flutter: 3.6 }
+    : { gravity: 2.6, drape: 26, drapeMoving: 13, drag: 3.6 };
   const tail = (path: number[][], width: number, twist: number) => {
     const cloth = new HangingCloth({
       cols: TAIL_COLS, rows: TAIL_ROWS, closed: false, material: tailMaterial,
-      gravity: 2.6, drape: 26, drapeMoving: 13, drag: 3.6, rest: stripRest(path, width, twist, true)
+      ...physics, rest: stripRest(path, width, twist, true)
     });
     cloth.mesh.name = 'shiden-plume-tail';
     group.add(cloth.mesh);
@@ -141,12 +205,17 @@ function shidenKnot(color: number) {
     [0.108, 0.09, -0.264], [0.129, -0.056, -0.361], [0.13, -0.23, -0.407], [0.132, -0.416, -0.459]], 0.116, 0.41);
   const short = tail([[-0.008, 0.001, -0.015], [-0.021, 0.085, -0.057], [-0.043, 0.121, -0.14],
     [-0.044, 0.059, -0.218], [-0.052, -0.063, -0.294], [-0.054, -0.273, -0.364]], 0.067, -0.76);
+  const sparks = burning ? flameSparks([long.mesh, short.mesh]) : undefined;
   return {
     group,
     update(dt: number, speed: number, colliders: Capsule[], ground: number) {
       const moving = THREE.MathUtils.clamp(speed / 5, 0, 1);
       long.update(dt, moving, colliders, ground);
       short.update(dt, moving, colliders, ground);
+      if (sparks && dt > 0) {
+        clock.value = (clock.value + dt) % 600;
+        sparks(dt, moving);
+      }
     }
   };
 }
@@ -266,7 +335,7 @@ function visorInlay(group: THREE.Group, mat: THREE.Material, points: number[][],
 }
 
 /** Shiden's kabuto: shaped cheeks, inset cyan gaze, forked crest and a red cloth plume. */
-export function shidenHead(color: number, glow: number) {
+export function shidenHead(color: number, glow: number, variant: ShidenVariant = 'neon') {
   const group = new THREE.Group();
   group.name = 'shiden-helmet';
   const shell = forgedIron(0x3c3c46), face = forgedIron(0x45454e), edge = forgedIron(0x675e67, true);
@@ -324,9 +393,120 @@ export function shidenHead(color: number, glow: number) {
   throat.scale.z = 0.93;
   const socket = mesh(new THREE.CylinderGeometry(0.019, 0.027, 0.044, 16), shell, group, 0.002, 0.152, -0.080);
   socket.rotation.x = -0.60;
-  const plume = shidenKnot(color);
+  const plume = shidenKnot(color, variant);
   group.add(plume.group);
   return { group, update: plume.update };
+}
+
+let frost: THREE.CanvasTexture | undefined, frostBump: THREE.CanvasTexture | undefined;
+/** Clear ice with frosted facets and white fracture lines: the surface of Shiden's reflection. */
+function iceTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const x = canvas.getContext('2d')!;
+  const base = x.createLinearGradient(0, 0, 256, 256);
+  base.addColorStop(0, '#b5e2f6');
+  base.addColorStop(0.5, '#e3f7ff');
+  base.addColorStop(1, '#9ccfe9');
+  x.fillStyle = base;
+  x.fillRect(0, 0, 256, 256);
+  // angular facets, some frosted and some clear
+  for (let i = 0; i < 46; i++) {
+    const cx = (i * 97) % 256, cy = (i * 59 + 31) % 256, r = 18 + (i * 13) % 34;
+    x.fillStyle = i % 3 ? '#ffffff22' : '#3f86b322';
+    x.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const a = k / 5 * TAU + i;
+      x.lineTo(cx + Math.cos(a) * r * (0.6 + 0.4 * Math.sin(i + k * 3)), cy + Math.sin(a) * r);
+    }
+    x.closePath();
+    x.fill();
+  }
+  // branching fractures: a dark seam with a bright edge
+  for (let i = 0; i < 18; i++) {
+    let px = (i * 71) % 256, py = (i * 113) % 256, a = i * 2.3;
+    for (let k = 0; k < 7; k++) {
+      const nx = px + Math.cos(a) * (10 + (i * k) % 14), ny = py + Math.sin(a) * (10 + (i + k) % 12);
+      x.lineWidth = 1.6; x.strokeStyle = '#2d6f9a66';
+      x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke();
+      x.lineWidth = 0.8; x.strokeStyle = '#ffffffd0';
+      x.beginPath(); x.moveTo(px + 1, py - 1); x.lineTo(nx + 1, ny - 1); x.stroke();
+      px = nx; py = ny; a += Math.sin(i * 7 + k * 5) * 0.9;
+    }
+  }
+  for (let i = 0; i < 420; i++) {
+    x.fillStyle = i % 4 ? '#ffffff90' : '#d8f6ff';
+    x.fillRect((i * 37) % 256, (i * 151) % 256, 1 + i % 2, 1);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+/** One ice material for every surface of the reflection (cloth, plates, blade). */
+export function shidenIce(glyphRest = false) {
+  frost ??= iceTexture();
+  if (!frostBump) {
+    frostBump = frost.clone();
+    frostBump.colorSpace = THREE.NoColorSpace;
+  }
+  const bump = frostBump;
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xe6f8ff, map: frost, bumpMap: bump, bumpScale: 0.012, roughness: 0.12, metalness: 0.04,
+    emissive: 0x5cb8e8, emissiveIntensity: 0.5, emissiveMap: frost, side: THREE.DoubleSide
+  });
+  mat.userData.glyphIn3d = true;
+  mat.userData.glyphRest = glyphRest;
+  return mat;
+}
+
+let lava: THREE.CanvasTexture | undefined;
+/** Charred iron split by glowing seams: the surface of the fire reflection. Bright where it burns. */
+function emberTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const x = canvas.getContext('2d')!;
+  x.fillStyle = '#4a1a0c';
+  x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 60; i++) {
+    x.fillStyle = i % 2 ? '#7a2a10' : '#2a0c06';
+    x.fillRect((i * 83) % 256, (i * 47) % 256, 14 + i % 22, 8 + i % 15);
+  }
+  // seams of fire: a wide red glow under a thin white-gold core
+  for (let i = 0; i < 34; i++) {
+    let px = (i * 67) % 256, py = (i * 109) % 256, a = i * 1.9;
+    const path: [number, number][] = [[px, py]];
+    for (let k = 0; k < 8; k++) {
+      px += Math.cos(a) * (9 + (i * k) % 13); py += Math.sin(a) * (9 + (i + k) % 11);
+      a += Math.sin(i * 5 + k * 3) * 0.8;
+      path.push([px, py]);
+    }
+    for (const [w, c] of [[10, '#ff3a1258'], [4.2, '#ff7a20d8'], [1.6, '#ffe7a0']] as const) {
+      x.lineWidth = w; x.strokeStyle = c;
+      x.beginPath();
+      path.forEach(([u, v], k) => k ? x.lineTo(u, v) : x.moveTo(u, v));
+      x.stroke();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+/** One ember material for every surface of the fire reflection (cloth, plates, blade). */
+export function shidenEmber(glyphRest = false) {
+  lava ??= emberTexture();
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffc0a0, map: lava, roughness: 0.62, metalness: 0.2,
+    emissive: 0xff7a2a, emissiveIntensity: 0.75, emissiveMap: lava, side: THREE.DoubleSide
+  });
+  mat.userData.glyphIn3d = true;
+  mat.userData.glyphRest = glyphRest;
+  return mat;
 }
 
 /** Separate plates for the torso and limbs. Each follows an existing bone of the player's rig. */
@@ -504,11 +684,16 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
 }
 
 /** ASCII vapor rises from the shoulder and waist plates and drifts in world space. */
-export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, waist: THREE.Object3D) {
+const VAPOR_TONES: Record<ShidenVariant, [number, number]> = {
+  neon: [0x8ffbff, 0x00cde8], flame: [0xffb878, 0xff4a1e], ice: [0xf0fcff, 0x8fe6ff], ember: [0xffc07a, 0xff5a1e]
+};
+
+export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, waist: THREE.Object3D, variant: ShidenVariant = 'neon') {
   const origin = new THREE.Vector3(), outward = new THREE.Vector3(), drift = new THREE.Vector3();
+  const [tone, tone2] = VAPOR_TONES[variant];
   const opts: SprayOpts = {
     gravity: -0.52, life: 1.46, drag: 0.984, grow: 0.20, flutter: 0.21,
-    jitter: 0.12, drift, noFloor: true, color2: 0x00cde8
+    jitter: 0.12, drift, noFloor: true, color2: tone2
   };
   let credit = 20, nextPort = 0;
 
@@ -531,7 +716,7 @@ export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, wai
       origin.y += (low ? 0.09 : 0.13) * size;
       origin.z -= cos * 0.18 * size;
       drift.set(-sin * rear, (low ? 0.27 : 0.56) * size, -cos * rear).addScaledVector(outward, 0.21 * size);
-      spray('vapor', origin, 0x8ffbff, 1, 0.31 * size, (low ? 0.051 : 0.066) * size, opts);
+      spray('vapor', origin, tone, 1, 0.31 * size, (low ? 0.051 : 0.066) * size, opts);
     }
   };
 }

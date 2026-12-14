@@ -32,6 +32,10 @@ type KindDef = {
   moves?: readonly EnemyMove[];
   /** built with the player's own body, cloth and attack animations (hunter-model.ts) instead of an oni */
   human?: HumanLook;
+  /** wind-up and recovery multiplier of its moves (below 1: faster attacks and quicker counters) */
+  tempo?: number;
+  /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
+  clone?: boolean;
 } & (
   | { creature: LairKind; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
@@ -261,13 +265,39 @@ export const KINDS: Record<EnemyKind, KindDef> = {
             moves: ['crush', 'slam', 'quake', 'crush'],
             elite: { aura: 0xffa030, enraged: ['shockwave', 'quake', 'crush', 'cataclysm'] },
             human: { form: 'cleaver', len: 1.3, width: 1.05, cloth: 0x3a2414, trim: 0x9a6430, armor: 0x2a2a2e, hakama: 0x1e140c, skin: 0xa0402a, mask: 0x8a2a1a, steel: 0x383336 } },
-  // the neon blade: black woven armour, a crimson head tie and an electric blade; the fastest
-  // and deadliest of them, lightning dashes and crescent waves, at half health eclipse cuts and storms
-  shidenNeon: { name: 'Shiden, el Filo de Neón', scale: 1.3, hp: 38, speed: [5.1, 5.5], dmg: 28, reach: 3.3, windup: 0.46, heavy: true, points: 1300, glyph: 'N',
-                look: { tint: 0x030305, mask: 0x060608, eye: 0x57cecf, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608,
-                moves: ['bladeRush', 'shadowCut', 'crescent', 'blade'],
-                elite: { aura: 0x00f5ff, enraged: ['eclipseSlash', 'bladeRush', 'storm', 'whirlwind', 'crescent'] },
-                human: { form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329, hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b, shiden: { ribbon: 0xc82d39 } } }
+  // the neon blade: black woven armour, a crimson head tie and an electric blade. The fastest and
+  // deadliest of the wanderers: lightning steps through you, fans of crescents, counters when struck,
+  // and fire and ice reflections of himself (shiden-boss.ts); at half health eclipse cuts and storms
+  shidenNeon: { name: 'Shiden, el Filo de Neón', scale: 1.32, hp: 46, speed: [5.9, 6.3], dmg: 30, reach: 3.4, windup: 0.4, heavy: true, points: 1700, glyph: 'N',
+                look: { tint: 0x030305, mask: 0x060608, eye: 0x57cecf, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608, tempo: 0.84,
+                moves: ['flashStep', 'shadowCut', 'neonFan', 'riposte', 'bladeRush', 'crescent'],
+                elite: { aura: 0x00f5ff, enraged: ['eclipseSlash', 'flashStep', 'neonFan', 'storm', 'flashStep', 'whirlwind', 'riposte'] },
+                human: { form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329, hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b, shiden: { ribbon: 0xc82d39 } } },
+  // the final boss of the red portals: the same blade, burning. More life and more weight in every cut,
+  // quicker wind-ups and recoveries, counters when struck and conjures ice reflections of itself
+  // (shiden-boss.ts). Three phases: at 66 % and 33 % it grows faster and calls more reflections.
+  shidenCarmesi: { name: 'Shiden, el Filo Carmesí', scale: 1.38, hp: 54, speed: [5.7, 6.1], dmg: 31, reach: 3.4, windup: 0.36, heavy: true, points: 2600, glyph: 'S',
+                   look: { tint: 0x030305, mask: 0x060608, eye: 0xff8a3a, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608, tempo: 0.8,
+                   moves: ['bladeRush', 'shadowCut', 'riposte', 'crescent', 'blade'],
+                   boss: { aura: 0xff5a1e,
+                           enraged: ['eclipseSlash', 'bladeRush', 'shadowCut', 'riposte', 'storm', 'crescent'],
+                           phase3: ['bladeRush', 'eclipseSlash', 'shadowCut', 'fire', 'bladeRush', 'whirlwind', 'riposte', 'storm'] },
+                   human: { form: 'katana', len: 1.42, cloth: 0x3d3843, trim: 0x8a4a3e, armor: 0x231f26, hakama: 0x2f2a34, skin: 0x896563, mask: 0x29262c, steel: 0x3d3a40,
+                            shiden: { ribbon: 0xff5a1e, flame: true } } },
+  // Shiden's ice reflection: fights beside him and bursts into frost when cut down. Its life and damage
+  // are set when conjured to 60 % of Shiden's (shiden-boss.ts); the table values only stand in until then
+  shidenHielo: { name: 'Reflejo de hielo', scale: 1.32, hp: 9, speed: [5.3, 5.7], dmg: 20, reach: 3.3, windup: 0.44, heavy: false, points: 150, glyph: 'n',
+                 look: { tint: 0xbfe8ff, mask: 0xdff6ff, eye: 0x8fe6ff, weapon: 'sword' }, robe: 0xbfe8ff, maskC: 0xdff6ff, tempo: 0.9, clone: true,
+                 moves: ['shadowCut', 'bladeRush', 'blade'],
+                 human: { form: 'katana', len: 1.37, cloth: 0x9fc8de, trim: 0xe6f8ff, armor: 0x7fb4d0, hakama: 0x8fbad2, skin: 0xbfe2f2, mask: 0xd8f2ff, steel: 0xcff4ff,
+                          shiden: { ribbon: 0xd8f6ff, ice: true } } },
+  // the wandering Shiden's fire reflection: charred iron veined with embers, a burning plume; it cuts
+  // and sets the ground alight. Same 60 % of its maker as the ice one (shiden-boss.ts)
+  shidenFuego: { name: 'Reflejo de fuego', scale: 1.32, hp: 9, speed: [5.3, 5.7], dmg: 20, reach: 3.3, windup: 0.44, heavy: false, points: 150, glyph: 'n',
+                 look: { tint: 0x2a0c06, mask: 0x3a1208, eye: 0xff8a3a, weapon: 'sword' }, robe: 0x2a0c06, maskC: 0x3a1208, tempo: 0.9, clone: true,
+                 moves: ['bladeRush', 'blade', 'fire', 'shadowCut'],
+                 human: { form: 'katana', len: 1.37, cloth: 0x3a1a12, trim: 0xff8a3a, armor: 0x2a1410, hakama: 0x2e1610, skin: 0x7a3a22, mask: 0x3a1208, steel: 0x5a2a1a,
+                          shiden: { ribbon: 0xff6a20, ember: true } } }
 };
 export const ELITES: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
 /** the sub-bosses that roam the wilds and come for you on their own, and how far out (tier) they start to appear */
@@ -313,7 +343,7 @@ function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);
   return {
     kind, hp, maxHp: hp, dmg, reach: k.reach, windup: k.windup * WINDUP_MULT * bw * (tg ? TEMPLE_WINDUP : 1) * foeWindup(), swings: 0, strikeT: 0, cd: 0,
-    big: k.heavy || !!k.elite || !!k.boss, enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeed(), camp, wander: { x, z }
+    big: k.heavy || !!k.elite || !!k.boss, tempo: k.tempo ?? 1, enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeed(), camp, wander: { x, z }
   };
 }
 onLevelUp(({ from, to }) => {
@@ -342,7 +372,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
   if (def.creature) return spawnAnimated(createLairFoe(def.creature), camp, kind, x, z);
   if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
-  if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? 0xff3020), camp, kind, x, z);
+  if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020)), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);
   const g = new THREE.Group();
   const robeMat = M(def.robe, { roughness: 0.8, emissive: 0x000000 });

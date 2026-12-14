@@ -15,6 +15,7 @@ import { player, state } from './state';
 import { foeRecovery, level } from './progression';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
+import { shidenStruck, updateShidenBoss } from './shiden-boss';
 import type { Affix, Enemy, EnemyKind } from './types';
 
 const DAZE = { boss: 3.2, elite: 2.0 };   // seconds stunned when the bar fills
@@ -93,6 +94,7 @@ export function addStagger(en: Enemy, amount: number) {
 export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
   if (!strong(en)) return;
   addStagger(en, dealt * (heavy ? 2 : 1));
+  shidenStruck(en);
   if (affixesOf(en).includes('espinoso') && (en.dazedT ?? 0) <= 0 && state.time > (reflectT.get(en) ?? 0)) {
     reflectT.set(en, state.time + 1.0);
     burst(player.pos.clone().setY(player.pos.y + 1.2), 0x9cff5a, 20, 4, 0.12);
@@ -124,6 +126,7 @@ export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
 
 /** what the stunned ones and the affixes do, every frame */
 export function updateBossMechanics(dt: number) {
+  updateShidenBoss();
   for (let i = frost.length - 1; i >= 0; i--) {
     const f = frost[i];
     if ((f.t -= dt) > 0) continue;

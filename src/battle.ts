@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { enemies, KINDS } from './enemies';
 import { resetBossMechanics, summon, updateBossMechanics } from './boss-mechanics';
+import { conjureReflections } from './shiden-boss';
 import { burst } from './fx';
 import { impactFlash, slowMo } from './cinematic';
 import { cameraPunch } from './hit-feel';
@@ -143,6 +144,8 @@ export function onKill(en: Enemy) {
 }
 /** a boss reached its second phase: it calls reinforcements around it */
 export function onEnrage(boss: Enemy) {
+  // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
+  if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
   summon(boss, REINFORCE[boss.kind] ?? ['oni', 'ashigaru'], boss.camp.templeGuard ? 4 : boss.camp.tier > 0.6 ? 3 : 2);
   sfx.waveStart(true);
 }

@@ -6,9 +6,9 @@ import { scene } from './renderer';
 import { CLS, VAPOR_GLYPH_ALPHA, markCombatFx, tagMat } from './materials';
 import { groundY } from './terrain';
 import { rnd } from './utils';
-import { emberTex, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
+import { emberTex, flameGlyphTex, FLAME_GLYPH_COUNT, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
 
-export type ParticleKind = 'glow' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'jinGlyph';
+export type ParticleKind = 'glow' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'flame' | 'jinGlyph';
 
 export interface SprayOpts {
   /** downward pull in m/s² (negative: the particles rise, like embers or smoke). Default 9 */
@@ -35,7 +35,7 @@ export interface SprayOpts {
   noFloor?: boolean;
 }
 
-const MAX: Record<ParticleKind, number> = { glow: 3600, ember: 3600, petal: 2400, smoke: 1400, vapor: 240, jinGlyph: 128 };
+const MAX: Record<ParticleKind, number> = { glow: 3600, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128 };
 
 // Each mote usually holds its glyph. A brief, unsynchronised glitch swaps the character
 // and nudges a scanline perpendicular to the particle's world-space drift.
@@ -74,9 +74,10 @@ class Pool {
   constructor(kind: ParticleKind, tex: THREE.Texture) {
     const n = this.max = MAX[kind];
     this.smoke = kind === 'smoke';
-    const crisp = kind === 'jinGlyph', vapor = kind === 'vapor' || crisp;
+    const crisp = kind === 'jinGlyph', vapor = kind === 'vapor' || kind === 'flame' || crisp;
     const vaporClock = this.vaporClock = vapor ? { value: 0 } : undefined;
-    const glyphFragment = vapor ? particleGlyph(crisp ? JIN_AURA_GLYPH_COUNT : VAPOR_GLYPH_COUNT, crisp) : '';
+    const glyphCount = crisp ? JIN_AURA_GLYPH_COUNT : kind === 'flame' ? FLAME_GLYPH_COUNT : VAPOR_GLYPH_COUNT;
+    const glyphFragment = vapor ? particleGlyph(glyphCount, crisp) : '';
     this.pos = new Float32Array(n * 3); this.col = new Float32Array(n * 4); this.size = new Float32Array(n); this.rot = new Float32Array(n);
     this.vel = new Float32Array(n * 3); this.base = new Float32Array(n * 4);
     this.life = new Float32Array(n); this.maxLife = new Float32Array(n); this.baseSize = new Float32Array(n);
@@ -195,6 +196,7 @@ let pools: Record<ParticleKind, Pool> | null = null;
 const getPools = () => pools ??= {
   glow: new Pool('glow', softGlowTex), ember: new Pool('ember', emberTex),
   petal: new Pool('petal', petalSpriteTex), smoke: new Pool('smoke', smokeTex), vapor: new Pool('vapor', vaporTex),
+  flame: new Pool('flame', flameGlyphTex),
   jinGlyph: new Pool('jinGlyph', jinAuraGlyphTex),
 };
 

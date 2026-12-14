@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Shiden, el Filo Carmesí · vista previa</title>
+<style>html,body{margin:0;background:#140d10;overflow:hidden}canvas{display:block}#lbl{position:fixed;top:8px;left:8px;color:#e8c9a8;font:12px monospace}#go{display:none}</style>
+</head><body><div id="lbl"></div><button id="go"></button>
+<script type="module">
+// Shiden, final boss of the red portals (burning topknot) beside his ice reflection.
+// ?st=cycle|idle|windup|strike  ?mv=<m/s> walks them in a circle  ?only=boss|ice  ?k=kinds
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { renderer, scene, camera } from '/src/renderer.ts';
+import { createHunterModel } from '/src/hunter-model.ts';
+import { KINDS } from '/src/enemies.ts';
+import { updateParticles } from '/src/particles.ts';
+import { updateVfxArt } from '/src/vfx-art.ts';
+import { shidenDash, shidenSlash, shidenWave, shidenWaveTrail } from '/src/shiden-fx.ts';
+
+const gltf = await new GLTFLoader().loadAsync('/models/Soldier.glb');
+const q = new URLSearchParams(location.search);
+scene.fog = null;
+scene.background = new THREE.Color(0x1e1418);
+scene.add(new THREE.HemisphereLight(0xe4e6ea, 0x5b3a36, 0.9));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(4, 8, 5); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x3a3236, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+
+// ?k=shidenNeon,shidenFuego,shidenHielo picks any Shiden forms to stand side by side
+const ids = q.get('k') ? q.get('k').split(',') : q.get('only') === 'boss' ? ['shidenCarmesi'] : q.get('only') === 'ice' ? ['shidenHielo'] : ['shidenCarmesi', 'shidenHielo'];
+const models = ids.map((id, i) => {
+  const def = KINDS[id];
+  const m = createHunterModel(gltf, def.human, { ...def.look, mask: def.maskC }, def.boss?.aura ?? def.elite?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020));
+  m.root.scale.setScalar(def.scale);
+  m.root.position.x = (i - (ids.length - 1) / 2) * 3.2;
+  m.root.rotation.y = +(q.get('ry') ?? -2.6);
+  m.ring.visible = false;
+  scene.add(m.root);
+  return m;
+});
+camera.position.set(+(q.get('cx') ?? 0), +(q.get('cy') ?? 2.6), +(q.get('cz') ?? 7.5));
+const ctl = new OrbitControls(camera, renderer.domElement); ctl.target.set(0, 1.6, 0); ctl.update();
+const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', fit); fit();
+
+const fixed = q.get('st') || 'cycle', mvSpeed = +(q.get('mv') ?? 0);
+// ?fx=neon|flame|ice: every 1.4 s the first model throws the next of Shiden's attack effects
+// (a cut, a heavy cut, a full turn, a fan of waves, a dash) in that colour; ?only one fx with ?fxk=0..4
+const fxEl = q.get('fx'), fxOnly = q.get('fxk');
+const waves = [];
+let fxT = 0.6, fxK = fxOnly ? +fxOnly : 0;
+function attackFx(dt) {
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i];
+    w.life -= dt;
+    w.m.position.addScaledVector(w.v, dt);
+    shidenWaveTrail(fxEl, w.m, w.v, dt);
+    if (w.life <= 0) { scene.remove(w.m); waves.splice(i, 1); }
+  }
+  if ((fxT -= dt) > 0) return;
+  fxT = 1.4;
+  const root = models[0].root, o = root.position.clone(), yaw = root.rotation.y, k = models[0].root.scale.x;
+  const kind = fxOnly ? +fxOnly : fxK++ % 5;
+  if (kind === 0) shidenSlash(fxEl, o, yaw, 4.4, 1.35, k, false);
+  if (kind === 1) shidenSlash(fxEl, o, yaw, 6.6, 1.78, k, true);
+  if (kind === 2) shidenSlash(fxEl, o, yaw, 5.1, Math.PI, k, true);
+  if (kind === 3) for (const turn of [-0.34, 0, 0.34]) {
+    const m = shidenWave(fxEl, 1.15), y = yaw + turn;
+    m.position.copy(o).setY(0.55); m.rotation.y = y; scene.add(m);
+    waves.push({ m, v: new THREE.Vector3(Math.sin(y), 0, Math.cos(y)).multiplyScalar(10.5), life: 1.2 });
+  }
+  if (kind === 4) shidenDash(fxEl, o, yaw, 9, 0.26, k);
+}
+const homes = models.map(m => m.root.position.clone());
+let t = 0, last = performance.now();
+function step(dt) {
+  t += dt;
+  const c = t % 2.4, state = mvSpeed ? 'idle' : fixed !== 'cycle' ? fixed : c < 1.2 ? 'idle' : c < 1.9 ? 'windup' : 'strike';
+  const progress = state === 'windup' ? (c - 1.2) / 0.7 : state === 'strike' ? Math.min(1, (c - 1.9) / 0.24) : 0.5;
+  models.forEach((m, i) => {
+    if (mvSpeed) {
+      const a = t * mvSpeed / 1.8 + i * 0.7;
+      m.root.position.set(homes[i].x + Math.sin(a) * 1.8, 0, homes[i].z + Math.cos(a) * 1.8 - 1.8);
+      m.root.rotation.y = a + Math.PI / 2;
+    }
+    m.update(dt, { moving: mvSpeed ? 1 : 0, speed: mvSpeed, state, progress, style: 'sweep', phase: 1, fighting: !mvSpeed });
+  });
+  if (fxEl) attackFx(dt);
+  updateVfxArt(dt);
+  updateParticles(dt);
+  document.getElementById('lbl').textContent = `${state} t=${t.toFixed(2)}`;
+}
+window.__prev = { models, camera, ctl, scene, step, freeze: false,
+  /** freeze, throw attack effect `k` (0..4) now and show it `after` seconds later */
+  fx(k, after) { window.__prev.freeze = true; fxK = k; fxT = 0; for (let s = 0; s < after; s += 1 / 60) step(1 / 60); renderer.render(scene, camera); return t; },
+  sim(until) { window.__prev.freeze = true; while (t < until) step(1 / 60); renderer.render(scene, camera); return t; } };
+renderer.setAnimationLoop(() => {
+  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!window.__prev.freeze) step(dt);
+  renderer.render(scene, camera);
+});
+</script></body></html>
