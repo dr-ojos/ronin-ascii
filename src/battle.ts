@@ -20,6 +20,7 @@ import { player, state } from './state';
 import { level } from './progression';
 import { angDiff, rnd } from './utils';
 import type { Enemy, EnemyKind } from './types';
+import type { MusicMode } from './audio';
 
 const RANGE = 40;              // how far an enemy still counts as part of the fight
 const COMBO_WINDOW = 4;        // seconds to land the next hit and keep the combo
@@ -196,16 +197,23 @@ export function battleLine() {
 
 // ------------------------------------------------------------ music
 const MUSIC_HOLD = 3;   // seconds the fight music lingers after the last foe, so short lulls do not cut it
-let musicHold = 0, bossFight = false;
-/** picks the music: boss theme if a boss joined the fight, combat theme for any other fight, the deep ambient theme while exploring */
+let musicHold = 0, fightTheme: MusicMode | null = null;
+/** the theme a foe's fight deserves: only the calamity events and the dungeons' final bosses get one;
+ *  any other fight keeps the exploration theme */
+function themeOf(e: Enemy): MusicMode | null {
+  if (e.camp.worldEvent) return 'boss';     // colossal calamity titan and its vanguard
+  if (e.camp.finalBoss) return 'combat';    // the throne room at the end of a dungeon
+  return null;
+}
+/** picks the music: a fight theme for the calamity events and the final dungeon bosses, the deep ambient theme otherwise */
 export function updateMusic(dt: number) {
-  if (!state.playing || state.dead) { musicHold = 0; bossFight = false; sfx.setMusic('explore'); return; }
+  if (!state.playing || state.dead) { musicHold = 0; fightTheme = null; sfx.setMusic('explore'); return; }
   if (state.menu) return;   // paused: keep whatever is playing
   if (battle.active) {
-    musicHold = MUSIC_HOLD;
-    if (!bossFight) bossFight = engagedNow().some(e => KINDS[e.kind].boss);   // once a boss is in, the fight keeps its theme
-    sfx.setMusic(bossFight ? 'boss' : 'combat');
-  } else if ((musicHold -= dt) <= 0) { bossFight = false; sfx.setMusic('explore'); }
+    // once such a fight starts it keeps its theme until it is over
+    if (!fightTheme) for (const e of engagedNow()) { fightTheme = themeOf(e); if (fightTheme) break; }
+    if (fightTheme) { musicHold = MUSIC_HOLD; sfx.setMusic(fightTheme); }
+  } else if ((musicHold -= dt) <= 0) { fightTheme = null; sfx.setMusic('explore'); }
 }
 
 export function resetBattle() {

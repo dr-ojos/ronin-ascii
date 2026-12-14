@@ -202,6 +202,8 @@ export interface Camp {
   worldEvent?: string;
   /** dungeon room id this encounter belongs to (dungeon.ts) */
   dungeonRoom?: string;
+  /** the throne room of a dungeon, where its final boss waits (dungeon.ts): only these and the calamity events get fight music */
+  finalBoss?: boolean;
 }
 /** a chest in the world (loot.ts) */
 export interface Chest {

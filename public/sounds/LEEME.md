@@ -48,9 +48,9 @@ en Safari antiguos. Para golpes cortos, recorta el silencio del principio: cualq
 ## Música
 
 La música no usa `manifest.json`: las pistas están en `music/` y se eligen en `MUSIC`, al principio de `src/audio.ts`
-(ahí se cambian el archivo y el volumen de cada una). Mientras exploras suena `explore.mp3`, un ambient cinematográfico lento y grave; al
-empezar un combate entra `combat.mp3`, si se une un jefe suena `boss.mp3` hasta el final de la pelea, y al acabar
-vuelve poco a poco la de explorar, por donde iba. Lo decide `updateMusic` en `src/battle.ts`. La tecla M silencia
+(ahí se cambian el archivo y el volumen de cada una). Mientras exploras suena `explore.mp3`, un ambient cinematográfico lento y grave,
+y sigue sonando en las peleas normales. Solo cambia en dos combates: contra el jefe final de una mazmorra entra
+`combat.mp3`, y en un evento de calamidad, `boss.mp3`. Al acabar vuelve poco a poco la de explorar, por donde iba. Lo decide `updateMusic` en `src/battle.ts`. La tecla M silencia
 también la música. Las pistas se reproducen en streaming, sin cargarlas enteras en memoria.
 
 ## Ajustes finos (opcional)

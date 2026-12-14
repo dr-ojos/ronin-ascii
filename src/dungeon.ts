@@ -952,7 +952,8 @@ function populateDungeonRun() {
       clearedAt: -1,
       name: sp.name,
       chest,
-      dungeonRoom: sp.id
+      dungeonRoom: sp.id,
+      finalBoss: !!sp.bossRoom
     };
     run.camps.push(camp);
   }

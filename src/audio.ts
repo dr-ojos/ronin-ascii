@@ -1,7 +1,8 @@
 // Cinematic combat audio with WebAudio:
 // master bus with compressor + long hall reverb, layered katana swings, steel rings, body impacts,
 // taiko drums, oni roars, temple bells for loot, arrows, rain that only plays while it is raining,
-// and music: a deep cinematic ambient bed while exploring, crossfading to a combat theme and to a boss theme (setMusic).
+// and music: a deep cinematic ambient bed while exploring, crossfading to a fight theme for the final dungeon bosses
+// and to a boss theme for the calamity events (setMusic; battle.ts decides which).
 //
 // Recorded samples: every sound first looks for files listed in sounds/manifest.json (see sounds/LEEME.md).
 // A sample plays through the same reverb / panning / compressor chain; if a slot has no files (or they
@@ -57,7 +58,7 @@ const SOUND_DIR = new URL(import.meta.env.BASE_URL + 'sounds/', location.href);
 const MUSIC = {
   explore: { file: 'music/explore.mp3', gain: 0.4 },    // Isolation: 24 min of deep, slow cinematic drone (desert-like)
   combat:  { file: 'music/combat.mp3',  gain: 0.8 },    // Dream Raid I: heavy drums, low brass, tense strings
-  boss:    { file: 'music/boss.mp3',    gain: 0.9 },    // Colossal Boss Battle: choir chants and huge drums
+  boss:    { file: 'music/boss.mp3',    gain: 0.9 },    // Epic Boss Battle (Juhani Junkala): huge orchestra and drums, loops seamlessly
 } as const;
 type MusicTrack = keyof typeof MUSIC;
 export type BeastCry = 'alert' | 'attack' | 'death';
