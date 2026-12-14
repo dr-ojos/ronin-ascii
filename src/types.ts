@@ -40,7 +40,7 @@ export interface AvatarInput {
   showWeapon?: boolean;
   look?: number;           // head turn towards the nearest oni (radians)
   /** combo 0..2 = K chain, 3 = L heavy attack */
-  attack: { combo: number; p: number; sweep?: boolean } | null;
+  attack: { combo: number; p: number; sweep?: boolean; plunge?: boolean } | null;
 }
 /** the player's samurai, procedural (samurai.ts) or mocap-rigged (rig.ts) */
 export interface Avatar {

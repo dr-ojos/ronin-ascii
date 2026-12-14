@@ -1,7 +1,7 @@
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
-import { key, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
+import { key, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 
@@ -564,7 +564,8 @@ export function createSamurai(): Avatar {
     const env = atk ? Math.sin(p * Math.PI) : 0;
 
     // the move's body choreography: spins, leaps and leaning into the blow
-    const move = sweepMove(s) ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
+    const override = plungeMove(s) ?? sweepMove(s);
+    const move = override ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
     const rise = move?.rise ? sampleScalar(move.rise, p) : 0;
@@ -629,7 +630,7 @@ export function createSamurai(): Avatar {
     headG.rotation.y = look; headG.rotation.x = 0.06 - spine.rotation.x * 0.4;
 
     // katana pose
-    if (atk?.sweep && move) sampleKeys(move.keys, p, tPos, tQ);
+    if (override) sampleKeys(override.keys, p, tPos, tQ);
     else if (jin) jinAnimation.sample(s, ph, m, m, false, tPos, tQ, 1, hipY - 0.865);
     else if (grip) sampleGrip(grip, s, sw, tPos, tQ);
     else if (atk) sampleKeys(ATTACKS[atk.combo].keys, p, tPos, tQ);
@@ -637,7 +638,7 @@ export function createSamurai(): Avatar {
     else if (s.dash) { tPos.copy(DASH.pos); tQ.copy(DASH.q); }
     else { tPos.lerpVectors(IDLE.pos, RUN.pos, m); tQ.slerpQuaternions(IDLE.q, RUN.q, m); tPos.y += Math.sin(t * 1.9) * 0.006 + Math.abs(Math.cos(ph)) * 0.02 * m; }
     // the katana is posed in body space but should follow the hips' height and the spine twist
-    if (!jin || atk?.sweep) {
+    if (!jin || override) {
       tPos.y += hipY - 0.865;
       katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? IDLE);
     }
@@ -648,10 +649,10 @@ export function createSamurai(): Avatar {
     } else katana.position.lerp(tPos, k);
     katana.quaternion.slerp(tQ, k);
     if (form === 'dual') {
-      if (jin && !atk?.sweep) jinAnimation.sample(s, ph, m, m, true, tPos, tQ, 1, hipY - 0.865);
+      if (jin && !override) jinAnimation.sample(s, ph, m, m, true, tPos, tQ, 1, hipY - 0.865);
       else {
-        const leftSweep = sweepMove(s, true);
-        if (leftSweep) sampleKeys(leftSweep.keys, p, tPos, tQ);
+        const leftOverride = plungeMove(s, true) ?? sweepMove(s, true);
+        if (leftOverride) sampleKeys(leftOverride.keys, p, tPos, tQ);
         else sampleGrip(offhandGrip, s, -sw, tPos, tQ);
         tPos.y += hipY - 0.865;
         katanaAnimation.blendWeapon(tPos, tQ, s, offhandGrip.idle, 1, true);

@@ -82,8 +82,9 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     land: idlePreview ? 0 : Math.min(1, player.landT / 0.16),
     look: !idlePreview && Math.abs(look) < 1.6 ? look : 0,
     attack: !idlePreview && player.attackT >= 0 ? {
-      combo: player.combo, sweep: player.attackKind === 'sweep',
-      p: attackPose(player.attackT / player.attackDur, moves[weaponForm][player.combo])
+      combo: player.combo, sweep: player.attackKind === 'sweep', plunge: player.attackKind === 'combined',
+      p: player.attackKind === 'combined' ? player.attackT / player.attackDur
+        : attackPose(player.attackT / player.attackDur, moves[weaponForm][player.combo])
     } : null
   });
   placeMoonShadow(sam.root.position);

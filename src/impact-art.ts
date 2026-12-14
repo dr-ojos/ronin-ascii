@@ -5,6 +5,7 @@ import { CLS, tagMat } from './materials';
 import { seeded } from './map';
 import { surfaceNoise } from './surfaces';
 import { surfaceY } from './structures';
+import type { MeleeElement } from './melee-elements';
 import { quality } from './quality';
 
 function fractureMap() {
@@ -40,7 +41,7 @@ function fractureMap() {
 }
 let cracks: THREE.Texture | undefined;
 
-export function impactScar(at: THREE.Vector3, radius: number, electric: boolean) {
+export function impactScar(at: THREE.Vector3, radius: number, electric: boolean, element?: MeleeElement) {
   const n = quality === 'baja' ? 4 : 10;
   const geo = new THREE.PlaneGeometry(radius*2, radius*2, n,n);
   geo.rotateX(-Math.PI/2);
@@ -53,7 +54,9 @@ export function impactScar(at: THREE.Vector3, radius: number, electric: boolean)
   const mat = tagMat(new THREE.ShaderMaterial({
     uniforms: {
       cracks: { value: cracks ??= fractureMap() }, tile: { value: surfaceNoise() },
-      progress: { value: 0 }, electric: { value: electric }
+      progress: { value: 0 }, electric: { value: electric },
+      elemental: { value: !!element }, hue: { value: new THREE.Color(element?.glow) },
+      edge: { value: new THREE.Color(element?.edge) }
     },
     vertexShader: /* glsl */`
       varying vec2 vUv;
@@ -66,7 +69,8 @@ export function impactScar(at: THREE.Vector3, radius: number, electric: boolean)
       varying vec2 vUv;
       uniform sampler2D cracks, tile;
       uniform float progress;
-      uniform bool electric;
+      uniform bool electric, elemental;
+      uniform vec3 hue, edge;
       void main() {
         float r = length(vUv-.5)*2.;
         float n = texture2D(tile,vUv*.83).g;
@@ -77,6 +81,13 @@ export function impactScar(at: THREE.Vector3, radius: number, electric: boolean)
         float heat = (1.-smoothstep(.09,.86,progress+r*.32))*(.62+.63*n);
         vec3 lava = mix(vec3(1.,.038,.002),vec3(4.,.71,.026),heat*vein);
         if (electric) lava = mix(lava,vec3(1.5,3.,7.),1.-smoothstep(.02,.32,progress));
+        if (elemental) {
+          float pulse = .5+.5*cos(22.*r-20.*progress+4.*n);
+          lava = mix(hue*2.2,edge*4.2,vein*vein*(.51+.49*pulse));
+          heat = (1.-smoothstep(.37,1.,progress))*(.78+.22*pulse);
+          reach = 1.-smoothstep(.0,.16,r-.15-progress*17.);
+          fade = (1.-smoothstep(.68,1.,progress))*(1.-smoothstep(.81,1.,r))*reach;
+        }
         vec3 color = vec3(.009,.004,.006) + lava*heat*(vein+.072*burn);
         gl_FragColor = vec4(color,fade*min(1.,.8*burn+vein*1.7));
       }

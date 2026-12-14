@@ -1,54 +1,47 @@
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { cutElement } from './melee-elements';
-import { frostCluster, frostMaterial } from './impact-art';
+import { cutElement, type MeleeElement } from './melee-elements';
+import { frostCluster, frostMaterial, impactScar } from './impact-art';
 import { addVfxProp, NOISE_GLSL, spawnMiniArc } from './vfx-art';
 import { spray } from './particles';
 import { addLight, removeLights } from './lights';
 import { state } from './state';
-import { quality } from './quality';
+import type { Enemy } from './types';
 
-// The same strip bends from a narrow thrust into a complete sweep. Its cross
-// section rises on the outer edge so a low camera still sees the moving crest.
-const strip = new THREE.PlaneGeometry(1, 1, 96, 4);
+// Both hands reuse the actual swept geometry from katana-fx. Age runs from
+// the current edge back along the stroke, and st.y runs from guard to tip.
 const styles = { fuego: 0, hielo: 1, rayo: 2, agua: 3, viento: 4 };
-function makeRibbon() {
-  const material = tagMat(new THREE.ShaderMaterial({
+export function bladeFilm() {
+  return tagMat(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending, forceSinglePass: true,
     uniforms: {
       gain: { value: 1 }, hue: { value: new THREE.Color() }, edge: { value: new THREE.Color() },
-      shape: { value: new THREE.Vector4() }, age: { value: 0 }, style: { value: 0 }
+      age: { value: 0 }, style: { value: 0 }
     },
     vertexShader: /* glsl */`
       varying vec2 st;
-      uniform vec4 shape;
-      uniform float age, style;
+      attribute vec2 aTrailUv;
+      attribute vec3 color;
+      varying float strength;
       void main(){
-        st = uv;
-        float a = (2.*uv.x-1.)*shape.x;
-        float flare = sin(3.14159*uv.x);
-        float offset = (uv.y-.66)*(.19+.32*flare);
-        float r = shape.y*(.8+offset+.25*(1.-exp(-4.*age)));
-        float h = sin(a)*shape.z + offset*.94;
-        if (style == 3.) h += .17*sin(5.*a-7.*age)*uv.y;
-        if (style == 4.) h += .28*cos(2.*a+4.*age)*(1.-uv.y);
-        vec3 p = vec3(sin(a)*r*shape.w, h, cos(a)*r);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
+        st = aTrailUv;
+        strength = color.r;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }`,
     fragmentShader: /* glsl */`
       varying vec2 st;
+      varying float strength;
       uniform vec3 hue, edge;
       uniform float gain;
       uniform float age, style;
-      uniform vec4 shape;
       ${NOISE_GLSL}
       float line(float d, float w){ return 1.-smoothstep(0.,max(fwidth(d),w),abs(d)); }
       void main(){
-        float x=st.x, y=st.y, s=x*(8.+shape.x*9.);
+        float x=st.x, y=st.y, s=x*12.;
         float n=vnoise(vec2(s-age*4.,y*4.+age*2.));
         float grain=vnoise(vec2(s*2.6-age*7.,y*8.));
-        float rim=.67, body=0., bright=0., core=0.;
+        float rim=.74, body=0., bright=0., core=0.;
         if(style==0.){
           // The hot lip tears into turbulent tongues on the inside of the cut.
           float f=.62*n+.38*grain;
@@ -60,7 +53,7 @@ function makeRibbon() {
         } else if(style==1.){
           float tooth=fract(s*1.23+.3*y);
           float shard=abs(2.*tooth-1.);
-          rim+=.26*shard*shard*(1.-age);
+          rim+=.21*shard*shard*(1.-x);
           float facet=step(.5,tooth)*.58+.24;
           body=facet*smoothstep(.09,.62,y+.22*shard)*step(y,rim);
           bright=line(y-rim,.052)+line(shard,.08)*body;
@@ -84,68 +77,38 @@ function makeRibbon() {
           bright=line(y-rim,.046)+line(y-.4+.12*bend,.034)+line(y-.2+.08*bend,.022);
           core=line(y-rim,.018)+line(y-.84-.10*bend,.018)*n;
         }
-        float front=smoothstep(-.08,.13,.54+age*2.7-x);
-        float fade=front*smoothstep(0.,.14,min(x,1.-x))*(1.-smoothstep(.16,1.,age+.24*(1.-x)));
+        float fade=strength*(1.-smoothstep(.04,1.,x))*smoothstep(.0,.22,y);
         vec3 col=hue*body + edge*bright + vec3(core);
         gl_FragColor=vec4(col,fade*gain);
       }`
   }), CLS.fx);
-  const mesh = markCombatFx(new THREE.Mesh(strip, material));
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 5;
-  return mesh;
 }
 
-const idle: ReturnType<typeof makeRibbon>[] = [];
-const origin = new THREE.Vector3(), tangent = new THREE.Vector3();
-export function elementalCut(pos: THREE.Vector3, heading: number, arc: number, reach: number, tilt: number, heavy: boolean, compact: boolean) {
-  const { id, glow, edge } = cutElement;
-  const mesh = idle.pop() ?? makeRibbon();
-  const u = mesh.material.uniforms;
-  const sign = tilt > 0 ? -1 : 1;
-  const radius = reach * (compact ? .78 : .94);
-  u.shape.value.set(arc, radius, tilt*sign, sign);
-  u.hue.value.setHex(glow);
-  u.edge.value.setHex(edge);
-  u.style.value = styles[id];
-  u.age.value = 0;
-  // The ASCII pass already blooms the luminous cells.
-  u.gain.value = state.viewMode === '3d' ? 1 : .44;
-  mesh.rotation.y = heading;
-  mesh.position.copy(pos);
-  mesh.position.y += 1.03;
-  const offset = arc >= Math.PI ? 0 : radius*.62;
-  const light = addLight({ x:pos.x+Math.sin(heading)*offset, y:pos.y+1.22, z:pos.z+Math.cos(heading)*offset,
-    color:glow, intensity:0, distance:radius*1.75, decay:1.5, owner:mesh });
-  addVfxProp(mesh, [], (heavy ? .42 : .32)*(compact ? .76 : 1), p => {
-    u.age.value = p.t / p.life;
-    light.intensity = (heavy ? 19 : 12)*(1-u.age.value)**2;
-  }).cleanup = () => {
-    removeLights(mesh);
-    if (idle.length < 4) idle.push(mesh);
-    else mesh.material.dispose();
-  };
+export function colorFilm(mat: THREE.ShaderMaterial, element: MeleeElement, time: number) {
+  const u = mat.uniforms;
+  u.style.value = styles[element.id];
+  u.hue.value.setHex(element.glow);
+  u.edge.value.setHex(element.edge);
+  u.age.value = time;
+  u.gain.value = state.viewMode === '3d' ? 1.33 : .44;
+}
 
-  const count = Math.ceil((4+arc*3.2)*(compact || quality==='baja' ? .64 : 1));
-  for (let i=0; i<count; ++i) {
-    const a = ((i+.5)/count*2-1)*arc*sign, yaw = heading+a;
-    const x = Math.sin(yaw), z = Math.cos(yaw);
-    origin.set(x*radius*.89, Math.sin(a)*tilt, z*radius*.89).add(mesh.position);
-    tangent.set(z*sign*2+x, .62, -x*sign*2+z);
-    if (id === 'fuego') {
-      spray('flame', origin, glow, 2, 1.4, .28, { gravity:-5, life:.39, drift:tangent, color2:edge });
-      spray('ember', origin, glow, 3, 3.9, .065, { gravity:-2, life:.65, flutter:2, color2:edge });
-    } else if (id === 'viento') {
-      spray('petal', origin, glow, 2, 2.1, .13, { gravity:2, life:.72, flutter:3, spin:9, drift:tangent.multiplyScalar(2), color2:edge });
-    } else if (id === 'agua') {
-      spray('glow', origin, glow, 4, 4.1, .139, { gravity:14, life:.58, lift:1.25, drift:tangent, color2:edge });
-    } else if (id === 'hielo') {
-      spray('vapor', origin, edge, 2, 1.2, .125, { gravity:1, life:.59, drift:tangent, color2:glow });
-      spray('streak', origin, glow, 2, 3.6, .042, { gravity:9, life:.47, color2:edge });
-    } else if (i%3===1) {
-      spawnMiniArc(origin, origin.clone().addScaledVector(tangent,.56), edge, glow,
-        { steps:7, spread:.19, radius:.018, life:.19, fork:heavy });
-    }
+const drift = new THREE.Vector3();
+export function bladeFlecks(at: THREE.Vector3, direction: THREE.Vector3, element: MeleeElement) {
+  const { id, glow, edge } = element;
+  drift.copy(direction).normalize().multiplyScalar(1.6);
+  if (id === 'fuego') {
+    spray('flame',at,glow,2,1.45,.23,{ gravity:-4, life:.32, drift, color2:edge });
+    spray('ember',at,glow,3,3.3,.059,{ gravity:2, life:.6, flutter:2, color2:edge });
+  } else if (id === 'hielo') {
+    spray('vapor',at,edge,1,1,.12,{ gravity:1, life:.43, drift, color2:glow });
+    spray('streak',at,glow,2,3.1,.037,{ gravity:9, life:.37, color2:edge });
+  } else if (id === 'agua') {
+    spray('glow',at,glow,4,3.1,.112,{ gravity:14, life:.55, lift:.65, drift, color2:edge });
+  } else if (id === 'viento') {
+    spray('petal',at,glow,2,1.72,.115,{ gravity:2, life:.59, flutter:2.5, spin:9, drift, color2:edge });
+  } else {
+    spray('streak',at,glow,3,4.3,.027,{ gravity:0, life:.19, drift, color2:edge });
   }
 }
 
@@ -172,4 +135,137 @@ export function elementalImpact(contact: THREE.Vector3, heavy: boolean) {
   } else {
     spray('vapor',contact,edge,12,4,.086,{ color2:glow, flutter:2.4, gravity:-2, life:.44 });
   }
+}
+
+// One mantle per living enemy. Subsequent hits refresh it in place, including
+// when a different element takes over during a combo.
+const shell = new THREE.CylinderGeometry(.46,.48,1.68,32,7,true);
+const marks = new WeakMap<Enemy, (element: MeleeElement, duration: number) => void>();
+export function markEnemy(en: Enemy, slam: boolean) {
+  const duration = slam ? 2.1 : 1.55;
+  const refresh = marks.get(en);
+  if (refresh) return refresh(cutElement,duration);
+  const u = {
+    hue:{ value:new THREE.Color() }, edge:{ value:new THREE.Color() },
+    time:{ value:0 }, strength:{ value:1 }, style:{ value:0 }
+  };
+  const mat = tagMat(new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true,
+    blending:THREE.AdditiveBlending, uniforms:u,
+    vertexShader: /* glsl */`
+      varying vec2 st;
+      uniform float time,style;
+      void main(){
+        st=uv;
+        vec3 pos=position;
+        float theta=uv.x*6.283185;
+        float ripple=sin(theta*5.+uv.y*4.-time*4.)+.5*cos(theta*7.-uv.y*7.+time*3.);
+        pos.xz *= .80+.24*sin(uv.y*3.14159);
+        if(style==0.){
+          pos.xz *= 1.+.19*ripple;
+          pos.y+=.088*ripple;
+        }
+        if(style==4.) pos.xz *= 1.14+.17*ripple;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec2 st;
+      uniform vec3 hue,edge;
+      uniform float time,strength,style;
+      ${NOISE_GLSL}
+      float stripe(float x,float w){ return 1.-smoothstep(.0,w,abs(x)); }
+      void main(){
+        float x=st.x*6.283185, y=st.y, t=time;
+        float a=0., hot=0.;
+        vec2 p=vec2(cos(x),sin(x));
+        float n=vnoise(p*5.+vec2(y*2.,y*3.-t*2.8));
+        if(style==0.){
+          vec2 flow=vec2(x*2.4+n*1.7,y*3.-t*3.6);
+          float flame=.46*n+.64*vnoise(flow)+.18*vnoise(flow*2.8)-.6*y;
+          a=smoothstep(.14,.46,flame)*1.26;
+          hot=stripe(flame-.43,.11)*.81;
+          a*=smoothstep(.02,.28,y);
+        } else if(style==1.){
+          vec2 crystal=vec2(st.x*15.+y*.8,y*3.);
+          float f=abs(fract(crystal.x)-.5)*2.+abs(fract(crystal.y)-.5);
+          a=(.26+.48*step(f,.74))*smoothstep(.36,.77,vnoise(p*4.+floor(crystal.y)));
+          hot=a*stripe(f-.71,.11);
+        } else if(style==2.){
+          float phase=floor(t*11.);
+          float bolt=.52+.54*(vnoise(p*5.+phase)-.5)+.23*(vnoise(p*19.-phase)-.5);
+          a=stripe(y-bolt,.16);
+          hot=stripe(y-bolt,.031)+stripe(y-.38-.28*(n-.5),.018);
+        } else if(style==3.){
+          float crest=.39+.13*sin(x*3.+t*5.)+.078*sin(x*7.-t*4.);
+          a=.58*stripe(y-crest,.22)+.48*stripe(y-crest-.15,.056);
+          hot=stripe(y-crest,.036);
+        } else {
+          float helix=fract(2.*y-st.x+t*1.6+.08*sin(2.*x+t*3.));
+          a=stripe(helix-.5,.22)*(.42+.39*cos(x+t*8.));
+          hot=stripe(helix-.49,.045)*.75;
+        }
+        float mask=smoothstep(.0,.24,y)*(1.-smoothstep(.67,1.,y));
+        gl_FragColor=vec4(hue*a+edge*hot,strength*mask);
+      }`
+  }), CLS.fx);
+  const mesh = markCombatFx(new THREE.Mesh(shell,mat));
+  mesh.name = 'elemental-residue';
+  const scale = Math.min(2.3,en.scale);
+  mesh.scale.setScalar(scale);
+  const point = new THREE.Vector3(), away = new THREE.Vector3();
+  let element = cutElement, pulse = 0;
+  const effect = addVfxProp(mesh,[mat],duration,(p,dt) => {
+    if (!en.g.parent || en.hp <= 0) { mesh.visible=false; p.t=p.life; return; }
+    mesh.position.copy(en.g.position);
+    mesh.position.y += (element.id === 'fuego' ? 1.12 : .96)*scale;
+    u.time.value += dt;
+    u.strength.value = (state.viewMode==='3d' ? .96 : .47)*(1-THREE.MathUtils.smoothstep(p.t/p.life,.64,1));
+    pulse -= dt;
+    if (pulse <= 0 && p.t/p.life < .78) {
+      pulse = .14;
+      const a = u.time.value*13 + en.seed;
+      away.set(Math.sin(a),.17,Math.cos(a));
+      point.copy(mesh.position).addScaledVector(away,.38*scale);
+      if (element.id==='rayo') {
+        spray('streak',point,element.glow,3,2.5,.025,{color2:element.edge,life:.17,gravity:1});
+      } else if (element.id==='agua') {
+        spray('glow',point,element.edge,3,1.2,.09,{gravity:12,life:.4,color2:element.glow});
+      } else bladeFlecks(point,away,element);
+    }
+  });
+  const apply = (e: MeleeElement, life: number) => {
+    element=e;
+    effect.t=0; effect.life=life;
+    u.hue.value.setHex(e.glow);
+    u.edge.value.setHex(e.edge);
+    u.style.value=styles[e.id];
+  };
+  marks.set(en,apply);
+  effect.cleanup = () => { marks.delete(en); };
+  apply(cutElement,duration);
+}
+
+export function plungeImpact(at: THREE.Vector3, heading: number, compact: boolean) {
+  const element = cutElement;
+  const radius = compact ? 3.25 : 4.35;
+  const scar = impactScar(at,radius,false,element);
+  const light = addLight({ x:at.x, y:at.y+1.2, z:at.z, color:element.glow, distance:radius*1.8,
+    decay:1.52, intensity:32, owner:scar });
+  addVfxProp(scar,[scar.material],2.75,p => {
+    scar.material.uniforms.progress.value = p.t/p.life;
+    light.intensity = 32*Math.exp(-5.4*p.t);
+  },[scar.geometry]).cleanup = () => removeLights(scar);
+  const point = at.clone(), dir = new THREE.Vector3();
+  for (let i=0; i<(compact ? 12 : 20); i++) {
+    const a=heading+i*2.4;
+    dir.set(Math.sin(a),.32+.28*Math.sin(i*3.7),Math.cos(a));
+    point.copy(at).addScaledVector(dir,.19+.34*(i%4));
+    point.y=at.y+.14;
+    bladeFlecks(point,dir,element);
+    spray('streak',point,element.glow,2,4.6,.036,{ gravity:14, life:.65, color2:element.edge, drift:dir.multiplyScalar(3.2) });
+    if (i<4 && element.id==='rayo') spawnMiniArc(point,point.clone().addScaledVector(dir,.61),element.edge,element.glow,
+      { steps:9, spread:.25, radius:.026, life:.24 });
+    if (i<5 && element.id==='hielo') elementalImpact(point.clone(),true);
+  }
+  spray('smoke',at,0x77695d,compact ? 5 : 10,2.1,.61,{gravity:-1,life:.75,grow:1.23,jitter:.55});
 }
