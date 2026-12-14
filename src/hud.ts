@@ -317,10 +317,11 @@ function updateTHud() {
     r.eventCard.style.setProperty('--ev', ev.colorHex);
     r.evKanji.textContent = ev.kanji;
     r.evTitle.textContent = `EVENTO · ${ev.name.toUpperCase()}`;
-    r.evBoss.textContent = ev.bossName;
+    r.evBoss.textContent = `${ev.bossName} · nv. ${ev.bossLevel}`;
     r.evPrize.hidden = !ev.prize;
     r.evPrize.textContent = ev.prize;
-    r.evWhere.textContent = ev.dist > 28 ? `${ev.compass} · ${ev.dist} m · sigue el pilar de luz` : '¡ EN COMBATE COLOSAL !';
+    r.evWhere.textContent = ev.fighting ? '¡ EN COMBATE COLOSAL !'
+      : `${ev.dist > 28 ? `${ev.compass} · ${ev.dist} m · ` : ''}se desvanece en ${ev.timeLeft} s si no lo enfrentas`;
   }
 
   const b = battleStatus();

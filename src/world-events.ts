@@ -3,9 +3,8 @@
 // with a glowing ritual seal, visible on the horizon and marked on the map. Approaching it
 // triggers a cinematic camera reveal, kanji title card, two-phase boss fight and rich rewards.
 import * as THREE from 'three';
-import { scene } from './renderer';
-import { CLS, tagMat } from './materials';
-import { addLight, removeLights, type LightAnchor } from './lights';
+import { type LightAnchor } from './lights';
+import { buildCalamityArena, type CalamityArena } from './calamity-arena';
 import { enemies, spawnEnemy, despawn } from './enemies';
 import { summon } from './boss-mechanics';
 import { camps } from './encounters';
@@ -22,6 +21,7 @@ import { dropLoot } from './loot';
 import { grant, rollUpgrade, UPGRADES } from './upgrades';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
+import { level } from './progression';
 import { rnd } from './utils';
 import type { Camp, Enemy, EnemyKind } from './types';
 
@@ -196,17 +196,13 @@ interface ActiveEvent {
   z: number;
   timeLeft: number;
   revealed: boolean;
-  fxGroup: THREE.Group;
-  beacon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  outerRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  innerRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  orbits: THREE.Group;
+  arena: CalamityArena;
   light: LightAnchor;
   pulseT: number;
 }
 
 const SAFE_R = 95;
-const EVENT_DURATION = 210;    // seconds before an unengaged event fades away
+const EVENT_DURATION = 90;     // seconds an event lingers without a fight before it fades away
 const REVEAL_DIST = 34;        // distance at which the cinematic boss reveal triggers
 
 let active: ActiveEvent | null = null;
@@ -220,79 +216,13 @@ function compassDir(dx: number, dz: number): string {
   return dirs[(Math.round(a / (Math.PI / 4)) + 8) % 8];
 }
 
-function buildArenaFx(x: number, z: number, color: number) {
-  const y = surfaceY(x, z);
-  const fxGroup = new THREE.Group();
-  fxGroup.position.set(x, y, z);
-
-  // Towering sky-beacon pillar visible across the open world
-  const beaconGeo = new THREE.CylinderGeometry(0.45, 2.6, 90, 16, 1, true);
-  const beaconMat = tagMat(new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity: 0.24, side: THREE.DoubleSide,
-    depthWrite: false, blending: THREE.AdditiveBlending, fog: false
-  }), CLS.fx);
-  const beacon = new THREE.Mesh(beaconGeo, beaconMat);
-  beacon.position.y = 45;
-  fxGroup.add(beacon);
-
-  // Core beam inside the beacon
-  const coreGeo = new THREE.CylinderGeometry(0.16, 0.75, 90, 12, 1, true);
-  const coreMat = tagMat(new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.28, side: THREE.DoubleSide,
-    depthWrite: false, blending: THREE.AdditiveBlending, fog: false
-  }), CLS.fx);
-  const core = new THREE.Mesh(coreGeo, coreMat);
-  core.position.y = 45;
-  fxGroup.add(core);
-
-  // Concentric ritual seal rings on the ground
-  const outerMat = tagMat(new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
-    depthWrite: false, blending: THREE.AdditiveBlending
-  }), CLS.fx);
-  const outerRing = new THREE.Mesh(new THREE.RingGeometry(8.8, 9.6, 48), outerMat);
-  outerRing.rotation.x = -Math.PI / 2;
-  outerRing.position.y = 0.14;
-  fxGroup.add(outerRing);
-
-  const innerMat = tagMat(new THREE.MeshBasicMaterial({
-    color: 0xfff2d6, transparent: true, opacity: 0.42, side: THREE.DoubleSide,
-    depthWrite: false, blending: THREE.AdditiveBlending
-  }), CLS.fx);
-  const innerRing = new THREE.Mesh(new THREE.RingGeometry(5.6, 6.0, 36), innerMat);
-  innerRing.rotation.x = -Math.PI / 2;
-  innerRing.position.y = 0.16;
-  fxGroup.add(innerRing);
-
-  // Floating orbiting runic crystals around the calamity site
-  const orbits = new THREE.Group();
-  const runeGeo = new THREE.OctahedronGeometry(0.42);
-  const runeMat = tagMat(new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false
-  }), CLS.fx);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const m = new THREE.Mesh(runeGeo, runeMat);
-    m.position.set(Math.cos(a) * 7.4, 2.8 + (i % 2) * 1.4, Math.sin(a) * 7.4);
-    m.scale.set(0.65, 1.5, 0.65);
-    orbits.add(m);
-  }
-  fxGroup.add(orbits);
-
-  scene.add(fxGroup);
-  const light = addLight({ x, y: y + 4.5, z, color, intensity: 6.5, distance: 26, decay: 1.3, flicker: 0.5, owner: fxGroup });
-  return { fxGroup, beacon, outerRing, innerRing, orbits, light };
+function buildArenaFx(x: number, z: number, def: WorldEventDef) {
+  const arena = buildCalamityArena(x, z, def.color, def.kanji);
+  return { arena, light: arena.light };
 }
 
 function disposeEventFx(ev: ActiveEvent) {
-  scene.remove(ev.fxGroup);
-  removeLights(ev.fxGroup);
-  ev.fxGroup.traverse(o => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    m.geometry.dispose();
-    (m.material as THREE.Material).dispose();
-  });
+  ev.arena.dispose();
 }
 
 function findEventSpot(allowNearShrine = false): [number, number] | null {
@@ -323,6 +253,25 @@ function prizeHint(kind: EnemyKind) {
   return `✦ ${w.name} · ${chance === 1 ? 'garantizada' : Math.round(chance * 100) + ' % · victorias ' + wins + '/' + GUARANTEED_WIN}`;
 }
 
+/** On top of the world's usual level scaling, a calamity titan grows markedly with the warrior who
+ *  hunts it: more life (and poise), harder blows and quicker strikes every level. */
+export function calamityPowerAt(lv: number) {
+  const n = Math.max(0, lv - 1);
+  return {
+    hp: 1 + 0.025 * n + 0.00015 * n * n,  // ×2.6 at level 50, ×5.0 at level 100
+    dmg: 1 + 0.01 * n,                    // ×1.5 at level 50, ×2.0 at level 100
+    windup: Math.max(0.85, 1 - 0.0015 * n),
+  };
+}
+
+function empowerCalamityBoss(boss: Enemy) {
+  const k = calamityPowerAt(level());
+  boss.maxHp = boss.hp = Math.round(boss.maxHp * k.hp);
+  boss.dmg = Math.round(boss.dmg * k.dmg);
+  boss.windup *= k.windup;
+  if (boss.staggerNeed) boss.staggerNeed *= k.hp;
+}
+
 /** Spawn a random (or specific) colossal boss world event near the player. */
 export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): boolean {
   if (active || state.dead) return false;
@@ -349,6 +298,7 @@ export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): b
   spawnEnemy(camp, def.boss, bossPos.x, bossPos.z);
   const boss = enemies[enemies.length - 1];
   boss.g.rotation.y = Math.atan2(player.pos.x - bossPos.x, player.pos.z - bossPos.z);
+  empowerCalamityBoss(boss);
 
   def.escort.forEach((kind, idx) => {
     const a = (idx / def.escort.length) * Math.PI * 2 + 0.5;
@@ -357,7 +307,7 @@ export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): b
     spawnEnemy(camp, kind, ep.x, ep.z);
   });
 
-  const fx = buildArenaFx(bossPos.x, bossPos.z, def.color);
+  const fx = buildArenaFx(bossPos.x, bossPos.z, def);
   active = {
     def, camp, x: bossPos.x, z: bossPos.z,
     timeLeft: EVENT_DURATION, revealed: false, pulseT: 0, ...fx
@@ -529,16 +479,9 @@ export function updateWorldEvents(dt: number) {
     return;
   }
 
-  // Animate the sky-beacon, ritual seal and orbiting runes
-  const t = state.time;
+  // Animate the sky pillar, ritual seal, curtains, talismans and motes
   const d = Math.hypot(player.pos.x - boss.g.position.x, player.pos.z - boss.g.position.z);
-  active.outerRing.rotation.z = t * 0.28;
-  active.innerRing.rotation.z = -t * 0.45;
-  active.orbits.rotation.y = t * 0.55;
-  active.orbits.position.y = Math.sin(t * 2.2) * 0.35;
-  // Fade the sky beacon gently once fighting up close so it never obscures combat
-  const nearFade = THREE.MathUtils.clamp((d - 10) / 18, 0.18, 1);
-  active.beacon.material.opacity = (0.18 + 0.08 * Math.sin(t * 3.1)) * nearFade;
+  active.arena.update(dt, d, active.revealed);
 
   // Ambient boss aura pulses
   active.pulseT -= dt;
@@ -553,9 +496,10 @@ export function updateWorldEvents(dt: number) {
     revealBossCinematic(active, boss);
   }
 
-  // Only count down expiration while the boss is not actively fighting you
+  // Left unfought for EVENT_DURATION seconds the calamity fades; fighting the titan keeps it here
   const fighting = boss.state !== 'idle' && boss.state !== 'return';
-  if (!fighting) {
+  if (fighting) active.timeLeft = EVENT_DURATION;
+  else {
     active.timeLeft -= dt;
     if (active.timeLeft <= 0) expireEvent();
   }
@@ -596,6 +540,7 @@ export function showcaseWorldEvent(id: WorldEventId) {
   spawnEnemy(camp, def.boss, bossPos.x, bossPos.z);
   const boss = enemies[enemies.length - 1];
   boss.g.rotation.y = Math.atan2(player.pos.x - bossPos.x, player.pos.z - bossPos.z);
+  empowerCalamityBoss(boss);
 
   def.escort.forEach((kind, idx) => {
     const a = (idx / def.escort.length) * Math.PI * 2 + 0.6;
@@ -604,7 +549,7 @@ export function showcaseWorldEvent(id: WorldEventId) {
     spawnEnemy(camp, kind, ep.x, ep.z);
   });
 
-  const fx = buildArenaFx(bossPos.x, bossPos.z, def.color);
+  const fx = buildArenaFx(bossPos.x, bossPos.z, def);
   active = {
     def, camp, x: bossPos.x, z: bossPos.z,
     timeLeft: EVENT_DURATION, revealed: false, pulseT: 0, ...fx
@@ -638,7 +583,9 @@ export function activeWorldEvent() {
     revealed: active.revealed,
     timeLeft: Math.ceil(active.timeLeft),
     bossHpFrac: boss ? Math.max(0, boss.hp / boss.maxHp) : 0,
-    enraged: boss ? boss.enraged : false
+    enraged: boss ? boss.enraged : false,
+    fighting: !!boss && boss.state !== 'idle' && boss.state !== 'return',
+    bossLevel: level()
   };
 }
 
