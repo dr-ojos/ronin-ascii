@@ -27,7 +27,8 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Beber poción de curación', 'X'],
     ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
     ['Invocar o llamar a tu(s) compañero(s) (2 en nv. 50)', 'R'],
-    ['Cambiar de compañero', '⇧R']
+    ['Cambiar de compañero', '⇧R'],
+    ['Alzar la sombra de un jefe derrotado (excepto calamidades)', 'C']
   ]],
   ['MUNDO', [
     ['Hablar · abrir cofres', 'E'],
@@ -44,7 +45,6 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Modo foto', 'F'],
     ['Cambiar vista (3D / Híbrido / ASCII)', 'T'],
     ['Letras del guerrero', 'G'],
-    ['Paleta de colores', 'C'],
     ['Densidad de letras', '+ / −'],
     ['Sonido', 'M']
   ]]

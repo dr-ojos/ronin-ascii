@@ -14,7 +14,7 @@ import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { EnemyAttack } from './enemy-moves';
-import { shidenDash, shidenSlash, SHIDEN_PALETTES, type ShidenElement } from './shiden-fx';
+import { fallingBlades, shidenDash, shidenSlash, SHIDEN_PALETTES, type ShidenElement } from './shiden-fx';
 import type { Enemy, EnemyKind } from './types';
 
 type Element = 'ice' | 'fire';
@@ -147,12 +147,27 @@ export function shatterReflection(reflection: Enemy, at: THREE.Vector3) {
   sfx.crystalShatter(pan);
 }
 
+export function shidenWindup(en: Enemy, attack: EnemyAttack) {
+  const element = ART[en.kind];
+  if (!element) return;
+  const palette = SHIDEN_PALETTES[element], u = attack.warning.material.uniforms;
+  u.uFill.value.setHex(palette.mid);
+  u.uEdge.value.setHex(palette.mid).lerp(new THREE.Color(palette.core), .54);
+  fallingBlades(attack, element);
+  if (attack.move.title) showMsg('SHIDEN · ' + attack.move.title.toUpperCase(), attack.windup + .25);
+}
+
 /** Shiden's move lands (enemy-ai.ts executeMove): a burst of light on the big cuts and at the start of a dash. */
 export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
   const element = ART[en.kind];
   if (!element) return;
   const tint = SHIDEN_PALETTES[element].mid;
   const { move, origin, yaw } = attack;
+  // Leave a real opening after the last beat, even in the final phase.
+  if ((attack.followUp || move.title) && !move.next) {
+    const travel = move.shape === 'charge' ? move.duration ?? 0 : 0;
+    nextCounter.set(en, Math.max(nextCounter.get(en) ?? 0, state.time + travel + .54));
+  }
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   if (move.shape === 'charge') {
     shidenDash(element, origin, yaw, attack.length, move.duration ?? 0.36, en.scale);
@@ -164,7 +179,7 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
     const heavy = move.angle >= Math.PI * 0.9 || move.power >= 1.3;
     shidenSlash(element, origin, yaw, move.radius, move.angle, en.scale, heavy);
     if (heavy) {
-      impactRing(origin.clone(), tint, move.radius * 0.8);
+      if (move.angle < Math.PI) impactRing(origin.clone(), tint, move.radius * 0.8);
       state.shake = Math.max(state.shake, 0.32);
     }
   } else if (move.shape === 'wave') {

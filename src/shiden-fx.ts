@@ -9,12 +9,14 @@ import { CLS, markCombatFx, tagMat } from './materials';
 import { spray, type ParticleKind } from './particles';
 import { surfaceY } from './structures';
 import { addVfxProp, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, NOISE_GLSL, vfxTime } from './vfx-art';
+import { spiritSword } from './spirit-sword';
+import type { EnemyAttack } from './enemy-moves';
 import { rnd } from './utils';
 
 export type ShidenElement = 'neon' | 'flame' | 'ice';
 interface Palette { core: number; mid: number; edge: number; spark: ParticleKind }
 export const SHIDEN_PALETTES: Record<ShidenElement, Palette> = {
-  neon: { core: 0xeaffff, mid: 0x2ef0ff, edge: 0x0a5cff, spark: 'vapor' },
+  neon: { core: 0xeaffff, mid: 0x2ef0ff, edge: 0x0a5cff, spark: 'jinGlyph' },
   flame: { core: 0xfff1c0, mid: 0xff7a24, edge: 0xd0181a, spark: 'flame' },
   ice: { core: 0xffffff, mid: 0xa8ecff, edge: 0x3c8fd8, spark: 'vapor' }
 };
@@ -57,7 +59,7 @@ const SLASH_FRAG = /* glsl */`
     float fade = 1.0 - smoothstep(0.32, 1.0, uAge);
     float ring = (r - uInner) / (1.0 - uInner);
     float edgeR = 0.94 - 0.06 * since;
-    float blade = exp(-pow((r - edgeR) / (0.02 + 0.06 * since), 2.0));
+    float blade = exp(-pow(abs(r - edgeR) / (0.02 + 0.06 * since), 2.0));
     float hot = blade * exp(-since * 2.6);
     float body = smoothstep(0.0, 0.55, ring) * smoothstep(1.02, 0.9, r);
     float streak = vnoise(vec2(u * 28.0 - uAge * 10.0, r * 18.0));
@@ -85,7 +87,7 @@ const WAVE_FRAG = /* glsl */`
     float u = a / uSpan * 0.5 + 0.5;
     float tip = smoothstep(0.0, 0.2, u) * smoothstep(1.0, 0.8, u);
     float ring = (r - uInner) / (1.0 - uInner);
-    float edge = exp(-pow((r - 0.955) / 0.024, 2.0));
+    float edge = exp(-pow(abs(r - 0.955) / 0.024, 2.0));
     float flow = vnoise(vec2(u * 22.0, r * 9.0 + uTime * 13.0));
     float shred = vnoise(vec2(u * 60.0, r * 30.0 + uTime * 21.0));
     float body = smoothstep(0.0, 1.0, ring) * smoothstep(1.02, 0.95, r);
@@ -216,7 +218,7 @@ export function shidenWave(element: ShidenElement, width: number) {
 export function shidenWaveTrail(element: ShidenElement, wave: THREE.Object3D, velocity: THREE.Vector3, dt: number) {
   const palette = SHIDEN_PALETTES[element], half = wave.scale.x * Math.sin(WAVE_SPAN);
   const fx = Math.sin(wave.rotation.y), fz = Math.cos(wave.rotation.y);
-  const n = Math.min(6, Math.ceil(dt * 160));
+  const n = Math.min(6, Math.ceil(dt * 82));
   for (let i = 0; i < n; i++) {
     const s = rnd(-1, 1) * half, back = (1 - Math.cos(s / half * WAVE_SPAN)) * wave.scale.x;
     _at.set(wave.position.x + fz * s - fx * back, wave.position.y + rnd(-0.05, 0.3), wave.position.z - fx * s - fz * back);
@@ -261,4 +263,37 @@ export function shidenDash(element: ShidenElement, origin: THREE.Vector3, yaw: n
     spray(palette.spark, _at, i % 3 ? palette.mid : palette.core, 1, 0.8, rnd(0.07, 0.11),
       { gravity: palette.spark === 'flame' ? -2 : -0.3, life: rnd(0.5, 0.9), drag: 0.92, drift: _drift, noFloor: true, color2: palette.edge });
   }
+}
+
+const swords = new Map<ShidenElement, THREE.Group>();
+
+/** Materialise above the locked mark, then plunge into it. The warning owns the
+ * blades, so cancelling the cast also removes them immediately. */
+export function fallingBlades(attack: EnemyAttack, element: ShidenElement) {
+  const { move, target, warning } = attack;
+  if (move.shape !== 'zones' || move.effect !== 'blades') return;
+  let proto = swords.get(element);
+  if (!proto) {
+    proto = spiritSword(SHIDEN_PALETTES[element].mid);
+    swords.set(element, proto);
+  }
+  const group = new THREE.Group();
+  group.position.set(target.x, surfaceY(target.x, target.z), target.z);
+  const count = move.next ? 3 : 5;
+  for (let i = 0; i < count; i++) {
+    const sword = proto.clone(), a = i * 2*Math.PI/count;
+    sword.position.set(Math.sin(a)*move.radius*.58, i%2*.22, Math.cos(a)*move.radius*.58);
+    sword.rotation.order = 'YXZ';
+    sword.rotation.set(Math.PI/2 + .24, a, 0);
+    group.add(sword);
+  }
+  group.name = 'shiden-blades';
+  warning.add(markCombatFx(group));
+  const floor = group.position.y;
+  attack.animateWarning = t => {
+    group.rotation.y = attack.yaw + t * 1.42;
+    group.position.y = floor + 1.06 + 2.55 * (1 - t**7);
+    const scale = 1.36 * THREE.MathUtils.smoothstep(t, 0, .23);
+    for (const sword of group.children) sword.scale.setScalar(scale);
+  };
 }

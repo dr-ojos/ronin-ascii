@@ -12,6 +12,8 @@ import { cinematicActive } from './cinematic';
 import { saveVault } from './vault';
 import { weaponNotices } from './weapon-rewards';
 import './weapon-rewards.css';
+import { shadowId } from './shadow-bonds';
+import './shadow-notice.css';
 import { WEAPONS, equip, owns, weapon, weaponById } from './weapons';
 import {
   weaponDisplayName, weaponDmg,
@@ -22,7 +24,7 @@ import {
   freePoints, level, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
 } from './progression';
 import {
-  COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots
+  COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion
 } from './companions';
 import {
   armorChips, armorStatBars, cap, clamp01, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
@@ -171,7 +173,8 @@ function inventoryRows(): MenuRow[] {
     });
   }
 
-  if (state.ownedCompanions.length) {
+  const pending = state.defeatedBosses.slice().reverse().map(shadowId).filter(id => !ownsCompanion(id));
+  if (state.ownedCompanions.length || pending.length) {
     const dual = maxCompanionSlots() >= 2;
     rows.push({
       label: 'Compañeros', kanji: '獣', head: true,
@@ -179,7 +182,7 @@ function inventoryRows(): MenuRow[] {
         ? '2 ranuras activas (Nv. 50+) · R invocar · ⇧R alternar'
         : `1 ranura activa (2 en Nv. ${DUAL_COMPANION_LEVEL}) · R invocar`
     });
-    for (const id of state.ownedCompanions) {
+    for (const id of [...pending, ...state.ownedCompanions]) {
       const c = COMPANIONS[id];
       const slot = companionSlotOf(id);
       const chips = [c.role];
@@ -187,22 +190,31 @@ function inventoryRows(): MenuRow[] {
       if (c.flying) chips.push('Vuela');
       if (c.tauntRadius) chips.push('Atrae enemigos');
       else if (c.aoeRadius) chips.push('Daño en área');
-      chips.push('Tecla R');
+      if (c.ranged) chips.push('A distancia');
+      const available = !ownsCompanion(id);
+      const image = c.shadow ? itemImage('sombras', c.shadow) : id === 'esqueleto' ? itemImage('companeros', id) : undefined;
       rows.push({
         label: c.name,
-        image: id === 'esqueleto' ? itemImage('companeros', id) : undefined,
+        image,
+        tag: c.shadow ? (available ? 'JEFE DERROTADO' : 'SOMBRA RECLUTADA') : undefined,
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
-        value: slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
-        cta: slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
+        value: available ? 'reclutar' : slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
+        cta: available ? 'Alzar sombra' : slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
         cls: slot ? 'y' : 'b',
         equipped: Boolean(slot),
         desc: cap(c.desc),
         stats: companionStatBars(c),
         chips,
-        note: 'Pulsa R en combate para invocarlo y ⇧R para alternar entre ranuras.',
+        note: available ? 'Reclútala para siempre. Si hay una ranura libre, se unirá al combate de inmediato.'
+          : 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',
         act() {
+          if (available && c.shadow) {
+            closeMenu();
+            recruitShadow(c.shadow);
+            return;
+          }
           if (slot && !dual) return menuStatus(`${c.name} ya está equipado en R.`);
           const to = dual ? (slot === 1 ? 2 : 1) : 1;
           equipCompanion(id, to);
@@ -250,6 +262,12 @@ notice.setAttribute('role', 'status');
 notice.setAttribute('aria-atomic', 'true');
 document.body.append(notice);
 
+const shadowCard = document.createElement('aside');
+shadowCard.id = 'shadow-notice';
+shadowCard.hidden = true;
+shadowCard.setAttribute('role', 'status');
+document.body.append(shadowCard);
+
 export function updateInventoryButton(dt: number) {
   const hidden = !state.playing || state.dead || state.photo;
   if (inventoryButton.hidden !== hidden) inventoryButton.hidden = hidden;
@@ -263,6 +281,14 @@ export function updateInventoryButton(dt: number) {
   const blocked = hidden || !!state.menu || state.bigMap || battle.active || cinematicActive()
     || document.body.classList.contains('leveling');
   const id = weaponNotices.update(dt, blocked);
+  const kind = shadowNotice(dt, blocked || !!id || !!state.prompt);
+  shadowCard.hidden = !kind;
+  if (kind && shadowCard.dataset.kind !== kind) {
+    shadowCard.dataset.kind = kind;
+    const d = COMPANIONS[shadowId(kind)];
+    shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate</strong>` +
+      `<h2>${d.name}</h2><p><kbd>C</kbd> Reclutar ahora <span>·</span> <kbd>I</kbd> Compañeros</p></div>`;
+  }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;
     return;

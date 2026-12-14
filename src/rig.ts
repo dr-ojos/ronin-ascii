@@ -1638,7 +1638,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     cloak.mesh.name = 'cape-cloth';
     backCape.add(cloak.mesh);
     capeCloths.push(cloak);
-  } else if (backCape) {
+  } else if (backCape && !look.shadowBond) {
     const strips = backCape.children.filter(o => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
     for (const strip of strips) {
       const geo = strip.geometry as THREE.BufferGeometry;
@@ -2313,6 +2313,11 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
 
     // 5. Living secondary motion on colossal regalia (floating storm-drums & warlord cape)
+    // Shadow pennants rise with their owner. World-space cloth would catch on the ground.
+    if (backCape && look.shadowBond) {
+      backCape.rotation.x = .12 + .32 * moveAmt + .055 * Math.sin(animT * 3);
+      backCape.rotation.z = .08 * Math.sin(animT * 2.2) - loco.lag * .18;
+    }
     if (backDrums && look.colossal) {
       // the regalia ride a damped spring: they trail the body's turns and recoil once from each blow,
       // then settle, instead of shaking; a slow breath of scale on the wind-up

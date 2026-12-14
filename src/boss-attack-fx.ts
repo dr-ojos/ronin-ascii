@@ -1,0 +1,208 @@
+// The heroes' blade film, fracture maps and techniques in each boss's colours.
+// Nothing here chooses targets, applies damage or changes the player's cut.
+import * as THREE from 'three';
+import { KINDS } from './enemies';
+import { markCombatFx } from './materials';
+import { bladeFilm, colorFilm, bladeFlecks, elementalImpact } from './melee-fx';
+import type { ElementInk } from './melee-elements';
+import { impactScar } from './impact-art';
+import { dashStrokes, impactStroke } from './combat-strokes';
+import { spray } from './particles';
+import { surfaceY } from './structures';
+import { quality } from './quality';
+import { addVfxProp, bellSealTex, fireSealTex, mandalaTex, sakuraSealTex, tideSealTex,
+  makeCrescentSlashMat, makeEnergyPillarMat, makeShockRingMat, spawnCinematicBolt, spawnGroundSeal } from './vfx-art';
+import type { EnemyAttack } from './enemy-moves';
+import type { Enemy, EnemyKind } from './types';
+
+const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
+  guardianViento: 'viento', tenguMayor: 'viento', tengu: 'viento', senorBosque: 'viento',
+  orochiVeneno: 'viento', yamauba: 'viento', daimyoHueso: 'viento', hannya: 'viento',
+  guardianAgua: 'agua', kuroOnmyoji: 'agua', kuroSombra: 'agua', taikoDemonio: 'agua',
+  shidenHielo: 'hielo', yukiOnna: 'hielo', tsukuyomiHielo: 'hielo', kensei: 'hielo',
+  shidenNeon: 'rayo', guardianRayo: 'rayo', raijin: 'rayo', raijinMayor: 'rayo',
+  susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
+};
+const inks = new Map<EnemyKind, ElementInk>();
+export function bossInk(kind: EnemyKind) {
+  const known = inks.get(kind);
+  if (known) return known;
+  const def = KINDS[kind];
+  const glow = def.boss?.aura ?? def.elite?.aura ?? (def.clone ? def.look?.eye : undefined);
+  if (!glow) return;
+  const id = styles[kind] ?? 'fuego';
+  const edge = new THREE.Color(glow).lerp(new THREE.Color(id === 'fuego' ? 0xffdb84 : 0xffffff), .52).getHex();
+  const ink = { id, glow, edge };
+  inks.set(kind, ink);
+  return ink;
+}
+
+const seals = { fuego: fireSealTex, agua: tideSealTex, viento: sakuraSealTex, rayo: bellSealTex, hielo: mandalaTex };
+const plane = new THREE.PlaneGeometry(2, 2);
+const pillar = new THREE.CylinderGeometry(.48, 1, 1, 24, 1, true).translate(0, .5, 0);
+const dir = new THREE.Vector3(), point = new THREE.Vector3();
+
+// One curved strip with guard-to-tip and age coordinates like a player trail.
+// A diagonal cut folds up at the tip. A full sweep carries a travelling ripple.
+function sweep(at: THREE.Vector3, yaw: number, radius: number, span: number, ink: ElementInk, sign: number, echo: boolean) {
+  const steps = Math.ceil(span * 22), pos = [], uv = [], strength = [], indices = [];
+  const full = span === Math.PI;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, a = (t * 2 - 1) * span * sign;
+    const lift = full ? .26 * Math.sin(3 * a) : (t - .5) * Math.min(1.6, radius * .44);
+    const taper = full ? 1 : Math.sin(Math.PI * t) ** .45;
+    for (const r of [.54, 1.09]) {
+      pos.push(Math.sin(a)*r*radius, lift*r, Math.cos(a)*r*radius);
+      uv.push((1-t) * .77, r > 1 ? 1 : 0);
+      strength.push(taper, taper, taper);
+    }
+    const j = 2*i;
+    if (i) indices.push(j-2, j-1, j, j-1, j+1, j);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aTrailUv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(strength, 3));
+  const mat = bladeFilm(), mesh = markCombatFx(new THREE.Mesh(geo, mat));
+  mesh.position.copy(at);
+  mesh.rotation.y = yaw;
+  mesh.name = 'boss-elemental-cut';
+  addVfxProp(mesh, [mat], echo ? .32 : .43, p => {
+    const t = p.t / p.life, opened = Math.min(1, t * 3.8);
+    geo.setDrawRange(0, Math.ceil(steps * opened) * 6);
+    colorFilm(mat, ink, p.t);
+    mat.uniforms.gain.value *= (echo ? .74 : 1.35) * (1 - t*t);
+    mesh.scale.setScalar(.88 + .12 * opened);
+  }, [geo]);
+}
+
+function shock(at: THREE.Vector3, radius: number, ink: ElementInk, inner = 0) {
+  const mat = makeShockRingMat(ink.edge, ink.glow);
+  const ring = markCombatFx(new THREE.Mesh(plane, mat));
+  ring.position.copy(at);
+  ring.position.y = surfaceY(at.x, at.z) + .15;
+  ring.rotation.x = -Math.PI / 2;
+  addVfxProp(ring, [mat], .48, p => {
+    const t = p.t / p.life;
+    ring.scale.setScalar((radius - (radius-inner) * (1-t)**3) / .89);
+    mat.uniforms.uOpacity.value = 1.18 * (1 - t*t);
+  });
+}
+
+function fracture(at: THREE.Vector3, radius: number, ink: ElementInk) {
+  const scar = impactScar(at, radius, false, ink);
+  addVfxProp(scar, [scar.material], 1.48, p => {
+    scar.material.uniforms.progress.value = p.t / p.life;
+  }, [scar.geometry]);
+}
+
+function scatter(at: THREE.Vector3, radius: number, yaw: number, span: number, ink: ElementInk) {
+  const n = quality === 'baja' ? 5 : 11;
+  for (let i = 0; i < n; i++) {
+    const a = yaw + span * (2 * (i + .5) / n - 1);
+    dir.set(Math.sin(a), .18, Math.cos(a));
+    point.copy(at).addScaledVector(dir, radius * .87);
+    point.y = at.y + .12;
+    bladeFlecks(point, dir, ink);
+  }
+}
+
+export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
+  const { origin, yaw, move } = attack;
+  const height = Math.min(1.85, en.scale * .94);
+  const chest = origin.clone().setY(origin.y + height);
+  if (move.shape === 'charge') {
+    dashStrokes(origin, yaw, 1.6, ink.glow);
+    shock(origin, 1.55, ink);
+  } else if (move.shape === 'arc') {
+    const { angle, radius, innerRadius = 0 } = move;
+    if (move.heal) {
+      spawnGroundSeal(origin, bellSealTex, ink.edge, { size: radius * 2, spin: -.8, life: .88 });
+      return;
+    }
+    const full = angle === Math.PI, heavy = full || move.power > 1.25;
+    const weapon = KINDS[en.kind].look?.weapon;
+    const blunt = weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
+    const sign = en.swings % 2 ? 1 : -1;
+    if (!blunt) sweep(chest, yaw, radius, angle, ink, sign, !!(KINDS[en.kind].human?.shiden));
+    if (full) shock(origin, radius, ink, innerRadius);
+    const hit = origin.clone().addScaledVector(dir.set(Math.sin(yaw), 0, Math.cos(yaw)), full ? 0 : radius * .71);
+    hit.y = surfaceY(hit.x, hit.z) + .14;
+    if (!innerRadius && (blunt || full)) fracture(hit, full ? radius : radius * .57, ink);
+    if (blunt && !full) shock(hit, radius * .46, ink);
+    if (!full) {
+      if (!blunt) hit.y += height * .68;
+      impactStroke(hit, yaw, sign * .47, ink.edge, heavy ? 1.46 : 1, false, false);
+    }
+    if (!innerRadius) elementalImpact(hit, heavy, ink);
+    scatter(blunt ? origin : chest, radius, yaw, angle, ink);
+  } else if (move.shape === 'wave' || move.shape === 'volley') {
+    spawnGroundSeal(origin, seals[ink.id], ink.glow, { size: 4.4, life: .78, spin: -1.8 });
+    if (move.shape === 'volley') sweep(chest, yaw, 2.5, move.angle * 1.5, ink, 1, false);
+  }
+}
+
+export function bossZone(at: THREE.Vector3, move: Extract<EnemyAttack['move'], {shape:'zones'}>, ink: ElementInk, primary: boolean) {
+  const { radius, effect } = move;
+  const fire = effect === 'fire';
+  if (effect === 'thunder') {
+    spawnCinematicBolt(at, { coreColor: ink.edge, glowColor: ink.glow, outerColor: ink.glow,
+      radius: primary ? .12 : .075, branches: primary ? 3 : 1, skyPortal: primary, groundImpact: false });
+  } else {
+    const mat = makeEnergyPillarMat(ink.edge, ink.glow);
+    const plume = markCombatFx(new THREE.Mesh(pillar, mat));
+    plume.position.copy(at);
+    addVfxProp(plume, [mat], fire ? .83 : .48, p => {
+      const t = p.t / p.life, r = radius * (.2 + .76 * t);
+      plume.scale.set(r, (effect === 'blades' ? 5 : 3) * Math.sin(Math.sqrt(t) * Math.PI), r);
+      mat.uniforms.uOpacity.value = .8 * (1 - t);
+    });
+  }
+  shock(at, radius, ink);
+  if (primary) {
+    if (fire || effect === 'blades' || effect === 'thunder') fracture(at, radius, ink);
+    else spawnGroundSeal(at, seals[ink.id], ink.edge, { size: radius*2, life: .82, spin: 1.7 });
+    scatter(at, radius, 0, Math.PI, ink);
+  }
+  elementalImpact(at, true, ink);
+}
+
+// The leading edge, not the centre of the texture, travels on the hit line.
+const wavePlane = new THREE.PlaneGeometry(2, 2).translate(0, -.84, 0);
+const waveMats = new Map<number, THREE.ShaderMaterial>();
+export function bossWave(ink: ElementInk, width: number) {
+  let mat = waveMats.get(ink.glow);
+  if (!mat) {
+    mat = makeCrescentSlashMat(ink.edge, ink.glow);
+    waveMats.set(ink.glow, mat);
+  }
+  const mesh = new THREE.Mesh(wavePlane, mat);
+  mesh.rotation.order = 'YXZ';
+  mesh.rotation.x = Math.PI/2 - .35;
+  mesh.scale.set(width * 1.12, .8, 1);
+  const crest = new THREE.Mesh(wavePlane, mat);
+  crest.position.set(0, -.2, -.25);
+  crest.rotation.x = .32;
+  crest.scale.set(.74, .85, 1);
+  mesh.add(crest);
+  return mesh;
+}
+
+export function bossRushTrail(at: THREE.Vector3, yaw: number, ink: ElementInk) {
+  dashStrokes(at, yaw, 1.35, ink.glow);
+  const x = Math.sin(yaw), z = Math.cos(yaw);
+  for (const sign of [-1, 1]) {
+    dir.set(z*sign - x, .3, -x*sign - z);
+    point.set(at.x + z*sign*.55, surfaceY(at.x, at.z) + .42, at.z - x*sign*.55);
+    bladeFlecks(point, dir, ink);
+  }
+}
+
+export function projectileFlecks(at: THREE.Vector3, velocity: THREE.Vector3, ink: ElementInk, width: number) {
+  dir.copy(velocity).normalize().multiplyScalar(-1);
+  const side = (Math.random() * 2 - 1) * width;
+  point.set(at.x + dir.z*side, at.y, at.z - dir.x*side);
+  if (width) bladeFlecks(point, dir, ink);
+  else spray('streak', point, ink.edge, 2, .65, .036, { life: .18, drift: dir, gravity: 0, color2: ink.glow });
+}

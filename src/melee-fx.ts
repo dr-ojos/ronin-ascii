@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { cutElement, type MeleeElement } from './melee-elements';
+import { cutElement, type ElementInk, type MeleeElement } from './melee-elements';
 import { frostCluster, frostMaterial, impactScar } from './impact-art';
 import { addVfxProp, NOISE_GLSL, spawnMiniArc } from './vfx-art';
 import { spray } from './particles';
@@ -84,7 +84,7 @@ export function bladeFilm() {
   }), CLS.fx);
 }
 
-export function colorFilm(mat: THREE.ShaderMaterial, element: MeleeElement, time: number) {
+export function colorFilm(mat: THREE.ShaderMaterial, element: ElementInk, time: number) {
   const u = mat.uniforms;
   u.style.value = styles[element.id];
   u.hue.value.setHex(element.glow);
@@ -94,7 +94,7 @@ export function colorFilm(mat: THREE.ShaderMaterial, element: MeleeElement, time
 }
 
 const drift = new THREE.Vector3();
-export function bladeFlecks(at: THREE.Vector3, direction: THREE.Vector3, element: MeleeElement) {
+export function bladeFlecks(at: THREE.Vector3, direction: THREE.Vector3, element: ElementInk) {
   const { id, glow, edge } = element;
   drift.copy(direction).normalize().multiplyScalar(1.6);
   if (id === 'fuego') {
@@ -113,8 +113,8 @@ export function bladeFlecks(at: THREE.Vector3, direction: THREE.Vector3, element
 }
 
 let crystals: THREE.BufferGeometry | undefined, ice: THREE.ShaderMaterial | undefined;
-export function elementalImpact(contact: THREE.Vector3, heavy: boolean) {
-  const { id, glow, edge } = cutElement;
+export function elementalImpact(contact: THREE.Vector3, heavy: boolean, ink: ElementInk = cutElement) {
+  const { id, glow, edge } = ink;
   if (id === 'hielo') {
     const shard = markCombatFx(new THREE.Mesh(crystals ??= frostCluster(), ice ??= frostMaterial(false)));
     shard.position.copy(contact);

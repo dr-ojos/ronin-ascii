@@ -268,20 +268,20 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   // the neon blade: black woven armour, a crimson head tie and an electric blade. The fastest and
   // deadliest of the wanderers: lightning steps through you, fans of crescents, counters when struck,
   // and fire and ice reflections of himself (shiden-boss.ts); at half health eclipse cuts and storms
-  shidenNeon: { name: 'Shiden, el Filo de Neón', scale: 1.32, hp: 46, speed: [5.9, 6.3], dmg: 30, reach: 3.4, windup: 0.4, heavy: true, points: 1700, glyph: 'N',
+  shidenNeon: { name: 'Shiden, el Filo de Neón', scale: 1.32, hp: 55, speed: [6.2, 6.6], dmg: 30, reach: 3.4, windup: 0.4, heavy: true, points: 1700, glyph: 'N',
                 look: { tint: 0x030305, mask: 0x060608, eye: 0x57cecf, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608, tempo: 0.84,
-                moves: ['flashStep', 'shadowCut', 'neonFan', 'riposte', 'bladeRush', 'crescent'],
-                elite: { aura: 0x00f5ff, enraged: ['eclipseSlash', 'flashStep', 'neonFan', 'storm', 'flashStep', 'whirlwind', 'riposte'] },
+                moves: ['twinStep', 'neonFan', 'shadowCut', 'bladeRain', 'flashStep', 'riposte'],
+                elite: { aura: 0x00f5ff, enraged: ['eightMoons', 'twinStep', 'hollowMoon', 'bladeRain', 'eclipseSlash', 'flashStep', 'storm', 'riposte'] },
                 human: { form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329, hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b, shiden: { ribbon: 0xc82d39 } } },
   // the final boss of the red portals: the same blade, burning. More life and more weight in every cut,
   // quicker wind-ups and recoveries, counters when struck and conjures ice reflections of itself
   // (shiden-boss.ts). Three phases: at 66 % and 33 % it grows faster and calls more reflections.
-  shidenCarmesi: { name: 'Shiden, el Filo Carmesí', scale: 1.38, hp: 54, speed: [5.7, 6.1], dmg: 31, reach: 3.4, windup: 0.36, heavy: true, points: 2600, glyph: 'S',
+  shidenCarmesi: { name: 'Shiden, el Filo Carmesí', scale: 1.38, hp: 66, speed: [6.0, 6.4], dmg: 31, reach: 3.4, windup: 0.36, heavy: true, points: 2600, glyph: 'S',
                    look: { tint: 0x030305, mask: 0x060608, eye: 0xff8a3a, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608, tempo: 0.8,
-                   moves: ['bladeRush', 'shadowCut', 'riposte', 'crescent', 'blade'],
+                   moves: ['bladeRush', 'bladeRain', 'shadowCut', 'twinStep', 'crescent', 'riposte'],
                    boss: { aura: 0xff5a1e,
-                           enraged: ['eclipseSlash', 'bladeRush', 'shadowCut', 'riposte', 'storm', 'crescent'],
-                           phase3: ['bladeRush', 'eclipseSlash', 'shadowCut', 'fire', 'bladeRush', 'whirlwind', 'riposte', 'storm'] },
+                           enraged: ['hollowMoon', 'twinStep', 'eclipseSlash', 'bladeRain', 'storm', 'riposte', 'neonFan'],
+                           phase3: ['eightMoons', 'twinStep', 'hollowMoon', 'fire', 'bladeRain', 'eclipseSlash', 'twinStep', 'storm'] },
                    human: { form: 'katana', len: 1.42, cloth: 0x3d3843, trim: 0x8a4a3e, armor: 0x231f26, hakama: 0x2f2a34, skin: 0x896563, mask: 0x29262c, steel: 0x3d3a40,
                             shiden: { ribbon: 0xff5a1e, flame: true } } },
   // Shiden's ice reflection: fights beside him and bursts into frost when cut down. Its life and damage
@@ -374,6 +374,17 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
   if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020)), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);
+  const { g, robeMat, maskMat } = proceduralOni(def);
+  const ring = new THREE.Mesh(oniGeo.ring, new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  const k = def.scale * rnd(0.95, 1.05); g.scale.setScalar(k);
+  place(g, x, z, ring);
+  enemies.push({ g, robeMat, maskMat, ring, scale: k, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });
+  glow(enemies[enemies.length - 1]);
+}
+
+/** The same costume is available to allies when the motion-capture asset fails to load. */
+export function proceduralOni(def: Extract<KindDef, { robe: number }>) {
   const g = new THREE.Group();
   const robeMat = M(def.robe, { roughness: 0.8, emissive: 0x000000 });
   const look = { ...def.look, big: def.heavy, mask: def.maskC };
@@ -425,12 +436,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
     if (def.look.weapon === 'bigclub') club.scale.set(1.38, 1.34, 1.38);
     g.add(club);
   }
-  const ring = new THREE.Mesh(oniGeo.ring, new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
-  const k = def.scale * rnd(0.95, 1.05); g.scale.setScalar(k);
-  place(g, x, z, ring);
-  enemies.push({ g, robeMat, maskMat, ring, scale: k, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });
-  glow(enemies[enemies.length - 1]);
+  return { g, robeMat, maskMat };
 }
 /** bosses and guardians carry their own light */
 function glow(en: Enemy) {

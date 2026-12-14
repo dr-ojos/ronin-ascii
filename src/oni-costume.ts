@@ -31,6 +31,7 @@ export interface OniLook {
   cape?: boolean;
   /** glowing neon accent trim on pitch-black armor parts (e.g. 0x00f5ff) */
   neonTrim?: number;
+  shadowBond?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -294,6 +295,10 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
       inlay(g, material, points.map(([x, y]) => [x * side, y]), z);
     patch(recess, [[0.024, 0.023], [0.051, 0.045], [0.092, 0.036], [0.071, 0.016], [0.039, 0.012]], 0.006);
     patch(eye, [[0.033, 0.025], [0.058, 0.032], [0.079, 0.03], [0.066, 0.023], [0.042, 0.02]], 0.013);
+    if (look.shadowBond) {
+      patch(eye, [[.017, .028], [.083, .041], [.071, .022], [.035, .016]], .02);
+      patch(eye, [[.08, .012], [.062, -.023], [.064, -.064], [.051, -.018]], .022);
+    }
     patch(bright, [[0.018, 0.044], [0.055, 0.063], [0.093, 0.052], [0.082, 0.046], [0.05, 0.053]], 0.006);
     patch(iron, [[0.044, -0.024], [0.093, 0.004], [0.085, -0.035], [0.059, -0.075], [0.067, -0.04]], 0.009);
     if (!look.tengu && !helmet && !conical && !hood && !bare) {
@@ -564,7 +569,7 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       panel.quadraticCurveTo(w * 0.65, -len * 0.55, w * 0.45, -len);
       panel.lineTo(0, -len * 0.86); panel.lineTo(-w * 0.45, -len);
       panel.quadraticCurveTo(-w * 0.65, -len * 0.55, -w * 0.5, 0);
-      const panelMat = kit ? (Math.abs(i) === 1 ? kit.leather : kit.cloth) : neon
+      const panelMat = kit ? (Math.abs(i) === 1 ? kit.leather : kit.cloth) : neon && !look.shadowBond
         ? (Math.abs(i) === 1 ? eye : recess)
         : (Math.abs(i) % 2 === 0 ? cloth : lacquer);
       const strip = mesh(new THREE.ShapeGeometry(panel), panelMat, backCape, i * 0.105, -0.04, -0.19 - Math.abs(i) * 0.012);
@@ -591,6 +596,23 @@ function bodyArmor(look: OniLook, cloth: THREE.Material, lacquer: THREE.Material
       panel.lineTo(0.014, -0.28); panel.lineTo(-0.007, -0.366); panel.lineTo(-0.073, -0.32); panel.closePath();
       const flap = mesh(new THREE.ShapeGeometry(panel), side === 1 ? cloth : lacquer, belt, side * 0.118, -0.007, 0.139);
       flap.rotation.set(-0.19, side * 0.61, side * -0.16);
+    }
+  }
+  if (look.shadowBond) {
+    // Split diamond at the sternum, with tapering filaments following the cuirass.
+    mesh(new THREE.OctahedronGeometry(.036), eye, chest, 0, -.146, .269).scale.set(.64, 1.5, .46);
+    for (const side of [-1, 1]) {
+      mesh(taper([[0, -.235, .254], [.052 * side, -.147, .262], [0, -.065, .258]], .007, .004), eye, chest);
+      for (let i = 0; i < 3; i++) {
+        const y = -.11 - .056 * i;
+        mesh(taper([[.047 * side, y - .024, .258], [.109 * side, y, .241],
+          [.184 * side, y + .057, .187]], .008, .002), eye, chest);
+      }
+    }
+    if (bound) for (let i = 0; i < 6; i++) {
+      const angle = i * TAU / 6 - .44;
+      const r = heavy ? .291 : .288;
+      mesh(openCyl(r, r + .004, .012, angle, .89, 8), eye, belt, 0, heavy ? -.31 : -.22, 0).scale.z = .75;
     }
   }
   if (kit) bossTorso(look, chest, kit, taper);

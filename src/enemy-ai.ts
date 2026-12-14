@@ -2,13 +2,15 @@
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies, KINDS, despawn } from './enemies';
-import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove } from './enemy-moves';
-import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail } from './shiden-boss';
+import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
+import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail, shidenWindup } from './shiden-boss';
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
-import { hurtPlayer } from './damage';
-import { getActiveCompanionTargets, hurtCompanion } from './companions';
-import { burst, dashGhost } from './fx';
+import { bossInk, bossStrike, bossWave, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
+import type { ElementInk } from './melee-elements';
 import { lairStrokes } from './combat-strokes';
+import { hurtPlayer } from './damage';
+import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat } from './companions';
+import { burst, dashGhost } from './fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { collide } from './physics';
@@ -93,7 +95,7 @@ const ARROW = new THREE.CylinderGeometry(0.025, 0.025, 0.9, 4).rotateX(Math.PI /
 const arrowMat = tagMat(new THREE.MeshBasicMaterial({ color: 0xffe2a0 }), CLS.fx);
 const CRESCENT = new THREE.RingGeometry(1.32, 1.58, 32, 1, -2.55, 1.96).rotateX(-Math.PI / 2).translate(0, 0, -0.93);
 const crescentMat = tagMat(new THREE.MeshBasicMaterial({ color: 0x9aeaff, transparent: true, opacity: 0.86, side: THREE.DoubleSide, depthWrite: false }), CLS.fx);
-const projectiles: { m: THREE.Mesh; v: THREE.Vector3; life: number; dmg: number; waveWidth?: number; shiden?: ShidenElement }[] = [];
+const projectiles: { m: THREE.Mesh; v: THREE.Vector3; life: number; dmg: number; waveWidth?: number; shiden?: ShidenElement; ink?: ElementInk }[] = [];
 function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
   const from = new THREE.Vector3(en.g.position.x, en.g.position.y + 1.4 * en.scale, en.g.position.z);
   // aim where you will be (a little), at chest height
@@ -102,30 +104,26 @@ function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
   if (!target && player.moving > 0.5) to.addScaledVector(lastMove, 5.6 * flight * 0.6);
   const v = to.sub(from).normalize().multiplyScalar(24).applyAxisAngle(UP, yaw);
   const m = new THREE.Mesh(ARROW, arrowMat); m.position.copy(from); m.lookAt(from.clone().add(v)); scene.add(markCombatFx(m));
-  projectiles.push({ m, v, life: 1.4, dmg });
+  projectiles.push({ m, v, life: 1.4, dmg, ink: bossInk(en.kind) });
   if (yaw === 0) sfx.arrow(panOf(from.x, from.z));
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const lastMove = new THREE.Vector3(), prevPos = new THREE.Vector3();
-function castCrescent(attack: EnemyAttack, width: number, dmg: number, crystal = false, turn = 0, shiden?: ShidenElement) {
-  if (attack.length <= 0) return;
-  const yaw = attack.yaw + turn;
+function castCrescent(attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes'][number], width: number, dmg: number, crystal: boolean, shiden?: ShidenElement, ink?: ElementInk) {
+  if (length <= 0) return;
   const v = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(crystal ? 13.5 : 10.5);
-  // Shiden throws his own blades of light (shiden-fx.ts); everyone else the plain crescent
-  const m = shiden ? shidenWave(shiden, width) : new THREE.Mesh(CRESCENT, crescentMat);
+  const m = shiden ? shidenWave(shiden, width) : ink ? bossWave(ink, width) : new THREE.Mesh(CRESCENT, crescentMat);
   m.position.copy(attack.origin); m.position.y += crystal ? 1.25 : 0.55;
   m.rotation.y = yaw;
-  if (!shiden) m.scale.x = width / 1.32;
+  if (!shiden && !ink) m.scale.x = width / 1.32;
   scene.add(markCombatFx(m));
-  projectiles.push({ m, v, life: attack.length / v.length(), dmg, waveWidth: width, shiden });
+  projectiles.push({ m, v, life: length / v.length(), dmg, waveWidth: width, shiden, ink });
   const pan = panOf(m.position.x, m.position.z);
   if (crystal) {
     // Launch burst right at the elevated overhead scorpion stinger tip!
     const tip = attack.origin.clone().add(new THREE.Vector3(Math.sin(attack.yaw) * 0.9, 1.35, Math.cos(attack.yaw) * 0.9));
     burst(tip, 0x7ef8ff, 34, 6.5, 0.14);
     sfx.crystalShard(pan);
-  } else {
-    sfx.swing({ power: 0.9, pan });
   }
 }
 
@@ -166,6 +164,7 @@ function updateProjectiles(dt: number) {
         }
       }
     }
+    if (a.ink && !a.shiden && !gone && Math.random() < dt * 44) projectileFlecks(p, a.v, a.ink, a.waveWidth ?? 0);
     if (!gone && hits) {
       gone = true;
       if (player.invuln > 0) burst(p.clone(), 0xffffff, 10, 3, 0.08);   // dodged through it
@@ -222,10 +221,16 @@ function updateMarks(dt: number) {
 /** Cut straight back at the player, cancelling the recovery (Shiden's counters, shiden-boss.ts). */
 export function counterStrike(en: Enemy, id: EnemyMove) {
   clearEnemyAttack(en);
+  beginMove(en, moveDef(id), player.pos);
+  sfx.warn(panOf(en.g.position.x, en.g.position.z));
+}
+
+function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
   const p = en.g.position;
-  en.attack = prepareEnemyAttack(en, moveDef(id), player.pos, Math.atan2(player.pos.x - p.x, player.pos.z - p.z));
+  en.attack = prepareEnemyAttack(en, move, target, Math.atan2(target.x - p.x, target.z - p.z));
   en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
-  sfx.warn(panOf(p.x, p.z));
+  shidenWindup(en, en.attack);
+  return en.attack;
 }
 
 /** The tengu withdraws. The shadow instead approaches from one side. */
@@ -240,6 +245,7 @@ export function blink(en: Enemy, flank = false) {
     if (Math.hypot(x - en.camp.x, z - en.camp.z) > en.camp.leash - 3) continue;
     const p = new THREE.Vector3(x, 0, z); collide(p, 0.6);
     if (flank && Math.hypot(p.x - x, p.z - z) > 0.05) continue;
+    clearEnemyAttack(en);
     g.position.set(p.x, surfaceY(p.x, p.z), p.z);
     burst(from.setY(from.y + 1.2), color, 50, 6, 0.16);
     burst(new THREE.Vector3(p.x, g.position.y + 1.2, p.z), color, 40, 5, 0.14);
@@ -317,13 +323,24 @@ function pullPlayer(dx: number, dz: number, distance: number, strength: number) 
 
 function finishMove(en: Enemy, attack: EnemyAttack) {
   clearEnemyAttack(en);
+  const next = attack.move.next;
+  if (next && !state.dead && en.hp > 0 && (en.dazedT ?? 0) <= 0) {
+    const target = chooseTargetPos(en, false), p = en.g.position;
+    if (next.shape === 'arc' || Math.hypot(p.x - target.x, p.z - target.z) <= next.range) {
+      beginMove(en, next, target).followUp = true;
+      sfx.warn(panOf(p.x, p.z));
+      return;
+    }
+  }
   en.state = 'recover';
   en.t = attack.move.recovery * (en.phase === 3 ? 0.78 : en.enraged ? 0.88 : 1) * (en.tempo ?? 1) * foeRecovery();
 }
 
 function executeMove(en: Enemy, attack: EnemyAttack) {
   const { move, origin, yaw, target, zones } = attack, dmg = moveDamage(en, attack);
-  en.swings++;
+  if (!attack.skipTurn && !attack.followUp && move !== moveDef('counterCut')) en.swings++;
+  const ink = bossInk(en.kind);
+  if (ink) bossStrike(en, attack, ink);
   en.strikeT = 0.24;
   shidenFlourish(en, attack);
   if (move.shape === 'charge') {
@@ -334,8 +351,8 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     return;
   }
   if (move.shape === 'wave') {
-    const fan = move.fan ?? 1;
-    for (let k = 0; k < fan; k++) castCrescent(attack, move.width, dmg, en.kind === 'escorpion', (k - (fan - 1) / 2) * (move.spread ?? 0), shidenElement(en.kind));
+    for (const lane of attack.lanes) castCrescent(attack, lane, move.width, dmg, en.kind === 'escorpion', shidenElement(en.kind), ink);
+    if (en.kind !== 'escorpion') sfx.swing({ power: attack.lanes.length > 1 ? 1.2 : .9, pan: panOf(origin.x, origin.z) });
   } else if (move.shape === 'volley') {
     for (let i = 0; i < move.arrows; i++) {
       shoot(en, move.angle * (2 * i / (move.arrows - 1) - 1), target, dmg);
@@ -366,7 +383,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     if (en.kind === 'kabuto' || en.kind === 'goblin') {
       lairStrokes(edge, yaw, move.color, en.kind);
       burst(edge, move.color, 23, 4, .09);
-    } else burst(edge, move.color, 80, 8, 0.16);
+    } else if (!ink) burst(edge, move.color, 80, 8, 0.16);
     if (en.kind === 'escorpion') {
       // Overhead stinger slash trail bursting forward from the crystal tail tip
       const tip = origin.clone().add(new THREE.Vector3(Math.sin(yaw) * 1.4, 1.32, Math.cos(yaw) * 1.4));
@@ -381,7 +398,8 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   } else {
     const centers = zones.map(({ x, z }) => new THREE.Vector3(x, surfaceY(x, z) + 0.12, z));
     for (const p of centers) {
-      if (move.effect === 'thunder') bolt(p);
+      if (ink) bossZone(p, move, ink, p === centers[0]);
+      else if (move.effect === 'thunder') bolt(p);
       else burst(p, move.color, 54, 8, 0.18);
     }
     if (centers.some(p => Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < move.radius)) {
@@ -416,7 +434,9 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
   const blocked = chargeBlocked(en, x, z);
   if (!blocked) {
     p.x = x; p.z = z;
-    shidenTrail(en, yaw);
+    const ink = bossInk(en.kind);
+    if (shidenElement(en.kind)) shidenTrail(en, yaw);
+    else if (ink && Math.floor(prev * 2) !== Math.floor(distance * 2)) bossRushTrail(p, yaw, ink);
     const dx = player.pos.x - origin.x, dz = player.pos.z - origin.z;
     const forward = dx * fx + dz * fz;
     if (!attack.hit && length > 0 && forward >= prev - 0.2 && forward <= distance && Math.abs(dx * fz - dz * fx) < move.width) {
@@ -524,6 +544,12 @@ export function updateEnemies(dt: number) {
       showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !`, 1.8);
       conjureReflections(en, 2);   // only Shiden answers: a fire and an ice reflection (shiden-boss.ts)
     }
+    // Open the new Shiden phase with its signature attack, even if a previous
+    // wind-up still has to land. Counters and follow-ups never consume a turn.
+    if (en.phase && en.phase !== curPhase && (en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
+      en.swings = 0;
+      if (en.attack) en.attack.skipTurn = true;
+    }
     const speed = en.speed * (en.phase === 3 ? 1.22 : en.enraged ? 1.13 : 1) * (1 - 0.4 * wadeDepth(g.position.x, g.position.z));
     en.t -= dt; en.cd -= dt;
     en.strikeT = Math.max(0, en.strikeT - dt);
@@ -572,8 +598,7 @@ export function updateEnemies(dt: number) {
         const waiting = pack && enemies.some(o => o !== en && o.camp === camp && (o.state === 'windup' || o.state === 'charge'));
         const turn = takeTurn(en);
         if (d <= move.range && en.t <= 0 && !waiting && turn) {
-          en.attack = prepareEnemyAttack(en, move, goal, Math.atan2(tmp.x, tmp.z));
-          en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
+          beginMove(en, move, goal);
           if (en.kind === 'kabuto') sfx.growl(panOf(g.position.x, g.position.z), true);
           else if (en.kind === 'chamanGoblin') sfx.orbCharge('viento');
           else if (def.beast) {
@@ -679,7 +704,9 @@ export function updateEnemies(dt: number) {
       }
       // Once executeMove clears the warning, keep the style selected on wind-up.
       const windup = en.attack?.windup ?? en.windup * (ranged ? 1 : slamming ? 1.25 : combo ? 0.55 : 1);
-      const progress = wind
+      // Finish the previous hit while the next warning begins to fill.
+      const winding = wind && !(en.attack?.followUp && en.strikeT > .08);
+      const progress = winding
         ? 1 - Math.max(0, en.t) / Math.max(0.01, windup)
         : def.creature && en.state === 'charge' && en.attack?.move.shape === 'charge'
           ? 1 - Math.max(0, en.t) / (en.attack.move.duration ?? CHARGE_T)
@@ -688,7 +715,7 @@ export function updateEnemies(dt: number) {
       en.model.update(dt, {
         moving: en.move,
         speed: Math.max(walk, 1),
-        state: wind ? 'windup' : strike ? 'strike' : 'idle',
+        state: winding ? 'windup' : strike ? 'strike' : 'idle',
         progress,
         style,
         phase: en.phase ?? (en.enraged ? 2 : 1),
@@ -704,7 +731,8 @@ export function updateEnemies(dt: number) {
       if (hit) { g.rotation.x += hit.z * hit.weight * 0.28; g.rotation.z -= hit.x * hit.weight * 0.32; }
     }
     // the ground mark: shown only for the last second before the blow
-    if (en.attack) updateEnemyWarning(en.attack, dt);
+    if (en.attack && wind) updateEnemyWarning(en.attack, dt);
+    else if (en.attack) setWarning(en.attack.warning, 0);
     en.ring.material.opacity = wind && !en.attack ? (ranged || thunder ? 0.3 : 0.5 + 0.5 * Math.sin(state.time * 30)) : 0;
     en.ring.scale.setScalar(wind ? (slamming ? 2.9 / 1.05 : 1 + (1 - Math.max(0, en.t) / en.windup) * 0.3) : 1);
     en.flash = Math.max(0, en.flash - dt * 6);
@@ -743,6 +771,7 @@ function kill(en: Enemy, i: number, gy: number) {
   if (en.big) state.shake = 0.6;
   if (!def.clone) dropLoot(g.position.x, g.position.z, camp.tier, !!(def.boss || def.elite));
   if (!def.clone) dropParts(en.kind, !!def.elite, !!def.boss, def.points, g.position.x, g.position.z);
+  if (def.boss) recordBossDefeat(en);
   const relicName = def.boss ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
   const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);

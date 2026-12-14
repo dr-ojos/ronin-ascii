@@ -5,7 +5,7 @@ import { CLS, tagMat } from './materials';
 import { seeded } from './map';
 import { surfaceNoise } from './surfaces';
 import { surfaceY } from './structures';
-import type { MeleeElement } from './melee-elements';
+import type { ElementInk } from './melee-elements';
 import { quality } from './quality';
 
 function fractureMap() {
@@ -41,7 +41,7 @@ function fractureMap() {
 }
 let cracks: THREE.Texture | undefined;
 
-export function impactScar(at: THREE.Vector3, radius: number, electric: boolean, element?: MeleeElement) {
+export function impactScar(at: THREE.Vector3, radius: number, electric: boolean, element?: ElementInk) {
   const n = quality === 'baja' ? 4 : 10;
   const geo = new THREE.PlaneGeometry(radius*2, radius*2, n,n);
   geo.rotateX(-Math.PI/2);

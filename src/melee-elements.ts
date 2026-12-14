@@ -7,6 +7,8 @@ export const elements = [
   { id: 'viento', label: 'Viento', glyph: '風', ink: '#98f7b2', glow: 0x39ec80, edge: 0xd6ffb0 }
 ] as const;
 export type MeleeElement = typeof elements[number];
+/** The same elemental shaders can take a boss's own colours without changing the player's selection. */
+export type ElementInk = { id: MeleeElement['id']; glow: number; edge: number };
 const storageKey = 'ronin-melee-element';
 
 function load() {
