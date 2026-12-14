@@ -16,11 +16,13 @@ import { player, state } from './state';
 import { rnd } from './utils';
 import { shopStageActive } from './shop-stage';
 import { kuroOpeningCombat } from './kuro-castle';
+import { cutElement } from './melee-elements';
 import { moves } from './combat-moves';
 import { attackPose, cutWindow } from './attack-timing';
 
 // soft personal glow + a cold light that rides on the blade
 const samGlow = new THREE.PointLight(0xffe6c0, 0.8, 3.6, 2);
+const cuttingTint = new THREE.Color();
 const bladeLight = new THREE.PointLight(0xa6dcff, 3, 6, 1.6);
 scene.add(samGlow, bladeLight);
 
@@ -844,7 +846,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     }
     pushKey(keys, base, tip, 0, swing);
   }
-  const tint = track === leftTrail ? leftLight : CG;
+  const tint = player.attackT >= 0 && !player.hitDone ? cuttingTint : track === leftTrail ? leftLight : CG;
   HOT.copy(tint).lerp(tmpC.set(0xffffff), 0.4);
   const hiRes = state.viewMode === '3d';
   const kn = keys.length;
@@ -967,6 +969,8 @@ export function updateSparks(dt: number, emit: boolean) {
   swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   // on at once with the cut, off a moment after it (so the last arc of the cut still finishes its trail)
   const cutting = !staged && player.attackT >= 0;
+  cuttingTint.setHex(cutElement.glow);
+  bladeLight.color.copy(cutting && !player.hitDone ? cuttingTint : CG);
   const move = moves[w.form ?? 'katana'][player.combo];
   const progress = cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
   const edge = cutting ? cutWindow(progress, move) : 0;

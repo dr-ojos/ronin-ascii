@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { sam } from './avatar';
 import { sigilBonus } from './hero-blades';
 import { impactStroke, signatureImpact } from './combat-strokes';
+import { beginElementalCut, cutElement } from './melee-elements';
+import { elementalCut, elementalImpact } from './melee-fx';
 import { sparkBurst } from './katana-fx';
 import { enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
@@ -92,6 +94,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   if (heavy) player.combo = 3;
   else if (sweep) player.combo = 2;
   else player.combo = chained && player.combo < 2 ? player.combo + 1 : 0;
+  beginElementalCut();
   player.attackKind = kind;
   player.attackT = 0; player.hitDone = false;
   const move = moves[w.form ?? 'katana'][player.combo];
@@ -260,7 +263,7 @@ export function updatePlayer(dt: number) {
                 drift: tmp.set(x * 1.65 + z * .54, .44, z * 1.65 - x * .54),
               });
             }
-          } else impactRing(player.pos, w.glow, reach);
+          } else impactRing(player.pos, cutElement.glow, reach);
         }
         if ((strike.quake && !sweep) || (combined && i === 0)) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
         if (i === move.strikes.length - 1) player.hitDone = true;
@@ -299,6 +302,8 @@ function legendBonus(w: Weapon, en: Enemy, distance: number, strike: Strike) {
 function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, powerMultiplier: number) {
   if (depth > 0.1) ripple(player.pos.x + Math.sin(player.face) * 1.2, player.pos.z + Math.cos(player.face) * 1.2, heavy ? 1.3 : 0.9);
   const heading = player.face + (strike.offset ?? 0);
+  const tilt = strike.arc >= Math.PI ? .08 : strike.quake ? .95 : player.combo === 1 ? .65 : player.combo === 0 ? -.57 : .16;
+  elementalCut(player.pos, heading, strike.arc, reach, tilt, heavy, kuroOpeningCombat());
   let hits = 0, hitPan = 0, crits = 0;
   for (const en of enemies) {
     if (en.hp <= 0) continue;
@@ -348,7 +353,12 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     const contact = en.g.position.clone().addScaledVector(tmp, -Math.min(0.36 * en.scale, d * 0.4));
     contact.y += Math.min(1.25 * en.scale, 1.65);
     const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8 : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
-    impactStroke(contact, heading, slope, w.fx.glow, (heavy ? 1.24 : 1) * (kuroOpeningCombat() ? 0.78 : 1), !!blocked, crit);
+    if (!blocked && hits <= 2) elementalImpact(contact, heavy);
+    impactStroke(contact, heading, slope, cutElement.glow, (heavy ? 1.24 : 1) * (kuroOpeningCombat() ? 0.78 : 1), !!blocked, crit);
+    if (blocked || crit || heavy) {
+      spray('streak', contact, 0xff7922, blocked ? 24 : 14, blocked ? 10 : 7, .026,
+        { color2: 0xffdf97, gravity: 17, life: .68, drag: .967 });
+    }
     if (bonus > 1 || (w.legend === 'void' && !heavy && (guarding || parrying))) burst(contact, w.glow, 9, 2.8, 0.09);
     if (!blocked && hits <= 3) signatureImpact(contact, heading, state.cls, heavy);
     if (crit) impactRing(en.g.position, 0xffc23a, 2.2);

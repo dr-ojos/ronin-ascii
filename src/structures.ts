@@ -2,6 +2,7 @@
 // bridges, the mirror lake with its floating torii, the village, the castle, the five-storey pagoda,
 // the path of a thousand torii up to the summit shrine, the ronin camp and the lantern cemetery.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene } from './renderer';
 import { M, CLS, tagMat, shadowTree } from './materials';
 import { POND, POND_SHORE_GLSL, pondDepth, wind } from './nature';
@@ -214,14 +215,40 @@ export function updateStructures(px: number, pz: number) {
 }
 
 // ------------------------------------------------------------ small props
+// One shared carving for the tōrō along the roads and at the shrine.
+// Profiles are radii and heights. The square eaves flare at the corners.
+function carveLantern() {
+  const profile = (sides: number, points: number[][]) =>
+    new THREE.LatheGeometry(points.map(([r,y]) => new THREE.Vector2(r,y)), sides).rotateY(Math.PI/sides);
+  const parts: THREE.BufferGeometry[] = [
+    profile(4, [[.51,0],[.51,.12],[.46,.18],[.38,.19],[.32,.25],[0,.25]]),
+    profile(10, [[.24,.24],[.24,.31],[.17,.35],[.126,.94],[.19,.98],[.19,1.03]]),
+    profile(4, [[0,1],[.31,1],[.48,1.12],[.48,1.17],[.4,1.2],[0,1.2]]),
+    profile(4, [[0,1.58],[.46,1.58],[.49,1.63],[.7,1.64],[.72,1.71],[.49,1.74],[.28,1.82],[.16,1.91],[0,1.91]]),
+    profile(10, [[.13,1.9],[.13,1.94],[.074,1.97],[.113,2.05],[.092,2.11],[0,2.24]])
+  ];
+  for (const x of [-.245,.245]) for (const z of [-.245,.245])
+    parts.push(new THREE.BoxGeometry(.09,.42,.09).translate(x,1.39,z));
+  for (let i=0; i<4; i++) {
+    for (const x of [-.105,.105])
+      parts.push(new THREE.BoxGeometry(.018,.41,.027).translate(x,1.39,.245).rotateY(i*Math.PI/2));
+    parts.push(new THREE.BoxGeometry(.44,.022,.032).translate(0,1.48,.245).rotateY(i*Math.PI/2));
+  }
+  const frame = mergeGeometries(parts);
+  frame.computeVertexNormals();
+  return frame;
+}
+const lanternFrame = carveLantern();
+export function addLanternBody(l: THREE.Group) {
+  l.add(new THREE.Mesh(lanternFrame, MT.stoneD));
+  return box(l, .47, .4, .47, MT.fire, 0, 1.19, 0);
+}
+
 export function stoneLantern(p: Obj, x: number, y: number, z: number, wx: number, wz: number, k = 1, light = true) {
   const l = new THREE.Group(); l.position.set(x, y, z); l.scale.setScalar(k); p.add(l);
-  box(l, 0.7, 0.25, 0.7, MT.stone, 0, 0, 0);
-  post(l, 0.15, 0.9, MT.stone, 0, 0.25, 0);
-  box(l, 0.55, 0.45, 0.55, MT.fire, 0, 1.15, 0);
-  pyr(l, 0.9, 0.45, 0.9, MT.stone, 0, 1.6, 0);
+  addLanternBody(l);
   addCollider({ x: wx, z: wz, r: 0.45 * k });
-  if (light) addLight({ x: wx, y: groundY(wx, wz) + 1.4 * k, z: wz, color: 0xff9a40, intensity: 5, distance: 13, decay: 1.4 });
+  if (light) addLight({ x: wx, y: groundY(wx, wz) + 1.4 * k, z: wz, color: 0xff8737, intensity: 10, distance: 13, decay: 1.4, flicker: .58 });
 }
 export function hangingLantern(p: Obj, x: number, y: number, z: number, s = 1) {
   const l = add(p, G.sphere, MT.chochin, x, y, z, 0.5 * s, 0.68 * s, 0.5 * s);

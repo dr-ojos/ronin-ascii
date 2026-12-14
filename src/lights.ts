@@ -18,6 +18,7 @@ const ranked: { a: LightAnchor; d: number }[] = [];
 export function updateLights(px: number, pz: number, t: number) {
   ranked.length = 0;
   for (const a of anchors) {
+    if (a.intensity < .22) continue;
     const d = Math.hypot(a.x - px, a.z - pz);
     if (d < 70) ranked.push({ a, d });
   }

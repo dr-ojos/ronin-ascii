@@ -9,8 +9,8 @@ import { preset } from './quality';
 import { addCollider, isFree } from './physics';
 import { addLight, updateLights } from './lights';
 import { buildTerrainMesh, buildSkyline } from './terrain';
-import { buildStructures, updateStructures, blockers, floors, MT } from './structures';
-import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceMaterial } from './surfaces';
+import { addLanternBody, buildStructures, updateStructures, blockers, floors, MT } from './structures';
+import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceWeather, surfaceMaterial } from './surfaces';
 import { updateChunks, chunkBlockers } from './chunks';
 import { buildMasks, place } from './map';
 import { buildWaysides, dressGate } from './waysides';
@@ -23,7 +23,7 @@ import { dungeonElev, player, state } from './state';
 import { rnd } from './utils';
 import { kuroOpeningLightWeight } from './kuro-castle';
 import { sfx } from './sfx';
-import { buildDrift, updateDrift, updateWaterWeather } from './water';
+import { buildDrift, updateDrift, weatherUniforms, updateWaterWeather } from './water';
 
 /** objects of the clearing the camera pulls in front of (the rest of the world: structures.ts / chunks.ts) */
 const camBlockers: THREE.Object3D[] = [];
@@ -201,11 +201,11 @@ const ATMOS = {
     exposure: 1.04
   },
   sunsetRain: {
-    moon: new THREE.Color(0x8ea8c0), moonI: 3.8,
+    moon: new THREE.Color(0x9cacc8), moonI: 2.58,
     hemi: new THREE.Color(0x4d6b84), ground: new THREE.Color(0x162028), hemiI: 0.82,
     rim: new THREE.Color(0x98c4e0), rimI: 1.35,
     key: new THREE.Color(0xaac8de), keyI: 1.8,
-    bg: new THREE.Color(0x283848), fog: new THREE.Color(0x3b4f60), fogD: 0.019,
+    bg: new THREE.Color(0x283848), fog: new THREE.Color(0x44526a), fogD: 0.023,
     skyline: new THREE.Color(0x283a4a),
     disc: new THREE.Color(0xc4d4e0), halo: new THREE.Color(0x7290a8),
     exposure: 1.0
@@ -415,7 +415,7 @@ function wornFlagstone(width: number, depth: number, index: number) {
 
 // stone path + gravel courtyard
 {
-  const slab = tagMat(surfaceMaterial(M(0x5c5e66, { roughness: 0.32, metalness: 0.15 }), 'flagstone'), CLS.ground);
+  const slab = tagMat(surfaceMaterial(M(0x5c5e66, { roughness: 0.62, metalness: 0.03 }), 'flagstone'), CLS.ground);
   for (let z = 4.65, i = 0; z > -15.5; z -= rnd(0.85, 1.0), i++) {
     const w = rnd(1.9, 2.4), d = rnd(0.65, 0.8);
     const b = box(w, 0.08, d, slab);
@@ -428,7 +428,7 @@ function wornFlagstone(width: number, depth: number, index: number) {
 
 // torii + stone lanterns
 {
-  const { red, black: blk, stone } = MT;
+  const { red, black: blk } = MT;
   const g = new THREE.Group(); g.position.set(0, 0, -11);
   for (const sx of [-2.3, 2.3]) {
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.4, 10), red); p.position.set(sx, 2.2, 0); g.add(p);
@@ -440,15 +440,12 @@ function wornFlagstone(width: number, depth: number, index: number) {
   const gaku = box(0.25, 0.55, 0.2, blk); gaku.position.y = 3.9; g.add(gaku);
   dressGate(g);
   scene.add(shadowTree(g)); camBlockers.push(g);
-  const fire = tagMat(M(0xffb050, { emissive: 0xff9530, emissiveIntensity: 2.4 }), CLS.light);
   for (const sx of [-3.8, 3.8]) {
     const l = new THREE.Group(); l.position.set(sx, 0, -8.5);
-    const b = box(0.7, 0.25, 0.7, stone); b.position.y = 0.12; l.add(b);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.9, 8), stone); post.position.y = 0.7; l.add(post);
-    const fb = box(0.55, 0.45, 0.55, fire); fb.position.y = 1.38; l.add(fb);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.45, 4), stone); roof.position.y = 1.83; roof.rotation.y = Math.PI / 4; l.add(roof);
-    shadowTree(l); fb.castShadow = false;
-    addLight({ x: sx, y: 1.4, z: -8.5, color: 0xff9a40, intensity: 6, distance: 14, decay: 1.4 });
+    const flame = addLanternBody(l);
+    shadowTree(l);
+    flame.castShadow = false;
+    addLight({ x: sx, y: 1.4, z: -8.5, color: 0xff8737, intensity: 14, distance: 14, decay: 1.4, flicker: .65 });
     scene.add(l); addCollider({ x: sx, z: -8.5, r: 0.5 });
   }
 }
@@ -627,8 +624,17 @@ for (let i = 0; i < RAIN; i++) {
   const x = rnd(-22, 22), y = rnd(0, 16), z = rnd(-22, 22);
   rainPos.set([x, y, z, x - 0.05, y + 0.55, z], i * 6); rainSpd[i] = rnd(16, 22);
 }
-const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-const rain = new THREE.LineSegments(rainGeo, tagMat(new THREE.LineBasicMaterial({ color: 0x9fb2d8, transparent: true, opacity: 0.55, depthWrite: false }), CLS.fx));
+// Cool tapered streaks with a short bright head and a translucent tail.
+const rainColor = new Float32Array(RAIN * 6);
+for (let i = 0; i < RAIN; ++i) {
+  const value = .42 + (rainSpd[i] - 16) * .11;
+  rainColor.fill(value, i*6, i*6+3);
+  rainColor.fill(value*.08, i*6+3, i*6+6);
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('color', new THREE.BufferAttribute(rainColor, 3));
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rain = new THREE.LineSegments(rainGeo, tagMat(new THREE.LineBasicMaterial({ color: 0xb7c9ed, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.36, depthWrite: false }), CLS.fx));
 rain.frustumCulled = false; scene.add(rain);
 const SHOWER = [15, 35], DRY = [180, 420], FADE = 6; // seconds: brief shower, random dry spell, easing in / out
 let rainSent = -1;
@@ -637,7 +643,7 @@ function toggleWeather() { // the cycle's own change: eases in / out instead of 
   state.rainT = state.raining ? rnd(SHOWER[0], SHOWER[1]) : rnd(DRY[0], DRY[1]);
 }
 export function updateRain(dt: number) {
-  if (state.inDungeon) { rain.visible = false; return; }
+  if (state.inDungeon) { rain.visible = false; surfaceWeather.value.set(0,0,state.time); return; }
   state.rainT -= dt;
   if (state.rainT <= 0) toggleWeather();
   const target = state.raining ? 1 : 0, step = dt / FADE;
@@ -645,6 +651,7 @@ export function updateRain(dt: number) {
   if (Math.abs(state.rainAmt - atmosRain) > 1e-4) applyAtmosphere(state.rainAmt);
   if (Math.abs(state.rainAmt - rainSent) > 0.01 || (state.rainAmt === target && rainSent !== target)) { rainSent = state.rainAmt; sfx.setRain(rainSent); }
   updateWaterWeather(dt, state.rainAmt);   // raindrops on the water, puddles on the roads
+  surfaceWeather.value.set(state.rainAmt, weatherUniforms.uWet.value, state.time);
   updateDrift(dt);
   // fewer streaks in a drizzle: only the first `count` are drawn and moved
   const count = Math.round(RAIN * state.rainAmt);
@@ -652,9 +659,10 @@ export function updateRain(dt: number) {
   rainGeo.setDrawRange(0, count * 2);
   for (let i = 0; i < count; i++) {
     const j = i * 6; let y = rainPos[j + 1] - rainSpd[i] * dt;
-    let x = rainPos[j] - 0.9 * dt, z = rainPos[j + 2];
+    const drift = 2.6 + 1.2 * Math.sin(.81 * state.time + .08 * rainPos[j+2]);
+    let x = rainPos[j] - drift * dt, z = rainPos[j + 2];
     if (y < player.pos.y - 4 || Math.abs(x - player.pos.x) > 22 || Math.abs(z - player.pos.z) > 22) { x = player.pos.x + rnd(-22, 22); z = player.pos.z + rnd(-22, 22); y = player.pos.y + rnd(10, 16); }
-    rainPos[j] = x; rainPos[j + 1] = y; rainPos[j + 2] = z; rainPos[j + 3] = x + 0.05; rainPos[j + 4] = y + 0.55; rainPos[j + 5] = z;
+    rainPos[j] = x; rainPos[j + 1] = y; rainPos[j + 2] = z; rainPos[j + 3] = x + drift * .029; rainPos[j + 4] = y + rainSpd[i] * .029; rainPos[j + 5] = z;
   }
   rainGeo.attributes.position.needsUpdate = true;
 }

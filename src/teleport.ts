@@ -24,7 +24,7 @@ teleportButton.hidden = true;
 teleportButton.setAttribute('aria-label', 'Teletransportarse a las afueras de la tienda de Masa');
 teleportButton.setAttribute('aria-keyshortcuts', 'B');
 teleportButton.innerHTML = '<kbd aria-hidden="true">B</kbd> <span>Tienda</span>';
-document.body.appendChild(teleportButton);
+document.getElementById('combat-tools')!.prepend(teleportButton);
 
 teleportButton.addEventListener('click', e => {
   e.stopPropagation();

@@ -330,16 +330,16 @@ const obsidianTex = buildObsidianTilePBR();
 const carpetTex = buildCarpetTex();
 
 export const DM = {
-  stoneFloor: tagMat(M(0x949cb2, { map: castleFloorTex.map, bumpMap: castleFloorTex.bump, bumpScale: 0.11, roughnessMap: castleFloorTex.rough, roughness: 0.9, metalness: 0.08 }), CLS.ground),
-  kuroFloor: tagMat(surfaceMaterial(M(0x535962, { roughness: 0.92 }), 'wornPaving'), CLS.ground),
-  caveFloor: tagMat(M(0x84809c, { map: caveTex.map, bumpMap: caveTex.bump, bumpScale: 0.16, roughnessMap: caveTex.rough, roughness: 0.95, flatShading: true }), CLS.ground),
-  bossFloor: tagMat(M(0xa494c4, { map: obsidianTex.map, bumpMap: obsidianTex.bump, bumpScale: 0.09, roughnessMap: obsidianTex.rough, roughness: 0.62, metalness: 0.28 }), CLS.ground),
+  stoneFloor: tagMat(surfaceMaterial(M(0x949cb2, { map: castleFloorTex.map, bumpMap: castleFloorTex.bump, bumpScale: 0.11, roughnessMap: castleFloorTex.rough, roughness: 0.9, metalness: 0.08 }), 'throne'), CLS.ground),
+  kuroFloor: tagMat(surfaceMaterial(M(0x535962, { roughness: 0.92 }), 'keepPaving'), CLS.ground),
+  caveFloor: tagMat(surfaceMaterial(M(0x84809c, { map: caveTex.map, bumpMap: caveTex.bump, bumpScale: 0.16, roughnessMap: caveTex.rough, roughness: 0.95, flatShading: true }), 'cavern'), CLS.ground),
+  bossFloor: tagMat(surfaceMaterial(M(0xa494c4, { map: obsidianTex.map, bumpMap: obsidianTex.bump, bumpScale: 0.09, roughnessMap: obsidianTex.rough, roughness: 0.62, metalness: 0.28 }), 'throne'), CLS.ground),
   castleWall: tagMat(M(0x9aa2b8, { map: castleWallTex.map, bumpMap: castleWallTex.bump, bumpScale: 0.15, roughnessMap: castleWallTex.rough, roughness: 0.92 }), CLS.ground),
   castleTrim: tagMat(M(0x323646, { bumpMap: castleWallTex.bump, bumpScale: 0.06, roughness: 0.72, metalness: 0.16 }), CLS.ground),
   obsidian: tagMat(M(0x1b172c, { bumpMap: obsidianTex.bump, bumpScale: 0.05, roughness: 0.34, metalness: 0.42 }), CLS.ground),
   caveRock: tagMat(M(0x827e9a, { map: caveTex.map, bumpMap: caveTex.bump, bumpScale: 0.20, roughnessMap: caveTex.rough, roughness: 0.96, flatShading: true }), CLS.ground),
-  carpet: tagMat(M(0xdcc4c4, { map: carpetTex, roughness: 0.9 }), CLS.wood),
-  kuroCarpet: tagMat(M(0xab8383, { map: carpetTex, roughness: 0.96 }), CLS.wood),
+  carpet: tagMat(surfaceMaterial(M(0xdcc4c4, { map: carpetTex, roughness: 0.9 }), 'cloth'), CLS.wood),
+  kuroCarpet: tagMat(surfaceMaterial(M(0xab8383, { map: carpetTex, roughness: 0.96 }), 'cloth'), CLS.wood),
   bannerRed: tagMat(M(0x8e1922, { roughness: 0.88, side: THREE.DoubleSide }), CLS.wood),
   bannerViolet: tagMat(M(0x4a1d78, { roughness: 0.88, side: THREE.DoubleSide }), CLS.wood),
   wood: tagMat(M(0x4a3122, { roughness: 0.9 }), CLS.wood),
@@ -732,8 +732,15 @@ export function buildBrazier(
   stem.position.y = 0.86; g.add(stem);
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.24, 0.36, 8), DM.iron);
   bowl.position.y = 1.48; g.add(bowl);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.045, 6, 12), DM.iron);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.039, 6, 12), DM.gold);
   rim.rotation.x = Math.PI / 2; rim.position.y = 1.66; g.add(rim);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(.23,.19,.105,8), DM.gold);
+  collar.position.y = .36;
+  g.add(collar);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.265,.16,.16,8), DM.gold);
+  crown.position.y = 1.26;
+  g.add(crown);
 
   // Real animated volumetric fire + rising embers
   attachVolumetricFlame(g, 1.66, 1.05, violet);
@@ -743,7 +750,7 @@ export function buildBrazier(
     y: y0 + 2.45,
     z: oz + lz,
     color: violet ? 0xc060ff : 0xff8a2c,
-    intensity: violet ? 9.2 : 9.8,
+    intensity: violet ? 16.2 : 18.8,
     distance: 23,
     decay: 1.25,
     flicker: 0.95

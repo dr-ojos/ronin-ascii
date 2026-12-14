@@ -15,6 +15,7 @@ import { cycleCompanion, trySummonCompanion } from './companions';
 import { cycleTechnique } from './techniques';
 import { tryTalkTemple } from './temples';
 import { tryTalk } from './shop';
+import { cycleMeleeElement, elementButton } from './element-picker';
 import { menuKey } from './menu';
 import { inventoryButton, toggleInventory } from './inventory';
 import { resetWeapons } from './weapons';
@@ -102,7 +103,11 @@ addEventListener('keydown', e => {
     return;
   }
   if (menuKey(e)) return;   // an open menu takes the keys
-  if (e.target === inventoryButton && (e.code === 'Enter' || e.code === 'Space')) return;
+  if (e.code === 'KeyY' && !e.altKey) {
+    if (!e.repeat) cycleMeleeElement();
+    return;
+  }
+  if ((e.target === inventoryButton || e.target === elementButton) && (e.code === 'Enter' || e.code === 'Space')) return;
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(); }
   if (!e.repeat && e.code === 'KeyV') tryDash();

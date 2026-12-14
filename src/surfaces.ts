@@ -1,10 +1,12 @@
 // Materials and rounded geometry for the direct 3D view.
 import * as THREE from 'three';
 import { MEADOW_PALETTE, meadowMap } from './landscape';
+import { KEEP_PAVING, CRYPT_PAVING, OBSIDIAN, BASALT_POOLS, WALL_SEEPAGE } from './dungeon-surfaces';
 import { seeded } from './map';
 import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
 
 export const detailedSurfaces = { value: 0 };
+export const surfaceWeather = { value: new THREE.Vector3() }; // rain, retained moisture, time
 /** Dramatic mid-afternoon sun direction (~27° elevation) shared by surface and foliage shaders in Mode T. */
 export const sunsetSunDir = { value: new THREE.Vector3(-0.74, 0.46, -0.49).normalize() };
 interface SurfaceVariant {
@@ -87,6 +89,7 @@ function surfaceTexture() {
 }
 
 let texture: THREE.DataTexture | undefined;
+export function surfaceNoise() { return texture ??= surfaceTexture(); }
 interface GroundPhotos {
   color: { value: THREE.Texture };
   detail: { value: THREE.Texture };
@@ -230,7 +233,12 @@ const finishes = {
   track: { scale: 0.75, stretch: 1, bump: 0.030, height: 'grit', color: '', roughness: 0.96, shader: TRACK },
   lane: { scale: 0.65, stretch: 1, bump: 0.024, height: 'grit', color: '', roughness: 0.95, shader: DIRT },
   pavers: { scale: 0.62, stretch: 1, bump: 0.027, height: 'mineral', color: '', roughness: 0.76, sunGlow: 0.26, shader: PAVERS },
-  flagstone: { scale: 0.55, stretch: 1, bump: 0.022, height: 'mineral', color: '', roughness: 0.74, sunGlow: 0.28, shader: flagstone },
+  flagstone: { scale: 0.55, stretch: 1, bump: 0.009, height: 'mineral', color: '', roughness: 0.74, sunGlow: 0.18, shader: flagstone },
+  keepPaving: { scale: .37, stretch: 1, bump: .043, height: 'mineral', color: '', roughness: .76, shader: KEEP_PAVING },
+  cryptPaving: { scale: .35, stretch: 1, bump: .041, height: 'mineral', color: '', roughness: .66, shader: CRYPT_PAVING },
+  cavern: { scale: .28, stretch: 1, bump: .027, height: 'mineral', color: '', roughness: .68, shader: flagstone + BASALT_POOLS },
+  throne: { scale: .35, stretch: 1, bump: .016, height: 'mineral', color: '', roughness: .54, metalness: .25, shader: OBSIDIAN },
+  keepWall: { scale: .43, stretch: 1, bump: .048, height: 'mineral', color: '', roughness: .77, shader: MASONRY + WALL_SEEPAGE },
   wornPaving: { scale: 0.41, stretch: 1, bump: 0.013, height: 'mineral', color: '', roughness: 0.82, shader: wornPaving },
   tiles: { scale: 0.45, stretch: 1, bump: 0.016, height: 'mineral', color: '', roughness: 0.42, metalness: 0.22, sunGlow: 0.65, shader: TILES },
   sweptTiles: { scale: 0.45, stretch: 1, bump: 0.018, height: 'mineral', color: '', roughness: 0.40, metalness: 0.24, sunGlow: 0.68, shader: SWEPT_TILES },
@@ -249,11 +257,14 @@ const finishes = {
 const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
   tiles: ASCII_TILES(false), sweptTiles: ASCII_TILES(true), clay: ASCII_MOTTLE, thatch: ASCII_THATCH,
   siding: ASCII_SIDING, plaster: ASCII_PLASTER, masonry: ASCII_MASONRY, wood: ASCII_WOOD, boards: ASCII_WOOD,
+  keepPaving: ASCII_MOTTLE, cryptPaving: ASCII_MOTTLE, keepWall: ASCII_MASONRY,
   stone: ASCII_MOTTLE, boulder: ASCII_MOTTLE, wornPaving: ASCII_MOTTLE
 };
 
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
   const finish: FinishSpec = finishes[style], compile = mat.onBeforeCompile, cacheKey = mat.customProgramCacheKey();
+  const stone = ['stone','flagstone','pavers','wornPaving','masonry','boulder','gravel','lane'].includes(style);
+  const exposed = stone || ['boards','wood','tiles','sweptTiles','terrain'].includes(style);
   const photos = style === 'pavers' ? groundTextures('stone')
     : style === 'terrain' || style === 'track' || style === 'lane' ? groundTextures('forest') : undefined;
   const pattern = finish.shader ?? '', ascii = asciiFinishes[style] ?? '';
@@ -267,7 +278,8 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
     compile.call(mat, sh, renderer);
     if (style === 'terrain') sh.uniforms.uMeadow = meadowMap;
     sh.uniforms.uDetailedSurfaces = detailedSurfaces;
-    sh.uniforms.uSurfaceTile = { value: texture ??= surfaceTexture() };
+    sh.uniforms.uSurfaceTile = { value: surfaceNoise() };
+    sh.uniforms.uSurfaceWeather = surfaceWeather;
     sh.uniforms.uSunDir = sunsetSunDir;
     if (photos) {
       sh.uniforms.uGroundColor = photos.color;
@@ -300,6 +312,7 @@ ${style === 'bark' ? 'attribute float aBarkHeight;\n' : ''}` + sh.vertexShader
 ${smoothVarying}${finishVarying}
 uniform float uDetailedSurfaces;
 uniform sampler2D uSurfaceTile;
+uniform vec3 uSurfaceWeather;
 ${style === 'terrain' ? MEADOW_PALETTE : ''}
 uniform vec3 uSunDir;
 ${photos ? 'uniform sampler2D uGroundColor; uniform sampler2D uGroundDetail; uniform float uGroundReady;' : ''}
@@ -365,6 +378,32 @@ ${ascii ? ASCII_HELPERS : ''}
       roughnessFactor = mix(roughnessFactor, groundDetail.g, photoWeight);` : ''}
       roughnessFactor = clamp(min(roughnessFactor, ${finish.roughness.toFixed(2)}) + (0.5 - relief) * 0.18, 0.24, 0.98);
       metalnessFactor = ${finishMetal > 0 ? `max(metalnessFactor, ${finishMetal.toFixed(2)})` : '0.0'};
+      ${exposed ? `
+      // Rain darkens the porous face first. Water collects in shallow hollows,
+      // smoothing the micro-normal while leaving dry ridges and chipped edges.
+      float soak = max(uSurfaceWeather.x * .75, uSurfaceWeather.y);
+      if (soak > .001) {
+        vec2 paving = vSurfacePosition.xz;
+        vec2 patchNoise = texture2D(uSurfaceTile, paving * .084).rg;
+        float depression = .62*patchNoise.r + .22*patchNoise.g + .16*(1.-relief);
+        float top = smoothstep(.44,.98,worldNormal.y);
+        float film = top * soak * smoothstep(.38,.70,depression);
+        float wet = soak * (.22 + .48*top) + .3*film;
+        diffuseColor.rgb *= mix(vec3(1.),vec3(.44,.49,.56), wet);
+        roughnessFactor = mix(roughnessFactor, .35 - .12*film, wet);
+        relief = mix(relief,.5,film*.68);
+        ${stone ? `
+        // Each cell has its own impact clock, so the ring travels across joints.
+        vec2 cell = paving * 2.6;
+        vec2 seed = fract(sin(mat2(32.1,17.7,48.6,97.3)*floor(cell))*4375.6);
+        float age = fract(uSurfaceWeather.z * 1.53 + seed.y);
+        float dist = length(fract(cell) - .32 - seed*.36);
+        float ring = 1. - smoothstep(.015,.075,abs(dist-.30*age));
+        ring *= (1.-age) * film * uSurfaceWeather.x * smoothstep(.34,.74,seed.x);
+        totalEmissiveRadiance += vec3(.09,.16,.22)*ring;
+        relief += .12*ring;
+        ` : ''}
+      }` : ''}
       if (dot(vViewPosition, vViewPosition) < 1600.0) normal = surfaceRelief(normal, relief * ${finish.bump.toFixed(3)}, -vViewPosition);
     }${ascii ? ` else {
       vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
