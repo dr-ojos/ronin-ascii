@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { hunterModel, plateModel } from './assets';
 import { brocade, leather, hide, metal, wear, pits } from './warrior-materials';
+import { raisedHood } from './jin-hood';
 
 const joints: Record<string,string> = {
   pelvis:'Hips', spine1:'Spine', spine2:'Spine1', chest:'Spine2', neck:'Neck', head:'Head',
@@ -204,6 +205,54 @@ function bindSkeleton(mesh:Source, bones:Rig, P:(n:string)=>T.Vector3, width:num
   return new T.Skeleton(targets,bind);
 }
 
+/** the hood the artist left lying on the back: off, the raised hood (jin-hood.ts) takes its place;
+ *  the drawstrings stay, hanging from the front */
+function dropHood(mesh: Source, geo: T.BufferGeometry) {
+  const si = geo.attributes.skinIndex as T.BufferAttribute, sw = geo.attributes.skinWeight as T.BufferAttribute, bones = mesh.skeleton.bones, idx = geo.index;
+  if (!idx) return;
+  const hood = new Uint8Array(si.count);
+  for (let i = 0; i < si.count; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (bones[si.getComponent(i, k)]?.name === 'J_Sec_C_Hood') w += sw.getComponent(i, k);
+    hood[i] = w > .4 ? 1 : 0;
+  }
+  const keep: number[] = [];
+  for (let i = 0; i < idx.count; i += 3) {
+    const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+    if (!(hood[a] && hood[b] && hood[c])) keep.push(a, b, c);
+  }
+  geo.setIndex(keep);
+}
+
+/** the raised hood in the coat's cloth: darker inside, its edge bound like the coat's opening */
+function hoodMaterial() {
+  const m = new T.MeshStandardMaterial({ color: 0x131b37, side: T.DoubleSide, roughness: .86, normalMap: brocade });
+  m.normalScale.setScalar(.32);
+  m.userData.titanSurface = true;
+  m.userData.inkCloth = 1;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, heroDye.jinwoo);
+    sh.vertexShader = 'attribute float piping; varying vec3 vCoat; varying float vPiping;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vCoat=position; vPiping=piping;');
+    sh.fragmentShader = 'varying vec3 vCoat; varying float vPiping;\n' + DYE_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec2 weave=dyeWeave(vCoat);
+      diffuseColor.rgb=mix(diffuseColor.rgb,uDyeCloth*(1.-.35*weave.x),uDyeOn);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.12,.14,.19),uDyeNeon*.5,uDyeOn),vPiping);
+      if(!gl_FrontFacing) diffuseColor.rgb*=.3;
+      dyeGlow=uDyeOn*max(weave.y,vPiping);
+    `).replace('#include <tonemapping_fragment>',
+      'gl_FragColor.rgb*=mix(vec3(.39,.39,.51),uDyeShade,uDyeOn);\ngl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;\n#include <tonemapping_fragment>');
+  };
+  m.customProgramCacheKey = () => 'hunter-hood';
+  return m;
+}
+
+/** a coat panel with what its motion needs: the rest shape and the hip joints, in the panel's own space */
+interface Tail { geo: T.BufferGeometry; rest: T.BufferAttribute; hips: [T.Vector3, T.Vector3]; leftX: number }
+/** a damped spring the coat hangs on: the waist follows quickly, the hem lags and swings */
+interface Spring { k: number; d: number; carry: number; o: T.Vector3; v: T.Vector3 }
+
 export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T.Vector3) {
   const elf=id==='lumen', hunter=id==='jinwoo';
   const source=hunter?hunterModel:plateModel;
@@ -212,7 +261,8 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
   group.userData.part='body-'+id;
   group.visible=false;
   source.updateMatrixWorld(true);
-  const tails: T.BufferGeometry[]=[];
+  const tails: Tail[]=[];
+  const toPanel=new T.Quaternion();
   const bindings=new Map<T.Skeleton,T.Skeleton>();
   const retarget=(mesh:Source)=>bindSkeleton(mesh,bones,P,elf?.84:hunter?1.04:1,hunter);
   source.traverse(node=>{
@@ -220,6 +270,7 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
     if(!mesh.isSkinnedMesh || (hunter && !/^(Body_|Split_coat)/.test(node.name))) return;
     const coat=node.name.startsWith('Split_coat');
     const geometry=!hunter||node.name==='Body_1'?trim(mesh,elf,hunter):mesh.geometry.clone();
+    if(hunter&&node.name==='Body_2') dropHood(mesh,geometry);
     const material=mesh.material.clone();
     if(!hunter) dye(material,elf);
     else if(node.name!=='Body_1'){
@@ -273,7 +324,14 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
         };
         material.customProgramCacheKey=()=>coat?'hunter-coat':'hunter-shadows';
       }
-      if(coat) tails.push(geometry);
+      if(coat) {
+        // the panel's space is the artist's, turned by the model's own rotation: find the hip joints in it
+        const inv=mesh.matrixWorld.clone().invert();
+        const joint=(n:string)=>mesh.skeleton.bones.find(b=>b.name===n)!.getWorldPosition(new V()).applyMatrix4(inv);
+        const hips:[T.Vector3,T.Vector3]=[joint('J_Bip_L_UpperLeg'),joint('J_Bip_R_UpperLeg')];
+        mesh.matrixWorld.decompose(new V(),toPanel,new V());
+        tails.push({geo:geometry,rest:geometry.attributes.position.clone() as T.BufferAttribute,hips,leftX:Math.sign(hips[0].x)});
+      }
     } else material.color.setHex(0xab999c);
     const part=new T.SkinnedMesh(geometry,material);
     let skeleton=bindings.get(mesh.skeleton);
@@ -283,20 +341,92 @@ export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T
     part.name=id+'-'+node.name;
     group.add(part);
   });
-  const rest=tails.map(g=>g.attributes.position.clone());
-  function flutter(t:number,speed:number) {
-    tails.forEach((g,k)=>{
-      const p=g.attributes.position, original=rest[k];
+  if(hunter&&bones.Head) group.add(raisedHood(bones,hoodMaterial()));
+
+  // ---- the coat's motion. Its panels hang from the hips; the hem keeps its own momentum. The body's
+  // velocity, acceleration and turning, measured at the hips and carried into the panels' space, drive two
+  // springs (the waist, quick and damped; the hem, slow and loose); the front of each panel is also carried
+  // part of the way by its thigh, so the stride opens the split instead of passing through it.
+  const Q=T.Quaternion;
+  const hipsBone=bones.Hips, thighs=[bones.LeftUpLeg,bones.RightUpLeg];
+  const fromPanel=toPanel.clone().invert();
+  const hips0=hipsBone?hipsBone.getWorldQuaternion(new Q()):new Q();
+  const thigh0=thighs.map(b=>b?hips0.clone().invert().multiply(b.getWorldQuaternion(new Q())).invert():new Q());
+  const springs:Spring[]=[{k:70,d:9.5,carry:.12,o:new V(),v:new V()},{k:26,d:3.4,carry:.24,o:new V(),v:new V()}];
+  const last=new V(), lastVel=new V(), accel=new V(), lastTurn=new Q();
+  let primed=false, yaw=0, pace=0;
+  const hq=new Q(), toCoat=new Q(), dq=new Q(), legs=[new Q(),new Q()], legQ=new Q(), I=new Q();
+  const hp=new V(), vel=new V(), acc=new V(), target=new V(), push=new V(), pt=new V(), ripple=new V();
+  function sense(dt:number, speed:number) {
+    if(!hipsBone||!(dt>0)) return;
+    hipsBone.getWorldQuaternion(hq);
+    hipsBone.getWorldPosition(hp);
+    if(!primed||hp.distanceTo(last)>1.5||dt>.25){
+      last.copy(hp); lastVel.set(0,0,0); accel.set(0,0,0); lastTurn.copy(hq); primed=true;
+      return;
+    }
+    vel.subVectors(hp,last).divideScalar(dt).clampLength(0,12);
+    acc.subVectors(vel,lastVel).divideScalar(dt).clampLength(0,40);
+    accel.lerp(acc,1-Math.exp(-dt*22));
+    last.copy(hp); lastVel.copy(vel);
+    // turning: the hips' yaw since the last frame
+    dq.copy(hq).multiply(lastTurn.invert());
+    if(dq.w<0) dq.set(-dq.x,-dq.y,-dq.z,-dq.w);
+    lastTurn.copy(hq);
+    const turn=T.MathUtils.clamp(2*Math.asin(T.MathUtils.clamp(dq.y,-1,1))/dt,-9,9);
+    yaw+=(turn-yaw)*(1-Math.exp(-dt*10));
+    pace+=(speed-pace)*(1-Math.exp(-dt*6));
+    // world → the panels' space: undo the hips' present turn, redo their rest, then the model's own rotation
+    toCoat.copy(fromPanel).multiply(hips0).multiply(dq.copy(hq).invert());
+    push.copy(accel).applyQuaternion(toCoat);
+    // a point behind the body lags a turn; the run blows the coat back and lifts it
+    target.set(T.MathUtils.clamp(-yaw*.11,-.42,.42),.26*speed,.13+.68*speed);
+    const steps=Math.ceil(dt/(1/120)), h=dt/steps;
+    for(let s=0;s<steps;s++) for(const sp of springs){
+      pt.subVectors(target,sp.o).multiplyScalar(sp.k).addScaledVector(sp.v,-sp.d).addScaledVector(push,-sp.carry);
+      sp.v.addScaledVector(pt,h);
+      sp.o.addScaledVector(sp.v,h);
+    }
+    for(const sp of springs){
+      sp.o.x=T.MathUtils.clamp(sp.o.x,-.6,.6); sp.o.y=T.MathUtils.clamp(sp.o.y,-.25,.8); sp.o.z=T.MathUtils.clamp(sp.o.z,-.55,1.25);
+    }
+    // each thigh's swing relative to the hips, in the panels' space
+    thighs.forEach((b,k)=>{
+      if(!b) return;
+      legQ.copy(hq).invert().multiply(b.getWorldQuaternion(dq)).multiply(thigh0[k]);
+      legs[k].copy(fromPanel).multiply(hips0).multiply(legQ).multiply(dq.copy(hips0).invert()).multiply(toPanel);
+      if(legs[k].w<0) legs[k].set(-legs[k].x,-legs[k].y,-legs[k].z,-legs[k].w);
+    });
+  }
+  function flutter(t:number,speed:number,dt=1/60) {
+    sense(dt,speed);
+    for(const tail of tails){
+      const p=tail.geo.attributes.position, rest=tail.rest;
       for(let i=0;i<p.count;i++){
-        const x=original.getX(i),y=original.getY(i),z=original.getZ(i);
+        const x=rest.getX(i),y=rest.getY(i),z=rest.getZ(i);
         const drop=Math.max(0,.96-y);
-        const wave=Math.sin(4*t-7*drop+6*x);
-        p.setXYZ(i,x+drop*drop*(.12*wave+.14*Math.sign(x)),y+drop*drop*(.45*speed+.05*wave),
-          z+drop*drop*(.15+.81*speed));
+        if(!drop){ p.setXYZ(i,x,y,z); continue; }
+        const d2=drop*drop, hem=T.MathUtils.smoothstep(drop,.08,.62);
+        const side=Math.sign(x)===tail.leftX?0:1;
+        pt.set(x,y,z);
+        // the front of the panel rides on its thigh, the back much less
+        const ride=.5*T.MathUtils.smoothstep(drop,.04,.55)*(1-.65*T.MathUtils.smoothstep(z,-.05,.09));
+        if(ride>0){
+          legQ.slerpQuaternions(I,legs[side],ride);
+          pt.sub(tail.hips[side]).applyQuaternion(legQ).add(tail.hips[side]);
+        }
+        ripple.lerpVectors(springs[0].o,springs[1].o,hem);
+        // waves run down the cloth, each panel in its own phase; stronger the faster he goes
+        const amp=.035+.09*pace;
+        const w1=Math.sin(5.1*t-8.5*drop+6.5*x+side*1.7), w2=Math.sin(8.7*t-12.5*drop-4*x+9*z+side);
+        pt.x+=d2*(ripple.x+amp*w1+Math.sign(x)*(.07+.09*pace));
+        pt.y+=d2*(ripple.y+amp*.45*w2);
+        pt.z+=d2*(ripple.z+amp*(.55*w2+.3*w1));
+        p.setXYZ(i,pt.x,pt.y,pt.z);
       }
       p.needsUpdate=true;
-      g.computeVertexNormals();
-    });
+      tail.geo.computeVertexNormals();
+    }
   }
   return {group,flutter};
 }

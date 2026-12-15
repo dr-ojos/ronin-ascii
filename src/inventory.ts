@@ -1,3 +1,4 @@
+import { PARTS, PART_IDS, partCount } from './forge-parts';
 import { ARMORS, armor, ownsArmor, wearArmor, armorDisplayName, armorHp, armorGuardOf } from './armor';
 import { cls, hasFixedArmor } from './classes';
 import { closeMenu, menuStatus, openMenu, type MenuRow } from './menu';
@@ -11,6 +12,8 @@ import { cinematicActive } from './cinematic';
 import { saveVault } from './vault';
 import { weaponNotices } from './weapon-rewards';
 import './weapon-rewards.css';
+import { shadowId, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON } from './shadow-bonds';
+import './shadow-notice.css';
 import { WEAPONS, equip, owns, weapon, weaponById } from './weapons';
 import {
   weaponDisplayName, weaponDmg,
@@ -21,7 +24,8 @@ import {
   freePoints, level, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
 } from './progression';
 import {
-  COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots
+  COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
+  shadowRecruitBlock, SHADOW_PRICE_TEXT
 } from './companions';
 import {
   armorChips, armorStatBars, cap, clamp01, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
@@ -170,7 +174,8 @@ function inventoryRows(): MenuRow[] {
     });
   }
 
-  if (state.ownedCompanions.length) {
+  const pending = state.defeatedBosses.slice().reverse().map(shadowId).filter(id => !ownsCompanion(id));
+  if (state.ownedCompanions.length || pending.length) {
     const dual = maxCompanionSlots() >= 2;
     rows.push({
       label: 'Compañeros', kanji: '獣', head: true,
@@ -178,7 +183,7 @@ function inventoryRows(): MenuRow[] {
         ? '2 ranuras activas (Nv. 50+) · R invocar · ⇧R alternar'
         : `1 ranura activa (2 en Nv. ${DUAL_COMPANION_LEVEL}) · R invocar`
     });
-    for (const id of state.ownedCompanions) {
+    for (const id of [...pending, ...state.ownedCompanions]) {
       const c = COMPANIONS[id];
       const slot = companionSlotOf(id);
       const chips = [c.role];
@@ -186,22 +191,38 @@ function inventoryRows(): MenuRow[] {
       if (c.flying) chips.push('Vuela');
       if (c.tauntRadius) chips.push('Atrae enemigos');
       else if (c.aoeRadius) chips.push('Daño en área');
-      chips.push('Tecla R');
+      if (c.ranged) chips.push('A distancia');
+      const available = !ownsCompanion(id);
+      const blocked = available && c.shadow ? shadowRecruitBlock(c.shadow) : undefined;
+      if (c.shadow && !available) chips.push(`Caídas ${state.shadowFalls}/${SHADOW_LIVES}`);
+      const image = c.shadow ? itemImage('sombras', c.shadow) : id === 'esqueleto' ? itemImage('companeros', id) : undefined;
       rows.push({
         label: c.name,
-        image: id === 'esqueleto' ? itemImage('companeros', id) : undefined,
+        image,
+        tag: c.shadow ? (available ? 'JEFE DERROTADO' : 'SOMBRA RECLUTADA') : undefined,
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
-        value: slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
-        cta: slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
-        cls: slot ? 'y' : 'b',
+        value: available ? `${(SHADOW_PRICE_MON / 1000).toLocaleString('es-ES')}k mon · ${SHADOW_PRICE_JADE} jade` : slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
+        cta: available ? (blocked ? 'No puedes alzarla ahora' : 'Alzar sombra') : slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
+        cls: slot ? 'y' : blocked ? 'r' : 'b',
         equipped: Boolean(slot),
+        disabled: Boolean(blocked),
         desc: cap(c.desc),
         stats: companionStatBars(c),
         chips,
-        note: 'Pulsa R en combate para invocarlo y ⇧R para alternar entre ranuras.',
+        note: available
+          ? blocked ?? `Cuesta ${SHADOW_PRICE_TEXT}. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece y debes volver a reclutarla.`
+          : c.shadow
+            ? `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa R para invocarla.`
+            : 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',
         act() {
+          if (available && c.shadow) {
+            if (blocked) { sfx.warn(); return menuStatus(blocked); }
+            closeMenu();
+            recruitShadow(c.shadow);
+            return;
+          }
           if (slot && !dual) return menuStatus(`${c.name} ya está equipado en R.`);
           const to = dual ? (slot === 1 ? 2 : 1) : 1;
           equipCompanion(id, to);
@@ -249,6 +270,12 @@ notice.setAttribute('role', 'status');
 notice.setAttribute('aria-atomic', 'true');
 document.body.append(notice);
 
+const shadowCard = document.createElement('aside');
+shadowCard.id = 'shadow-notice';
+shadowCard.hidden = true;
+shadowCard.setAttribute('role', 'status');
+document.body.append(shadowCard);
+
 export function updateInventoryButton(dt: number) {
   const hidden = !state.playing || state.dead || state.photo;
   if (inventoryButton.hidden !== hidden) inventoryButton.hidden = hidden;
@@ -262,6 +289,14 @@ export function updateInventoryButton(dt: number) {
   const blocked = hidden || !!state.menu || state.bigMap || battle.active || cinematicActive()
     || document.body.classList.contains('leveling');
   const id = weaponNotices.update(dt, blocked);
+  const kind = shadowNotice(dt, blocked || !!id || !!state.prompt);
+  shadowCard.hidden = !kind;
+  if (kind && shadowCard.dataset.kind !== kind) {
+    shadowCard.dataset.kind = kind;
+    const d = COMPANIONS[shadowId(kind)];
+    shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate</strong>` +
+      `<h2>${d.name}</h2><p><kbd>C</kbd> Reclutar · ${SHADOW_PRICE_TEXT} <span>·</span> <kbd>I</kbd> Compañeros</p></div>`;
+  }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;
     return;
@@ -290,7 +325,9 @@ export function toggleInventory(restoreFocus = false) {
       return `<span class="inv-pill lv"><b>Nv. ${level()}</b></span>` +
         (pts ? `<span class="inv-pill pts"><b>${pts}</b> ${pts === 1 ? 'pto' : 'pts'}</span>` : '') +
         `<span class="inv-pill mon"><b>${state.mon.toLocaleString('es-ES')}</b> mon</span>` +
-        `<span class="inv-pill jade"><b>${state.jade}</b> ${state.jade === 1 ? 'sello' : 'sellos'}</span>`;
+        `<span class="inv-pill jade"><b>${state.jade}</b> ${state.jade === 1 ? 'sello' : 'sellos'}</span>` +
+        PART_IDS.filter(id => partCount(id) > 0).map(id =>
+          `<span class="inv-pill part" title="${PARTS[id].plural} · ${PARTS[id].from}" style="color:#${PARTS[id].color.toString(16).padStart(6, '0')}">${PARTS[id].kanji} <b>${partCount(id)}</b></span>`).join('');
     },
     pinnedAction: {
       label: 'Atributos',

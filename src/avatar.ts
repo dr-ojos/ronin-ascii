@@ -15,6 +15,7 @@ import { angDiff } from './utils';
 import { shopRoninPos, shopRoninFacing, shopStageActive } from './shop-stage';
 import { mangaFinish } from './manga-art';
 import { createWeaponModels } from './weapon-models';
+import { forgeSteel } from './weapon-forge';
 import { moves } from './combat-moves';
 import { attackPose } from './attack-timing';
 import type { WeaponForm } from './types';
@@ -41,7 +42,8 @@ export const sam = rigGltf ? createRealSamurai(rigGltf) : createSamurai();
   });
 }
 // glowing blade (the extruded mesh inside the katana group)
-export const bladeMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, metalness: 0.6, roughness: 0.14, emissive: 0xa6dcff, emissiveIntensity: 2.2 });
+// forged steel (weapon-forge.ts): the hamon, its nie and the folded grain are painted from the blade's own coordinates
+export const bladeMat = forgeSteel(new THREE.MeshStandardMaterial({ color: 0xf4f9ff, metalness: 0.65, roughness: 0.14, emissive: 0xa6dcff, emissiveIntensity: 2.2, envMapIntensity: 1.2 }));
 export const showWeaponModel = createWeaponModels(sam, bladeMat);
 sam.root.traverse(o => { if ((o as THREE.Mesh).isMesh && o.castShadow) o.layers.enable(ACTOR_LAYER); });
 mangaFinish(sam.root);
@@ -82,8 +84,9 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     land: idlePreview ? 0 : Math.min(1, player.landT / 0.16),
     look: !idlePreview && Math.abs(look) < 1.6 ? look : 0,
     attack: !idlePreview && player.attackT >= 0 ? {
-      combo: player.combo, sweep: player.attackKind === 'sweep',
-      p: attackPose(player.attackT / player.attackDur, moves[weaponForm][player.combo])
+      combo: player.combo, sweep: player.attackKind === 'sweep', plunge: player.attackKind === 'combined',
+      p: player.attackKind === 'combined' ? player.attackT / player.attackDur
+        : attackPose(player.attackT / player.attackDur, moves[weaponForm][player.combo])
     } : null
   });
   placeMoonShadow(sam.root.position);

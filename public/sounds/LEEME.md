@@ -36,14 +36,22 @@ en Safari antiguos. Para golpes cortos, recorta el silencio del principio: cualq
 | `death` | Muere un oni | Monster death / impacto + caída |
 | `deathBig` | Muere un jefe | Igual, más largo. Si falta, usa `death` más grave |
 | `taiko` | Inicio de oleada (3 golpes, 6 con jefe) | Un solo golpe de taiko o tambor grave |
+| `wolfHowl` | Una manada de lobos te descubre | Aullido de lobo, 5–7 s |
+| `wolfSnarl` | Un lobo prepara el mordisco | Gruñido o rugido corto de perro/lobo |
+| `wolfYelp` | Muere un lobo | Gañido o gemido de perro |
+| `boarGrunt` | Un jabalí te descubre o embiste | Gruñido de jabalí o cerdo |
+| `boarSqueal` | Muere un jabalí | Chillido de cerdo, con los agudos recortados |
+| `bearGrowl` | Un oso te descubre o ataca | Gruñido de oso, grave |
+| `bearDeath` | Muere un oso | Rugido largo y grave |
 | `rain` | Solo mientras llueve (tecla R) | Loop de lluvia de 30 s o más, sin cortes |
 
 ## Música
 
 La música no usa `manifest.json`: las pistas están en `music/` y se eligen en `MUSIC`, al principio de `src/audio.ts`
-(ahí se cambian el archivo y el volumen). Mientras exploras no suena nada; al empezar un combate entra `combat.mp3`,
-si se une un jefe suena `boss.mp3` hasta el final de la pelea, y al acabar se apaga poco a poco. Lo decide
-`updateMusic` en `src/battle.ts`. La tecla M silencia también la música.
+(ahí se cambian el archivo y el volumen de cada una). Mientras exploras suena `explore.mp3`, un ambient cinematográfico lento y grave,
+y sigue sonando en las peleas normales. Solo cambia en dos combates: contra el jefe final de una mazmorra entra
+`combat.mp3`, y en un evento de calamidad, `boss.mp3`. Al acabar vuelve poco a poco la de explorar, por donde iba. Lo decide `updateMusic` en `src/battle.ts`. La tecla M silencia
+también la música. Las pistas se reproducen en streaming, sin cargarlas enteras en memoria.
 
 ## Ajustes finos (opcional)
 

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Rōnin · Armería de Masa</title>
+<style>
+  /* the game's renderer (pulled in through weapon-models → ascii) prepends its own canvas: keep it out of sight */
+  body>canvas:first-child{display:none!important}
+  body{background:#080a11;color:#fff4dc;margin:0 auto;max-width:1180px;text-align:center;padding:28px 18px;font:16px Georgia,serif}
+  header,small{color:#eac183;font:600 12px/1.6 monospace;letter-spacing:.2em;text-transform:uppercase}
+  h1{font-weight:400;margin:6px 0 22px;font-size:clamp(26px,4vw,40px)}
+  main{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  article{border:1px solid #38302b;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--glow) 9%,#0d0f18),#0b0d15 72%);padding:6px 4px 12px}
+  article.wide{grid-column:1/-1}
+  canvas{display:block;width:100%}
+  h2{font-size:19px;font-weight:400;margin:0 0 2px}
+  label{display:block;margin:0 0 16px;color:#eac183;font:12px monospace}
+</style>
+<header>浪人 &nbsp; · &nbsp; Rōnin ASCII</header>
+<h1>Armería de Masa</h1>
+<label>vista <select id="view"><option value="side">perfil</option><option value="hilt">montura</option><option value="edge">tres cuartos</option></select>
+ &nbsp; nivel <input id="lv" type="range" min="0" max="20" value="0"></label>
+<main></main>
+<script type="module">
+import * as T from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { bladeGeometry, grp } from '../../src/samurai.ts';
+import { createWeaponModels } from '../../src/weapon-models.ts';
+import * as forge from '../../src/weapon-forge.ts';
+
+const SHOP = [
+  { name: 'Katana del ronin', form: 'katana', len: 1, steel: 0xf4f9ff, glow: 0xa6dcff, wide: true },
+  { name: 'Hoja de Muramasa', form: 'katana', len: 1.1, steel: 0x501018, glow: 0xff1030 },
+  { name: 'Kogarasu-maru', form: 'katana', len: .88, steel: 0x3a3048, glow: 0xb04aff },
+  { name: 'Ōdachi', form: 'odachi', len: 1.3, steel: 0xdfe9f4, glow: 0x7fc8ff, wide: true },
+  { name: 'Dos Golondrinas', form: 'dual', len: .6, steel: 0x7096a8, glow: 0x77b9ff },
+  { name: 'Mandoble de la fragua', form: 'broad', len: 1.15, width: .92, steel: 0x95716a, glow: 0xff9949 },
+  { name: 'Yari del peregrino', form: 'spear', len: .51, steel: 0x659fa0, glow: 0x60ddbb, wide: true },
+  { name: 'Estoque', form: 'rapier', len: 1.1, steel: 0xe9f1ff, glow: 0x9fd2ff },
+  { name: 'Zanbatō', form: 'cleaver', len: 1.2, steel: 0x8d93a3, glow: 0xffb050 },
+  { name: 'Jian', form: 'katana', look: 'jian', len: 1, steel: 0xe6f6ef, glow: 0x7ff0c4 },
+  { name: 'Dao', form: 'katana', look: 'dao', len: 1, steel: 0xf0e6dd, glow: 0xff9a6a },
+  { name: 'Hwandu', form: 'katana', look: 'hwandu', len: 1, steel: 0xe7ecff, glow: 0x9fb4ff },
+  { name: 'Shakujō', form: 'staff', len: 1, steel: 0xffe0a8, glow: 0xffc060 },
+  { name: 'Buster (manga)', form: 'broad', manga: 'buster', len: 1.2, steel: 0xb8c0d0, glow: 0x7fa0ff, wide: true },
+  { name: 'Verdugo (manga)', form: 'cleaver', manga: 'executioner', len: 1.2, steel: 0x9a3030, glow: 0xff4040 }
+];
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const W = 1100, H = 300;
+const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(2);
+renderer.setSize(W, H);
+renderer.toneMapping = T.ACESFilmicToneMapping;
+const scene = new T.Scene();
+scene.environment = new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+scene.add(new T.HemisphereLight(0xdfe8ff, 0x2a2030, .6));
+const key = new T.DirectionalLight(0xfff2dc, 2.4); key.position.set(2, 3, 4); scene.add(key);
+const rim = new T.DirectionalLight(0x9cc8ff, 1.6); rim.position.set(-3, -1, -2); scene.add(rim);
+
+// a stand-in for the avatar: the rig's own katana fittings around the shared blade
+const MAT = { tan: new T.MeshStandardMaterial({ color: 0x8a6a48, roughness: .9 }), black: new T.MeshStandardMaterial({ color: 0x0f0e12 }), gold: new T.MeshStandardMaterial({ color: 0xd2a447, metalness: 1, roughness: .28 }) };
+const sam = { katana: new T.Group(), offhand: new T.Group() };
+const k = sam.katana, cyl = (g, r0, r1, l, m) => { const o = new T.Mesh(new T.CylinderGeometry(r0, r1, l, 28), m); o.rotation.x = Math.PI / 2; g.add(o); return o; };
+cyl(k, .016, .017, .26, MAT.tan);
+cyl(k, .043, .043, .008, MAT.black).position.z = .137;
+const hb = new T.Mesh(new T.BoxGeometry(.012, .034, .028), MAT.gold); hb.position.set(0, -.001, .155); k.add(hb);
+k.add(new T.Mesh(bladeGeometry(), new T.MeshStandardMaterial()));
+const steel = forge.forgeSteel?.(new T.MeshStandardMaterial({ color: 0xf4f9ff, metalness: .6, roughness: .14, emissive: 0xa6dcff, emissiveIntensity: .7 }))
+  ?? new T.MeshStandardMaterial({ color: 0xf4f9ff, metalness: .6, roughness: .14, emissive: 0xa6dcff, emissiveIntensity: .7 });
+const show = createWeaponModels(sam, steel);
+const rack = new T.Group(); rack.add(k, sam.offhand); scene.add(rack);
+sam.offhand.position.set(0, .16, 0);
+
+const cards = SHOP.map(w => {
+  const a = document.createElement('article');
+  if (w.wide) a.className = 'wide';
+  a.style.setProperty('--glow', hex(w.glow));
+  a.innerHTML = `<canvas width="${W * 2}" height="${H * 2}"></canvas><h2>${w.name}</h2><small>${w.form}${w.look ? ' · ' + w.look : ''}</small>`;
+  document.querySelector('main').append(a);
+  return a.querySelector('canvas');
+});
+const camera = new T.OrthographicCamera(-1, 1, 1, -1, .01, 20);
+function draw() {
+  const view = document.querySelector('#view').value, lv = +document.querySelector('#lv').value;
+  if (forge.forgeUniforms) { forge.forgeUniforms.uForgeAwake.value = lv / 20; forge.forgeUniforms.uForgeTime.value = performance.now() / 1000; }
+  SHOP.forEach((w, i) => {
+    show(w.form, w.len, w.look, w.width ?? 1, w.manga);
+    steel.color.set(w.steel); steel.emissive.set(w.glow);
+    rack.rotation.set(0, 0, 0);
+    // the blade lies along +z: look at its flat from +x, edge down
+    rack.rotation.y = Math.PI / 2;
+    if (view === 'edge') { rack.rotation.y = Math.PI / 2 - .55; rack.rotation.z = .12; }
+    rack.updateMatrixWorld(true);
+    const box = new T.Box3().setFromObject(rack, true), c = box.getCenter(new T.Vector3()), s = box.getSize(new T.Vector3());
+    const aspect = W / H;
+    let half = Math.max(s.x / 2 / aspect, s.y / 2) * 1.08;
+    let cx = c.x, cy = c.y;
+    if (view === 'hilt') { half = .075; cx = w.form === 'spear' ? .75 : .05; cy = 0; }
+    camera.left = cx - half * aspect; camera.right = cx + half * aspect; camera.top = cy + half; camera.bottom = cy - half;
+    camera.position.set(0, 0, 8); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    const ctx = cards[i].getContext('2d');
+    ctx.clearRect(0, 0, W * 2, H * 2); ctx.drawImage(renderer.domElement, 0, 0);
+  });
+}
+document.querySelector('#view').onchange = draw;
+document.querySelector('#lv').oninput = draw;
+draw();
+// dev: one tall PNG of the chosen cards, written by the dev server to docs/arte/capturas/armas/<name>.png
+async function snap(name, view = 'side', idx) {
+  document.querySelector('#view').value = view; draw();
+  const cs = [...document.querySelectorAll('main canvas')].filter((c, i) => !idx || idx.includes(i));
+  const out = document.createElement('canvas');
+  out.width = W; out.height = H * cs.length;
+  const g = out.getContext('2d'); g.fillStyle = '#0b0d15'; g.fillRect(0, 0, out.width, out.height);
+  cs.forEach((c, i) => g.drawImage(c, 0, i * H, W, H));
+  return (await fetch('/__capture?name=armas/' + name, { method: 'POST', body: out.toDataURL('image/png') })).text();
+}
+window.__armory = { draw, snap };
+</script>
+</html>

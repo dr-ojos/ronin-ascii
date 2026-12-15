@@ -12,18 +12,24 @@ import type { TechniqueId } from './techniques';
 import type { OrbElement } from './elemental-orb';
 import { skeletonCount } from './skeleton-upgrades';
 import type { CompanionId } from './companions';
+import { mergeCompanions } from './shadow-bonds';
 
 export interface Vault {
   weapons: string[]; armors: string[]; techniques: TechniqueId[];
   orbs?: OrbElement[]; rangedElement?: OrbElement;
   skeletonCount?: number;
+  defeatedBosses?: string[];
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
+  /** falls of the one boss shadow: a shadow can be lost, so the newest list of shadows wins */
+  shadowFalls?: number;
   weapon?: string; armor?: string; technique?: TechniqueId; technique2?: TechniqueId;
   weaponLevels?: Record<string, number>; weaponXp?: Record<string, number>;
   armorLevels?: Record<string, number>;
   newWeapons?: string[];
   legendWins?: Record<string, number>;
   jade?: number; mon?: number;
+  /** forge parts (forge-parts.ts): spent like the mon, so the newest count wins */
+  parts?: Record<string, number>;
 }
 export const VAULT_PREFIX = 'ronin-ascii.items.';
 const key = (id: ClassId) => VAULT_PREFIX + id;
@@ -47,15 +53,18 @@ export function parseVault(raw: string | null): Vault {
       weapons: strings(v.weapons), armors: strings(v.armors), techniques: strings(v.techniques) as TechniqueId[],
       orbs: strings(v.orbs) as OrbElement[], rangedElement: str(v.rangedElement) as OrbElement | undefined,
       skeletonCount: skeletonCount(v.skeletonCount),
+      defeatedBosses: strings(v.defeatedBosses),
       companions: strings(v.companions) as CompanionId[], companion: str(v.companion) as CompanionId | undefined,
       companion2: str(v.companion2) as CompanionId | undefined,
+      shadowFalls: typeof v.shadowFalls === 'number' && Number.isFinite(v.shadowFalls) && v.shadowFalls >= 0 ? Math.floor(v.shadowFalls) : undefined,
       weapon: str(v.weapon), armor: str(v.armor), technique: str(v.technique) as TechniqueId | undefined,
       technique2: str(v.technique2) as TechniqueId | undefined,
       newWeapons: strings(v.newWeapons),
       legendWins: numMap(v.legendWins),
       weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp), armorLevels: numMap(v.armorLevels),
       jade: typeof v.jade === 'number' && Number.isFinite(v.jade) && v.jade >= 0 ? Math.floor(v.jade) : undefined,
-      mon: typeof v.mon === 'number' && Number.isFinite(v.mon) && v.mon >= 0 ? Math.floor(v.mon) : undefined
+      mon: typeof v.mon === 'number' && Number.isFinite(v.mon) && v.mon >= 0 ? Math.floor(v.mon) : undefined,
+      parts: v.parts && typeof v.parts === 'object' ? numMap(v.parts) : undefined
     };
   } catch { /* broken save */ }
   return { weapons: [], armors: [], techniques: [], orbs: [], weaponLevels: {}, weaponXp: {} };
@@ -88,16 +97,21 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
   const armorLevels = { ...a.armorLevels };
   for (const [id, lv] of Object.entries(b.armorLevels ?? {})) armorLevels[id] = Math.max(armorLevels[id] ?? 0, lv);
   for (const [id, wins] of Object.entries(b.legendWins ?? {})) legendWins[id] = Math.max(legendWins[id] ?? 0, wins);
+  // Keep the latest victory last for the keyboard shortcut, including repeat victories.
+  const recent = b.defeatedBosses ?? [];
+  const defeatedBosses = union((a.defeatedBosses ?? []).filter(k => !recent.includes(k)), recent);
   return {
     newWeapons: mergeNewWeapons(a, b), legendWins, armorLevels,
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
     orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
-    companions: union(a.companions ?? [], b.companions ?? []), companion: b.companion ?? a.companion,
+    defeatedBosses,
+    companions: mergeCompanions(a, b), companion: b.companion ?? a.companion,
+    shadowFalls: b.shadowFalls ?? a.shadowFalls,
     companion2: b.companion2 ?? a.companion2,
     weapon: b.weapon ?? a.weapon, armor: b.armor ?? a.armor, technique: b.technique ?? a.technique,
     technique2: b.technique2 ?? a.technique2,
-    jade: b.jade ?? a.jade, mon: b.mon ?? a.mon,
+    jade: b.jade ?? a.jade, mon: b.mon ?? a.mon, parts: b.parts ?? a.parts,
     ...mergeWeaponProgress(a.weaponLevels, a.weaponXp, b.weaponLevels, b.weaponXp)
   };
 }
@@ -113,11 +127,11 @@ export function saveVault() {
   if (!ready) return;
   const sig = [
     state.cls, state.owned, state.newWeapons, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
-    state.skeletonCount, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '',
+    state.skeletonCount, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', state.shadowFalls,
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon,
     JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
-    JSON.stringify(state.armorLevels)
+    JSON.stringify(state.armorLevels), JSON.stringify(state.parts)
   ].join('|');
   if (sig === lastSig) return;
   lastSig = sig;
@@ -125,11 +139,14 @@ export function saveVault() {
     weapons: state.owned.slice(), armors: state.ownedArmor.slice(), techniques: state.learnedTechniques.slice(),
     orbs: state.learnedOrbs.slice(), rangedElement: state.rangedElement ?? undefined,
     skeletonCount: state.skeletonCount,
+    defeatedBosses: state.defeatedBosses.slice(),
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,
+    shadowFalls: state.shadowFalls,
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
     newWeapons: state.newWeapons.slice(), legendWins: { ...state.legendWins },
     weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp }, armorLevels: { ...state.armorLevels },
-    jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon))
+    jade: Math.max(0, Math.floor(state.jade)), mon: Math.max(0, Math.floor(state.mon)),
+    parts: { ...state.parts }
   };
   try { localStorage.setItem(key(state.cls), JSON.stringify(mergeVaults(readVault(), now))); } catch { /* no storage */ }
 }

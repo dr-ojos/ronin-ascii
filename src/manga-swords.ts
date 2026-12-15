@@ -7,6 +7,7 @@
 // blade sheen, travelling sparks and colour glow follow the full silhouette.
 import * as THREE from 'three';
 import { BLADE_PROFILE, MAT, grp, mesh, type BladeProfile } from './samurai';
+import { FORGE, forgeCoordinates, type Section } from './weapon-forge';
 
 export type MangaBlade = 'buster' | 'executioner' | 'fang' | 'winged';
 
@@ -17,21 +18,22 @@ export const MANGA_PROFILE: Record<MangaBlade, BladeProfile> = {
   winged: { base: BLADE_PROFILE.base, length: BLADE_PROFILE.length, curve: 0, width: 0.155, taper: 0.015, belly: 0.026 }
 };
 
-function extrudeBlade(sh: THREE.Shape, depth = 0.012) {
+function extrudeBlade(sh: THREE.Shape, depth = 0.012, section: Section = 'hira') {
   const g = new THREE.ExtrudeGeometry(sh, {
-    depth, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 1, curveSegments: 10
+    depth, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.004, bevelSegments: 2, curveSegments: 10
   });
   g.rotateY(-Math.PI / 2);
   g.translate(depth / 2, 0, BLADE_PROFILE.base);
   g.computeVertexNormals();
-  return g;
+  // the slab keeps its manga silhouette; the forged steel paints its hamon and grain (weapon-forge.ts)
+  return forgeCoordinates(g, sh, BLADE_PROFILE.base, BLADE_PROFILE.length, section);
 }
 
 export function createMangaSwords(parent: THREE.Object3D, steel: THREE.MeshStandardMaterial) {
   const L = BLADE_PROFILE.length;
   const wrap = new THREE.MeshStandardMaterial({ color: 0x1d1c24, roughness: 0.86 });
   const cloth = new THREE.MeshStandardMaterial({ color: 0x8f1d24, roughness: 0.78, side: THREE.DoubleSide });
-  const darkIron = new THREE.MeshStandardMaterial({ color: 0x262830, metalness: 0.72, roughness: 0.34 });
+  const darkIron = FORGE.iron();
   const cyl = (g: THREE.Object3D, a: number, b: number, r0: number, r1: number, m: THREE.Material, sides = 12) => {
     mesh(new THREE.CylinderGeometry(r0, r1, b - a, sides), m, g, 0, 0, (a + b) / 2).rotation.x = Math.PI / 2;
   };
@@ -53,7 +55,7 @@ export function createMangaSwords(parent: THREE.Object3D, steel: THREE.MeshStand
       hole.absarc(cx, 0.012, 0.022, 0, Math.PI * 2, true);
       sh.holes.push(hole);
     }
-    mesh(extrudeBlade(sh, 0.013), steel, buster).name = 'buster-blade';
+    mesh(extrudeBlade(sh, 0.013, 'diamond'), steel, buster).name = 'buster-blade';
     // heavy two-handed hilt, riveted slab crossguard and chain-ring pommel
     cyl(buster, -0.24, 0.14, 0.024, 0.026, wrap);
     for (const z of [-0.19, -0.12, -0.05, 0.02, 0.09]) {
@@ -158,7 +160,7 @@ export function createMangaSwords(parent: THREE.Object3D, steel: THREE.MeshStand
     rune.lineTo(L * 0.24, 0.022);
     rune.closePath();
     sh.holes.push(rune);
-    mesh(extrudeBlade(sh, 0.011), steel, winged).name = 'winged-blade';
+    mesh(extrudeBlade(sh, 0.011, 'diamond'), steel, winged).name = 'winged-blade';
     // ornate gold hilt, sweeping angel-wing crossguard and glowing gem core
     cyl(winged, -0.24, 0.145, 0.021, 0.023, wrap);
     for (const z of [-0.19, -0.12, -0.05, 0.02, 0.09]) cyl(winged, z, z + 0.012, 0.024, 0.024, MAT.gold, 10);

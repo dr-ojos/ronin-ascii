@@ -122,6 +122,30 @@ export function gate(parent: THREE.Group, f: DungeonFinish, x: number, y: number
 export function medallion(parent: THREE.Group, f: DungeonFinish, x: number, y: number, z: number, r: number) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(r, 80), f.mosaic);
   m.rotation.x = -Math.PI / 2; m.position.set(x, y + .059, z); parent.add(m);
+  // Recess the enamel between two raised rims. Light catches the enamel studs
+  // at oblique angles without placing any obstacles on the combat floor.
+  const frame = new THREE.Group();
+  for (const offset of [0,.24]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r+offset,.041,5,96),brass);
+    rim.rotation.x = -Math.PI/2;
+    frame.add(rim);
+  }
+  const band = new THREE.Mesh(new THREE.RingGeometry(r,r+.24,96),slate);
+  band.rotation.x = -Math.PI/2;
+  frame.add(band);
+  for (let i=0; i<48; ++i) {
+    const a = i*Math.PI/24;
+    const stud = new THREE.Mesh(new THREE.OctahedronGeometry(i%3 ? .065 : .129), i%3 ? brass : f.lamp);
+    stud.position.set((r+.12)*Math.sin(a),.008,(r+.12)*Math.cos(a));
+    stud.scale.y = .36;
+    stud.rotation.y = a;
+    // Match indexed torus and ring geometry before batching by material.
+    stud.geometry.setIndex(Array.from({length:stud.geometry.attributes.position.count}, (_,j) => j));
+    frame.add(stud);
+  }
+  bakeStonework(frame);
+  frame.position.set(x,y+.057,z);
+  parent.add(frame);
 }
 
 // Local +Z faces the path. Memorial tablets occupy the bays between the crypt's pilasters.

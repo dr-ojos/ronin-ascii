@@ -5,8 +5,12 @@ import { scene } from './renderer';
 import { surfaceY } from './structures';
 import { foeWindup } from './progression';
 import type { Enemy, XZ } from './types';
+import { attackLanes, shidenTechniques } from './shiden-techniques';
 
-type Move = {
+export type Move = {
+  title?: string;
+  next?: Move;
+  minWindup?: number;
   range: number;
   windup: number;
   recovery: number;
@@ -15,12 +19,14 @@ type Move = {
 } & (
   | { shape: 'arc'; radius: number; angle: number; innerRadius?: number; pull?: number; parry?: boolean; heal?: number }
   | { shape: 'charge'; length: number; width: number; duration?: number }
-  | { shape: 'wave'; length: number; width: number }
-  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' }
+  /** Waves thrown at once, spread radians apart, each with its own ground mark. */
+  | { shape: 'wave'; length: number; width: number; fan?: number; spread?: number }
+  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
   | { shape: 'volley'; arrows: number; angle: number }
 );
 
 const MOVES = {
+  ...shidenTechniques,
   thornLeap:  { shape: 'charge', range: 4.2, length: 4.9, width: 0.68, duration: 0.32, windup: 0.61, recovery: 1.05, power: 1, color: 0xffac48 },
   thornClaw:  { shape: 'arc', range: 1.65, radius: 2.15, angle: 1.16, windup: 0.54, recovery: 0.94, power: 0.9, color: 0xffac48 },
   wisp:       { shape: 'zones', range: 10, radius: 1.8, layout: 'single', effect: 'curse', windup: 1.14, recovery: 1.65, power: 1, color: 0x58ffdb },
@@ -43,6 +49,11 @@ const MOVES = {
   hook:       { shape: 'arc', range: 3.6, radius: 4.45, angle: 1.06, windup: 0.78, recovery: 0.9, power: 0.8, pull: 1.55, color: 0xc6e4a7 },
   staffStrike: { shape: 'arc', range: 2.8, radius: 3.5, angle: 0.9, windup: 0.62, recovery: 0.8, power: 1, color: 0xffaf50 },
   fire:       { shape: 'zones', range: 12, radius: 2.35, layout: 'single', effect: 'fire', windup: 0.98, recovery: 1.38, power: 0.78, color: 0xff7530 },
+  // the wandering Shiden's flourishes: a lightning-fast step through you, and three crescents fanned out
+  flashStep:  { shape: 'charge', range: 10, length: 11.5, width: 1.3, duration: 0.26, windup: 0.62, recovery: 0.72, power: 1.15, color: 0x57e8ff },
+  neonFan:    { shape: 'wave', range: 11, length: 13, width: 1.15, fan: 3, spread: 0.34, windup: 0.92, recovery: 1.12, power: 0.95, color: 0x57e8ff },
+  // Shiden's answer to a cut: a short, fast draw straight back at you (shiden-boss.ts)
+  counterCut: { shape: 'arc', range: 3.8, radius: 4.3, angle: 1.2, windup: 0.42, recovery: 0.72, power: 1.0, color: 0xff6a2a },
   riposte:    { shape: 'arc', range: 3.0, radius: 3.75, angle: 0.58, windup: 0.88, recovery: 1.02, power: 1.10, parry: true, color: 0xe7c47a },
   rally:      { shape: 'arc', range: 8.5, radius: 7, angle: Math.PI, windup: 0.85, recovery: 1.45, power: 0, heal: 0.24, color: 0x8bdc7a },
   shadowCut:  { shape: 'arc', range: 3.35, radius: 4.0, angle: 1.45, windup: 0.57, recovery: 0.82, power: 1, color: 0xcaa2ff },
@@ -71,10 +82,14 @@ export interface EnemyAttack {
   windup: number;
   zones: XZ[];
   length: number;
+  lanes: ReturnType<typeof attackLanes>;
   hit: boolean;
   /** seconds since the attack was prepared (drives the 1 s ground mark) */
   age: number;
   warning: WarningMesh;
+  animateWarning?: (progress: number) => void;
+  followUp?: boolean;
+  skipTurn?: boolean;
 }
 
 type WarningMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -130,7 +145,7 @@ function distToSegment(px: number, pz: number, a: XZ, b: XZ) {
 // `sweepOf` is how far the timing fill has to travel to reach that point.
 function groundWarning(outlines: XZ[][], color: number, innerRadiusRatio: number,
   farOf: (x: number, z: number) => number, sweepOf: (x: number, z: number, fraction: number) => number) {
-  const positions: number[] = [], edges: number[] = [], fars: number[] = [], sweeps: number[] = [];
+  const indices: number[] = [], positions: number[] = [], edges: number[] = [], fars: number[] = [], sweeps: number[] = [];
   // dense rings close to the border so the outline stays thin and smooth
   const bands = [0, 0.3, 0.55, 0.72, 0.84, 0.91, 0.95, 0.975, 0.99, 1];
   for (const outline of outlines) {
@@ -157,16 +172,17 @@ function groundWarning(outlines: XZ[][], color: number, innerRadiusRatio: number
       sweeps.push(THREE.MathUtils.clamp(sweepOf(x, z, fraction), 0, 1));
     };
     const ringBands = inner ? [0, 0.01, 0.025, 0.05, 0.09, 0.16, 0.3, 0.5, ...bands.slice(3)] : bands;
+    const start = edges.length, stride = ringBands.length;
     for (let i = 0; i < outline.length; i++) {
-      const a = outline[i], b = outline[(i + 1) % outline.length];
-      for (let j = 1; j < ringBands.length; j++) {
-        const f0 = ringBands[j - 1], f1 = ringBands[j];
-        vertex(a, f0); vertex(a, f1); vertex(b, f1);
-        vertex(a, f0); vertex(b, f1); vertex(b, f0);
+      for (const f of ringBands) vertex(outline[i], f);
+      const a = start + i * stride, b = start + ((i + 1) % outline.length) * stride;
+      for (let j = 1; j < stride; j++) {
+        indices.push(a+j-1, a+j, b+j, a+j-1, b+j, b+j-1);
       }
     }
   }
   const geo = new THREE.BufferGeometry();
+  geo.setIndex(indices);
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edges, 1));
   geo.setAttribute('aFar', new THREE.Float32BufferAttribute(fars, 1));
@@ -196,6 +212,7 @@ export function setWarning(warning: WarningMesh, alpha: number, progress = 1) {
 /** The mark shows only during the last WARN_T seconds of the windup: quick fade in, fill sweeps out, fades away. */
 export function updateEnemyWarning(attack: EnemyAttack, dt: number) {
   attack.age += dt;
+  attack.animateWarning?.(Math.min(1, attack.age / attack.windup));
   const span = Math.min(WARN_T, attack.windup), t = attack.age - (attack.windup - span);
   if (t < 0) { setWarning(attack.warning, 0, 0); return; }
   const fadeIn = THREE.MathUtils.smoothstep(t, 0, 0.12);
@@ -223,20 +240,23 @@ export function chargeBlocked(en: Enemy, x: number, z: number) {
 
 export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3, yaw: number): EnemyAttack {
   const origin = en.g.position.clone(), fx = Math.sin(yaw), fz = Math.cos(yaw);
-  const windup = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * foeWindup();
+  const scaled = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindup();
+  const windup = Math.max(move.minWindup ?? 0, scaled);
   const zones: XZ[] = [];
+  let lanes: EnemyAttack['lanes'] = [];
   let outlines: XZ[][], length = 0;
   if (move.shape === 'charge' || move.shape === 'wave') {
-    for (let d = 0.25; d <= move.length; d += 0.25) {
-      if (chargeBlocked(en, origin.x + fx * d, origin.z + fz * d)) break;
-      length = d;
-    }
-    const point = (d: number, s: number) => ({ x: origin.x + fx * d + fz * s, z: origin.z + fz * d - fx * s });
-    const outline: XZ[] = [];
-    const steps = Math.max(1, Math.ceil(length));
-    for (let i = 0; i <= steps; i++) outline.push(point(i / steps * length, -move.width));
-    for (let i = steps; i >= 0; i--) outline.push(point(i / steps * length, move.width));
-    outlines = [outline];
+    lanes = attackLanes(move, yaw, (dx, dz) => chargeBlocked(en, origin.x + dx, origin.z + dz));
+    length = Math.max(...lanes.map(lane => lane.length));
+    outlines = lanes.filter(lane => lane.length > 0).map(lane => {
+      const x = Math.sin(lane.yaw), z = Math.cos(lane.yaw);
+      const point = (d: number, s: number) => ({ x: origin.x + x * d + z * s, z: origin.z + z * d - x * s });
+      const outline: XZ[] = [];
+      const steps = Math.ceil(lane.length);
+      for (let i = 0; i <= steps; i++) outline.push(point(i / steps * lane.length, -move.width));
+      for (let i = steps; i >= 0; i--) outline.push(point(i / steps * lane.length, move.width));
+      return outline;
+    });
   } else if (move.shape === 'zones') {
     zones.push({ x: target.x, z: target.z });
     const gap = move.radius * 1.75;
@@ -259,7 +279,8 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     sweepOf = (_x, _z, fraction) => fraction;
   } else if (move.shape === 'charge' || move.shape === 'wave') {
     const reach = Math.max(0.5, length);
-    farOf = (x, z) => ((x - origin.x) * fx + (z - origin.z) * fz) / reach;
+    farOf = lanes.length > 1 ? (x, z) => Math.hypot(x - origin.x, z - origin.z) / reach
+      : (x, z) => ((x - origin.x) * fx + (z - origin.z) * fz) / reach;
     sweepOf = farOf;
   } else {
     const inner = move.shape === 'arc' ? move.innerRadius ?? 0 : 0;
@@ -268,8 +289,8 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     sweepOf = farOf;
   }
   return {
-    move, origin, target: target.clone(), yaw, windup, zones, length, hit: false, age: 0,
-    warning: groundWarning(outlines, move.color, innerRadiusRatio, farOf, sweepOf)
+    move, origin, target: target.clone(), yaw, windup, zones, length, lanes, hit: false, age: 0,
+    warning: groundWarning(outlines, move.color, innerRadiusRatio, move.minWindup ? (x, z) => farOf(x, z) * .54 : farOf, sweepOf)
   };
 }
 

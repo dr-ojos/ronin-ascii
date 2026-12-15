@@ -79,3 +79,20 @@ export const moves: Record<WeaponForm, readonly [Move, Move, Move, Move]> = {
       { at: 0.34, arc: Math.PI, power: 0.9 }, { at: 0.68, arc: Math.PI, power: 3.1, quake: true, daze: 1.4 }] }
   ]
 };
+
+// K+L has a single contact frame across all forms. The short hop, hands,
+// damage event and ground fracture use the same normalized clock.
+export const plunge: Move = {
+  duration: .9, reach: 3.35, lunge: 0, lungeAt: [.12,.61],
+  strikes: [{ at: .61, arc: 1.58, power: 5.4, quake: true, daze: .75 }]
+};
+// A fixed distance rather than a speed keeps faster weapons from falling short.
+export function plungeDistance(targetDistance = Infinity) {
+  return Math.min(3.2, Math.max(0, targetDistance-1.38));
+}
+export function plungeMotion(p: number, initialHeight = 0) {
+  const [start, end] = plunge.lungeAt!;
+  const u = Math.min(1, Math.max(0, (p-start)/(end-start)));
+  const travel = u*u*(3-2*u);
+  return { travel, height: initialHeight*(1-travel) + 4*.83*u*(1-u) };
+}

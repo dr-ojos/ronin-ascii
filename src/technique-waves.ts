@@ -4,6 +4,7 @@ import { enemies } from './enemies';
 import { burst, impactRing } from './fx';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { scene } from './renderer';
+import { addLight, removeLights, type LightAnchor } from './lights';
 import { panOf, sfx } from './sfx';
 import { player, state } from './state';
 import { surfaceY } from './structures';
@@ -147,6 +148,7 @@ interface FireRingFx {
 }
 
 interface WaterWaveFx {
+  light: LightAnchor;
   group: THREE.Group;
   crestGeo: THREE.BufferGeometry;
   innerGeo: THREE.BufferGeometry;
@@ -404,7 +406,7 @@ function makeWaterWaveFx(): WaterWaveFx {
     const t = ((i + 0.5) / WATER_PLUMES) * 2 - 1; // -1..1 across the fan
     plumeSeeds.push({
       t: t * 0.92 + (Math.random() - 0.5) * 0.05,
-      height: 0.95 + (1 - t * t) * 0.9 + Math.random() * 0.45,
+      height: .44 + (1 - t * t) * .42 + Math.random() * .95,
       width: 0.75 + Math.random() * 0.55,
       rOff: (Math.random() - 0.5) * 0.3,
       pitch: 0.22 + Math.random() * 0.35,
@@ -415,7 +417,8 @@ function makeWaterWaveFx(): WaterWaveFx {
   plumes.frustumCulled = false;
 
   group.add(groundMesh, innerMesh, crestMesh, plumes);
-  return { group, crestGeo, innerGeo, groundGeo, crestMat, innerMat, groundMat, plumeMat, plumes, plumeSeeds };
+  const light = addLight({ x: 0, y: 0, z: 0, color: 0x3cffe7, distance: 9, decay: 1.5, intensity: 0, owner: group });
+  return { light, group, crestGeo, innerGeo, groundGeo, crestMat, innerMat, groundMat, plumeMat, plumes, plumeSeeds };
 }
 
 function drawWaterWave(wave: Wave, radius: number, fade: number) {
@@ -423,6 +426,11 @@ function drawWaterWave(wave: Wave, radius: number, fade: number) {
   const { origin, forward, time } = wave;
   const { halfArc, range } = WAVES.agua;
   const expandK = Math.min(1, radius / range);
+  const light = water.light;
+  light.x = origin.x + forward.x * radius;
+  light.z = origin.z + forward.z * radius;
+  light.y = surfaceY(light.x,light.z) + 1.5;
+  light.intensity = 34 * fade * fade;
   // Wave swells rapidly into a tall tsunami wall, curls forward as it crests, then collapses into surf on fade
   const surge = Math.sin(Math.min(1, expandK * 1.35) * Math.PI * 0.5);
   const collapse = 0.26 + 0.74 * fade * fade;
@@ -781,7 +789,7 @@ function openFireSurge(wave: Wave) {
   // a white-gold heart, a fountain of embers that rise and drift, a spray of sparks, and a collar of soot
   spray('glow', coreAt, 0xfff2be, 50, 8.5, 0.16, { gravity: 6, life: 0.8, color2: 0xffb050 });
   spray('ember', coreAt, 0xffe08a, Math.round(150 * scale), 9, 0.1, { gravity: -1.5, life: 2.2, drag: 0.95, lift: 0.8, flutter: 1.2, color2: 0xff3c00 });
-  spray('ember', coreAt, 0xff7a1e, 70, 13, 0.07, { gravity: 9, life: 1.1, drag: 0.975, color2: 0xd82800 });
+  spray('streak', coreAt, 0xffbb51, 92, 16, .032, { gravity: 16, life: 1.15, drag: .975, color2: 0xff3608 });
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2;
     _drift.set(Math.cos(a) * 4.5, 0.6, Math.sin(a) * 4.5);
@@ -860,7 +868,7 @@ export function startTechniqueWave(id: WaveTechniqueId) {
   const round = ROUND(id);
   if (id === 'agua') {
     const launchAt = origin.clone().addScaledVector(forward, 1.4);
-    spawnWaterSplashCrown(launchAt, 3.6);
+    spawnWaterSplashCrown(launchAt, 3.6, true);
     spawnGroundSeal(origin, tideSealTex, TECHNIQUES.agua.color, { life: WAVES.agua.time + WATER_FADE, size: 6.5, spin: 0.8, opacity: 0.7 });
     const up = launchAt.clone().setY(launchAt.y + 0.8);
     _drift.copy(forward).multiplyScalar(5);
@@ -923,7 +931,12 @@ function emitWater(wave: Wave, radius: number) {
   const x = origin.x + forward.x * Math.cos(a) * r + forward.z * Math.sin(a) * r;
   const z = origin.z + forward.z * Math.cos(a) * r - forward.x * Math.sin(a) * r, gy = surfaceY(x, z);
   _drift.set(forward.x * Math.cos(a) + forward.z * Math.sin(a), 0, forward.z * Math.cos(a) - forward.x * Math.sin(a)).multiplyScalar(4);
-  spray('glow', _at.set(x, gy + 1 + Math.random() * 1.5, z), 0xf2fcff, 4, 4, 0.08, { gravity: 13, life: 0.9, drag: 0.97, lift: 1, drift: _drift, color2: 0x3ec8ff });
+  // Shed spray from the breaking lip at a fixed rate, independent of display FPS.
+  const crest = wave.water!.crestGeo.attributes.position;
+  const column = Math.round((a / halfArc + 1) * WATER_SEGMENTS * .5);
+  _at.fromBufferAttribute(crest, column * WATER_WALL_ROWS + Math.round((WATER_WALL_ROWS - 1) * .76));
+  spray('streak', _at, 0xbdfff9, 9, 5, .019, { gravity: 17, life: .72, drag: .982, lift: .52, drift: _drift, color2: 0x36c7c8, jitter: .22 });
+  spray('glow', _at, 0xeaffff, 6, 3, .085, { gravity: 13, life: .68, drag: .97, drift: _drift, color2: 0x27dbbb });
   if (Math.random() < 0.5) spray('smoke', _at.set(x, gy + 0.4, z), 0xdaf4ff, 1, 0.6, 1.1,
     { gravity: -0.25, life: 1.6, drag: 0.93, grow: 1.2, drift: _drift.multiplyScalar(0.3), color2: 0x9ad8f4 });
 }
@@ -1035,6 +1048,7 @@ function removeWave(wave: Wave) {
     wave.fire.groundMat.dispose();
     wave.fire.tongueMat.dispose();
   } else if (wave.water) {
+    removeLights(wave.water.group);
     scene.remove(wave.water.group);
     wave.water.crestGeo.dispose();
     wave.water.innerGeo.dispose();
@@ -1115,20 +1129,6 @@ export function updateTechniqueWaves(dt: number) {
         const x = wave.origin.x + wave.forward.x * ahead + wave.forward.z * side;
         const z = wave.origin.z + wave.forward.z * ahead - wave.forward.x * side;
         burst(new THREE.Vector3(x, surfaceY(x, z) + 0.5 + Math.random() * 1.1, z), k === 0 ? 0xf0fff8 : 0x5effbe, 3, 3.2, 0.11);
-      }
-    }
-    // Live sea-spray & white foam droplets flying off the breaking crest of Marea Lunar
-    if (wave.id === 'agua' && wave.time < time + fadeDur * 0.45) {
-      const count = wave.time < time ? 4 : 2;
-      const { halfArc } = WAVES.agua;
-      for (let k = 0; k < count; k++) {
-        const a = (Math.random() * 2 - 1) * halfArc * 0.95;
-        const r = Math.max(0.4, radius + (Math.random() - 0.35) * 0.8);
-        const side = Math.sin(a) * r, ahead = Math.cos(a) * r;
-        const x = wave.origin.x + wave.forward.x * ahead + wave.forward.z * side;
-        const z = wave.origin.z + wave.forward.z * ahead - wave.forward.x * side;
-        const col = k === 0 ? 0xf2fcff : k === 1 ? 0x5be0ff : 0x1ca2ff;
-        burst(new THREE.Vector3(x, surfaceY(x, z) + 0.55 + Math.random() * 1.4, z), col, 5, 4.2, k === 0 ? 0.11 : 0.15);
       }
     }
     // the fire ring throws embers and soot, the petal storm blossoms and glints, at a steady rate

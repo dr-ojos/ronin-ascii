@@ -16,11 +16,16 @@ import { player, state } from './state';
 import { rnd } from './utils';
 import { shopStageActive } from './shop-stage';
 import { kuroOpeningCombat } from './kuro-castle';
-import { moves } from './combat-moves';
+import { bladeFilm, colorFilm, bladeFlecks } from './melee-fx';
+import { cutElement, type MeleeElement } from './melee-elements';
+import { moves, plunge } from './combat-moves';
 import { attackPose, cutWindow } from './attack-timing';
+import { forgeUniforms } from './weapon-forge';
+import { MASTERY_MAX, MAX_WEAPON_LEVEL, weaponLevel } from './weapon-upgrades';
 
 // soft personal glow + a cold light that rides on the blade
 const samGlow = new THREE.PointLight(0xffe6c0, 0.8, 3.6, 2);
+const cuttingTint = new THREE.Color();
 const bladeLight = new THREE.PointLight(0xa6dcff, 3, 6, 1.6);
 scene.add(samGlow, bladeLight);
 
@@ -665,7 +670,7 @@ sparkMat.onBeforeCompile = sh => {
 };
 const sparkPts = new THREE.Points(spGeo, sparkMat);
 sparkPts.frustumCulled = false; scene.add(markCombatFx(sparkPts));
-let spNext = 0, sparkAcc = 0, moteAcc = 0, bloodAcc = 0, flameAcc = 0, bladeHeat = 0, swingS = 0;
+let spNext = 0, sparkAcc = 0, moteAcc = 0, awakeAcc = 0, bloodAcc = 0, flameAcc = 0, bladeHeat = 0, swingS = 0;
 // 0..1: how much the ronin is fighting right now. Running swings the blade too, but only a cut
 // (player.attackT >= 0) may draw the white trail, flare the halo or shower sparks.
 let fight = 0;
@@ -803,10 +808,13 @@ function ribbon(cls: number, grains: boolean) {
   };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; scene.add(markCombatFx(mesh));
-  return { pos, col, uv, geo };
+  return { pos, col, uv, geo, mat, mesh: mesh as THREE.Mesh };
 }
-const makeTrail = () => ({ points: [] as TrailPt[], streak: ribbon(CLS.light, false), vapour: ribbon(CLS.sky, true) });
+const makeTrail = () => ({
+  element: undefined as MeleeElement | undefined, film: undefined as THREE.ShaderMaterial | undefined,
+  distance: 0, clock: 0, points: [] as TrailPt[], streak: ribbon(CLS.light, false), vapour: ribbon(CLS.sky, true) });
 const rightTrail = makeTrail(), leftTrail = makeTrail();
+const fleckAt = new THREE.Vector3(), path = new THREE.Vector3();
 const HOT = new THREE.Color(), tmpC = new THREE.Color();
 const crB = new THREE.Vector3(), crT = new THREE.Vector3(), crDir = new THREE.Vector3();
 function catmullRom(p0: number, p1: number, p2: number, p3: number, u: number) {
@@ -832,19 +840,45 @@ function pushKey(keys: TrailPt[], b: THREE.Vector3, t: THREE.Vector3, age: numbe
 function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: boolean, swing: number,
   base: THREE.Vector3, tip: THREE.Vector3, lastBase: THREE.Vector3, lastTip: THREE.Vector3, compact: boolean) {
   const { points: keys, streak, vapour } = track;
-  const vLife = VAPOUR_LIFE * (0.7 + 0.3 * trailK) * (compact ? 0.51 : 1);
-  const sLife = STREAK_LIFE * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
+  const vLife = VAPOUR_LIFE * (0.7 + 0.3 * trailK) * (compact ? 0.63 : 1);
+  // A fresh move or a teleport must never draw a bridge to an old blade.
+  const active = player.attackT >= 0 && player.melee;
+  const next = active ? cutElement : undefined;
+  const dist = tip.distanceTo(lastTip);
+  if (!emit || dist > 6 || (player.attackT >= 0 && (track.element !== next || player.attackT <= dt))) {
+    keys.length = 0;
+    track.distance = 0;
+    track.clock = 0;
+  }
+  if (player.attackT >= 0) track.element = next;
+  const element = track.element;
+  if (element && emit && (keys.length || swing > .12)) {
+    track.film ??= bladeFilm();
+    track.clock += dt;
+    colorFilm(track.film, element, track.clock);
+    streak.mesh.material = track.film;
+    if (active && swing > .12 && dist > .002 && dist < 6) {
+      const spacing = compact ? .56 : .32;
+      path.subVectors(tip,lastTip);
+      for (let d = spacing-track.distance; d <= dist; d += spacing) {
+        fleckAt.lerpVectors(lastTip,tip,d/dist);
+        bladeFlecks(fleckAt,path,element);
+      }
+      track.distance = (track.distance+dist)%spacing;
+    }
+  } else streak.mesh.material = streak.mat;
+  const sLife = (element ? .265 : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
   const vapourBrightness = compact ? 0.56 : 1;
   for (const s of keys) s.age += dt;
   while (keys.length && keys[keys.length - 1].age > vLife) keys.pop();
-  if (emit && fight > 0.5 && swing > 0.12) {
+  if (emit && fight > 0.5 && swing > 0.12 && dist < 6) {
     // Seed the start of a fresh cut so even frame 1 forms a clean arc
     if ((!keys.length || keys[0].age > 0.085) && lastTip.distanceToSquared(tip) > 1e-6) {
       pushKey(keys, lastBase, lastTip, dt, swing);
     }
     pushKey(keys, base, tip, 0, swing);
   }
-  const tint = track === leftTrail ? leftLight : CG;
+  const tint = element ? cuttingTint.setHex(element.glow) : track === leftTrail ? leftLight : CG;
   HOT.copy(tint).lerp(tmpC.set(0xffffff), 0.4);
   const hiRes = state.viewMode === '3d';
   const kn = keys.length;
@@ -854,9 +888,12 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     if (n >= TRAIL_N) return;
     const i = n++, j = i * 6, uj = i * 4;
     const dx = t.x - b.x, dy = t.y - b.y, dz = t.z - b.z;
-    const end = isEnd ? 0.3 : 1, kk = Math.min(1, k * 1.4) * end;
+    const tail = keys[kn-1].age - age;
+    const end = element ? THREE.MathUtils.smoothstep(tail, 0, Math.min(.048, keys[kn-1].age)) : isEnd ? .3 : 1;
+    const kk = Math.min(1, k * 1.4) * end;
     // streak: from 62% (3D) / 74% (ASCII) of the blade to just past the tip; thins outward as it ages
-    const as = Math.min(1, age / sLife), inner = (hiRes ? 0.62 + 0.32 * as : 0.74 + 0.24 * as), outer = 1.03;
+    const as = Math.min(1, age / sLife), inner = element ? .09 + .76*as + .18*(1-end) : (hiRes ? 0.62 + 0.32 * as : 0.74 + 0.24 * as);
+    const outer = element ? 1.04 : 1.03;
     streak.pos[j] = b.x + dx * inner; streak.pos[j + 1] = b.y + dy * inner; streak.pos[j + 2] = b.z + dz * inner;
     streak.pos[j + 3] = b.x + dx * outer; streak.pos[j + 4] = b.y + dy * outer; streak.pos[j + 5] = b.z + dz * outer;
     streak.uv[uj] = as; streak.uv[uj + 1] = 0; streak.uv[uj + 2] = as; streak.uv[uj + 3] = 1;
@@ -864,6 +901,8 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     tmpC.copy(HOT).lerp(tint, Math.min(1, as * 4));                     // white-hot → the blade's colour
     streak.col[j] = tmpC.r * fs * 0.25; streak.col[j + 1] = tmpC.g * fs * 0.25; streak.col[j + 2] = tmpC.b * fs * 0.25;
     streak.col[j + 3] = tmpC.r * fs; streak.col[j + 4] = tmpC.g * fs; streak.col[j + 5] = tmpC.b * fs;
+    // The elemental shader consumes intensity instead of the weapon's RGB.
+    if (element) streak.col[j] = streak.col[j+3] = kk;
     if (age < sLife) ns = n;
     // vapour: the whole blade's sweep, rising, spreading away from the hilt and wobbling as it dissipates
     const av = age / vLife, rise = age * 0.9, spread = age * 0.8, wob = Math.sin(age * 16 + i * 0.35) * age * 0.22;
@@ -967,10 +1006,13 @@ export function updateSparks(dt: number, emit: boolean) {
   swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   // on at once with the cut, off a moment after it (so the last arc of the cut still finishes its trail)
   const cutting = !staged && player.attackT >= 0;
-  const move = moves[w.form ?? 'katana'][player.combo];
-  const progress = cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
+  cuttingTint.setHex(cutElement.glow);
+  bladeLight.color.copy(cutting && player.melee ? cuttingTint : CG);
+  const slam = cutting && player.melee && player.attackKind === 'combined';
+  const move = slam ? plunge : moves[w.form ?? 'katana'][player.combo];
+  const progress = slam ? player.attackT/player.attackDur : cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
   const edge = cutting ? cutWindow(progress, move) : 0;
-  const sweep = cutting && player.attackKind === 'sweep';
+  const sweep = cutting && (slam || player.attackKind === 'sweep');
   const rightCut = sweep ? edge : w.jinBlade || dual ? jinSweep(dual, player.combo, progress) : edge;
   const leftCut = !dual ? 0 : sweep ? edge : jinSweep(true, player.combo, progress, true);
   fight = cutting ? 1 : Math.max(0, fight - dt * 6);
@@ -980,11 +1022,24 @@ export function updateSparks(dt: number, emit: boolean) {
   const hiRes = state.viewMode === '3d';
   hiResU.value = hiRes ? 1 : 0;
   fxTimeU.value = state.time;
+  // the forged steel's nie twinkle, richer the further the blade has been tempered and awakened
+  const level = weaponLevel(w.id);
+  forgeUniforms.uForgeTime.value = state.time;
+  forgeUniforms.uForgeAwake.value = level / MAX_WEAPON_LEVEL;
+  // an awakened blade (+10 and up) breathes slow motes of its own light, at rest and hotter in the cut
+  if (level >= MASTERY_MAX && emit && !w.jinBlade && sam.root.visible) {
+    awakeAcc += dt * (2 + (level - MASTERY_MAX) * 1.2) * (1 + bladeHeat * 2.5);
+    while (awakeAcc >= 1) {
+      awakeAcc -= 1;
+      spTmp.lerpVectors(bladeBase, bladeTip, Math.random());
+      spawnSpark(spTmp, rnd(-0.12, 0.12), rnd(0.12, 0.4), rnd(-0.12, 0.12), rnd(0.9, 1.6), -0.3 / Math.max(1, grav));
+    }
+  }
   trailU.uRasterScale.value = DPR;
   if (displaying || changed) rightTrail.points.length = 0;
   trailU.uT.value += dt;
   const compactTrail = kuroOpeningCombat();
-  updateTrail(rightTrail, dt, emit, swingS * rightCut, bladeBase, bladeTip, prevBase, prevTip, compactTrail);
+  updateTrail(rightTrail, dt, emit && !changed, swingS * rightCut, bladeBase, bladeTip, prevBase, prevTip, compactTrail);
   prevTip.copy(bladeTip); prevBase.copy(bladeBase);
   if (displaying || changed || !dual) leftTrail.points.length = 0;
   if (dual) {
@@ -993,7 +1048,7 @@ export function updateSparks(dt: number, emit: boolean) {
     sam.offhand.localToWorld(leftTip.set(0, endY, base + (end - base) * span));
   }
   const leftSwing = dual && !staged && !changed ? Math.min(1, leftTip.distanceTo(leftPrevTip) / (12 * dt)) : 0;
-  updateTrail(leftTrail, dt, emit && dual, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip, compactTrail);
+  updateTrail(leftTrail, dt, emit && dual && !changed, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip, compactTrail);
   leftPrevBase.copy(leftBase); leftPrevTip.copy(leftTip);
   // running (and not fighting) the blade is carried low and behind: its glow would read as a white
   // trail, so it goes quiet — plain steel, no halo — and the ronin sheds a few motes of light instead
@@ -1078,7 +1133,7 @@ export function updateSparks(dt: number, emit: boolean) {
   const edgeGlow = w.fx.sparks ? 0.42 + 0.09 * Math.sin(state.time * 5.5) : 0;
   bladeMat.emissiveIntensity = (edgeGlow + 0.4 * (0.2 + 0.8 * calm) + swingF * 1.8 + bladeHeat * 0.5) * (0.92 + Math.random() * 0.16);
   bladeLight.position.lerpVectors(bladeBase, bladeTip, 0.6);
-  bladeLight.intensity = (0.5 * (0.3 + 0.7 * calm) + swingF * 4 + bladeHeat * 1.5) * fl * (0.8 + w.fx.halo * 0.4);
+  bladeLight.intensity = (0.5 * (0.3 + 0.7 * calm) + swingF * (player.melee ? 10 : 4) + bladeHeat * 1.5) * fl * (0.8 + w.fx.halo * 0.4);
   // the halo breathes at rest and flares with the cut
   const hk = Math.min(1, swingF * 1.2 + bladeHeat * 0.5);
   if (w.sigil) lightHeroBlades(state.time, hk);

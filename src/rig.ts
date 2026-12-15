@@ -6,7 +6,7 @@ import {
   softBlobTex, MAT, laceMat, curvedPanel, openCyl, bladeGeometry, hornGeometry, mesh, grp,
   DASH, ATTACKS, SHOW_WEAPON, sampleScalar, smooth, clamp
 } from './samurai';
-import { key, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
+import { key, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
 import { bossKit, oniCostume, oniEye, oniMask, oniYumi, titanPlated, type OniLook } from './oni-costume';
@@ -1257,7 +1257,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       wasShowingWeapon = showingWeapon;
     }
     // the move's body choreography: spins, leaps and leaning into the blow
-    const move = sweepMove(s) ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
+    const override = plungeMove(s) ?? sweepMove(s);
+    const move = override ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
     const spinning = !!move?.spin;
@@ -1355,7 +1356,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const gait = Math.sin(phase);
     const twinStride = s.style === 'lumen' && form === 'dual' && !s.portrait;
     if (jin && (!wasJin || previousForm !== form)) jinRightRotation.copy(katana.quaternion);
-    if (atk?.sweep && move) sampleKeys(move.keys, p, tPos, tQ);
+    if (override) sampleKeys(override.keys, p, tPos, tQ);
     else if (jin) jinAnimation.sample(s, phase, L.move, L.runW, false, tPos, tQ, ky);
     else if (grip) {
       sampleGrip(grip, s, gait, tPos, tQ);
@@ -1378,7 +1379,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       swQ.setFromAxisAngle(AX_X, -g * (0.16 + 0.1 * L.runW) * L.move);
       tQ.premultiply(swQ);
     }
-    if (!jin || atk?.sweep) {
+    if (!jin || override) {
       tPos.y *= ky;
       katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? LOW, ky);
     }
@@ -1400,10 +1401,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     } else katana.quaternion.slerp(tQ, k);
     katana.updateMatrixWorld(true);
     if (form === 'dual') {
-      if (jin && !atk?.sweep) jinAnimation.sample(s, phase, L.move, L.runW, true, tPos, tQ, ky);
+      if (jin && !override) jinAnimation.sample(s, phase, L.move, L.runW, true, tPos, tQ, ky);
       else {
-        const leftSweep = sweepMove(s, true);
-        if (leftSweep) sampleKeys(leftSweep.keys, p, tPos, tQ);
+        const leftOverride = plungeMove(s, true) ?? sweepMove(s, true);
+        if (leftOverride) sampleKeys(leftOverride.keys, p, tPos, tQ);
         else sampleGrip(offhandGrip, s, -gait, tPos, tQ);
         if (!atk && !s.dash && !showingWeapon) { sinkWithGuard(tPos); if (twinStride) strideCarry(tPos, tQ, 1, phase, L.move, L.runW); }
         tPos.y *= ky;
@@ -1637,7 +1638,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     cloak.mesh.name = 'cape-cloth';
     backCape.add(cloak.mesh);
     capeCloths.push(cloak);
-  } else if (backCape) {
+  } else if (backCape && !look.shadowBond) {
     const strips = backCape.children.filter(o => (o as THREE.Mesh).isMesh) as THREE.Mesh[];
     for (const strip of strips) {
       const geo = strip.geometry as THREE.BufferGeometry;
@@ -2312,6 +2313,11 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
 
     // 5. Living secondary motion on colossal regalia (floating storm-drums & warlord cape)
+    // Shadow pennants rise with their owner. World-space cloth would catch on the ground.
+    if (backCape && look.shadowBond) {
+      backCape.rotation.x = .12 + .32 * moveAmt + .055 * Math.sin(animT * 3);
+      backCape.rotation.z = .08 * Math.sin(animT * 2.2) - loco.lag * .18;
+    }
     if (backDrums && look.colossal) {
       // the regalia ride a damped spring: they trail the body's turns and recoil once from each blow,
       // then settle, instead of shaking; a slow breath of scale on the wind-up

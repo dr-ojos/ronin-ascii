@@ -121,7 +121,7 @@ function basalt() {
     c.lineWidth = 2; c.strokeStyle = t > .89 ? '#69d4ca' : '#7ca2ad66'; c.stroke();
   }
   const map = texture(c);
-  return tagMat(surfaceMaterial(M(0xc2dedd, { map, bumpMap: map, bumpScale: .031, roughness: .83 }), 'flagstone'), CLS.ground);
+  return tagMat(surfaceMaterial(M(0xc2dedd, { map, bumpMap: map, bumpScale: .031, roughness: .83 }), 'cavern'), CLS.ground);
 }
 
 function finishes(style: DungeonStyle) {
@@ -132,8 +132,8 @@ function finishes(style: DungeonStyle) {
     emissiveMap: map, emissive: 0xffedcf, emissiveIntensity: .14 }), 'flagstone'), CLS.ground);
   const lamp = tagMat(M(light, { emissive: light, emissiveIntensity: 2.6 }), CLS.light);
   const lacquer = tagMat(surfaceMaterial(M(dye), 'wood'), CLS.wood);
-  const floor = tagMat(surfaceMaterial(M(stone, { roughness: .72 }), 'wornPaving'), CLS.ground);
-  const wall = tagMat(surfaceMaterial(M(stone), 'masonry'), CLS.ground);
+  const floor = tagMat(surfaceMaterial(M(stone, { roughness: .72 }), style === 'catacumbas' ? 'cryptPaving' : 'keepPaving'), CLS.ground);
+  const wall = tagMat(surfaceMaterial(M(stone), 'keepWall'), CLS.ground);
   return { style, light, lamp, crest, mosaic, lacquer, floor, wall,
     runner: brocade(style, mark, false), banner: brocade(style, mark, true) };
 }

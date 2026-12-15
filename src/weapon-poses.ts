@@ -412,3 +412,29 @@ export function sampleGrip(grip: Grip, s: AvatarInput, gait: number, outPos: THR
     outPos.z += gait * s.moving * 0.10;
   }
 }
+
+// The elbows gather before takeoff. The wrists then pass over the crown,
+// arrive low on frame .61 and stay planted briefly before recovery.
+function descendingCut(side: number): Attack {
+  const x = side*.29;
+  const rest = key([x-.09,1.08,.31],[side*.5,.24,.84],[0,-1,0]);
+  const plant = key([x,.76,.66],[side*.12,-.46,.89],[0,-1,-.46]);
+  return {
+    keys: [
+      [0,rest],
+      [.14,key([x-.14,1.01,.34],[-.52,.84,.2],[0,.1,1])],
+      [.33,key([x-.09,1.86,.28],[side*.18,.63,-.78],[0,.78,.63])],
+      [.45,key([x,1.97,.19],[side*.17,.41,-.91],[0,.91,.41])],
+      [.53,key([x,1.75,.52],[side*.13,.84,.54],[0,-.54,.84])],
+      [.61,plant],[.71,plant],
+      [.86,key([x-.09,.93,.51],[side*.44,-.14,.89],[0,-1,0])],[1,rest]
+    ],
+    twist: [[0,0],[.16,-.53],[.42,-.26],[.61,.09],[.76,.14],[1,0]],
+    lean: [[0,0],[.14,.29],[.40,-.29],[.53,.03],[.62,.50],[.72,.42],[1,0]]
+  };
+}
+const plungeGrip = descendingCut(0), plungeRight = descendingCut(-1), plungeLeft = descendingCut(1);
+export function plungeMove(s: AvatarInput, left = false) {
+  if (!s.attack?.plunge) return undefined;
+  return s.weaponForm === 'dual' ? (left ? plungeLeft : plungeRight) : plungeGrip;
+}

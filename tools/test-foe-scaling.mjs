@@ -4,30 +4,9 @@
 // common oni a real fight without turning them into sponges.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { foeDmgAt, foeGearAt, foeHpAt, foeRankAt, foeRecoveryAt, foeXpAt } from '../src/foe-scaling.ts';
+import { expectedRoninAt, foeDmgAt, foeGearAt, foeHpAt, foeRankAt, foeRecoveryAt, foeXpAt, powerScale } from '../src/foe-scaling.ts';
 
-const pointsAt = l => 2 * (l - 1) + 3 * Math.floor(l / 10);
-const levelHp = l => (l - 1) + 3 * Math.floor(l / 10);
-const lerp = (tab, l) => {
-  for (let i = 1; i < tab.length; i++) {
-    const [a, va] = tab[i - 1], [b, vb] = tab[i];
-    if (l <= b) return va.map((v, k) => v + (vb[k] - v) * (l - a) / (b - a));
-  }
-  return tab.at(-1)[1];
-};
-// blade damage × temper, and armour life and guard, a ronin usually carries at that level
-const BLADE = [[1, [1]], [10, [1.4]], [20, [2.2]], [30, [3.2]], [50, [4.2]], [70, [4.6]], [85, [5.8]], [100, [7.2]]];
-const ARMOUR = [[1, [0, 0]], [10, [28, 0.12]], [20, [55, 0.22]], [30, [95, 0.32]], [50, [130, 0.38]], [70, [150, 0.42]], [100, [170, 0.45]]];
-function ronin(l) {
-  const p = pointsAt(l);
-  const fuerza = Math.min(50, Math.round(p * 0.45)), vigor = Math.min(50, Math.round(p * 0.3)), temple = Math.min(50, Math.round(p * 0.25));
-  const crit = 0.05 + (l >= 10 ? 0.08 : 0), critMult = l >= 65 ? 2.5 : 1.75;
-  const [blade] = lerp(BLADE, l), [armourHp, guard] = lerp(ARMOUR, l);
-  return {
-    offense: (1 + 0.02 * fuerza) * (l >= 100 ? 1.15 : 1) * (1 + crit * (critMult - 1)) * blade,
-    endurance: (110 + levelHp(l) + 2 * vigor + armourHp + (l >= 100 ? 25 : 0)) / ((1 - guard) * (1 - 0.006 * temple) * (l >= 80 ? 0.88 : 1))
-  };
-}
+const ronin = expectedRoninAt;
 const start = ronin(1);
 const LEVELS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
@@ -74,4 +53,15 @@ test('a common kill gives more experience with the level, so the longer fights s
     assert.ok(foeXpAt(l) > foeXpAt(l - 1));
   }
   assert.equal(foeXpAt(1), 1);
+});
+
+test('a foe that answers your power grows with it, but never below its level and never without limit', () => {
+  assert.equal(powerScale(0.6, 3), 1);
+  assert.equal(powerScale(1.8, 3), 1.8);
+  assert.equal(powerScale(5, 3), 3);
+  for (let l = 2; l <= 100; l++) {
+    assert.ok(expectedRoninAt(l).offense >= expectedRoninAt(l - 1).offense);
+    assert.ok(expectedRoninAt(l).endurance > expectedRoninAt(l - 1).endurance);
+  }
+  assert.equal(expectedRoninAt(1).endurance, 110);
 });

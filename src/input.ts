@@ -11,10 +11,11 @@ import { trySpecial } from './special';
 import { pressKi, releaseKi } from './ki';
 import { tryDrinkPotion } from './potion';
 import { cycleRangedElement, tryElementalOrb } from './elemental-orb';
-import { cycleCompanion, trySummonCompanion } from './companions';
+import { cycleCompanion, recruitShadow, trySummonCompanion } from './companions';
 import { cycleTechnique } from './techniques';
 import { tryTalkTemple } from './temples';
 import { tryTalk } from './shop';
+import { cycleMeleeElement, elementButton } from './element-picker';
 import { menuKey } from './menu';
 import { inventoryButton, toggleInventory } from './inventory';
 import { resetWeapons } from './weapons';
@@ -102,7 +103,11 @@ addEventListener('keydown', e => {
     return;
   }
   if (menuKey(e)) return;   // an open menu takes the keys
-  if (e.target === inventoryButton && (e.code === 'Enter' || e.code === 'Space')) return;
+  if (e.code === 'KeyY' && !e.altKey) {
+    if (!e.repeat) cycleMeleeElement();
+    return;
+  }
+  if ((e.target === inventoryButton || e.target === elementButton) && (e.code === 'Enter' || e.code === 'Space')) return;
   keys[e.code] = true;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(); }
   if (!e.repeat && e.code === 'KeyV') tryDash();
@@ -112,6 +117,7 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
   if (!e.repeat && e.code === 'KeyZ') pressKi();
   if (!e.repeat && e.code === 'KeyJ' && canUseAttackKeys()) tryAttack('sweep');
+  if (!e.repeat && e.code === 'KeyC' && canUseAttackKeys() && !state.bigMap) recruitShadow();
   if (!e.repeat && e.code === 'KeyR' && state.playing && !state.dead && !state.photo) {
     if (e.shiftKey) cycleCompanion();
     else trySummonCompanion();
@@ -187,4 +193,17 @@ export function startGame() {
   state.playing = true;
 }
 document.getElementById('go')!.addEventListener('click', startGame);
+
+// Unlock WebAudio on the first user gesture so background music plays softly even before starting a run.
+function unlockAudio() {
+  sfx.init();
+  if (sfx.music.ctx === 'running') {
+    removeEventListener('pointerdown', unlockAudio, true);
+    removeEventListener('click', unlockAudio, true);
+    removeEventListener('keydown', unlockAudio, true);
+  }
+}
+addEventListener('pointerdown', unlockAudio, true);
+addEventListener('click', unlockAudio, true);
+addEventListener('keydown', unlockAudio, true);
 

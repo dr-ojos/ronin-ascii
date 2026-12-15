@@ -11,5 +11,12 @@
   "death":      { "files": ["oni/death-1.wav", "oni/death-2.wav", "oni/death-3.wav", "oni/death-4.wav"], "gain": 0.55 },
   "deathBig":   { "files": ["oni/death-big-1.wav", "oni/death-big-2.wav"], "gain": 0.55 },
   "taiko":      { "files": ["drum/taiko-1.wav", "drum/taiko-2.wav"], "gain": 0.31, "pitch": 0.02 },
-  "rain":       { "files": ["amb/rain.wav"], "gain": 0.14 }
+  "rain":       { "files": ["amb/rain.wav"], "gain": 0.14 },
+  "wolfHowl":   { "files": ["wolf/howl-1.mp3", "wolf/howl-2.mp3", "wolf/howl-3.mp3", "wolf/howl-4.mp3"] },
+  "wolfSnarl":  { "files": ["wolf/snarl-1.mp3", "wolf/snarl-2.mp3", "wolf/snarl-3.mp3", "wolf/snarl-4.mp3", "wolf/snarl-5.mp3", "wolf/snarl-6.mp3"] },
+  "wolfYelp":   { "files": ["wolf/yelp-1.mp3", "wolf/yelp-2.mp3", "wolf/yelp-3.mp3"] },
+  "boarGrunt":  { "files": ["boar/grunt-1.mp3", "boar/grunt-2.mp3", "boar/grunt-3.mp3", "boar/grunt-4.mp3", "boar/grunt-5.mp3", "boar/grunt-6.mp3", "boar/grunt-7.mp3"] },
+  "boarSqueal": { "files": ["boar/squeal-1.mp3", "boar/squeal-2.mp3", "boar/squeal-3.mp3", "boar/squeal-4.mp3"] },
+  "bearGrowl":  { "files": ["bear/growl-1.mp3", "bear/growl-2.mp3", "bear/growl-3.mp3", "bear/growl-4.mp3", "bear/growl-5.mp3", "bear/growl-6.mp3"] },
+  "bearDeath":  { "files": ["bear/death-1.mp3", "bear/death-2.mp3", "bear/death-3.mp3"] }
 }

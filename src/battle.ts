@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { enemies, KINDS } from './enemies';
 import { resetBossMechanics, summon, updateBossMechanics } from './boss-mechanics';
+import { conjureReflections } from './shiden-boss';
 import { burst } from './fx';
 import { impactFlash, slowMo } from './cinematic';
 import { cameraPunch } from './hit-feel';
@@ -19,6 +20,7 @@ import { player, state } from './state';
 import { level } from './progression';
 import { angDiff, rnd } from './utils';
 import type { Enemy, EnemyKind } from './types';
+import type { MusicMode } from './audio';
 
 const RANGE = 40;              // how far an enemy still counts as part of the fight
 const COMBO_WINDOW = 4;        // seconds to land the next hit and keep the combo
@@ -143,6 +145,8 @@ export function onKill(en: Enemy) {
 }
 /** a boss reached its second phase: it calls reinforcements around it */
 export function onEnrage(boss: Enemy) {
+  // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
+  if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
   summon(boss, REINFORCE[boss.kind] ?? ['oni', 'ashigaru'], boss.camp.templeGuard ? 4 : boss.camp.tier > 0.6 ? 3 : 2);
   sfx.waveStart(true);
 }
@@ -193,16 +197,23 @@ export function battleLine() {
 
 // ------------------------------------------------------------ music
 const MUSIC_HOLD = 3;   // seconds the fight music lingers after the last foe, so short lulls do not cut it
-let musicHold = 0, bossFight = false;
-/** picks the music from the fight: boss theme if a boss joined it, combat theme otherwise, silence while exploring */
+let musicHold = 0, fightTheme: MusicMode | null = null;
+/** the theme a foe's fight deserves: only the calamity events and the dungeons' final bosses get one;
+ *  any other fight keeps the exploration theme */
+function themeOf(e: Enemy): MusicMode | null {
+  if (e.camp.worldEvent) return 'boss';     // colossal calamity titan and its vanguard
+  if (e.camp.finalBoss) return 'combat';    // the throne room at the end of a dungeon
+  return null;
+}
+/** picks the music: a fight theme for the calamity events and the final dungeon bosses, the deep ambient theme otherwise */
 export function updateMusic(dt: number) {
-  if (!state.playing || state.dead) { musicHold = 0; bossFight = false; sfx.setMusic('none'); return; }
+  if (!state.playing || state.dead) { musicHold = 0; fightTheme = null; sfx.setMusic('explore'); return; }
   if (state.menu) return;   // paused: keep whatever is playing
   if (battle.active) {
-    musicHold = MUSIC_HOLD;
-    if (!bossFight) bossFight = engagedNow().some(e => KINDS[e.kind].boss);   // once a boss is in, the fight keeps its theme
-    sfx.setMusic(bossFight ? 'boss' : 'combat');
-  } else if ((musicHold -= dt) <= 0) { bossFight = false; sfx.setMusic('none'); }
+    // once such a fight starts it keeps its theme until it is over
+    if (!fightTheme) for (const e of engagedNow()) { fightTheme = themeOf(e); if (fightTheme) break; }
+    if (fightTheme) { musicHold = MUSIC_HOLD; sfx.setMusic(fightTheme); }
+  } else if ((musicHold -= dt) <= 0) { fightTheme = null; sfx.setMusic('explore'); }
 }
 
 export function resetBattle() {

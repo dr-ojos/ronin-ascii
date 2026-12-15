@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { scene } from './renderer';
 import { CLS, VAPOR_GLYPH_ALPHA, markCombatFx, tagMat } from './materials';
 import { groundY } from './terrain';
+import { surfaceY } from './structures';
 import { rnd } from './utils';
-import { emberTex, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
+import { emberTex, flameGlyphTex, FLAME_GLYPH_COUNT, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
 
-export type ParticleKind = 'glow' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'jinGlyph';
+export type ParticleKind = 'glow' | 'streak' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'flame' | 'jinGlyph';
 
 export interface SprayOpts {
   /** downward pull in m/s² (negative: the particles rise, like embers or smoke). Default 9 */
@@ -35,7 +36,7 @@ export interface SprayOpts {
   noFloor?: boolean;
 }
 
-const MAX: Record<ParticleKind, number> = { glow: 3600, ember: 3600, petal: 2400, smoke: 1400, vapor: 240, jinGlyph: 128 };
+const MAX: Record<ParticleKind, number> = { glow: 3600, streak: 1800, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128 };
 
 // Each mote usually holds its glyph. A brief, unsynchronised glitch swaps the character
 // and nudges a scanline perpendicular to the particle's world-space drift.
@@ -69,14 +70,17 @@ class Pool {
   readonly geo = new THREE.BufferGeometry();
   readonly points: THREE.Points;
   readonly smoke: boolean;
+  readonly streak: boolean;
   private readonly vaporClock?: { value: number };
 
   constructor(kind: ParticleKind, tex: THREE.Texture) {
     const n = this.max = MAX[kind];
     this.smoke = kind === 'smoke';
-    const crisp = kind === 'jinGlyph', vapor = kind === 'vapor' || crisp;
+    this.streak = kind === 'streak';
+    const crisp = kind === 'jinGlyph', vapor = kind === 'vapor' || kind === 'flame' || crisp;
     const vaporClock = this.vaporClock = vapor ? { value: 0 } : undefined;
-    const glyphFragment = vapor ? particleGlyph(crisp ? JIN_AURA_GLYPH_COUNT : VAPOR_GLYPH_COUNT, crisp) : '';
+    const glyphCount = crisp ? JIN_AURA_GLYPH_COUNT : kind === 'flame' ? FLAME_GLYPH_COUNT : VAPOR_GLYPH_COUNT;
+    const glyphFragment = vapor ? particleGlyph(glyphCount, crisp) : '';
     this.pos = new Float32Array(n * 3); this.col = new Float32Array(n * 4); this.size = new Float32Array(n); this.rot = new Float32Array(n);
     this.vel = new Float32Array(n * 3); this.base = new Float32Array(n * 4);
     this.life = new Float32Array(n); this.maxLife = new Float32Array(n); this.baseSize = new Float32Array(n);
@@ -87,6 +91,7 @@ class Pool {
     this.geo.setAttribute('color', dyn(this.col, 4));
     this.geo.setAttribute('aSize', dyn(this.size, 1));
     this.geo.setAttribute('aRot', dyn(this.rot, 1));
+    if (this.streak) this.geo.setAttribute('aVelocity', dyn(this.vel, 3));
     this.geo.setDrawRange(0, 0);
     const mat = new THREE.PointsMaterial({
       size: 1, map: tex, vertexColors: true, transparent: true, depthWrite: false,
@@ -94,6 +99,30 @@ class Pool {
     });
     const tumble = kind === 'petal';
     mat.onBeforeCompile = sh => {
+      if (this.streak) {
+        // Project the velocity as well as the point: a spark coming towards the
+        // eye is a hot dot, while a glancing one draws a narrow, trailing arc.
+        sh.vertexShader = 'attribute vec3 aVelocity; attribute float aSize; varying vec2 vAxis; varying float vWidth;\n' +
+          sh.vertexShader.replace('gl_PointSize = size;', `
+            vec3 velocity = mat3(modelViewMatrix) * aVelocity;
+            vec2 tangent = velocity.xy - velocity.z * mvPosition.xy / min(-.01,mvPosition.z);
+            float speed = length(tangent);
+            vAxis = speed > .001 ? tangent/speed : vec2(1.,0.);
+            float span = aSize + min(.82,.072*speed);
+            vWidth = clamp(aSize/span,.055,.64);
+            gl_PointSize = size * span;
+          `);
+        sh.fragmentShader = 'varying vec2 vAxis; varying float vWidth;\n' +
+          sh.fragmentShader.replace('#include <map_particle_fragment>', `
+            vec2 p = vec2(gl_PointCoord.x-.5,.5-gl_PointCoord.y);
+            vec2 q = vec2(dot(p,vAxis),dot(p,vec2(-vAxis.y,vAxis.x)));
+            float r = length(vec2(q.x*2.1,q.y/vWidth));
+            float hot = 1.-smoothstep(.05,.94,r);
+            diffuseColor.rgb *= (2.2 + 3.8*hot) * (.86 + q.x);
+            diffuseColor.a *= hot + .18*exp(-2.*r*r);
+          `);
+        return;
+      }
       if (vaporClock) sh.uniforms.uVaporClock = vaporClock;
       sh.vertexShader = 'attribute float aSize;\nattribute float aRot;\nvarying float vRot;\n' + sh.vertexShader
         .replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;\n\tvRot = aRot;');
@@ -124,7 +153,7 @@ class Pool {
 
   spawn(pos: THREE.Vector3, c1: THREE.Color, c2: THREE.Color | null, n: number, speed: number, size: number, o: SprayOpts) {
     const lift = o.lift ?? 0, j = o.jitter ?? 0, lifeMax = o.life ?? 1;
-    const floor = o.noFloor ? -1e9 : groundY(pos.x, pos.z) + 0.05;
+    const floor = o.noFloor ? -1e9 : this.streak ? surfaceY(pos.x, pos.z) + .1 : groundY(pos.x, pos.z) + 0.05;
     for (let k = 0; k < n; k++) {
       let i = this.count;
       if (i >= this.max) i = Math.floor(Math.random() * this.max);   // full: replace a random one
@@ -167,7 +196,11 @@ class Pool {
       if (fl) { const ph = this.seed[i] + age * 4.6; fx = Math.sin(ph) * fl; fz = Math.cos(ph * 0.83 + this.seed[i]) * fl; }
       this.pos[i * 3] += (this.vel[i * 3] + fx) * dt;
       const y = this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt;
-      if (y < this.floor[i]) { this.pos[i * 3 + 1] = this.floor[i]; this.vel[i * 3 + 1] = 0; this.vel[i * 3] *= 0.8; this.vel[i * 3 + 2] *= 0.8; this.spin[i] *= 0.9; }
+      if (this.streak && y < this.floor[i] && this.vel[i*3+1] < -1.2) {
+        this.pos[i*3+1] = this.floor[i];
+        this.vel[i*3+1] *= -.34;
+        this.vel[i*3] *= .6; this.vel[i*3+2] *= .6;
+      } else if (y < this.floor[i]) { this.pos[i * 3 + 1] = this.floor[i]; this.vel[i * 3 + 1] = 0; this.vel[i * 3] *= 0.8; this.vel[i * 3 + 2] *= 0.8; this.spin[i] *= 0.9; }
       else this.pos[i * 3 + 1] = y;
       this.pos[i * 3 + 2] += (this.vel[i * 3 + 2] + fz) * dt;
       this.rot[i] += this.spin[i] * dt;
@@ -180,7 +213,7 @@ class Pool {
     }
     this.geo.setDrawRange(0, this.count);
     this.points.visible = this.count > 0;
-    for (const name of ['position', 'color', 'aSize', 'aRot']) {
+    for (const name in this.geo.attributes) {
       const at = this.geo.getAttribute(name) as THREE.BufferAttribute;
       at.clearUpdateRanges();
       at.addUpdateRange(0, this.count * at.itemSize);
@@ -193,8 +226,10 @@ class Pool {
 
 let pools: Record<ParticleKind, Pool> | null = null;
 const getPools = () => pools ??= {
+  streak: new Pool('streak', softGlowTex),
   glow: new Pool('glow', softGlowTex), ember: new Pool('ember', emberTex),
   petal: new Pool('petal', petalSpriteTex), smoke: new Pool('smoke', smokeTex), vapor: new Pool('vapor', vaporTex),
+  flame: new Pool('flame', flameGlyphTex),
   jinGlyph: new Pool('jinGlyph', jinAuraGlyphTex),
 };
 

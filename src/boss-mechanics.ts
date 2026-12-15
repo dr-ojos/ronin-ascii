@@ -15,11 +15,12 @@ import { player, state } from './state';
 import { foeRecovery, level } from './progression';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
+import { shidenStruck, updateShidenBoss } from './shiden-boss';
 import type { Affix, Enemy, EnemyKind } from './types';
 
-const DAZE = { boss: 3.2, elite: 2.0 };   // seconds stunned when the bar fills
+const DAZE = { boss: 2.6, elite: 2.0 };   // seconds stunned when the bar fills
 const VULNERABLE = 1.5;                    // damage taken while stunned
-const NEED = { boss: 0.32, elite: 0.46 };  // share of its life worth of stagger to fill the bar
+const NEED = { boss: 0.38, elite: 0.46 };  // share of its life worth of stagger to fill the bar
 const NEED_GROWTH = 1.35;                  // each stun makes the next one harder
 const DECAY_AFTER = 4.0;                   // seconds without stagger before the bar empties...
 const DECAY = 0.06;                        // ...by this share of the bar per second
@@ -36,6 +37,7 @@ export const AFFIXES: Record<Affix, { name: string; desc: string }> = {
 const ALL = Object.keys(AFFIXES) as Affix[];
 const MINIONS: EnemyKind[] = ['oni', 'ashigaru', 'acechador', 'escudero'];
 
+const isShiden = (en: Enemy) => en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi';
 const strong = (en: Enemy) => KINDS[en.kind].boss ? 'boss' : KINDS[en.kind].elite ? 'elite' : null;
 const lastStagger = new WeakMap<Enemy, number>();
 const summoned = new WeakMap<Enemy, number>();
@@ -52,12 +54,12 @@ export function affixesOf(en: Enemy): Affix[] {
     ? (lv >= 40 || en.camp.dungeonRoom ? 3 : 2)
     : colossal
       ? Math.min(4, 3 + (lv >= 80 ? 1 : 0))
-      : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
+      : Math.min(3, Math.max(2, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 35 ? 1 : 0)));
   const pool = ALL.slice(), out: Affix[] = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
-  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 1.2 : temple || rank === 'elite' ? 1.15 : 1); en.dazedT = 0;
-  en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.2, 5.0) : rnd(4.2, 6.8)) * foeRecovery();
+  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 1.2 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : 1); en.dazedT = 0;
+  en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(2.8, 4.4) : rnd(3.6, 5.6)) * foeRecovery();
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
   return out;
 }
@@ -79,7 +81,8 @@ export function addStagger(en: Enemy, amount: number) {
   lastStagger.set(en, state.time);
   if (en.stagger < en.staggerNeed!) return;
   en.stagger = 0; en.staggerNeed! *= NEED_GROWTH;
-  en.dazedT = KINDS[en.kind].boss?.phase3 ? 2.6 : en.camp.templeGuard ? 2.8 : DAZE[rank];
+  // Shiden shakes a stun off sooner than any other
+  en.dazedT = isShiden(en) ? 1.7 : KINDS[en.kind].boss?.phase3 ? 2.2 : en.camp.templeGuard ? 2.4 : DAZE[rank];
   staggerEnemy(en, en.dazedT);
   en.knock.set(0, 0, 0);
   const p = en.g.position, at = new THREE.Vector3(p.x, p.y + 2 * en.scale, p.z);
@@ -93,6 +96,7 @@ export function addStagger(en: Enemy, amount: number) {
 export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
   if (!strong(en)) return;
   addStagger(en, dealt * (heavy ? 2 : 1));
+  shidenStruck(en);
   if (affixesOf(en).includes('espinoso') && (en.dazedT ?? 0) <= 0 && state.time > (reflectT.get(en) ?? 0)) {
     reflectT.set(en, state.time + 1.0);
     burst(player.pos.clone().setY(player.pos.y + 1.2), 0x9cff5a, 20, 4, 0.12);
@@ -124,6 +128,7 @@ export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
 
 /** what the stunned ones and the affixes do, every frame */
 export function updateBossMechanics(dt: number) {
+  updateShidenBoss();
   for (let i = frost.length - 1; i >= 0; i--) {
     const f = frost[i];
     if ((f.t -= dt) > 0) continue;

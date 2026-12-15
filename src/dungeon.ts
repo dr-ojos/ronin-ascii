@@ -24,6 +24,7 @@ import { buildPortalGateway, PORTAL_PALETTES, type PortalVisual } from './portal
 import { DUNGEON_ORIGIN, dungeonElev, dungeonFloorY, player, state } from './state';
 import { bakeStonework, clearDungeonView, gate, medallion, registerPassage, registerWall, wallBay } from './dungeon-architecture';
 import { basaltRock } from './dungeon-minerals';
+import { floatingDust, stoneFragments } from './dungeon-details';
 import { cavePaving, dungeonFinishes } from './dungeon-finishes';
 import { rnd } from './utils';
 import { foeRank } from './progression';
@@ -56,10 +57,10 @@ export interface DungeonRect {
 
 const DUNGEON_BOSSES: BossPreset[] = [
   { kind: 'senorCripta', escort: ['espectro', 'duelista'], portalColors: PORTAL_PALETTES.senorCripta, colorHex: '#c996ff', lightColor: 0xa45eff },
-  { kind: 'enma', escort: ['piromante', 'guadanero'], portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff655c', lightColor: 0xff493b },
   { kind: 'yukiOnna', escort: ['espectro', 'sombra'], portalColors: PORTAL_PALETTES.yukiOnna, colorHex: '#f4f0e5', lightColor: 0xf4f0e5 },
   { kind: 'kagutsuchi', escort: ['piromante', 'bruto'], portalColors: PORTAL_PALETTES.kagutsuchi, colorHex: '#ff9e4a', lightColor: 0xff8428 },
-  { kind: 'shuten', escort: ['coloso', 'tambor'], portalColors: PORTAL_PALETTES.shuten, hardPortal: true, colorHex: '#ff5864', lightColor: 0xf03044 },
+  // every red portal ends in Shiden's throne room (shiden-boss.ts)
+  { kind: 'shidenCarmesi', escort: ['sombra', 'duelista'], portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff5a1e', lightColor: 0xff4a1e },
   { kind: 'daimyoHueso', escort: ['espectro', 'escudero', 'arquero'], portalColors: PORTAL_PALETTES.daimyoHueso, colorHex: '#74ffc2', lightColor: 0x52ffb4 }
 ];
 
@@ -514,7 +515,7 @@ function disposeDungeonGeometry() {
     const localMaterials = new Set<THREE.Material>();
     dungeonGroup.traverse(o => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && m.geometry) m.geometry.dispose();
+      if (m.geometry) m.geometry.dispose();
       if (m.material instanceof THREE.Material && m.material.userData.dungeonOnly) localMaterials.add(m.material);
     });
     for (const mat of localMaterials) mat.dispose();
@@ -621,6 +622,7 @@ function buildDungeonGeometry() {
   }
 
   // 3) Auto-generate perimeter walls & exact colliders
+  const fragments = stoneFragments(g);
   const WALL_T = 1.45;
   const DIRS: { dx: number; dz: number; lowForCam: boolean }[] = [
     { dx: 0, dz: -1, lowForCam: false },
@@ -639,6 +641,9 @@ function buildDungeonGeometry() {
       const wx = cx + dir.dx * (CELL / 2 + WALL_T / 2 - 0.15);
       const wz = cz + dir.dz * (CELL / 2 + WALL_T / 2 - 0.15);
       const isBridge = room.theme === 'bridge';
+      if (!isBridge && room.name !== 'Escalinata del Trono') {
+        fragments.line(wx, y0, wz, dir.dx, dir.dz, room.theme === 'cave');
+      }
       const h = isBridge ? 0.95 : dir.lowForCam ? 1.25 : room.theme === 'boss' ? 6.0 : room.theme === 'cave' ? 5.2 : 4.5;
       let wall = g;
       const slot = Math.abs(alongZ ? gz : gx);
@@ -703,7 +708,7 @@ function buildDungeonGeometry() {
       buildCrystalSpire(g, s * 7.4, 0, 4, OX, OZ, dungeonLightSpecs, false, 1.25);
     } else {
       buildBrazier(g, s * 7.2, 0, 4, OX, OZ, dungeonLightSpecs, f?.style === 'catacumbas');
-      buildBannerStand(g, s * 7.6, 0, -6, -s * (f ? .55 : Math.PI / 2), false, f?.banner);
+      buildBannerStand(g, s * 7.6, 0, -6, -s * .55, false, (f ?? dungeonFinishes('fortaleza')).banner);
     }
   }
 
@@ -788,8 +793,10 @@ function buildDungeonGeometry() {
   buildBannerStand(g, bx + 7.2, by + 0.5, daisCenterZ - 2.5, 0, true, f?.banner);
 
   shadowTree(g);
+  fragments.finish();
+  floatingDust(g, dungeonLightSpecs, archetype.id);
   entrancePortal = buildPortalGateway(g, ENTRANCE_PORTAL_LOCAL.x, 0, ENTRANCE_PORTAL_LOCAL.z, Math.PI, 'retreat', boss.portalColors);
-  if (f) registerPassage(entrancePortal.group, 5, 0, 6.5);
+  registerPassage(entrancePortal.group, 5, 0, 6.5);
   // The victory portal stays hidden until the boss falls.
   victoryPortal = buildPortalGateway(g, victoryPortalLocal.x, by + 0.5, victoryPortalLocal.z, 0, 'victory', PORTAL_PALETTES.victory);
   victoryPortal.group.visible = false;
@@ -840,9 +847,10 @@ function pickFrom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-function rollDungeonSubBosses(archetype: DungeonArchetype) {
+function rollDungeonSubBosses(archetype: DungeonArchetype, boss: BossPreset) {
   const rooms = archetype.roomSpecs.filter(sp => sp.lz < -40 && !sp.bossRoom && !sp.bossKind && !sp.eliteKind);
-  const kinds = HUNTERS.map(([kind]) => kind);
+  // under Shiden's throne his wandering self does not stand guard in a side room
+  const kinds = HUNTERS.map(([kind]) => kind).filter(kind => !(boss.kind === 'shidenCarmesi' && kind === 'shidenNeon'));
   const subBosses = new Map<string, EnemyKind>();
   // Draw without replacement so each encounter has its own room and opponent.
   while (subBosses.size < 2 && rooms.length && kinds.length) {
@@ -914,7 +922,7 @@ function populateDungeonRun() {
   const mx = (v: number) => (mirrorX ? -v : v);
   const threat = { rank: foeRank() };
   const combatScale = boss.hardPortal ? RED_PORTAL_COMBAT : undefined;
-  const subBosses = rollDungeonSubBosses(archetype);
+  const subBosses = rollDungeonSubBosses(archetype, boss);
 
   // Portal runs reward both roaming sub-bosses, one secret and the final boss.
   const secrets = inKuroCastle ? archetype.secretChests : [pickFrom(archetype.secretChests)];
@@ -951,7 +959,8 @@ function populateDungeonRun() {
       clearedAt: -1,
       name: sp.name,
       chest,
-      dungeonRoom: sp.id
+      dungeonRoom: sp.id,
+      finalBoss: !!sp.bossRoom
     };
     run.camps.push(camp);
   }

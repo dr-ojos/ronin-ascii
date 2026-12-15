@@ -38,3 +38,37 @@ export const foeRecoveryAt = (lv: number) => {
   const n = Math.max(0, lv - 1);
   return Math.max(0.72, 1 - 0.0028 * n);
 };
+
+// The power a ronin of each level usually has: attributes spent sensibly (45 % strength, 30 % vigour,
+// 25 % temper), the level's perks, and the blade (damage × temper) and armour within reach. Relative to a
+// level-1 ronin of 110 life with no guard. tools/test-foe-scaling.mjs holds the curves above against it, and
+// Shiden (shiden-power.ts) measures your real power against it.
+const BLADE: [number, number][] = [[1, 1], [10, 1.4], [20, 2.2], [30, 3.2], [50, 4.2], [70, 4.6], [85, 5.8], [100, 7.2]];
+const ARMOUR: [number, number, number][] = [[1, 0, 0], [10, 28, 0.12], [20, 55, 0.22], [30, 95, 0.32], [50, 130, 0.38], [70, 150, 0.42], [100, 170, 0.45]];
+const along = <T extends number[]>(tab: T[], l: number): number[] => {
+  for (let i = 1; i < tab.length; i++) {
+    const a = tab[i - 1], b = tab[i];
+    if (l <= b[0]) return a.slice(1).map((v, k) => v + (b[k + 1] - v) * (l - a[0]) / (b[0] - a[0]));
+  }
+  return tab[tab.length - 1].slice(1);
+};
+export const EXPECTED_BASE_HP = 110;
+/** offense (damage multiplier of a cut) and endurance (life over the share of damage taken) expected at `lv` */
+export function expectedRoninAt(lv: number) {
+  const points = 2 * (lv - 1) + 3 * Math.floor(lv / 10);
+  const fuerza = Math.min(50, Math.round(points * 0.45)), vigor = Math.min(50, Math.round(points * 0.3)), temple = Math.min(50, Math.round(points * 0.25));
+  const crit = 0.05 + (lv >= 10 ? 0.08 : 0), critMult = lv >= 65 ? 2.5 : 1.75;
+  const [blade] = along(BLADE, lv), [armourHp, guard] = along(ARMOUR, lv);
+  const levelHp = (lv - 1) + 3 * Math.floor(lv / 10);
+  /** life gained over the starting life, and the share of each blow that gets through */
+  const lifeGrowth = levelHp + 2 * vigor + armourHp + (lv >= 100 ? 25 : 0);
+  const hurt = (1 - guard) * (1 - 0.006 * temple) * (lv >= 80 ? 0.88 : 1);
+  return {
+    offense: (1 + 0.02 * fuerza) * (lv >= 100 ? 1.15 : 1) * (1 + crit * (critMult - 1)) * blade,
+    endurance: (EXPECTED_BASE_HP + lifeGrowth) / hurt,
+    lifeGrowth, hurt
+  };
+}
+/** how much a foe that answers your power grows: in step with how far above the expected you are, never
+ *  below its own level's strength (a weaker ronin does not make it softer), up to `cap` */
+export const powerScale = (ratio: number, cap: number) => Math.min(cap, Math.max(1, ratio));

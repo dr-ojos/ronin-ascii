@@ -1,0 +1,44 @@
+#shadow-notice:not([hidden]) {
+  position: fixed;
+  bottom: clamp(74px, 14vh, 150px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  width: min(394px, calc(100vw - 24px));
+  padding-right: 14px;
+  box-sizing: border-box;
+  background: radial-gradient(ellipse 115px 90px at 14% 64%, #125366, transparent), #030915f5;
+  border: 1px solid #16c8df;
+  border-radius: 5px;
+  box-shadow: 0 8px 28px #010514b0, inset 0 0 20px #0096ac29;
+  color: #e8fbff;
+  font: 600 12px/1.45 system-ui, sans-serif;
+}
+#shadow-notice img { width: 28%; filter: drop-shadow(0 0 5px #06deff70) }
+#shadow-notice strong { font-size: 11px; text-transform: uppercase; letter-spacing: .32em; color: #45faff }
+#shadow-notice h2 { font: 700 clamp(17px, 3.2vw, 22px)/1.08 Georgia, serif; margin: 4px 0 9px }
+#shadow-notice p { margin: 0; color: #c1d9ee }
+#shadow-notice span { margin: 0 3px; color: #00eaff }
+#shadow-notice kbd { color: #65faff; border: 1px solid #3899aa; border-radius: 3px; padding: 0 4px }
+@media (prefers-reduced-motion: no-preference) {
+  #shadow-notice:not([hidden]) { animation: prize-in .4s ease-out both }
+}
+body[data-menu] #shadow-notice:not([hidden]) { display: none }
+#menu[data-menu="inventory"] .inv-item.relic .inv-thumb:has(img[src*="/sombras/"]),
+#menu[data-menu="inventory"] .inv-hero.relic:has(img[src*="/sombras/"]) {
+  background: radial-gradient(ellipse at 50% 46%, #15566b, #09101d 76%);
+  border-color: #1398b6;
+}
+#menu[data-menu="inventory"] .inv-hero img[src*="/sombras/"],
+#menu[data-menu="inventory"] .inv-thumb img[src*="/sombras/"] {
+  transform: scale(1.16);
+  filter: drop-shadow(0 0 4px #07cce66e);
+}
+#menu[data-menu="inventory"] img[src*="/sombras/"] + .inv-tag {
+  color: #89f7ff;
+  background: #052838;
+  border-color: #1d98a6;
+}

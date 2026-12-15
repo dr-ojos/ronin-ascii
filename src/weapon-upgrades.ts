@@ -1,6 +1,7 @@
 // Weapon improvement over time: every weapon grows stronger (+0 to +10) through combat mastery
 // (hits, kills, and time wielded) and can also be tempered directly at Masa's forge for mon.
-// Progress persists per weapon in the class vault (vault.ts).
+// Past +10 only Masa can go on: he awakens the blade up to +15 with mon and the parts certain foes drop
+// (forge-parts.ts). Progress persists per weapon in the class vault (vault.ts).
 import * as THREE from 'three';
 import { player, state } from './state';
 import { saveVault } from './vault';
@@ -8,15 +9,19 @@ import { burst, impactRing } from './fx';
 import { sfx } from './sfx';
 import { showMsg } from './hud';
 import type { Weapon } from './weapons';
+import { awakenRecipe, hasRecipe, spendRecipe } from './forge-parts';
 
-export const MAX_WEAPON_LEVEL = 10;
+export const MAX_WEAPON_LEVEL = 15;
+/** mastery and plain tempering stop here; the levels above are awakened with forge parts */
+export const MASTERY_MAX = 10;
+export const isAwakening = (lv: number) => lv >= MASTERY_MAX;
 
 export const weaponLevel = (id: string) => Math.min(MAX_WEAPON_LEVEL, Math.max(0, state.weaponLevels[id] || 0));
 export const weaponXp = (id: string) => Math.max(0, state.weaponXp[id] || 0);
-export const weaponXpNeed = (lv: number) => lv >= MAX_WEAPON_LEVEL ? 0 : Math.round((80 + 70 * Math.pow(lv + 1, 1.45)) / 10) * 10;
+export const weaponXpNeed = (lv: number) => lv >= MASTERY_MAX ? 0 : Math.round((80 + 70 * Math.pow(lv + 1, 1.45)) / 10) * 10;
 export const weaponXpFrac = (id: string) => {
   const lv = weaponLevel(id);
-  if (lv >= MAX_WEAPON_LEVEL) return 1;
+  if (lv >= MASTERY_MAX) return 1;
   const need = weaponXpNeed(lv);
   return need > 0 ? Math.min(1, weaponXp(id) / need) : 1;
 };
@@ -25,13 +30,15 @@ export const weaponXpFrac = (id: string) => {
 export function weaponUpgradeCost(w: Weapon) {
   const lv = weaponLevel(w.id);
   const base = 350 + Math.max(w.price, w.tier * 2500) * 0.14;
-  return Math.round((base * (1 + lv * 0.6)) / 50) * 50;
+  return Math.round((base * (1 + lv * 0.6) * (isAwakening(lv) ? 1.5 : 1)) / 50) * 50;
 }
 
+/** damage bonus of a level: +6% per temper up to +10, +8% per awakened level beyond */
+export const dmgBonus = (lv: number) => 0.06 * Math.min(lv, MASTERY_MAX) + 0.08 * Math.max(0, lv - MASTERY_MAX);
 // Effective combat stats including weapon upgrade level
-export const weaponDmg = (w: Weapon) => w.dmg * (1 + 0.06 * weaponLevel(w.id));
+export const weaponDmg = (w: Weapon) => w.dmg * (1 + dmgBonus(weaponLevel(w.id)));
 export const weaponReach = (w: Weapon) => w.reach + 0.04 * weaponLevel(w.id);
-export const weaponSpeed = (w: Weapon) => w.speed * Math.max(0.85, 1 - 0.015 * weaponLevel(w.id));
+export const weaponSpeed = (w: Weapon) => w.speed * Math.max(0.82, 1 - 0.015 * weaponLevel(w.id));
 export const weaponHeal = (w: Weapon) => (w.heal ? w.heal + Math.floor(weaponLevel(w.id) / 5) : 0);
 export const weaponCharge = (w: Weapon) => (w.charge ? w.charge * (1 + 0.05 * weaponLevel(w.id)) : 0);
 export const weaponDaze = (w: Weapon) => (w.daze ?? 1) * (1 + 0.05 * weaponLevel(w.id));
@@ -43,7 +50,8 @@ export const weaponDisplayName = (w: Weapon) => {
 
 export function weaponMasteryText(id: string) {
   const lv = weaponLevel(id);
-  if (lv >= MAX_WEAPON_LEVEL) return `temple +${MAX_WEAPON_LEVEL} · MÁX`;
+  if (lv >= MAX_WEAPON_LEVEL) return `despertar +${MAX_WEAPON_LEVEL} · MÁX`;
+  if (isAwakening(lv)) return lv > MASTERY_MAX ? `despertar +${lv} · piezas para +${lv + 1}` : `temple +${lv} · despierta con piezas`;
   const pct = Math.floor(weaponXpFrac(id) * 100);
   return `temple +${lv} · ${pct}% para +${lv + 1}`;
 }
@@ -52,7 +60,7 @@ export function weaponNextBonusText(w: Weapon) {
   const lv = weaponLevel(w.id);
   if (lv >= MAX_WEAPON_LEVEL) return 'temple máximo alcanzado';
   const nextLv = lv + 1;
-  const parts = [`daño +${nextLv * 6}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(nextLv * 1.5)}%`];
+  const parts = [`daño +${Math.round(dmgBonus(nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(18, nextLv * 1.5))}%`];
   if (w.heal && nextLv % 5 === 0) parts.push(`cura +1`);
   return `al +${nextLv}: ${parts.join(' · ')}`;
 }
@@ -61,17 +69,17 @@ export function weaponNextBonusText(w: Weapon) {
 export function gainWeaponXp(amount: number, w: Weapon, onLevelUp?: () => void): boolean {
   if (amount <= 0) return false;
   let lv = weaponLevel(w.id);
-  if (lv >= MAX_WEAPON_LEVEL) return false;
+  if (lv >= MASTERY_MAX) return false;
   let xp = weaponXp(w.id) + amount;
   let leveled = false;
-  while (lv < MAX_WEAPON_LEVEL) {
+  while (lv < MASTERY_MAX) {
     const need = weaponXpNeed(lv);
     if (xp < need) break;
     xp -= need;
     lv++;
     leveled = true;
   }
-  if (lv >= MAX_WEAPON_LEVEL) xp = 0;
+  if (lv >= MASTERY_MAX) xp = 0;
   state.weaponLevels[w.id] = lv;
   state.weaponXp[w.id] = Math.floor(xp);
   if (leveled) {
@@ -82,17 +90,20 @@ export function gainWeaponXp(amount: number, w: Weapon, onLevelUp?: () => void):
     burst(at, 0xffd27a, 24, 4.5, 0.12);
     impactRing(player.pos, w.glow, 3.6);
     sfx.chime(true);
-    showMsg(`✦ ${w.name.toUpperCase()} +${lv} ✦\nEl arma mejora con el uso · daño +${lv * 6}%`, 2.4);
+    showMsg(`✦ ${w.name.toUpperCase()} +${lv} ✦\nEl arma mejora con el uso · daño +${Math.round(dmgBonus(lv) * 100)}%${lv >= MASTERY_MAX ? '\nMasa puede despertarla con piezas' : ''}`, 2.4);
   }
   return leveled;
 }
 
-/** temper a weapon immediately at Masa's forge for mon */
-export function forgeWeapon(w: Weapon, onUpgraded?: () => void): 'ok' | 'poor' | 'max' {
+/** temper a weapon immediately at Masa's forge for mon (and, past +10, the parts of its awakening recipe) */
+export function forgeWeapon(w: Weapon, onUpgraded?: () => void): 'ok' | 'poor' | 'parts' | 'max' {
   const lv = weaponLevel(w.id);
   if (lv >= MAX_WEAPON_LEVEL) return 'max';
   const cost = weaponUpgradeCost(w);
   if (state.mon < cost) return 'poor';
+  const recipe = isAwakening(lv) ? awakenRecipe(lv) : null;
+  if (recipe && !hasRecipe(recipe)) return 'parts';
+  if (recipe) spendRecipe(recipe);
   state.mon -= cost;
   state.weaponLevels[w.id] = lv + 1;
   state.weaponXp[w.id] = 0;
@@ -105,7 +116,7 @@ export function forgeWeapon(w: Weapon, onUpgraded?: () => void): 'ok' | 'poor' |
 let passiveTimer = 0;
 export function updateWeaponMastery(dt: number, currentWeapon: Weapon, onLevelUp?: () => void) {
   if (!state.playing || state.dead || state.menu || state.indoors) return;
-  if (weaponLevel(currentWeapon.id) >= MAX_WEAPON_LEVEL) return;
+  if (weaponLevel(currentWeapon.id) >= MASTERY_MAX) return;
   passiveTimer += dt;
   if (passiveTimer >= 4) {
     passiveTimer -= 4;

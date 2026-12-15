@@ -136,6 +136,8 @@ export const hasPerk = (id: PerkId) => prof.level >= PERKS.find(p => p.id === id
 export const bonusHp = () => levelHp(prof.level) + prof.stats.vigor * VIGOR_HP + (hasPerk('leyenda') ? LEGEND_HP : 0) + (prof.hpBonus || 0);
 /** max life at the start of a run */
 export const baseHp = () => cls().hp + bonusHp();
+/** life granted once to lift every warrior to the game's minimum (class-select.ts): a floor, not power */
+export const grantedHp = () => prof.hpBonus || 0;
 /** ensures the current warrior's max life is at least `target` by persisting any missing difference into `hpBonus` */
 export function ensureMinMaxHp(target: number) {
   const diff = Math.round(target - player.maxHp);

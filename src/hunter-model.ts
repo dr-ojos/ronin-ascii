@@ -8,7 +8,7 @@ import { createWeaponModels } from './weapon-models';
 import { mangaFinish, type BodyPaint } from './manga-art';
 import { oniCostume, type OniLook } from './oni-costume';
 import { rewear } from './weathering';
-import { finishShidenCloth, shidenArmor, shidenHead, shidenPalette, shidenSword, shidenVapor } from './shiden-costume';
+import { finishShidenCloth, shidenArmor, shidenEmber, shidenHead, shidenIce, shidenPalette, shidenSword, shidenVapor, type ShidenVariant } from './shiden-costume';
 import type { EnemyAnimStyle, EnemyModel, WeaponForm } from './types';
 
 export interface HumanLook {
@@ -27,8 +27,9 @@ export interface HumanLook {
   /** the menpo colour (hidden under the oni mask) and the blade's steel */
   mask: number;
   steel: number;
-  /** Crimson head tie and fitted black costume for Shiden. */
-  shiden?: { ribbon: number };
+  /** Crimson head tie and fitted black costume for Shiden: a burning plume for the red-portal boss,
+   *  solid ice for its conjured reflection. */
+  shiden?: { ribbon: number; flame?: boolean; ice?: boolean; ember?: boolean };
 }
 
 const WHITE = new THREE.Color(0xffffff);
@@ -38,6 +39,7 @@ const SHIDEN_LAYERS = new Set(['waist', 'shoulder', 'footwrap', 'wrapping', 'rob
 
 export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook, 'big'>, aura: number): EnemyModel {
   const shiden = look.shiden;
+  const variant: ShidenVariant = shiden?.flame ? 'flame' : shiden?.ice ? 'ice' : shiden?.ember ? 'ember' : 'neon';
   const av = createRealSamurai(gltf, shiden ? { palette: shidenPalette, armorFit: true } : undefined);
   const root = av.root, body = root.children[0];
   const costumeGeometries = new Set<THREE.BufferGeometry>();
@@ -76,7 +78,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   };
   const head = P('Head'), top = P('HeadTop_End'), neck = P('Neck'), hips = P('Hips');
   const sw = Math.abs(P('LeftArm').x - P('RightArm').x) / 2, headSize = top.y - head.y;
-  const helmet = shiden && shidenHead(shiden.ribbon, aura);
+  const helmet = shiden && shidenHead(shiden.ribbon, aura, variant);
   const costume = helmet ? undefined : oniCostume({ ...oni, big: true });
   const face = helmet ? helmet.group : costume!.head;
   face.scale.setScalar(headSize / 0.215 * (helmet ? 0.75 : 0.86));
@@ -135,10 +137,18 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   const armor = new THREE.Color(look.armor), VERMILION = 0xe4573d;
   const copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   const flash: { m: THREE.MeshStandardMaterial; e: THREE.Color; i: number }[] = [];
+  // a reflection is carved from ice or forged of embers: every surface but its glowing eyes and trims
+  const ice = variant === 'ice' ? { solid: shidenIce(), cloth: shidenIce(true) }
+    : variant === 'ember' ? { solid: shidenEmber(), cloth: shidenEmber(true) } : undefined;
+  if (ice) for (const m of [ice.solid, ice.cloth]) flash.push({ m, e: m.emissive.clone(), i: m.emissiveIntensity });
   root.traverse(obj => {
     const o = obj as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
     if (!o.isMesh || !(o.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
     let m = copies.get(o.material);
+    if (!m && ice && !o.material.userData.noGlyphs) {
+      m = o.material.userData.glyphRest ? ice.cloth : ice.solid;
+      copies.set(o.material, m);
+    }
     if (!m) {
       m = (o.material as THREE.MeshStandardMaterial).clone();
       const role = m.userData.role;
@@ -167,7 +177,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
 
   const torsoCapsule = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.18 };
   const colliders = [torsoCapsule];
-  const vapor = shiden ? shidenVapor(root, B.Spine2, B.Hips) : undefined;
+  const vapor = shiden ? shidenVapor(root, B.Spine2, B.Hips, variant) : undefined;
   let t = Math.random() * 10, last: 'windup' | 'strike' | 'idle' = 'idle', combo = 0, chain = 0, p = 0, settle = 0;
   /** the player's move that fits each enemy attack: lunges are the heavy (iai) cut, spins the full turn */
   const pick = (style: EnemyAnimStyle | undefined) => {

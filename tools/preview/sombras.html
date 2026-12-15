@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><base href="/"><title>Sombras · fuego cian</title>
+<style>html,body{margin:0;background:#06080d;overflow:hidden}canvas{display:block}#lbl{position:fixed;top:8px;left:8px;color:#8ff4ff;font:12px monospace}#go{display:none}</style>
+</head><body><div id="lbl"></div><button id="go"></button>
+<script type="module">
+// The recruited boss shadows with their neon-cyan fire outline and ASCII embers.
+// ?k=kind1,kind2 picks the bosses (default: the first three that can leave a shadow)
+// ?st=idle|windup|strike  ?mv=1 walks them  ?ascii=1 renders through the game's text pass
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { renderer, scene, camera } from '/src/renderer.ts';
+import { KINDS } from '/src/enemies.ts';
+import { createShadowModel } from '/src/shadow-model.ts';
+import { updateParticles } from '/src/particles.ts';
+import { updateVfxArt } from '/src/vfx-art.ts';
+import { renderAscii, resizeAscii } from '/src/ascii.ts';
+
+const q = new URLSearchParams(location.search);
+const eligible = Object.keys(KINDS).filter(k => { const d = KINDS[k]; return d.boss && !d.clone && d.look && !d.look.colossal; });
+const ids = q.get('k') ? q.get('k').split(',') : eligible.slice(0, 3);
+document.getElementById('lbl').textContent = ids.join(' · ') + '   (todas: ' + eligible.join(', ') + ')';
+scene.fog = null;
+scene.background = new THREE.Color(0x0b0f18);
+scene.add(new THREE.HemisphereLight(0xc8d4ea, 0x2a2430, 0.9));
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.8); sun.position.set(4, 8, 5); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x252a33, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const models = ids.map((id, i) => {
+  const m = createShadowModel(id);
+  m.root.scale.setScalar(Math.min(1.27, KINDS[id].scale * .74));
+  m.root.position.x = (i - (ids.length - 1) / 2) * 2.8;
+  m.root.rotation.y = +(q.get('ry') ?? 0.5);
+  m.hpBarGroup.visible = false;
+  scene.add(m.root);
+  return m;
+});
+camera.position.set(+(q.get('cx') ?? 0), +(q.get('cy') ?? 2.2), +(q.get('cz') ?? 7.5));
+const ctl = new OrbitControls(camera, renderer.domElement); ctl.target.set(0, 1.2, 0); ctl.update();
+const ascii = q.get('ascii') === '1';
+const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (ascii) resizeAscii(); };
+addEventListener('resize', fit); fit();
+const st = q.get('st') || 'idle', mv = +(q.get('mv') ?? 0);
+const clock = new THREE.Clock();
+let t = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05);
+  t += dt;
+  const prog = (t * .8) % 1;
+  for (const m of models) m.update(dt, { moving: mv, speed: mv * 4, state: st, attackProg: prog });
+  updateParticles(dt);
+  updateVfxArt?.(dt);
+  if (ascii) renderAscii(scene, camera); else renderer.render(scene, camera);
+});
+</script></body></html>

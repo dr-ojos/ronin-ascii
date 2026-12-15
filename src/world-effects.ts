@@ -4,21 +4,66 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { renderer, scene, camera } from './renderer';
-import { state } from './state';
+import { dungeonElev, player, state } from './state';
+import { scatterLight } from './light-scatter';
+import { surfaceNoise } from './surfaces';
 import { quality } from './quality';
 
 const graded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 const smoothed = graded.clone();
 const occlusion = graded.clone();
 const output = new OutputPass();
+const atmosphere = {
+  glow: { value: null as THREE.Texture | null },
+  depthMap: { value: null as THREE.DepthTexture | null },
+  mistTile: { value: null as THREE.Texture | null },
+  toWorld: { value: new THREE.Matrix4() },
+  haze: { value: new THREE.Color() },
+  weather: { value: new THREE.Vector4() }
+};
+Object.assign(output.uniforms, atmosphere);
 // Keep detail in highlights on pale masonry and metal during bursts of additive light.
-output.material.fragmentShader = output.material.fragmentShader.replace('// tone mapping', /* glsl */`
+output.material.fragmentShader = output.material.fragmentShader
+  .replace('uniform sampler2D tDiffuse;', `
+    uniform sampler2D tDiffuse, glow, depthMap, mistTile;
+    uniform mat4 toWorld;
+    uniform vec4 weather;
+    uniform vec3 haze;
+  `)
+  .replace('// tone mapping', /* glsl */`
   vec3 film = gl_FragColor.rgb;
+  // Material IDs in the scene alpha have already served the glyph pass.
+  // The displayed frame must also be opaque when captured from WebGL.
+  gl_FragColor.a = 1.;
+  if (weather.w > .5) {
+    film += texture2D(glow,vUv).rgb * .34;
+    if (weather.w > 1.5) {
+      float z = texture2D(depthMap,vUv).r;
+      vec4 wp = toWorld * vec4(vec3(vUv,z)*2.-1.,1.);
+      vec3 p = wp.xyz / wp.w;
+      vec2 drift = vec2(.012,-.008)*weather.y;
+      vec2 uv = p.xz*.037;
+      float fog = texture2D(mistTile,uv+drift).r*.7 + texture2D(mistTile,uv.yx*1.83-drift).r*.3;
+      float layer = 1.-smoothstep(.12,1.8,p.y-weather.z);
+      float veil = smoothstep(.38,.8,fog)*layer*smoothstep(2.,12.,1./wp.w);
+      film += haze*veil*.36;
+    } else if (weather.x > .001) {
+      float z = texture2D(depthMap,vUv).r;
+      vec4 wp = toWorld * vec4(vec3(vUv,z)*2.-1.,1.);
+      vec3 p = wp.xyz / wp.w;
+      // A shallow bank of moving mist. Leave a clear foreground around the player.
+      vec2 uv = p.xz * .014 + vec2(.007,-.003) * weather.y;
+      float cloud = texture2D(mistTile,uv).r * .72 + texture2D(mistTile,uv.yx*1.8).r * .28;
+      float veil = smoothstep(5.,28.,1./wp.w) * (1.-smoothstep(1.,8.,p.y-weather.z));
+      veil *= smoothstep(.23,.81,cloud) * weather.x * .52;
+      film = mix(film,vec3(.107,.148,.202),veil);
+    }
+  }
   float y = dot(film,vec3(.2126,.7152,.0722));
   vec3 grade = mix(vec3(.68,.78,1.0),vec3(1.02,.95,.86),smoothstep(.04,.98,y));
   vec2 frame = vUv - .5;
   float edge = 1.-.38*smoothstep(.08,.51,dot(frame,frame));
-  gl_FragColor.rgb = mix(vec3(y),film,.91) * grade * edge * .86 / (1.+.086*y);
+  gl_FragColor.rgb = mix(vec3(y),film,.93-.14*weather.x) * grade * edge * .86 / (1.+.086*y);
 `);
 // Keep the subject in focus during selection. Distant scenery recedes into cool haze.
 // Reuse the output pass and scene depth, with no extra geometry pass during play.
@@ -33,6 +78,7 @@ portrait.material.fragmentShader = portrait.material.fragmentShader
     float depth = portraitLens.z / (1.-z * portraitLens.w);
     float farField = smoothstep(3.7,5.7,depth);
     vec3 rgb = gl_FragColor.rgb;
+    gl_FragColor.a = 1.;
     if (farField > .01) {
       vec3 bokeh = rgb;
       for (int j = 0; j < 12; j++) {
@@ -80,6 +126,17 @@ export function finishWorld(source: THREE.WebGLRenderTarget, toScreen = false) {
   if (focus) {
     portraitDepth.value = source.depthTexture;
     portraitLens.value.set(1.7 / width, 1.7 / height, camera.near, 1 - camera.near / camera.far);
+  } else {
+    const effects = quality !== 'baja';
+    const rain = state.inDungeon || state.showcase ? 0 : state.rainAmt;
+    const interior = state.inDungeon && !!source.depthTexture;
+    if (interior) atmosphere.haze.value.setHex(state.inKuroCastle ? 0x914841 :
+      dungeonElev.style === 'catacumbas' ? 0x976bc9 : dungeonElev.style === 'cavernas' ? 0x4397a6 : 0xa07052);
+    atmosphere.weather.value.set(rain, state.time, player.pos.y - player.jumpY, effects ? (interior ? 2 : 1) : 0);
+    atmosphere.glow.value = effects ? scatterLight(source) : null;
+    atmosphere.depthMap.value = source.depthTexture;
+    atmosphere.mistTile.value = surfaceNoise();
+    atmosphere.toWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
   }
   pass.renderToScreen = toScreen && quality === 'baja';
   pass.render(renderer, graded, source, 0, false);

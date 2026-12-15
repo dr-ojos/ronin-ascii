@@ -39,7 +39,7 @@ export interface AvatarInput {
   showWeapon?: boolean;
   look?: number;           // head turn towards the nearest oni (radians)
   /** combo 0..2 = K chain, 3 = L heavy attack */
-  attack: { combo: number; p: number; sweep?: boolean } | null;
+  attack: { combo: number; p: number; sweep?: boolean; plunge?: boolean } | null;
 }
 /** the player's samurai, procedural (samurai.ts) or mocap-rigged (rig.ts) */
 export interface Avatar {
@@ -75,7 +75,8 @@ export type EnemyKind = LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'e
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
   | 'kensei' | 'tengu' | 'raijin'
-  | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon';
+  | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon'
+  | 'shidenCarmesi' | 'shidenHielo' | 'shidenFuego';
 export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invocador' | 'errante' | 'espinoso';
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
 
@@ -138,6 +139,12 @@ interface EnemyBase {
   affixT?: number;
   /** the coloured glow that follows a boss or guardian */
   aura?: LightAnchor;
+  /** wind-up and recovery multiplier of its moves (below 1: it attacks and recovers faster) */
+  tempo?: number;
+  /** an ice reflection conjured by this boss (shiden-boss.ts) */
+  cloneOf?: Enemy;
+  /** shattered when its maker fell: it leaves without loot or camp bookkeeping */
+  shattered?: boolean;
   state: EnemyState;
   t: number;
   knock: THREE.Vector3;
@@ -194,6 +201,8 @@ export interface Camp {
   worldEvent?: string;
   /** dungeon room id this encounter belongs to (dungeon.ts) */
   dungeonRoom?: string;
+  /** the throne room of a dungeon, where its final boss waits (dungeon.ts): only these and the calamity events get fight music */
+  finalBoss?: boolean;
 }
 /** a chest in the world (loot.ts) */
 export interface Chest {

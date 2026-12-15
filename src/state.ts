@@ -2,7 +2,7 @@
 // (an imported `let` can't be reassigned from another module, so loose variables live in `state`).
 import * as THREE from 'three';
 import type { DungeonStyle } from './dungeon-finishes';
-import type { AttackKind } from './types';
+import type { AttackKind, EnemyKind } from './types';
 import type { TechniqueId } from './techniques';
 import type { ClassId } from './classes';
 import type { OrbElement } from './elemental-orb';
@@ -14,7 +14,7 @@ export type ViewMode = '3d' | 'hybrid' | 'ascii';
 
 export const player = {
   pos: new THREE.Vector3(0, 0, 4), face: Math.PI, hp: 100, maxHp: 100, attackT: -1, attackDur: 0.3, combo: 0, lastAttackEnd: -9,
-  attackKind: 'light' as AttackKind, hitDone: false, dashT: 0, dashCd: 0, dashDir: new THREE.Vector3(), invuln: 0, snareT: 0, walk: 0, moving: 0,
+  attackKind: 'light' as AttackKind, melee: false, hitDone: false, dashT: 0, dashCd: 0, dashDir: new THREE.Vector3(), invuln: 0, snareT: 0, walk: 0, moving: 0,
   jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false,
   // the Danza de los Mil Tajos carries you from oni to oni (blade-dance.ts): no walking or attacking meanwhile
   dancing: false
@@ -33,8 +33,10 @@ export const state = {
   chests: 0, upgrades: {} as Record<string, number>, prompt: '',
   // the purse: every point earned is also mon to spend at the smith's (weapons.ts); buying never lowers the score
   mon: 0, weapon: 'katana' as string, owned: ['katana'] as string[], armor: 'kimono' as string, ownedArmor: ['kimono'] as string[],
-  // weapon tempering / mastery progression (weapon-upgrades.ts): level (+0..+10) and XP per weapon id
+  // weapon tempering / mastery progression (weapon-upgrades.ts): level (+0..+15) and XP per weapon id
   weaponLevels: {} as Record<string, number>, weaponXp: {} as Record<string, number>,
+  // forge parts dropped by certain foes (forge-parts.ts): awaken a +10 blade up to +15 together with mon
+  parts: {} as Record<string, number>,
   // armour tempering at Masa's forge (armor.ts): level (+0..+5) per armour id
   armorLevels: {} as Record<string, number>,
   newWeapons: [] as string[],
@@ -56,7 +58,10 @@ export const state = {
   // companion / summon system (R to summon, SHIFT+R to cycle owned companions; 2nd slot unlocks at level 50)
   companion: null as CompanionId | null, companion2: null as CompanionId | null,
   skeletonCount: BASE_SKELETONS,
+  defeatedBosses: [] as EnemyKind[],
   ownedCompanions: [] as CompanionId[], companionCharge: 1, companionCharge2: 1,
+  // the one recruited boss shadow fades on its fifth fall (shadow-bonds.ts)
+  shadowFalls: 0,
   // healing potions (X, potion.ts) and Ki (Z, ki.ts): ki 0..1 fills in combat or by focusing; kiT = seconds of power ×2 left
   potions: 3, ki: 0, kiT: 0, kiCharging: false,
   // feel

@@ -12,6 +12,7 @@
 // All damage goes through specialDamage (its cap per enemy and cast keeps the katana needed).
 import * as THREE from 'three';
 import { camera, scene } from './renderer';
+import { frostCluster, frostMaterial, frozenGround } from './impact-art';
 import { sam } from './avatar';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
@@ -899,7 +900,7 @@ function meteor(at: V3, sky: V3, first: boolean) {
 // ------------------------------------------------------------ Aliento Glacial
 const FROST_RANGE = 11, FROST_HALF = 0.9, FROST_TIME = 0.6, FROZEN = 3, FROZEN_BIG = 1.3;
 const iceMat = makeFresnelShellMat(0xffffff, TECHNIQUES.hielo.color, 0.72, 1.7);
-const iceWhite = makeFresnelShellMat(0xffffff, 0x9be8ff, 0.62, 2.2);
+const iceShards = frostCluster(), glacial = frostMaterial(false), iceWhite = frostMaterial(true);
 
 function startHielo() {
   const c = color('hielo'), origin = player.pos.clone(), dir = ahead(), face = player.face, cos = Math.cos(FROST_HALF);
@@ -907,25 +908,11 @@ function startHielo() {
   const mouth = lift(origin.clone().addScaledVector(dir, 0.8), 1.4);
   burst(mouth, c, 50, 6, 0.15);
   flare(lift(origin.clone().addScaledVector(dir, 2), 1.6), c, { size: 1.1, life: 0.5 });
-  // the frost spreads over the ground in a fan
-  const fanGeo = new THREE.RingGeometry(0.6, FROST_RANGE, 40, 1, face - Math.PI / 2 - FROST_HALF, FROST_HALF * 2);
-  const fanMat = glow(c, 0.2), fan = new THREE.Mesh(fanGeo, fanMat);
-  fan.rotation.x = -Math.PI / 2; fan.position.set(origin.x, origin.y + 0.07, origin.z); fan.scale.setScalar(0.1);
-  addProp(fan, [fanMat], 3.4, p => {
-    fan.scale.setScalar(0.1 + 0.9 * Math.min(1, p.t / FROST_TIME));
-    fanMat.opacity = 0.2 * Math.min(1, (p.life - p.t) / 0.8);
-  }, undefined, fanGeo);
-  // hoarfrost crystallises over the fan of ground it swept, and lingers after the breath
-  const rimeGeo = fanGeo.clone(), rimeMat = tagMat(new THREE.MeshBasicMaterial({
-    map: frostTex, color: 0xe8fbff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
-  }), CLS.fx);
-  frostTex.repeat.set(2.2, 2.2);
-  const rime = new THREE.Mesh(rimeGeo, rimeMat);
-  rime.rotation.x = -Math.PI / 2; rime.position.set(origin.x, origin.y + 0.09, origin.z); rime.scale.setScalar(0.1);
-  addProp(rime, [rimeMat], 3.6, p => {
-    rime.scale.setScalar(0.1 + 0.9 * Math.min(1, p.t / (FROST_TIME * 1.3)));
-    rimeMat.opacity = 0.75 * Math.min(1, p.t / 0.3) * Math.min(1, (p.life - p.t) / 1);
-  }, undefined, rimeGeo);
+  const frost = frozenGround(origin,face,FROST_RANGE,FROST_HALF,frostTex);
+  addProp(frost, [frost.material], 3.6, p => {
+    frost.material.uniforms.reach.value = .14 + .92*Math.min(1,p.t/FROST_TIME);
+    frost.material.uniforms.fade.value = Math.min(1,p.life-p.t);
+  }, undefined, frost.geometry);
   impactLight(mouth, c, 70, 0.6);
   sfx.swing({ power: 1.2, pan: 0 }); sfx.rings(0);
   let t = 0, nextSpike = 1.4;
@@ -968,12 +955,13 @@ function startHielo() {
 }
 
 function iceSpike(at: V3, size: number) {
-  const m = new THREE.Mesh(ICE, Math.random() < 0.3 ? iceWhite : iceMat), h = rnd(0.7, 1.4) * size;
+  const m = new THREE.Mesh(iceShards, Math.random() < 0.3 ? iceWhite : glacial), h = rnd(.76,1.72) * size;
+  spray('streak', lift(at,.28), 0xaaecff, 12, 7, .023, { gravity: 17, life: .76, lift: .7, color2: 0xffffff });
   m.rotation.set(rnd(-0.35, 0.35), rnd(0, Math.PI), rnd(-0.35, 0.35));
   m.position.copy(at); m.scale.setScalar(0.001);
   addProp(m, [], 2.8, p => {
     const k = Math.max(0.001, p.t < 0.1 ? p.t / 0.1 : p.t > 2.4 ? 1 - (p.t - 2.4) / 0.4 : 1);
-    m.scale.set(0.22 * size * k, h * k, 0.22 * size * k);
+    m.scale.set(.28 * size * k, h * k, .28 * size * k);
     m.position.y = at.y + h * 0.4 * k;
   });
 }

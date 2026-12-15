@@ -1,7 +1,8 @@
 // Cinematic combat audio with WebAudio:
 // master bus with compressor + long hall reverb, layered katana swings, steel rings, body impacts,
 // taiko drums, oni roars, temple bells for loot, arrows, rain that only plays while it is raining,
-// and combat / boss music that crossfades in during fights (setMusic; silence while exploring).
+// and music: a deep cinematic ambient bed while exploring, crossfading to a fight theme for the final dungeon bosses
+// and to a boss theme for the calamity events (setMusic; battle.ts decides which).
 //
 // Recorded samples: every sound first looks for files listed in sounds/manifest.json (see sounds/LEEME.md).
 // A sample plays through the same reverb / panning / compressor chain; if a slot has no files (or they
@@ -37,23 +38,41 @@ const SLOTS = {
   death:      { wet: 0.4,  gain: 1 },
   deathBig:   { wet: 0.5,  gain: 1 },
   taiko:      { wet: 0.5,  gain: 1 },
+  // wild animals (field recordings): wolves howl, snarl and yelp; boars grunt and squeal; bears growl
+  wolfHowl:   { wet: 0.55, gain: 0.45, pitch: 0.06 },
+  wolfSnarl:  { wet: 0.25, gain: 0.5 },
+  wolfYelp:   { wet: 0.3,  gain: 0.5 },
+  boarGrunt:  { wet: 0.25, gain: 0.55 },
+  boarSqueal: { wet: 0.3,  gain: 0.45 },
+  bearGrowl:  { wet: 0.35, gain: 0.6 },
+  bearDeath:  { wet: 0.45, gain: 0.65 },
   rain:       { wet: 0.15, gain: 0.14, loop: true, pitch: 0 },
 } satisfies Record<string, SlotCfg>;
 type SlotName = keyof typeof SLOTS;
 const SOUND_DIR = new URL(import.meta.env.BASE_URL + 'sounds/', location.href);
 
-// Music: long looping tracks, kept apart from the sample slots. Credits in sounds/CREDITOS.md.
-// Both files are normalised to about -15.5 LUFS, so equal gains sound equally loud.
+// Music: three long looping tracks, kept apart from the sample slots. Credits in sounds/CREDITOS.md.
+// All are normalised to about -15.5 LUFS, so the gains below are the real balance between them.
+// They stream through <audio> elements (decoding 30 minutes of music up front would take ~600 MB of memory)
+// routed into the WebAudio graph, so the treble cut, the mute key and the fades all apply.
 const MUSIC = {
-  combat: { file: 'music/combat.mp3', gain: 0.8 },   // Dream Raid I: heavy drums, low brass, tense strings
-  boss:   { file: 'music/boss.mp3',   gain: 0.8 },   // Colossal Boss Battle: choir chants and huge drums (seamless loop)
+  explore: { file: 'music/explore.mp3', gain: 0.4 },    // Isolation: 24 min of deep, slow cinematic drone (desert-like)
+  combat:  { file: 'music/combat.mp3',  gain: 0.8 },    // Dream Raid I: heavy drums, low brass, tense strings
+  boss:    { file: 'music/boss.mp3',    gain: 0.9 },    // Epic Boss Battle (Juhani Junkala): huge orchestra and drums, loops seamlessly
 } as const;
-export type MusicMode = keyof typeof MUSIC | 'none';
-const MUSIC_FADE_IN = 1.2, MUSIC_FADE_OUT = 2.8;   // seconds
-// fetch the bytes now (no AudioContext yet); they are decoded on the first click
-const musicPrefetch = Object.fromEntries((Object.keys(MUSIC) as (keyof typeof MUSIC)[]).map(k => [k,
-  fetch(new URL(MUSIC[k].file, SOUND_DIR)).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
-    .catch(e => { console.warn(`[audio] no se pudo cargar sounds/${MUSIC[k].file} (${e.message})`); return null; })])) as Record<keyof typeof MUSIC, Promise<ArrayBuffer | null>>;
+type MusicTrack = keyof typeof MUSIC;
+export type BeastCry = 'alert' | 'attack' | 'death';
+export type MusicMode = MusicTrack | 'none';
+const MUSIC_FADE_IN = 1.5, MUSIC_FADE_OUT = 2.8;   // seconds
+/** the exploration theme picks up where it left off; a fight theme starts from its opening every fight */
+const RESUMES: Partial<Record<MusicTrack, boolean>> = { explore: true };
+// the elements are made now, so the browser starts fetching the fight themes before the first fight
+const musicEls = Object.fromEntries((Object.keys(MUSIC) as MusicTrack[]).map(k => {
+  const el = new Audio(new URL(MUSIC[k].file, SOUND_DIR).href);
+  el.loop = true; el.preload = k === 'explore' ? 'metadata' : 'auto';
+  el.addEventListener('error', () => console.warn(`[audio] no se pudo cargar sounds/${MUSIC[k].file}`));
+  return [k, el];
+})) as Record<MusicTrack, HTMLAudioElement>;
 
 // Download the manifest and the raw file bytes straight away (no AudioContext needed yet),
 // so the samples are usually ready by the time the player clicks to start.
@@ -107,9 +126,10 @@ export function createAudio() {
     const shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 3500; shelf.gain.value = -3;
     const top = ctx.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 11000; top.Q.value = 0.5;
     musicBus.connect(shelf).connect(top).connect(master);
-    for (const k of Object.keys(MUSIC) as (keyof typeof MUSIC)[]) {
-      musicBuf[k] = musicPrefetch[k].then(data => data && ctx.decodeAudioData(data))
-        .catch(() => { console.warn(`[audio] formato no soportado: sounds/${MUSIC[k].file}`); return null; });
+    for (const k of Object.keys(MUSIC) as MusicTrack[]) {
+      const g = ctx.createGain(); g.gain.value = 0.0001;
+      ctx.createMediaElementSource(musicEls[k]).connect(g).connect(musicBus);
+      tracks[k] = { g, pause: 0 };
     }
     if (musicMode !== 'none') { const m = musicMode; musicMode = 'none'; setMusic(m); }
     ready = prefetch.then(entries => Promise.all(entries.map(async ([name, cfg]) => {
@@ -253,7 +273,9 @@ export function createAudio() {
     o.start(t); o.stop(t + dur + 0.1); trem.start(t); trem.stop(t + dur + 0.1);
   }
   function howl(pan = 0) {
-    if (!ok()) return;
+    if (ok()) voice(['wolfHowl'], { pan }, () => howlSynth(pan));
+  }
+  function howlSynth(pan: number) {
     const t = ctx.currentTime, duration = 1.1;
     const voice = ctx.createOscillator(), wobble = ctx.createOscillator();
     const vibrato = ctx.createGain(), loudness = ctx.createGain(), filter = ctx.createBiquadFilter();
@@ -269,6 +291,21 @@ export function createAudio() {
   }
   function growl(pan = 0, big = true) {
     if (ok()) roarSynth(ctx.currentTime, big, pan);
+  }
+  // Wild animals: 'alert' when the pack or the beast spots the player, 'attack' as it winds up, 'death' as it falls.
+  // An alpha (big) plays its cries a little lower. Spiders and scorpions keep their own sounds above.
+  const CRIES: Record<string, Record<BeastCry, SlotName>> = {
+    wolf: { alert: 'wolfHowl', attack: 'wolfSnarl', death: 'wolfYelp' },
+    boar: { alert: 'boarGrunt', attack: 'boarGrunt', death: 'boarSqueal' },
+    bear: { alert: 'bearGrowl', attack: 'bearGrowl', death: 'bearDeath' },
+  };
+  const lastCry: Record<string, number> = {};
+  function beastCry(species: string, act: BeastCry, pan = 0, big = false) {
+    const slot = CRIES[species]?.[act]; if (!ok() || !slot) return;
+    // a pack winding up together would stack the same cry: one every quarter second is enough
+    const t = ctx.currentTime; if (t - (lastCry[slot] ?? -1) < 0.25) return; lastCry[slot] = t;
+    const heavy = species === 'bear' || big;
+    voice([slot], { pan, rate: big ? 0.88 : 1 }, () => act === 'alert' && species === 'wolf' ? howlSynth(pan) : roarSynth(t, heavy, pan));
   }
   // ------------------------------------------------------------ Spider & Crystal Scorpion combat SFX
   function spiderHiss(pan = 0) {
@@ -609,39 +646,38 @@ export function createAudio() {
   }
   // ------------------------------------------------------------ music
   let musicBus: GainNode | null = null, musicMode: MusicMode = 'none';
-  const musicBuf: Partial<Record<keyof typeof MUSIC, Promise<AudioBuffer | null>>> = {};
-  const playing: Partial<Record<keyof typeof MUSIC, { src: AudioBufferSourceNode; g: GainNode }>> = {};
+  const tracks: Partial<Record<MusicTrack, { g: GainNode; pause: number }>> = {};
   /** crossfade to a track ('none' fades the music out). Safe to call every frame: only a change does anything. */
   function setMusic(mode: MusicMode) {
     if (mode === musicMode) return;
     musicMode = mode;
     if (!ctx || !musicBus) return;   // remembered; init() starts it
     const t = ctx.currentTime;
-    for (const k of Object.keys(playing) as (keyof typeof MUSIC)[]) {
-      if (k === mode) continue;
-      const p = playing[k]!; delete playing[k];
-      p.g.gain.cancelScheduledValues(t); p.g.gain.setValueAtTime(Math.max(p.g.gain.value, 0.0001), t);
-      p.g.gain.exponentialRampToValueAtTime(0.0001, t + MUSIC_FADE_OUT);
-      p.src.stop(t + MUSIC_FADE_OUT + 0.1);
+    for (const k of Object.keys(tracks) as MusicTrack[]) {
+      const tr = tracks[k]!, el = musicEls[k], g = tr.g.gain;
+      const from = Math.max(g.value, 0.0001);
+      g.cancelScheduledValues(t); g.setValueAtTime(from, t);
+      if (k === mode) {
+        clearTimeout(tr.pause);
+        if (el.paused) {
+          if (!RESUMES[k]) el.currentTime = 0;
+          el.play().catch(e => console.warn(`[audio] no se pudo reproducir sounds/${MUSIC[k].file} (${e.message})`));
+        }
+        g.exponentialRampToValueAtTime(MUSIC[k].gain, t + MUSIC_FADE_IN);
+      } else if (!el.paused) {
+        g.exponentialRampToValueAtTime(0.0001, t + MUSIC_FADE_OUT);
+        clearTimeout(tr.pause);
+        tr.pause = window.setTimeout(() => { if (musicMode !== k) el.pause(); }, (MUSIC_FADE_OUT + 0.2) * 1000);
+      }
     }
-    if (mode === 'none' || playing[mode]) return;
-    const want = mode;
-    musicBuf[want]?.then(buf => {
-      if (!buf || musicMode !== want || playing[want] || !musicBus) return;
-      const now = ctx.currentTime;
-      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(MUSIC[want].gain, now + MUSIC_FADE_IN);
-      src.connect(g).connect(musicBus); src.start(now);
-      playing[want] = { src, g };
-    });
   }
   function setMuted(m: boolean) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05); }
 
   return {
-    init, swing, hit, taiko, waveStart, roar, howl, growl, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
+    init, swing, hit, taiko, waveStart, roar, howl, growl, beastCry, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
     get muted() { return muted; },
     /** what the music is doing (for the dev console) */
-    get music() { return { mode: musicMode, playing: Object.keys(playing), ctx: ctx?.state ?? 'sin iniciar' }; },
+    get music() { return { mode: musicMode, playing: (Object.keys(MUSIC) as MusicTrack[]).filter(k => !musicEls[k].paused), ctx: ctx?.state ?? 'sin iniciar' }; },
     // resolves to { slot: number of loaded files } once samples have decoded (after init)
     get ready() { return ready || Promise.resolve({}); },
   };
