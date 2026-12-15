@@ -18,10 +18,11 @@ import {
   isShadowId, keepOneShadow, restoredBosses, shadowDef, shadowId, SHADOW_GUARD, SHADOW_HIT_GRACE, SHADOW_LIVES,
   SHADOW_PRICE_JADE, SHADOW_PRICE_MON, SHADOW_REGEN_FIGHT, SHADOW_REGEN_REST
 } from './shadow-bonds';
-import { createShadowModel, riseFromSeal, SHADOW_RISE } from './shadow-model';
+import { createShadowModel } from './shadow-model';
+import { riseFromSeal, SHADOW_RISE, COMPANION_FIRE, FIRE_CORE } from './summon-seal';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { addStagger, damageTaken } from './boss-mechanics';
-import { burst, dashRing, impactRing } from './fx';
+import { burst, impactRing } from './fx';
 import { shidenSlash } from './shiden-fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
@@ -82,7 +83,7 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
   lobo: {
     id: 'lobo', name: 'Lobo Guardián', short: 'Lobo', kanji: '狼', role: 'Cazador ágil',
     desc: 'Una manada de 3 lobos rápidos y feroces que rodean y muerden a los enemigos.',
-    price: 2500, minLevel: 3, color: 0x68d8ff,
+    price: 2500, minLevel: 3, color: COMPANION_FIRE,
     hpRatio: 0.48, dmg: 1.35, speed: 9.8, reach: 2.1, windup: 0.22, attackCd: 0.95, rechargeTime: 20,
     scale: 0.73, radius: 0.40, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
   },
@@ -93,28 +94,28 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
       const hint = next ? `Masa ofrece el siguiente refuerzo desde el nivel ${next.minLevel}.` : 'Escuadrón completo.';
       return `Invocas a ${state.skeletonCount} guerreros con katana y fuego espiritual. ${hint}`;
     },
-    price: SKELETON_TIERS[0].price, minLevel: SKELETON_TIERS[0].minLevel, color: 0x72f5c8,
+    price: SKELETON_TIERS[0].price, minLevel: SKELETON_TIERS[0].minLevel, color: COMPANION_FIRE,
     hpRatio: 0.58, dmg: 1.65, speed: 7.5, reach: 2.45, windup: 0.28, attackCd: 1.0, rechargeTime: 24,
     scale: 1.0, radius: 0.55, stagger: 0.45, get packSize() { return state.skeletonCount; }, packDmg: 0.65, packHp: 0.75,
   },
   aguila: {
     id: 'aguila', name: 'Águila Imperial', short: 'Águila', kanji: '鷲', role: 'Ataque aéreo',
     desc: 'Vuela sobre el campo de batalla y se lanza en picada para desgarrar enemigos.',
-    price: 7500, minLevel: 14, color: 0xffd66b,
+    price: 7500, minLevel: 14, color: COMPANION_FIRE,
     hpRatio: 0.38, dmg: 1.6, speed: 12.6, reach: 2.3, windup: 0.2, attackCd: 1.35, rechargeTime: 24,
     scale: 1.08, radius: 0.6, flying: true, flyHeight: 3.4, stagger: 0.4,
   },
   leon: {
     id: 'leon', name: 'León Dorado', short: 'León', kanji: '獅', role: 'Depredador',
     desc: 'Fuerte y valiente. Sus zarpazos y embestidas infligen gran daño en área y aturden.',
-    price: 11000, minLevel: 22, color: 0xffa838,
+    price: 11000, minLevel: 22, color: COMPANION_FIRE,
     hpRatio: 0.68, dmg: 2.2, speed: 8.8, reach: 2.55, windup: 0.30, attackCd: 1.15, rechargeTime: 28,
     scale: 1.08, radius: 0.68, aoeRadius: 2.35, stagger: 0.65,
   },
   golem: {
     id: 'golem', name: 'Gólem de Piedra', short: 'Gólem', kanji: '岩', role: 'Tanque colosal',
     desc: 'Misma resistencia que tú. Atrae la atención de los onis y golpea el suelo en área.',
-    price: 15500, minLevel: 30, color: 0xb4bcc4,
+    price: 15500, minLevel: 30, color: COMPANION_FIRE,
     hpRatio: 1.0, dmg: 2.55, speed: 5.8, reach: 3.1, windup: 0.42, attackCd: 1.55, rechargeTime: 36,
     scale: 1.14, radius: 0.86, aoeRadius: 4.0, tauntRadius: 12.0, stagger: 1.0,
   },
@@ -691,7 +692,7 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
   const altitude = d.flying ? (d.flyHeight ?? 3.4) : 0;
   p.y = gy + altitude;
 
-  const model = d.shadow ? createShadowModel(d.shadow) : createCompanionModel(d.id as CompanionKind, d.color, member);
+  const model = d.shadow ? createShadowModel(d.shadow) : createCompanionModel(d.id as CompanionKind, member);
   // pack members differ a little in size so the group doesn't look cloned
   model.root.scale.setScalar(d.scale * (n > 1 ? [1, 0.93, 0.97][member % 3] : 1));
   model.root.position.copy(p);
@@ -711,12 +712,12 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
     face: player.face,
     hp: maxHp,
     maxHp,
-    state: d.shadow ? 'rise' : 'follow',
+    state: 'rise',
     t: 0,
     phaseDur: 0.3,
     attackCd: 0.25 + (d.id === 'esqueleto' ? member * .07 : 0),
-    invuln: d.shadow ? SHADOW_RISE : 0.6,
-    flash: d.shadow ? 0 : 0.5,
+    invuln: SHADOW_RISE,
+    flash: 0,
     lastHurt: -99,
     knock: new THREE.Vector3(),
     target: null,
@@ -727,25 +728,12 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
     dustT: 0,
   });
 
-  const fxPos = new THREE.Vector3(p.x, gy + 0.2, p.z);
-  if (d.shadow) {
-    riseFromSeal(model.root, gy, 0);
-    model.hpBarGroup.visible = false;
-    impactRing(fxPos, d.color, 2.7);
-    burst(fxPos, d.color, 30, 3.8, .09);
-    return;
-  }
-  if (d.id === 'esqueleto') {
-    impactRing(fxPos, d.color, 1.42);
-    burst(fxPos, d.color, 20, 3.1, .09);
-    flare(new THREE.Vector3(p.x, p.y + 1.35, p.z), d.color, { size: .56, life: .32 });
-    return;
-  }
-  impactRing(fxPos, d.color, 3.8);
-  dashRing(fxPos);
-  burst(new THREE.Vector3(p.x, p.y + (d.flying ? 0 : 1.0), p.z), d.color, 52, 6.2, 0.16);
-  burst(new THREE.Vector3(p.x, p.y + (d.flying ? 0 : 1.1), p.z), 0xffffff, 22, 4.5, 0.12);
-  flare(new THREE.Vector3(p.x, p.y + 1.4, p.z), d.color, { size: 0.95, life: 0.45 });
+  riseFromSeal(model, gy, 0, altitude);
+  model.hpBarGroup.visible = false;
+  model.update(0, { moving: 0, speed: 0, state: 'idle' });
+  const fxPos = new THREE.Vector3(p.x, gy + .2, p.z);
+  impactRing(fxPos, d.color, n > 1 ? 1.55 : 2.7);
+  burst(fxPos, d.color, n > 1 ? 20 : 30, 3.8, .09);
 }
 
 export function trySummonCompanion() {
@@ -884,32 +872,33 @@ function dealCompanionAttack(c: ActiveCompanion) {
     if (isSeismicFinisher) {
       // Move 3: Leaping Twin-Fist Colossal Earthquake Smash!
       const slamPos = new THREE.Vector3(c.pos.x + fx * 1.3, gy + 0.18, c.pos.z + fz * 1.3);
-      impactRing(slamPos, 0xe8cfa0, aoe);
-      impactRing(slamPos, 0xffd27a, aoe * 0.62);
-      impactRing(slamPos, 0x8a7454, aoe * 0.35);
-      burst(slamPos, 0xc9ae7e, 82, 10.5, 0.22);
-      burst(slamPos, 0x7a6548, 48, 8.2, 0.18);
-      flare(slamPos.clone().setY(gy + 0.9), 0xffe0a0, { size: 1.2, life: 0.42 });
+      impactRing(slamPos, d.color, aoe);
+      impactRing(slamPos, FIRE_CORE, aoe * 0.62);
+      impactRing(slamPos, 0xff3206, aoe * 0.35);
+      burst(slamPos, d.color, 82, 10.5, 0.22);
+      burst(slamPos, 0xff3206, 48, 8.2, 0.18);
+      flare(slamPos.clone().setY(gy + 0.9), 0xffe7a3, { size: 1.2, life: 0.42 });
       sfx.taiko(1.0);
       state.shake = Math.max(state.shake, 0.44);
     } else if (isChargeRam) {
       // Move 2: Brute Double-Fist Charge Ram!
       const ramPos = new THREE.Vector3(c.pos.x + fx * 1.65, gy + 1.2, c.pos.z + fz * 1.65);
-      impactRing(new THREE.Vector3(ramPos.x, gy + 0.15, ramPos.z), 0xe2c488, 3.2);
-      burst(ramPos, 0xc9ae7e, 50, 8.2, 0.18);
+      impactRing(new THREE.Vector3(ramPos.x, gy + 0.15, ramPos.z), d.color, 3.2);
+      burst(ramPos, d.color, 50, 8.2, 0.18);
       sfx.taiko(0.8);
       state.shake = Math.max(state.shake, 0.28);
     } else {
-      // Move 0 (right haymaker) & Move 1 (left uppercut): heavy sandstone fist smash
+      // Move 0 (right haymaker) & Move 1 (left uppercut): heavy stone fist smash
       const fistPos = new THREE.Vector3(c.pos.x + fx * 1.6, gy + (golemStyle === 1 ? 1.65 : 1.2), c.pos.z + fz * 1.6);
-      impactRing(new THREE.Vector3(fistPos.x, gy + 0.14, fistPos.z), 0xd8be8e, 2.6);
-      burst(fistPos, 0xc9ae7e, 38, 7.2, 0.16);
-      burst(fistPos, 0x8c7552, 22, 5.4, 0.14);
+      impactRing(new THREE.Vector3(fistPos.x, gy + 0.14, fistPos.z), d.color, 2.6);
+      burst(fistPos, d.color, 38, 7.2, 0.16);
+      burst(fistPos, 0xff3206, 22, 5.4, 0.14);
       sfx.swing({ power: 1.3, pan });
       sfx.taiko(0.6);
       state.shake = Math.max(state.shake, 0.22);
     }
   } else if (d.id === 'aguila') {
+    flare(c.pos, d.color, {size:.76, life:.21});
     burst(c.pos.clone(), d.color, 28, 6.0, 0.13);
     sfx.swing({ power: 1.0, pan });
   } else if (d.id === 'leon') {
@@ -917,6 +906,10 @@ function dealCompanionAttack(c: ActiveCompanion) {
     impactRing(new THREE.Vector3(pawPos.x, c.pos.y + 0.1, pawPos.z), d.color, aoe);
     burst(pawPos, d.color, 34, 6.2, 0.14);
     sfx.growl(pan, false);
+  } else if (d.id === 'lobo') {
+    const bite = new THREE.Vector3(c.pos.x+fx*.98,c.pos.y+.79,c.pos.z+fz*.98);
+    flare(bite, d.color, {size:.44, life:.16});
+    sfx.swing({power:.85,pan});
   } else {
     sfx.swing({ power: 0.85, pan });
   }
@@ -1042,6 +1035,8 @@ function updateFlyingCompanion(c: ActiveCompanion, dt: number) {
   c.model.ring.position.y = (gy - c.pos.y + 0.06) / d.scale;
   const turnRate = dt > 1e-4 ? angDiff(c.face, c.model.root.rotation.y) / dt : 0;
   const attackProg = c.phaseDur > 1e-4 ? THREE.MathUtils.clamp(1 - c.t / c.phaseDur, 0, 1) : 1;
+  c.model.root.position.copy(c.pos);
+  c.model.root.rotation.y = c.face;
   c.model.update(dt, { moving, speed: d.speed, state: animState, turnRate, attackStyle: c.comboStep, attackProg });
 }
 
@@ -1056,12 +1051,10 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   let moving = 0;
   let actualSpeed = d.speed;
   let sprinting = 0;
-  let animState: 'idle' | 'windup' | 'strike' | 'dive' = 'idle';
   const playerRunning = (keys.ShiftLeft || keys.ShiftRight) && player.moving > 0.25;
   const sprintSpeed = Math.max(d.speed * 1.55, 10.2 * runMult());
 
   if (c.state === 'windup') {
-    animState = 'windup';
     c.t -= dt;
     if (isAliveEnemy(c.target)) {
       const heading = Math.atan2(c.target.g.position.x - c.pos.x, c.target.g.position.z - c.pos.z);
@@ -1077,7 +1070,6 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
       c.attackCd = d.id === 'golem' ? (isGolemFinisher ? d.attackCd * 1.15 : d.attackCd * 0.68) : d.attackCd;
     }
   } else if (c.state === 'strike') {
-    animState = 'strike';
     c.t -= dt;
     const style = c.comboStep % 4;
     const lunge = d.ranged ? 0 : d.id === 'golem' ? (style === 2 ? 7.2 : style === 3 ? 2.4 : 3.8) : 2.6;
@@ -1176,14 +1168,16 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   if (d.id === 'golem' && moving > 0.5 && sprinting > 0.5 && wd < 0.1) {
     if ((c.dustT -= dt) <= 0) {
       c.dustT = 0.18;
-      burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.12, c.pos.z), 0xa8aeb4, 9, 2.5, 0.12);
+      burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.12, c.pos.z), 0xff3206, 9, 2.5, 0.12);
     }
   }
 
   const turnRate = dt > 1e-4 ? angDiff(c.face, c.model.root.rotation.y) / dt : 0;
   const attackProg = c.phaseDur > 1e-4 ? THREE.MathUtils.clamp(1 - c.t / c.phaseDur, 0, 1) : 1;
   // Damage is applied at the phase transition. Show contact on this same frame.
-  if (d.shadow || d.id === 'esqueleto') animState = c.state === 'strike' || c.state === 'windup' ? c.state : 'idle';
+  const animState = c.state === 'strike' || c.state === 'windup' ? c.state : 'idle';
+  c.model.root.position.copy(c.pos);
+  c.model.root.rotation.y = c.face;
   c.model.update(dt, { moving, speed: actualSpeed, state: animState, turnRate, attackStyle: c.comboStep, attackProg, sprinting });
 }
 
@@ -1232,7 +1226,7 @@ function updateMember(c: ActiveCompanion, slot: PackSlot, dt: number) {
 
     if (c.state === 'rise') {
       c.t += dt;
-      riseFromSeal(c.model.root, c.pos.y, c.t);
+      riseFromSeal(c.model, c.pos.y - c.altitude, c.t, c.altitude);
       c.model.update(dt, { moving: 0, speed: 0, state: 'idle' });
       if (c.t >= SHADOW_RISE) c.state = 'follow';
       return;
@@ -1259,15 +1253,10 @@ function updateMember(c: ActiveCompanion, slot: PackSlot, dt: number) {
     if (c.def.flying) updateFlyingCompanion(c, dt);
     else updateGroundCompanion(c, dt);
 
-    c.model.root.position.copy(c.pos);
-    c.model.root.rotation.y = c.face;
     c.model.ring.rotation.z = state.time * 0.9;
     c.model.setHpFrac(c.hp / c.maxHp);
-    if (c.def.shadow || c.id === 'esqueleto') {
-      // Keep five separate bars legible without hiding the party at full health.
-      c.model.hpBarGroup.visible = c.hp < c.maxHp;
-      c.model.hpBarGroup.scale.setScalar(.64);
-      c.model.hpBarGroup.quaternion.copy(c.model.root.quaternion).invert().multiply(camera.quaternion);
-    } else c.model.hpBarGroup.quaternion.copy(camera.quaternion);
+    c.model.hpBarGroup.visible = c.hp < c.maxHp;
+    c.model.hpBarGroup.scale.setScalar(.64);
+    c.model.hpBarGroup.quaternion.copy(c.model.root.quaternion).invert().multiply(camera.quaternion);
   }
 }

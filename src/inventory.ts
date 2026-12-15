@@ -203,7 +203,7 @@ function inventoryRows(): MenuRow[] {
       const slot = companionSlotOf(id);
       rows.push({
         label: c.name,
-        image: id === 'esqueleto' ? itemImage('companeros', id) : undefined,
+        image: itemImage('companeros', id),
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,

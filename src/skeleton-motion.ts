@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { taperTube } from './beast-art';
 import type { CompanionAnimInput } from './companion-models';
 import { CLS, markCombatFx, tagMat } from './materials';
+import { COMPANION_FIRE, FIRE_CORE } from './summon-seal';
 import { softGlowTex } from './vfx-art';
 import { FRAME, type skeletonRig } from './skeleton-art';
 
@@ -70,7 +71,7 @@ function swordTrail(root: THREE.Group, blade: THREE.Group) {
         v.copy(base).addScaledVector(axis, width[j] * 1.005);
         p.setXYZ(k, v.x, v.y, v.z);
         const brightness = bands[j] * fade;
-        color.setXYZ(k, brightness * 0.14, brightness, brightness * 0.76);
+        color.setXYZ(k, brightness, brightness * .23, brightness * .009);
       }
     }
     g.setDrawRange(0, segments * 24);
@@ -79,11 +80,11 @@ function swordTrail(root: THREE.Group, blade: THREE.Group) {
 }
 
 function soul(r: Rig) {
-  const mint = tagMat(new THREE.MeshBasicMaterial({ color: 0x85ffdc, toneMapped: false }), CLS.light);
+  const flame = tagMat(new THREE.MeshBasicMaterial({ color: FIRE_CORE, toneMapped: false }), CLS.light);
   const glow = tagMat(
     new THREE.SpriteMaterial({
       map: softGlowTex,
-      color: 0x21ffc1,
+      color: COMPANION_FIRE,
       transparent: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -93,7 +94,7 @@ function soul(r: Rig) {
   );
   const dot = new THREE.SphereGeometry(1, 10, 8);
   for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(dot, mint);
+    const eye = new THREE.Mesh(dot, flame);
     eye.position.set(s * 0.058, 0.079, 0.159);
     eye.scale.set(0.021, 0.009, 0.007);
     eye.rotation.z = s * 0.3;
@@ -102,7 +103,14 @@ function soul(r: Rig) {
     haze.position.set(s * 0.058, 0.08, 0.162);
     r.head.add(eye, haze);
   }
-  const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.055), mint);
+  // Luminous orbital fractures taper away from the eyes.
+  for (const side of [-1,1]) {
+    const fracture = new THREE.Mesh(taperTube([
+      [side*.054,.067,.158],[side*.071,.046,.149],[side*.066,.035,.145],[side*.091,.02,.134]
+    ],.005,.001,5,7),flame);
+    r.head.add(fracture);
+  }
+  const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.055), flame);
   heart.position.set(0, 0.262, 0.034);
   const halo = new THREE.Sprite(glow);
   halo.position.set(0, 0.266, 0.087);
@@ -120,12 +128,12 @@ function soul(r: Rig) {
       5,
       18
     ),
-    mint
+    flame
   );
   r.blade.add(edge);
   const embers = tagMat(
     new THREE.MeshBasicMaterial({
-      color: 0x58ffce,
+      color: COMPANION_FIRE,
       transparent: true,
       opacity: 0.8,
       blending: THREE.AdditiveBlending,
@@ -222,7 +230,7 @@ export function animateSkeleton(root: THREE.Group, r: Rig, member: number) {
     leg(r.legL, 1, raise, wind ? sin(PI * p) : 0);
     leg(r.legR, -1, raise, 0);
     torso.rotation.set(
-      0.122 + run * (0.19 + 0.12 * sprint) + 0.034 * breath + 0.21 * follow + 0.56 * rise - 0.22 * hurt,
+      0.18 + run * (0.21 + 0.12 * sprint) + 0.034 * breath + 0.21 * follow + 0.56 * rise - 0.22 * hurt,
       0.12 + 0.21 * swing + 0.7 * twist,
       -lean - 0.078 * twist + 0.12 * hurt,
       'YXZ'
@@ -230,7 +238,7 @@ export function animateSkeleton(root: THREE.Group, r: Rig, member: number) {
     head.rotation.set(
       -torso.rotation.x * 0.87 + 0.055 - 0.12 * raise + 0.26 * rise,
       -torso.rotation.y * 0.83 + 0.11 * sin(time * 1.18) * (1 - raise),
-      0.05 * sin(time * 0.81) + 0.08 * hurt
+      0.052 * sin(time * 0.81) + 0.08 * hurt - .14 * twist + .075 * sin(time * 1.7) ** 9
     );
     jaw.rotation.x = 0.023 + 0.038 * (1 + breath) + 0.29 * follow + 0.14 * hurt;
 
@@ -245,7 +253,7 @@ export function animateSkeleton(root: THREE.Group, r: Rig, member: number) {
     right.elbow.rotation.x = lerp(-0.89 - 0.22 * run, -0.68 + 0.51 * follow, raise);
     left.arm.rotation.set(-0.25 + 0.79 * swing + 0.38 * follow - 0.49 * raise, -0.42 * twist, 0.29 + 0.48 * follow, 'YXZ');
     left.elbow.rotation.x = -0.87 - 0.36 * run - 0.63 * raise + 0.82 * follow;
-    left.wrist.rotation.z = 0.14 + 0.21 * breath;
+    left.wrist.rotation.z = 0.14 + 0.21 * breath - .43 * follow;
     right.shoulder.rotation.set(0.38 * right.arm.rotation.x, 0, -0.11 - 0.35 * raise);
     left.shoulder.rotation.set(0.36 * left.arm.rotation.x, 0, 0.13 + 0.27 * follow);
     // Set blade direction in character space, while the entire grip stays in the palm.
@@ -262,14 +270,16 @@ export function animateSkeleton(root: THREE.Group, r: Rig, member: number) {
     tabard.rotation.x = damp(tabard.rotation.x, -0.23 - 0.43 * run - 0.18 * raise - 0.14 * swing, 12, dt);
     flag.rotation.x = damp(flag.rotation.x, 0.32 + 0.33 * run + 0.07 * raise + 0.12 * sin(time * 5), 7, dt);
     flag.rotation.z = damp(flag.rotation.z, (member % 2 ? 1 : -1) * 0.38 + 0.22 * sin(time * 3) + 0.53 * twist - lean, 8, dt);
-    pulse(time, raise + rise, run);
+    flag.rotation.y = damp(flag.rotation.y, -.52 * twist + .18 * swing + .15 * sin(time * 3.4), 6, dt);
+    skirt.rotation.z = damp(skirt.rotation.z, -.26 * twist + .1 * swing, 7, dt);
+    pulse(time, raise + rise + .48 * follow, run);
     trail(dt, (wind && p > 0.6) || (hit && p < 0.54));
   }
   return {
     update,
     setFlash(v: number) {
       hurt = age > 0.45 ? v : 0;
-      r.material.emissive.setRGB(0.62 * v, 0.42 * v, 0.28 * v);
+
     },
   };
 }

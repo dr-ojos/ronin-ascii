@@ -363,7 +363,7 @@ function shopRows(): MenuRow[] {
   rows.push({ label: 'Compañeros', kanji: '獣', head: true });
   for (const id of COMPANION_IDS) {
     const c = COMPANIONS[id];
-    const image = id === 'esqueleto' ? itemImage('companeros', id) : undefined;
+    const image = itemImage('companeros', id);
     const mine = ownsCompanion(id), slot = companionSlotOf(id);
     const to = dual && (slot === 1 || (!slot && state.companion && !state.companion2)) ? 2 : 1;
     const traits = c.packSize ? [c.role, 'Atributos por integrante'] : [c.role];
