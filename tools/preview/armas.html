@@ -19,7 +19,7 @@
 </style>
 <header>浪人 &nbsp; · &nbsp; Rōnin ASCII</header>
 <h1>Armería de Masa</h1>
-<label>vista <select id="view"><option value="side">perfil</option><option value="hilt">montura</option><option value="edge">tres cuartos</option></select>
+<label>vista <select id="view"><option value="side">perfil</option><option value="hilt">montura</option><option value="edge">tres cuartos</option><option value="guard">guarda</option></select>
  &nbsp; nivel <input id="lv" type="range" min="0" max="20" value="0"></label>
 <main></main>
 <script type="module">
@@ -44,7 +44,9 @@ const SHOP = [
   { name: 'Hwandu', form: 'katana', look: 'hwandu', len: 1, steel: 0xe7ecff, glow: 0x9fb4ff },
   { name: 'Shakujō', form: 'staff', len: 1, steel: 0xffe0a8, glow: 0xffc060 },
   { name: 'Buster (manga)', form: 'broad', manga: 'buster', len: 1.2, steel: 0xb8c0d0, glow: 0x7fa0ff, wide: true },
-  { name: 'Verdugo (manga)', form: 'cleaver', manga: 'executioner', len: 1.2, steel: 0x9a3030, glow: 0xff4040 }
+  { name: 'Verdugo (manga)', form: 'cleaver', manga: 'executioner', len: 1.2, steel: 0x9a3030, glow: 0xff4040 },
+  { name: 'Colmillo (manga)', form: 'broad', manga: 'fang', len: 1.2, steel: 0x5a5560, glow: 0xff5a2a },
+  { name: 'Espadón del Serafín Solar', form: 'broad', manga: 'winged', len: 1.46, width: 1.15, steel: 0xfff0c2, glow: 0xffaa28, wide: true }
 ];
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 const W = 1100, H = 300;
@@ -97,6 +99,7 @@ function draw() {
     let half = Math.max(s.x / 2 / aspect, s.y / 2) * 1.08;
     let cx = c.x, cy = c.y;
     if (view === 'hilt') { half = .075; cx = w.form === 'spear' ? .75 : .05; cy = 0; }
+    if (view === 'guard') { half = .17; cx = .12; cy = 0; }
     camera.left = cx - half * aspect; camera.right = cx + half * aspect; camera.top = cy + half; camera.bottom = cy - half;
     camera.position.set(0, 0, 8); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix();
     renderer.render(scene, camera);
