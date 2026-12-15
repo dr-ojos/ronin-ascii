@@ -337,7 +337,7 @@ let shadowNoticeTime = 0;
 export function shadowNotice(dt: number, blocked: boolean) {
   if (blocked || shadowNoticeTime <= 0) return;
   shadowNoticeTime -= dt;
-  return nextShadow();
+  return pendingShadow();
 }
 
 function loadShadows(v: ReturnType<typeof readVault>) {
@@ -357,24 +357,25 @@ export const ownedShadow = () => state.ownedCompanions.find(isShadowId);
 const monText = (n: number) => Math.floor(n).toLocaleString('es-ES');
 export const SHADOW_PRICE_TEXT = `${monText(SHADOW_PRICE_MON)} mon y ${SHADOW_PRICE_JADE} sellos de jade`;
 
-/** why this shadow cannot be raised right now, or nothing if it can */
+/** why this shadow cannot be raised right now, or nothing if it can (a shadow already held is swapped) */
 export function shadowRecruitBlock(kind: EnemyKind): string | undefined {
   const held = ownedShadow();
-  if (held) return `Ya te sigue la ${COMPANIONS[held].name}. Solo puede acompañarte una sombra.`;
   const mon = Math.max(0, SHADOW_PRICE_MON - state.mon), jade = Math.max(0, SHADOW_PRICE_JADE - state.jade);
   if (!mon && !jade) return;
   const lack = [mon && `${monText(mon)} mon`, jade && `${jade} sellos de jade`].filter(Boolean).join(' y ');
-  return `Alzar la ${COMPANIONS[shadowId(kind)].name} cuesta ${SHADOW_PRICE_TEXT}. Te faltan ${lack}.`;
+  return `${held ? 'Cambiar a' : 'Alzar'} la ${COMPANIONS[shadowId(kind)].name} cuesta ${SHADOW_PRICE_TEXT}. Te faltan ${lack}.`;
 }
 
-export function nextShadow() {
-  // With a shadow already at your side there is nothing to raise: the C prompt stays quiet.
-  if (ownedShadow()) return;
+/** the newest defeated boss whose shadow you do not hold */
+export function pendingShadow() {
   for (let i = state.defeatedBosses.length - 1; i >= 0; i--) {
     const kind = state.defeatedBosses[i];
     if (!ownsCompanion(shadowId(kind))) return kind;
   }
 }
+
+/** what C raises: nothing while a shadow follows you (C calls it; a swap is bought in I → Sombras) */
+export const nextShadow = () => (ownedShadow() ? undefined : pendingShadow());
 
 export function recordBossDefeat(en: Enemy) {
   const kind = en.kind;
@@ -406,6 +407,12 @@ export function recruitShadow(kind = nextShadow()) {
   state.mon -= SHADOW_PRICE_MON;
   state.jade -= SHADOW_PRICE_JADE;
   state.shadowFalls = 0;
+  // Buying another shadow swaps it in: the one that followed you fades and its falls are forgotten.
+  const prev = ownedShadow();
+  if (prev) {
+    dismissSlot(SHADOW_SLOT, false);
+    state.ownedCompanions = state.ownedCompanions.filter(id => id !== prev);
+  }
   const p = latest?.kind === kind && latest.dungeon === state.inDungeon && latest.pos.distanceTo(player.pos) < 8
     ? latest.pos.clone() : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face + Math.PI) * 2.5, 0, Math.cos(player.face + Math.PI) * 2.5));
   state.ownedCompanions.push(d.id);
@@ -418,8 +425,8 @@ export function recruitShadow(kind = nextShadow()) {
   spawnMember(SHADOW_SLOT, d, 0, 1, p);
   sfx.taiko(.9);
   sfx.chime(true);
-  showMsg(`¡ÁLZATE! · ${d.short.toUpperCase()}\n−${monText(SHADOW_PRICE_MON)} mon · −${SHADOW_PRICE_JADE} jade\n` +
-    `Ya lucha a tu lado · C para llamarla`, 3.2);
+  showMsg(`¡ÁLZATE! · ${d.short.toUpperCase()}\n` + (prev ? `Sustituye a ${COMPANIONS[prev].short}\n` : '') +
+    `−${monText(SHADOW_PRICE_MON)} mon · −${SHADOW_PRICE_JADE} jade\nYa lucha a tu lado · C para llamarla`, 3.2);
 }
 
 export function resetCompanions() {

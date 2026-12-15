@@ -39,6 +39,9 @@ function ownedWeapons() {
   return [...fresh, ...WEAPONS.filter(w => owns(w.id) && !state.newWeapons.includes(w.id))];
 }
 
+/** the shadow swap waiting for its confirming second press */
+let swapArmed: { id: string; at: number } | undefined;
+
 function inventoryRows(): MenuRow[] {
   const eqW = weapon();
   const ownedW = ownedWeapons();
@@ -229,7 +232,8 @@ function inventoryRows(): MenuRow[] {
   if (held || pending.length) {
     rows.push({
       label: 'Sombras de jefes', kanji: '影', head: true,
-      sub: held ? `Te sigue la ${COMPANIONS[held].name} · C llamar` : `Alza una con C · ${SHADOW_PRICE_TEXT} · solo una a la vez`
+      sub: held ? `Te sigue la ${COMPANIONS[held].name} · C llamar · compra otra para cambiarla`
+        : `Alza una con C · ${SHADOW_PRICE_TEXT} · solo una a la vez`
     });
     for (const id of held ? [held, ...pending] : pending) {
       const c = COMPANIONS[id];
@@ -245,7 +249,9 @@ function inventoryRows(): MenuRow[] {
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
         value: available ? `${(SHADOW_PRICE_MON / 1000).toLocaleString('es-ES')}k mon · ${SHADOW_PRICE_JADE} jade` : 'en C',
-        cta: available ? (blocked ? 'No puedes alzarla ahora' : 'Alzar sombra') : 'Lista en C',
+        cta: available
+          ? (blocked ? (held ? 'No puedes cambiarla ahora' : 'No puedes alzarla ahora') : held ? 'Cambiar por esta sombra' : 'Alzar sombra')
+          : 'Lista en C',
         cls: available ? (blocked ? 'r' : 'b') : 'y',
         equipped: !available,
         disabled: Boolean(blocked),
@@ -253,11 +259,20 @@ function inventoryRows(): MenuRow[] {
         stats: companionStatBars(c),
         chips,
         note: available
-          ? blocked ?? `Cuesta ${SHADOW_PRICE_TEXT}. Se alza al momento a tu lado. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece y debes volver a reclutarla.`
+          ? blocked ?? (held
+            ? `Cuesta ${SHADOW_PRICE_TEXT}. Sustituye a tu ${COMPANIONS[held].name}, que se desvanece; la nueva se alza al momento a tu lado.`
+            : `Cuesta ${SHADOW_PRICE_TEXT}. Se alza al momento a tu lado. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece y debes volver a reclutarla.`)
           : `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa C para llamarla.`,
         act() {
           if (!available) return menuStatus(`${c.name} te sigue · pulsa C para llamarla`);
           if (blocked) { sfx.warn(); return menuStatus(blocked); }
+          // A swap spends 100 000 mon and loses the shadow you have: it takes a second press.
+          if (held && (swapArmed?.id !== id || performance.now() - swapArmed.at > 6000)) {
+            swapArmed = { id, at: performance.now() };
+            sfx.warn();
+            return menuStatus(`¿Cambiar tu ${COMPANIONS[held].name} por la ${c.name}? Pulsa otra vez para pagar ${SHADOW_PRICE_TEXT}.`);
+          }
+          swapArmed = undefined;
           closeMenu();
           recruitShadow(c.shadow);
         }
@@ -323,11 +338,16 @@ export function updateInventoryButton(dt: number) {
   const id = weaponNotices.update(dt, blocked);
   const kind = shadowNotice(dt, blocked || !!id || !!state.prompt);
   shadowCard.hidden = !kind;
-  if (kind && shadowCard.dataset.kind !== kind) {
-    shadowCard.dataset.kind = kind;
+  const swap = kind && state.ownedCompanions.some(c => COMPANIONS[c].shadow);
+  const cardKey = kind ? `${kind}${swap ? ':swap' : ''}` : '';
+  if (kind && shadowCard.dataset.kind !== cardKey) {
+    shadowCard.dataset.kind = cardKey;
     const d = COMPANIONS[shadowId(kind)];
+    // With a shadow already at your side, C calls it: the new one is bought as a swap in the inventory.
     shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate</strong>` +
-      `<h2>${d.name}</h2><p><kbd>C</kbd> Reclutar · ${SHADOW_PRICE_TEXT} <span>·</span> <kbd>I</kbd> Compañeros</p></div>`;
+      `<h2>${d.name}</h2><p>` + (swap
+        ? `<kbd>I</kbd> Sombras de jefes · cámbiala por la tuya · ${SHADOW_PRICE_TEXT}`
+        : `<kbd>C</kbd> Reclutar · ${SHADOW_PRICE_TEXT} <span>·</span> <kbd>I</kbd> Sombras de jefes`) + `</p></div>`;
   }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;
