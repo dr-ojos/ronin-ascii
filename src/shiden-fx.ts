@@ -245,7 +245,7 @@ export function shidenGlint(at: THREE.Vector3, palette: Palette, size = 1.6, lif
   for (const [color, turn, stretch] of [[palette.core, 0, 1], [palette.core, Math.PI / 2, 0.62], [palette.mid, Math.PI / 4, 0.42]] as const) {
     let proto = flareMats.get(color);
     if (!proto) {
-      proto = tagMat(new THREE.SpriteMaterial({ map: anamorphicFlareTex, color, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }), CLS.fx);
+      proto = tagMat(new THREE.SpriteMaterial({ map: anamorphicFlareTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), CLS.fx);
       flareMats.set(color, proto);
     }
     const mat = proto.clone();

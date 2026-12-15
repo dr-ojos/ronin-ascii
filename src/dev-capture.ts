@@ -309,9 +309,11 @@ async function bossAttack(label: string, kind: EnemyKind, every = 3, max = 240, 
 
 /** one chosen move of a boss (`id`, enemy-moves.ts) thrown at the hidden ronin: a PNG at each of the
  *  steps in `at` (counted from the start of the wind-up), so before and after shots line up frame for frame */
-async function bossMove(label: string, kind: EnemyKind, id: EnemyMove, at: number[] = [], o: { face?: number; zoom?: number; lift?: number; mode?: Mode } = {}) {
-  await scene({ view: 'boss', boss: kind, bossFace: o.face ?? 1.1, bossZoom: o.zoom ?? 2.2, bossLift: o.lift ?? 0.35, mode: o.mode });
-  const en = bossCam!.en;
+async function bossMove(label: string, kind: EnemyKind, id: EnemyMove, at: number[] = [], o: { face?: number; zoom?: number; lift?: number; mode?: Mode; game?: number } = {}) {
+  // `game`: the player's own camera, the boss that many metres in front of the ronin
+  if (o.game) await scene({ view: 'game', oni: kind, oniDist: o.game, mode: o.mode });
+  else await scene({ view: 'boss', boss: kind, bossFace: o.face ?? 1.1, bossZoom: o.zoom ?? 2.2, bossLift: o.lift ?? 0.35, mode: o.mode });
+  const en = o.game ? enemies.find(e => e.kind === kind)! : bossCam!.en;
   en.camp.leash = 40; en.state = 'chase'; en.t = 0;
   counterStrike(en, id);
   const last = Math.max(90, ...at), log: [number, string][] = [];
