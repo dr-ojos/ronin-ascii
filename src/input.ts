@@ -11,7 +11,7 @@ import { trySpecial } from './special';
 import { pressKi, releaseKi } from './ki';
 import { tryDrinkPotion } from './potion';
 import { cycleRangedElement, tryElementalOrb } from './elemental-orb';
-import { cycleCompanion, recruitShadow, trySummonCompanion } from './companions';
+import { cycleCompanion, shadowKey, trySummonCompanion } from './companions';
 import { cycleTechnique } from './techniques';
 import { tryTalkTemple } from './temples';
 import { tryTalk } from './shop';
@@ -117,7 +117,7 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
   if (!e.repeat && e.code === 'KeyZ') pressKi();
   if (!e.repeat && e.code === 'KeyJ' && canUseAttackKeys()) tryAttack('sweep');
-  if (!e.repeat && e.code === 'KeyC' && canUseAttackKeys() && !state.bigMap) recruitShadow();
+  if (!e.repeat && e.code === 'KeyC' && canUseAttackKeys() && !state.bigMap) shadowKey();
   if (!e.repeat && e.code === 'KeyR' && state.playing && !state.dead && !state.photo) {
     if (e.shiftKey) cycleCompanion();
     else trySummonCompanion();
