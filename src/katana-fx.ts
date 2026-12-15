@@ -20,6 +20,8 @@ import { bladeFilm, colorFilm, bladeFlecks } from './melee-fx';
 import { cutElement, type MeleeElement } from './melee-elements';
 import { moves, plunge } from './combat-moves';
 import { attackPose, cutWindow } from './attack-timing';
+import { forgeUniforms } from './weapon-forge';
+import { MASTERY_MAX, MAX_WEAPON_LEVEL, weaponLevel } from './weapon-upgrades';
 
 // soft personal glow + a cold light that rides on the blade
 const samGlow = new THREE.PointLight(0xffe6c0, 0.8, 3.6, 2);
@@ -668,7 +670,7 @@ sparkMat.onBeforeCompile = sh => {
 };
 const sparkPts = new THREE.Points(spGeo, sparkMat);
 sparkPts.frustumCulled = false; scene.add(markCombatFx(sparkPts));
-let spNext = 0, sparkAcc = 0, moteAcc = 0, bloodAcc = 0, flameAcc = 0, bladeHeat = 0, swingS = 0;
+let spNext = 0, sparkAcc = 0, moteAcc = 0, awakeAcc = 0, bloodAcc = 0, flameAcc = 0, bladeHeat = 0, swingS = 0;
 // 0..1: how much the ronin is fighting right now. Running swings the blade too, but only a cut
 // (player.attackT >= 0) may draw the white trail, flare the halo or shower sparks.
 let fight = 0;
@@ -1020,6 +1022,19 @@ export function updateSparks(dt: number, emit: boolean) {
   const hiRes = state.viewMode === '3d';
   hiResU.value = hiRes ? 1 : 0;
   fxTimeU.value = state.time;
+  // the forged steel's nie twinkle, richer the further the blade has been tempered and awakened
+  const level = weaponLevel(w.id);
+  forgeUniforms.uForgeTime.value = state.time;
+  forgeUniforms.uForgeAwake.value = level / MAX_WEAPON_LEVEL;
+  // an awakened blade (past mastery) breathes slow motes of its own light, at rest and hotter in the cut
+  if (level >= MASTERY_MAX && emit && !w.jinBlade && sam.root.visible) {
+    awakeAcc += dt * (2 + (level - MASTERY_MAX) * 1.2) * (1 + bladeHeat * 2.5);
+    while (awakeAcc >= 1) {
+      awakeAcc -= 1;
+      spTmp.lerpVectors(bladeBase, bladeTip, Math.random());
+      spawnSpark(spTmp, rnd(-0.12, 0.12), rnd(0.12, 0.4), rnd(-0.12, 0.12), rnd(0.9, 1.6), -0.3 / Math.max(1, grav));
+    }
+  }
   trailU.uRasterScale.value = DPR;
   if (displaying || changed) rightTrail.points.length = 0;
   trailU.uT.value += dt;

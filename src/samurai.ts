@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
 import { key, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
+import { forgeBlade } from './weapon-forge';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 
 // soft contact shadow: dark in the centre, fading to nothing at the rim (no hard circle edge)
@@ -222,12 +223,9 @@ function bladeGeometry(shape: 'katana' | 'spear' | 'broad' | 'dual' | 'odachi' |
     sh.quadraticCurveTo(L - (broad ? 0.028 : 0.012), c(L) - w(L) * (broad ? 0.44 : 0.2), L, c(L) + w(L) * 0.35);
     for (let i = N; i >= 0; i--) { const s = (i / N) * (L - (broad ? 0.13 : 0.04)); sh.lineTo(s, c(s) + w(s) / 2); }
   }
-  const depth = 0.004;
-  const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: 0.0022, bevelSize: 0.0016, bevelSegments: 1, curveSegments: 6 });
-  g.rotateY(-Math.PI / 2);
-  g.translate(depth / 2, 0, base);
-  g.computeVertexNormals();
-  return g;
+  // lofted with a real cross-section (weapon-forge.ts): the same 8.4 mm at its thickest as the old slab
+  const section = shape === 'spear' || shape === 'rapier' ? 'diamond' : shape === 'broad' || shape === 'cleaver' ? 'hira' : 'shinogi';
+  return forgeBlade(sh, { section, half: 0.0042, base, length: L, hi: shape === 'katana' || shape === 'odachi' });
 }
 function hornGeometry() {
   const s = new THREE.Shape();
