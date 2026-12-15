@@ -22,6 +22,8 @@ export interface CompanionAnimInput {
   attackProg?: number;
   /** 0 = walking, 1 = full sprint (matched to player sprint / catch-up speed) */
   sprinting?: number;
+  /** a boss shadow's art: how its body carries the technique (shadow-shiden.ts artCarriage) */
+  technique?: { style: import('./types').EnemyAnimStyle; move?: { shape: string; power: number; angle?: number; fan?: number; parry?: boolean; effect?: string } };
 }
 
 export interface CompanionModel {

@@ -25,8 +25,10 @@ import { createShadowModel } from './shadow-model';
 import { riseFromSeal, SHADOW_RISE, COMPANION_FIRE, FIRE_CORE } from './summon-seal';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { addStagger, damageTaken } from './boss-mechanics';
-import { burst, impactRing } from './fx';
+import { burst, dashGhost, impactRing } from './fx';
 import { shidenSlash } from './shiden-fx';
+import { artCarriage, beginShadowArt, currentArt, endShadowArt, pickShadowArt, releaseShadowArt, shadowCounter, type ArtHit } from './shadow-shiden';
+import { isShidenShadow } from './shadow-shiden-arts';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { collide } from './physics';
@@ -160,6 +162,8 @@ interface ActiveCompanion {
   hitDone: boolean;
   comboStep: number;
   dustT: number;
+  /** Shiden's shadow: how fast its body travels through the art it is throwing (shadow-shiden.ts) */
+  artLunge?: number;
 }
 
 /** every slot holds a pack: one body for most companions, 3 wolves, 2–5 skeletons */
@@ -559,6 +563,12 @@ export function hurtCompanion(key: number, dmg: number, fromPos?: THREE.Vector3)
     }
   }
 
+  // Shiden's shadow, struck between its own attacks, may draw straight back
+  if (c.hp > 0 && isShidenShadow(c.def.shadow) && (c.state === 'chase' || c.state === 'follow') && shadowCounter(c, fromPos)) {
+    startArt(c, 'contra');
+    c.knock.multiplyScalar(0.3);
+  }
+
   if (c.hp <= 0) {
     if (packs[c.slot].length > 1) fallMember(c);
     else dismissSlot(c.slot, true);
@@ -844,6 +854,34 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
   return best;
 }
 
+/** A blow of one of Shiden's shadow arts on one foe (shadow-shiden.ts throws the light and picks who is cut). */
+function artHit(c: ActiveCompanion): ArtHit {
+  const d = c.def, base = d.dmg * dmgMult() * (0.65 + 0.35 * weaponDmg(weapon()));
+  return (e, power, from, o = {}) => {
+    if (e.hp <= 0 || !enemies.includes(e)) return false;
+    const dealt = Math.max(0.5, base * power * damageTaken(e));
+    e.hp -= dealt;
+    e.flash = 0.85;
+    provoke(e);
+    addStagger(e, dealt * 0.9 * (o.stun ?? 1));
+    if (e.state !== 'return' && d.stagger) staggerEnemy(e, (e.big ? 0.35 : 1) * d.stagger * (o.stun ?? 1));
+    const dx = e.g.position.x - from.x, dz = e.g.position.z - from.z, dist = Math.hypot(dx, dz);
+    if (dist > 0.05 && o.knock) e.knock.set(dx / dist, 0, dz / dist).multiplyScalar(o.knock * (e.big ? 0.35 : 1));
+    const hitPos = new THREE.Vector3(e.g.position.x, e.g.position.y + 1.1 * e.scale, e.g.position.z);
+    burst(hitPos, d.color, 18, 5.2, 0.13);
+    sparkBurst(hitPos, 6, 4.5);
+    return true;
+  };
+}
+
+/** Shiden's shadow starts an art: its wind-up, its light gathering while it lasts. */
+function startArt(c: ActiveCompanion, art: Parameters<typeof beginShadowArt>[1]) {
+  c.state = 'windup';
+  c.phaseDur = c.t = beginShadowArt(c, art,
+    () => c.state === 'windup' && c.hp > 0 && packs[c.slot].includes(c),
+    () => c.phaseDur > 0 ? 1 - c.t / c.phaseDur : 1);
+}
+
 function dealCompanionAttack(c: ActiveCompanion) {
   const d = c.def;
   const golemStyle = d.id === 'golem' ? c.comboStep % 4 : 0;
@@ -1050,7 +1088,13 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
       const heading = Math.atan2(c.target.g.position.x - c.pos.x, c.target.g.position.z - c.pos.z);
       c.face += angDiff(heading, c.face) * Math.min(1, dt * 14);
     }
-    if (c.t <= 0) {
+    if (c.t <= 0 && currentArt(c)) {
+      const blow = releaseShadowArt(c, artHit(c));
+      c.state = 'strike';
+      c.phaseDur = c.t = blow.strike;
+      c.attackCd = blow.recovery;
+      c.artLunge = blow.lunge;
+    } else if (c.t <= 0) {
       dealCompanionAttack(c);
       c.state = 'strike';
       const style = c.comboStep % 4;
@@ -1062,9 +1106,12 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   } else if (c.state === 'strike') {
     c.t -= dt;
     const style = c.comboStep % 4;
-    const lunge = d.ranged ? 0 : d.id === 'golem' ? (style === 2 ? 7.2 : style === 3 ? 2.4 : 3.8) : 2.6;
+    const art = currentArt(c);
+    const lunge = art ? c.artLunge ?? 0 : d.ranged ? 0 : d.id === 'golem' ? (style === 2 ? 7.2 : style === 3 ? 2.4 : 3.8) : 2.6;
     c.pos.x += Math.sin(c.face) * lunge * dt;
     c.pos.z += Math.cos(c.face) * lunge * dt;
+    if (art && art === 'paso' && Math.random() < 0.7) dashGhost(c.pos, c.face, 0.8, d.color);
+    if (c.t <= 0 && art) endShadowArt(c);
     if (c.t <= 0) {
       c.comboStep = (c.comboStep + 1) % 4;
       c.state = c.target ? 'chase' : 'follow';
@@ -1078,7 +1125,9 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     const heading = Math.atan2(dx, dz);
     c.face += angDiff(heading, c.face) * Math.min(1, dt * 12);
 
-    if (dist <= reach && c.attackCd <= 0) {
+    const art = isShidenShadow(d.shadow) && c.attackCd <= 0 ? pickShadowArt(c, dist, reach) : null;
+    if (art) startArt(c, art);
+    else if (dist <= reach && c.attackCd <= 0 && !isShidenShadow(d.shadow)) {
       c.state = 'windup';
       const style = c.comboStep % 4;
       c.phaseDur = d.id === 'golem' ? (style === 3 ? d.windup * 1.25 : style === 2 ? d.windup * 0.95 : d.windup * 0.78) : d.windup;
@@ -1147,7 +1196,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   const animState = c.state === 'strike' || c.state === 'windup' ? c.state : 'idle';
   c.model.root.position.copy(c.pos);
   c.model.root.rotation.y = c.face;
-  c.model.update(dt, { moving, speed: actualSpeed, state: animState, turnRate, attackStyle: c.comboStep, attackProg, sprinting });
+  c.model.update(dt, { moving, speed: actualSpeed, state: animState, turnRate, attackStyle: c.comboStep, attackProg, sprinting, technique: artCarriage(c) });
 }
 
 export function updateCompanions(dt: number) {

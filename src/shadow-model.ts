@@ -114,7 +114,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
       root.updateMatrixWorld(true);
       if (actor) actor.update(dt, {
         moving: motion, speed: motion * o.speed, state: wind ? 'windup' : strike ? 'strike' : 'idle',
-        progress: o.attackProg, style, fighting: wind || strike, look: THREE.MathUtils.clamp((o.turnRate ?? 0) * .04, -.4, .4)
+        progress: o.attackProg, style: o.technique?.style ?? style, move: o.technique?.move, fighting: wind || strike, look: THREE.MathUtils.clamp((o.turnRate ?? 0) * .04, -.4, .4)
       });
       else root.rotation.x = wind ? -.28 : strike ? .35 : 0;
     },
