@@ -1,25 +1,76 @@
 import type { HordeKind } from './types';
 
-export type HordeBoss = 'vorag' | 'noctiluma';
+/** the body plan a horde demon is sculpted from (demon-sculpt.ts) */
+export type HordeForm = 'lord' | 'oracle' | 'brute' | 'feral' | 'acolyte';
+export interface HordeLord {
+  /** the escort that marches with it and answers its call */
+  own: HordeKind;
+  form: HordeForm;
+  /** the banner of its host and the colour of its fire, with a paler accent for sparks and petals */
+  host: string;
+  aura: number;
+  accent: number;
+  /** how far from the shrine (tier) it starts to lead hordes */
+  tier: number;
+}
+
+// Vórag and Noctiluma opened the hosts; the other four reuse the same sculpt,
+// paint sheets and wave plan, each with its own body, fire and escort.
+export const HORDE_LORDS = {
+  vorag:     { own: 'arieteBasalto', form: 'lord',   host: 'HORDA DE LA CALDERA',  aura: 0xff571c, accent: 0xffc562, tier: 0 },
+  noctiluma: { own: 'acolitoVelo',   form: 'oracle', host: 'HORDA DEL VELO',       aura: 0x58ffea, accent: 0xbb78ff, tier: 0 },
+  ulkra:     { own: 'desollado',     form: 'feral',  host: 'HORDA DE LA JAURÍA',   aura: 0x9dff3c, accent: 0xe6ff9a, tier: .3 },
+  grathul:   { own: 'arieteBasalto', form: 'brute',  host: 'HORDA DEL BASALTO',    aura: 0xffa22a, accent: 0xffe0a0, tier: .38 },
+  hielmora:  { own: 'acolitoVelo',   form: 'oracle', host: 'HORDA DE LA ESCARCHA', aura: 0x9fe6ff, accent: 0xffffff, tier: .44 },
+  azhrak:    { own: 'acolitoVelo',   form: 'lord',   host: 'HORDA DE LA TORMENTA', aura: 0xa78bff, accent: 0xe4dcff, tier: .5 }
+} as const satisfies Record<string, HordeLord>;
+export type HordeBoss = keyof typeof HORDE_LORDS;
+export const HORDE_BOSSES = Object.keys(HORDE_LORDS) as HordeBoss[];
+export const isHordeBoss = (kind: string): kind is HordeBoss => kind in HORDE_LORDS;
+
+const MINION_FORMS: Record<Exclude<HordeKind, HordeBoss>, HordeForm> = {
+  desollado: 'feral', arieteBasalto: 'brute', acolitoVelo: 'acolyte'
+};
+export const hordeForm = (kind: HordeKind): HordeForm => isHordeBoss(kind) ? HORDE_LORDS[kind].form : MINION_FORMS[kind];
+/** casters trail lunar petals and charge orbs rather than growl */
+export const hordeSpirit = (kind: string) => kind === 'acolitoVelo' || (isHordeBoss(kind) && HORDE_LORDS[kind].form === 'oracle');
+
+/** a lord whose ground the player has reached, never the one that led the last horde */
+export function pickHordeBoss(tier: number, last: HordeBoss | undefined, roll: number): HordeBoss {
+  const open = HORDE_BOSSES.filter(b => tier >= HORDE_LORDS[b].tier && b !== last);
+  return open[Math.min(open.length - 1, Math.floor(roll * open.length))];
+}
 export interface Horde {
+  boss: HordeBoss;
   waves: HordeKind[][];
   released: number;
   elapsed: number;
   reserves: number;
   spots: [number, number][];
+  /** seconds since the boss last called a pack, and how many bodies it has called in all */
+  call: number;
+  called: number;
 }
 
-// The first pack closes quickly. The second brings heavy chargers and
-// artillery. Fewer bodies around the boss leave room for its area attacks.
+/** most horde bodies on the field at once (reserves excluded) */
+export const HORDE_CAP = 22;
+/** the most a boss calls during the whole fight, so the duel always ends */
+export const CALL_LIMIT = 36;
+
+// Four waves: a swarm of hounds, a siege line of rams and acolytes, an
+// elite vanguard and finally the boss with its guard. Each wave overlaps
+// the stragglers of the one before, so the pressure never really drops.
 export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
-  const extra = Math.min(5, Math.floor(tier*3) + rank);
+  const extra = Math.min(6, Math.floor(tier*4) + rank);
   const hounds = (n: number): HordeKind[] => Array(n).fill('desollado');
+  const own: HordeKind = HORDE_LORDS[boss].own;
   const waves: HordeKind[][] = [
-    [...hounds(6+extra), boss === 'vorag' ? 'arieteBasalto' : 'acolitoVelo'],
-    ['arieteBasalto', 'acolitoVelo', ...hounds(5+extra), 'arieteBasalto', ...(extra >= 3 ? ['acolitoVelo' as const] : [])],
-    [boss, ...hounds(2+Math.floor(extra/2)), boss === 'vorag' ? 'arieteBasalto' : 'acolitoVelo']
+    [...hounds(8+extra), own, own],
+    ['arieteBasalto', 'acolitoVelo', ...hounds(7+extra), 'arieteBasalto', 'acolitoVelo', ...(extra >= 3 ? ['arieteBasalto' as const] : [])],
+    ['arieteBasalto', ...hounds(6+extra), 'acolitoVelo', 'arieteBasalto', 'acolitoVelo', ...(own === 'arieteBasalto' ? [own] : [])],
+    [boss, ...hounds(4+Math.floor(extra/2)), own, 'arieteBasalto']
   ];
-  return {waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: []};
+  return {boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0};
 }
 
 export function nextWave(h: Horde, survivors: number, dt: number) {
@@ -28,13 +79,29 @@ export function nextWave(h: Horde, survivors: number, dt: number) {
   h.elapsed += dt;
   const alive = survivors - h.reserves;
   if (h.released) {
-    // Fast clears get a short breath. Overlap only the last few stragglers,
-    // never more than 16 bodies or more than two escorts before the boss.
-    if (h.elapsed < 4 || alive + wave.length > 16) return;
-    if (alive > 2 && (h.released === 2 || h.elapsed < 17 || alive > 5)) return;
+    // Fast clears get a short breath. The next wave closes in over the last
+    // stragglers, never past the cap, and the boss waits for a thin escort.
+    if (h.elapsed < 3.5 || alive + wave.length > HORDE_CAP) return;
+    if (alive > 3 && (h.released === h.waves.length - 1 || h.elapsed < 14 || alive > 6)) return;
   }
   h.elapsed = 0;
   h.reserves -= wave.length;
   h.released++;
   return wave;
+}
+
+/** Once the boss is on the field it keeps howling for packs: sooner and
+ *  bigger in each phase, while its escort is thin and its call lasts. */
+export function bossCall(h: Horde, escorts: number, phase: number, dt: number): HordeKind[] | undefined {
+  if (h.reserves || h.released < h.waves.length || h.called >= CALL_LIMIT) return;
+  h.call += dt;
+  const every = phase >= 3 ? 8 : phase === 2 ? 11 : 15;
+  const room = Math.min(4 + phase*3 - escorts, CALL_LIMIT - h.called);
+  if (h.call < every || room < 2) return;
+  h.call = 0;
+  const size = Math.min(room, 2 + phase);
+  const own: HordeKind = HORDE_LORDS[h.boss].own;
+  const pack = Array.from({length: size}, (_, i): HordeKind => phase >= 2 && i === size - 1 ? own : 'desollado');
+  h.called += pack.length;
+  return pack;
 }

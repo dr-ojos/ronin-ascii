@@ -6,6 +6,7 @@
 //  - reinforcements: a boss that loses half its life calls more of its own to the fight
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
+import { isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS } from './enemies';
 import { resetBossMechanics, summon, updateBossMechanics } from './boss-mechanics';
@@ -29,7 +30,9 @@ const SUMMARY_DELAY = 2.4;     // the summary waits for the camp's own message
 
 /** who a boss calls when it is enraged */
 const REINFORCE: Partial<Record<EnemyKind, EnemyKind[]>> = {
-  vorag: ['desollado', 'desollado'], noctiluma: ['desollado', 'acolitoVelo'],
+  vorag: ['desollado', 'arieteBasalto', 'desollado'], noctiluma: ['desollado', 'acolitoVelo', 'desollado'],
+  ulkra: ['desollado', 'desollado', 'desollado'], grathul: ['desollado', 'arieteBasalto', 'desollado'],
+  hielmora: ['desollado', 'acolitoVelo', 'desollado'], azhrak: ['desollado', 'acolitoVelo', 'arieteBasalto'],
   jefe: ['oni', 'bruto', 'oni'], kuro: ['escudero', 'duelista', 'espectro'], tenguMayor: ['sombra', 'arquero', 'hechicero'],
   kuroCapitan: ['escudero', 'ashigaru', 'duelista'],
   kuroOnmyoji: ['hechicero', 'piromante', 'espectro'],
@@ -73,7 +76,8 @@ export function freeAgent(en: Enemy) {
 function maxStrikers() {
   const crowd = enemies.filter(e => !freeAgent(e) && e.state !== 'idle' && e.state !== 'return').length;
   const lv = level();
-  return 2 + (crowd >= 4 ? 1 : 0) + (battle.t > 30 ? 1 : 0) + (lv >= 35 ? 1 : 0) + (lv >= 75 ? 1 : 0);
+  // a horde moves as one: more of it commits to the attack together
+  return 2 + (crowd >= 4 ? 1 : 0) + (battle.t > 30 ? 1 : 0) + (lv >= 35 ? 1 : 0) + (lv >= 75 ? 1 : 0) + (inHorde() ? 2 : 0);
 }
 function releaseTokens() {
   for (const [e, turn] of tokens) {
@@ -152,10 +156,11 @@ export function onKill(en: Enemy) {
 export function onEnrage(boss: Enemy) {
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
-  if (boss.kind === 'vorag' || boss.kind === 'noctiluma') {
+  if (isHordeBoss(boss.kind)) {
     boss.swings = 0;
     const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
-    summon(boss, REINFORCE[boss.kind]!, Math.min(2, Math.max(0, 4-left)));
+    // each phase opens with a pack of its own, bigger in the last one
+    summon(boss, REINFORCE[boss.kind]!, Math.min(boss.phase === 3 ? 6 : 4, Math.max(0, 12-left)));
     sfx.waveStart(true);
     return;
   }
@@ -202,14 +207,14 @@ export function updateBattle(dt: number) {
 /** structured combat status for the Modo T HUD */
 export function battleStatus() {
   if (!battle.active) return null;
-  return { combo: battle.combo, spirit: spirit(), kills: battle.kills, left: engagedNow().length, wave: inHorde() ? horde?.massAttack?.released : undefined, finishers: battle.finishers };
+  return { combo: battle.combo, spirit: spirit(), kills: battle.kills, left: engagedNow().length, wave: inHorde() ? horde?.massAttack?.released : undefined, waves: horde?.massAttack?.waves.length, finishers: battle.finishers };
 }
 
 /** a line for the HUD while fighting */
 export function battleLine() {
   if (!battle.active) return '';
   const s = spirit(), left = engagedNow().length;
-  const label = inHorde() ? `HORDA ${horde!.massAttack!.released}/3` : 'BATALLA';
+  const label = inHorde() ? `HORDA ${horde!.massAttack!.released}/${horde!.massAttack!.waves.length}` : 'BATALLA';
   return `${label}  combo <span class="y">x${battle.combo}</span>${s > 1 ? `  <span class="r">espíritu +${Math.round((s - 1) * 100)} %</span>` : ''}`
     + `   <span class="d">bajas ${battle.kills} · quedan ${left} · remates ${battle.finishers}</span>\n`;
 }

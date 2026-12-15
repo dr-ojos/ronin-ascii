@@ -6,6 +6,7 @@ import { surfaceY } from './structures';
 import { foeWindup } from './progression';
 import type { Enemy, XZ } from './types';
 import { hordeMoves, lunarRing, specialLane } from './horde-moves';
+import { isHordeBoss } from './hordes';
 import { attackLanes, shidenTechniques } from './shiden-techniques';
 
 export type Move = {
@@ -304,7 +305,7 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
   }
   const warning = groundWarning(outlines, move.color, innerRadiusRatio, move.minWindup ? (x, z) => farOf(x, z) * .54 : farOf, sweepOf);
   // The edge of a raised paving stone can otherwise hide a lunar seal.
-  if (en.kind === 'vorag' || en.kind === 'noctiluma') warning.position.y = .075;
+  if (isHordeBoss(en.kind)) warning.position.y = .075;
   return { move, origin, target: target.clone(), yaw, windup, zones, length, lanes, hit: false, age: 0, warning };
 }
 

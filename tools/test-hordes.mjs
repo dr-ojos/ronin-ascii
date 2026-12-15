@@ -1,28 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planHorde, nextWave } from '../src/hordes.ts';
-import { hordeMoves, lunarRing, specialLane } from '../src/horde-moves.ts';
+import { planHorde, nextWave, bossCall, pickHordeBoss, HORDE_BOSSES, HORDE_LORDS, HORDE_CAP, CALL_LIMIT } from '../src/hordes.ts';
+import { hordeMoves, lordMoves, lunarRing, specialLane } from '../src/horde-moves.ts';
 import { attackLanes } from '../src/shiden-techniques.ts';
 import { MeshStandardMaterial } from 'three';
 import { Sculpt } from '../src/horde-skin.ts';
 
-test('Hordes reserve one boss and keep the total and ranged pressure bounded', () => {
-  for (const boss of ['vorag', 'noctiluma']) for (let rank=0;rank<=3;rank++) for (const tier of [.12,.42,.76,1]) {
+test('Hordes reserve one boss for the last of four waves and keep the field under the cap', () => {
+  for (const boss of HORDE_BOSSES) for (let rank=0;rank<=3;rank++) for (const tier of [.12,.42,.76,1]) {
     const h = planHorde(tier,rank,boss);
-    assert.equal(h.waves.length,3);
+    assert.equal(h.waves.length,4);
     assert.equal(h.reserves,h.waves.flat().length);
-    assert.equal(h.waves[2][0],boss);
-    assert.deepEqual(h.waves.flat().filter(k => ['vorag','noctiluma'].includes(k)),[boss]);
-    assert.ok(h.waves.every(w => w.filter(k => k==='acolitoVelo').length<=2));
+    assert.ok(h.reserves >= 38);
+    const last = h.waves.length-1;
+    assert.equal(h.waves[last][0],boss);
+    assert.deepEqual(h.waves.flat().filter(k => HORDE_BOSSES.includes(k)),[boss]);
+    assert.ok(h.waves.every(w => w.filter(k => k==='acolitoVelo').length<=2 && w.length<=HORDE_CAP));
     let left = h.reserves;
     const first = nextWave(h,left,0);
-    assert.ok(first.length>=7);
+    assert.ok(first.length>=10);
     assert.equal(nextWave(h,left,35),undefined);
-    left -= first.length - 2;
-    const second = nextWave(h,left,0);
-    assert.ok(second.length + 2 <= 16);
-    assert.equal(nextWave(h,h.reserves+3,60),undefined);
-    assert.equal(nextWave(h,h.reserves+2,0)[0],boss);
+    for (let i=1;i<last;i++) {
+      left = h.reserves + 3;
+      const wave = nextWave(h,left,15);
+      assert.ok(wave.length + 3 <= HORDE_CAP);
+    }
+    assert.equal(nextWave(h,h.reserves+4,60),undefined);
+    assert.equal(nextWave(h,h.reserves+3,0)[0],boss);
     assert.equal(h.reserves,0);
     assert.equal(nextWave(h,0,60),undefined);
   }
@@ -31,11 +35,34 @@ test('Hordes reserve one boss and keep the total and ranged pressure bounded', (
 test('A fast clear leaves reserves alive until a short breather, with one release per wave', () => {
   const h=planHorde(.3,1,'vorag');
   let survivors=h.reserves;
-  for (let i=0;i<3;i++) {
-    if(i) assert.equal(nextWave(h,survivors,3.9),undefined);
+  for (let i=0;i<h.waves.length;i++) {
+    if(i) assert.equal(nextWave(h,survivors,3.4),undefined);
     survivors-=nextWave(h,survivors,.11).length;
     assert.equal(survivors,h.reserves);
-    assert.equal(!survivors,i===2);
+    assert.equal(!survivors,i===h.waves.length-1);
+  }
+});
+
+test('The boss calls bigger packs faster each phase, bounded by escort room and a total limit', () => {
+  const h=planHorde(.5,1,'noctiluma');
+  assert.equal(bossCall(h,0,3,60),undefined);   // not before the boss wave
+  while (h.reserves) nextWave(h,h.reserves,60);
+  assert.equal(bossCall(h,0,1,14),undefined);
+  assert.deepEqual(bossCall(h,0,1,1),['desollado','desollado','desollado']);
+  assert.equal(bossCall(h,6,1,60),undefined);    // its escort is already thick
+  const p3=bossCall(h,0,3,8);
+  assert.equal(p3.length,5);
+  assert.equal(p3.at(-1),'acolitoVelo');
+  let total=h.called;
+  for (let i=0;i<40;i++) total += bossCall(h,0,3,8)?.length ?? 0;
+  assert.equal(total,CALL_LIMIT);
+  assert.equal(bossCall(h,0,3,99),undefined);
+});
+
+test('Horde foes chain their techniques', () => {
+  for (const id of ['packPounce','faultBreach','hellPounce']) {
+    const move=hordeMoves[id];
+    assert.ok(move.next && move.next.shape==='arc' && move.next.minWindup>=.4);
   }
 });
 
@@ -92,4 +119,54 @@ test('Rest-pose geometry is shared but bones and materials are isolated', () => 
   for (const attr of Object.values(a.mesh.geometry.attributes)) assert.ok(attr.array.every(Number.isFinite));
   a.rig.knee.rotation.y=.8;
   assert.equal(b.rig.knee.rotation.y,0);
+});
+
+test('Six lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
+  assert.equal(HORDE_BOSSES.length,6);
+  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,6);
+  for (const roll of [0,.3,.6,.99]) {
+    assert.ok(['vorag','noctiluma'].includes(pickHordeBoss(.1,undefined,roll)));
+    assert.equal(pickHordeBoss(.1,'vorag',roll),'noctiluma');
+  }
+  const seen=new Set();
+  let last;
+  for (let i=0;i<60;i++) {
+    const b=pickHordeBoss(1,last,(i*.618)%1);
+    assert.notEqual(b,last);
+    seen.add(last=b);
+  }
+  assert.equal(seen.size,6);
+  for (const b of HORDE_BOSSES) assert.ok(pickHordeBoss(HORDE_LORDS[b].tier,undefined,.999) && HORDE_LORDS[b].tier<=.5);
+});
+
+test('Each later lord escorts with its own caste and calls it from the second phase', () => {
+  for (const b of ['ulkra','grathul','hielmora','azhrak']) {
+    const h=planHorde(.6,1,b);
+    while (h.reserves) nextWave(h,h.reserves,60);
+    assert.equal(bossCall(h,0,2,60).at(-1),HORDE_LORDS[b].own);
+    assert.ok(h.waves[3].includes(HORDE_LORDS[b].own));
+  }
+});
+
+test('The later lords chain with a warning on every beat and leave safe ground in their rings', () => {
+  const walk=(m,depth=0)=>{
+    assert.ok(m.windup>=.55 && m.recovery>=.5 && m.power>0 && m.power<=1.3, m.title);
+    if (m.minWindup) assert.ok(m.minWindup>=.48 && m.minWindup<m.windup, m.title);
+    if (m.motion==='vault'||m.motion==='flank') assert.equal(m.shape,'charge');
+    if (m.shape==='wave' && m.fan) {
+      const lanes=attackLanes(m,0,()=>false);
+      assert.equal(new Set(lanes.map(l=>l.yaw.toFixed(3))).size,m.fan);
+    }
+    if (m.layout==='ring') {
+      const pts=lunarRing({x:0,z:0},0,m.radius);
+      assert.ok(pts.every(p=>Math.hypot(p.x,p.z)>m.radius));
+    }
+    if (m.next) return walk(m.next,depth+1);
+    // the last hit of a long chain leaves a long breath to punish it
+    if (depth>=2) assert.ok(m.recovery>=2, m.title);
+    return depth;
+  };
+  for (const [id,m] of Object.entries(lordMoves)) assert.ok(walk(m)<=2, id);
+  for (const id of ['mountainFall','whiteCage','heavenSplit','broodFeast','rendFrenzy']) assert.equal(walk(lordMoves[id]),2,id);
+  assert.ok(lordMoves.cinderNova.innerRadius>2 && lordMoves.frozenEye.innerRadius>2);
 });

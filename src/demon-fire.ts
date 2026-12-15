@@ -5,10 +5,10 @@ const shell=new THREE.SphereGeometry(1,18,14);
 
 // Turbulent flames follow both wrists through the actual casting pose. Keep
 // the centre white-hot and let the fine edge trail drift upwards on release.
-export function handFire(rig:Record<string,THREE.Bone>,cold:boolean,boss:boolean) {
+export function handFire(rig:Record<string,THREE.Bone>,cold:boolean,boss:boolean,color?:number) {
   const uniforms={
     clock:{value:0}, power:{value:0},
-    hue:{value:new THREE.Color(cold?0x1df5e3:0xff4812)}
+    hue:{value:new THREE.Color(color??(cold?0x1df5e3:0xff4812))}
   };
   const mat=new THREE.ShaderMaterial({
     uniforms, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,

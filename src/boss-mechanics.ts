@@ -2,6 +2,7 @@
 //  - the stagger bar: heavy cuts and techniques fill it; full, the foe is stunned for a few seconds and
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
+import { isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
 import { blink, staggerEnemy } from './enemy-ai';
@@ -54,7 +55,7 @@ export function affixesOf(en: Enemy): Affix[] {
   const n = rank === 'elite'
     ? (lv >= 40 || en.camp.dungeonRoom ? 3 : 2)
     : colossal
-      ? 2 + (lv >= 60 ? 1 : 0)   // the titans already bring phases and waves: fewer extra tricks
+      ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   const pool = ALL.slice(), out: Affix[] = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
@@ -180,7 +181,7 @@ export function updateBossMechanics(dt: number) {
       frost.push({ at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
     } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 3 : 4)) {
       summoned.set(en, (summoned.get(en) ?? 0) + 1);
-      const minion = en.kind === 'vorag' || en.kind === 'noctiluma' ? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
+      const minion = isHordeBoss(en.kind) ? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
       summon(en, [minion], 1);
       sfx.roar({ big: false, pan: panOf(p.x, p.z) });
     } else if (a === 'errante') blink(en, true);

@@ -1,4 +1,5 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
+import { HORDE_LORDS, hordeSpirit, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies, KINDS, despawn, isCommonFoe } from './enemies';
@@ -417,8 +418,8 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   } else {
     const centers = zones.map(({ x, z }) => new THREE.Vector3(x, surfaceY(x, z) + 0.12, z));
     for (const p of centers) {
-      if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') {
-        spray('petal', p, move.color, 18, 3.8, .18, { lift: 1, flutter: 2, gravity: 3, life: .92, color2: 0xbb78ff });
+      if (hordeSpirit(en.kind)) {
+        spray('petal', p, move.color, 18, 3.8, .18, { lift: 1, flutter: 2, gravity: 3, life: .92, color2: isHordeBoss(en.kind) ? HORDE_LORDS[en.kind].accent : 0xbb78ff });
         if (!ink) impactRing(p, move.color, move.radius);
       }
       if (ink) bossZone(p, move, ink, p === centers[0]);
@@ -438,7 +439,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       en.attack = undefined;   // the fire keeps its own ground marker until it expires
     }
     if (move.effect === 'thunder') { skyFlash(0.35); sfx.thunder(panOf(target.x, target.z), en.enraged); }
-    else if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') sfx.orbHit('viento', panOf(target.x,target.z));
+    else if (hordeSpirit(en.kind)) sfx.orbHit(en.kind === 'hielmora' ? 'agua' : 'viento', panOf(target.x,target.z));
     else if (en.kind === 'chamanGoblin') {
       for (const p of centers) lairStrokes(p, yaw, move.color, en.kind);
       sfx.orbHit('viento', panOf(target.x, target.z));
@@ -648,8 +649,8 @@ export function updateEnemies(dt: number) {
         const turn = takeTurn(en);
         if (d <= move.range && en.t <= 0 && !waiting && turn) {
           beginMove(en, move, goal);
-          if (en.kind === 'desollado' || en.kind === 'vorag') sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
-          else if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') sfx.orbCharge('viento');
+          if (en.kind === 'desollado' || (isHordeBoss(en.kind) && !hordeSpirit(en.kind))) sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
+          else if (hordeSpirit(en.kind)) sfx.orbCharge(en.kind === 'hielmora' ? 'agua' : 'viento');
           else if (en.kind === 'kabuto' || en.kind === 'arieteBasalto') sfx.growl(panOf(g.position.x, g.position.z), true);
           else if (en.kind === 'chamanGoblin') sfx.orbCharge('viento');
           else if (def.beast) {
@@ -769,8 +770,8 @@ export function updateEnemies(dt: number) {
         state: winding ? 'windup' : strike ? 'strike' : 'idle',
         progress,
         style,
-        move: en.attack?.move,
         motion: en.attack?.move.motion,
+        move: en.attack?.move,
         phase: en.phase ?? (en.enraged ? 2 : 1),
         dazed: (en.dazedT ?? 0) > 0,
         look: lookYaw,
@@ -806,9 +807,9 @@ function kill(en: Enemy, i: number, gy: number) {
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
   else {
-    const lunar = en.kind === 'noctiluma' || en.kind === 'acolitoVelo';
-    if (lunar) spray('petal', c, 0x66ffee, 26, 4, .18, {life:1.3, color2:0xbf81ff, flutter:2.3, gravity:4});
-    burst(c, lunar || en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a, en.big ? 160 : 70, en.big ? 10 : 7);
+    const lunar = hordeSpirit(en.kind), lord = isHordeBoss(en.kind) && en.kind !== 'vorag' && en.kind !== 'noctiluma' ? HORDE_LORDS[en.kind] : undefined;
+    if (lunar || lord) spray('petal', c, lord?.aura ?? 0x66ffee, 26, 4, .18, {life:1.3, color2:lord?.accent ?? 0xbf81ff, flutter:2.3, gravity:4});
+    burst(c, lord?.aura ?? (lunar || en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a), en.big ? 160 : 70, en.big ? 10 : 7);
     burst(c, 0xffe0c0, 30, 4, 0.1);
   }
   shatterReflections(en);
@@ -873,7 +874,7 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
     showMsg(`¡ ${KINDS[last].name.toUpperCase()} ABATIDO !\n+${bonus}  ·  +35 vida${relicName ? `\n✦ Ha soltado: ${relicName}` : ''}`, 2.6);
     return;
   }
-  const title = camp.massAttack ? '— HORDA DERROTADA · 3/3 —' : (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : `— ${label.toUpperCase()} —`;
+  const title = camp.massAttack ? `— HORDA DERROTADA · ${camp.massAttack.waves.length}/${camp.massAttack.waves.length} —` : (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : `— ${label.toUpperCase()} —`;
   const chest = camp.chest && camp.chest.state === 'sealed' ? '\nel cofre se ha abierto' : '';
   const drop = relicName ? `\n✦ Ha soltado: ${relicName}` : '';
   if (camp.chest) unseal(camp.chest);
