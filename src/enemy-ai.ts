@@ -5,7 +5,7 @@ import { enemies, KINDS, despawn, isCommonFoe } from './enemies';
 import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
 import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail, shidenWindup } from './shiden-boss';
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
-import { bossInk, bossStrike, bossWave, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
+import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
 import { lairStrokes } from './combat-strokes';
 import { hurtPlayer } from './damage';
@@ -230,6 +230,8 @@ function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
   en.attack = prepareEnemyAttack(en, move, target, Math.atan2(target.x - p.x, target.z - p.z));
   en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
   shidenWindup(en, en.attack);
+  const ink = bossInk(en.kind);
+  if (ink) bossWindup(en, en.attack, ink);
   return en.attack;
 }
 
@@ -459,6 +461,8 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
       burst(p, move.color, 24, 3.5, 0.1);
       if (en.kind === 'kabuto') sfx.taiko(0.55);
     }
+    const ink = bossInk(en.kind);
+    if (ink && !shidenElement(en.kind)) bossRushEnd(en, attack, ink);
     finishMove(en, attack);
   }
 }
@@ -721,6 +725,7 @@ export function updateEnemies(dt: number) {
         state: winding ? 'windup' : strike ? 'strike' : 'idle',
         progress,
         style,
+        move: en.attack?.move,
         phase: en.phase ?? (en.enraged ? 2 : 1),
         dazed: (en.dazedT ?? 0) > 0,
         look: lookYaw,

@@ -19,7 +19,9 @@ import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { EnemyAttack } from './enemy-moves';
-import { fallingBlades, shidenDash, shidenSlash, SHIDEN_PALETTES, type ShidenElement } from './shiden-fx';
+import { castShidenWavesIn, fallingBlades, shidenBladeImpact, shidenDash, shidenDashCut, shidenGlint, shidenImplode, shidenSlash, shidenTone, shidenWindupFx, SHIDEN_PALETTES, type ShidenElement } from './shiden-fx';
+import { moveDef } from './enemy-moves';
+import { shidenTechniques } from './shiden-techniques';
 import type { Enemy, EnemyKind } from './types';
 
 type Element = 'ice' | 'fire';
@@ -217,21 +219,72 @@ export function shatterReflection(reflection: Enemy, at: THREE.Vector3) {
   sfx.crystalShatter(pan);
 }
 
+/** how far into his fight a form is (1..3): the boss's phase, an elite's enrage */
+const tierOf = (en: Enemy) => en.phase ?? (en.enraged ? 2 : 1);
+/** the colours of a form's attacks at this point of the fight (shiden-fx.ts) */
+const toneOf = (en: Enemy) => ART[en.kind] && shidenTone(ART[en.kind]!, tierOf(en));
+
+type Flavor = 'cut' | 'counter' | 'parry' | 'eclipse' | 'hollow' | 'implode' | 'dash' | 'fan' | 'wheel' | 'blades' | 'sky';
+/** Each technique has its own read: what it gathers on the wind-up and how it lands. */
+function flavorOf(move: EnemyAttack['move']): Flavor {
+  switch (move.shape) {
+    case 'charge': return 'dash';
+    case 'wave': return (move.fan ?? 1) >= 6 ? 'wheel' : 'fan';
+    case 'zones': return move.effect === 'blades' ? 'blades' : 'sky';
+    case 'volley': return 'fan';
+    case 'arc':
+      if (move === moveDef('counterCut')) return 'counter';
+      if (move.parry) return 'parry';
+      if (move.innerRadius) return 'hollow';
+      if (move === shidenTechniques.hollowMoon.next) return 'implode';
+      return move.power >= 1.3 || move.angle >= Math.PI * 0.95 ? 'eclipse' : 'cut';
+  }
+}
+// The wind-up of each: the ring closing in at his feet (× his scale), the motes drawn into him per
+// second, and when the glint flashes on the edge (the beat to dodge on) and how big it is.
+const WINDUP: Record<Flavor, { ring: number; motes: number; glintAt: number; glint: number }> = {
+  cut:     { ring: 0,   motes: 36,  glintAt: 0.8,  glint: 1.4 },
+  counter: { ring: 0,   motes: 0,   glintAt: 0.5,  glint: 1.9 },
+  parry:   { ring: 1.5, motes: 30,  glintAt: 0.82, glint: 1.7 },
+  eclipse: { ring: 2.8, motes: 90,  glintAt: 0.8,  glint: 2.4 },
+  hollow:  { ring: 4,   motes: 110, glintAt: 0.8,  glint: 2.2 },
+  implode: { ring: 0,   motes: 70,  glintAt: 0.75, glint: 2 },
+  dash:    { ring: 1.3, motes: 70,  glintAt: 0.78, glint: 1.8 },
+  fan:     { ring: 2.1, motes: 80,  glintAt: 0.8,  glint: 2 },
+  wheel:   { ring: 3.2, motes: 120, glintAt: 0.8,  glint: 2.4 },
+  blades:  { ring: 0,   motes: 50,  glintAt: 0.82, glint: 1.6 },
+  sky:     { ring: 2,   motes: 60,  glintAt: 0.82, glint: 1.6 }
+};
+
 export function shidenWindup(en: Enemy, attack: EnemyAttack) {
   const element = ART[en.kind];
   if (!element) return;
-  const palette = SHIDEN_PALETTES[element], u = attack.warning.material.uniforms;
-  u.uFill.value.setHex(palette.mid);
-  u.uEdge.value.setHex(palette.mid).lerp(new THREE.Color(palette.core), .54);
+  const tone = toneOf(en)!, u = attack.warning.material.uniforms;
+  u.uFill.value.setHex(tone.mid);
+  u.uEdge.value.setHex(tone.mid).lerp(new THREE.Color(tone.core), .54);
   fallingBlades(attack, element);
+  const flavor = flavorOf(attack.move), w = WINDUP[flavor];
+  shidenWindupFx(tone, {
+    at: () => en.g.position, yaw: () => attack.yaw, scale: en.scale,
+    progress: () => attack.age / Math.max(0.01, attack.windup),
+    alive: () => en.attack === attack && en.state === 'windup' && en.hp > 0 && !!en.g.parent,
+    ring: w.ring * en.scale, motes: w.motes * (en.cloneOf ? 0.5 : 1), glintAt: w.glintAt, glint: w.glint * (en.cloneOf ? 0.8 : 1),
+    lane: flavor === 'dash' ? attack.length : undefined
+  });
   if (attack.move.title) showMsg('SHIDEN · ' + attack.move.title.toUpperCase(), attack.windup + .25);
 }
 
-/** Shiden's move lands (enemy-ai.ts executeMove): a burst of light on the big cuts and at the start of a dash. */
+/** the weight of a blow: a shake, and for the finishers a sliver of hit-stop */
+function weight(shake: number, stop = 0) {
+  state.shake = Math.max(state.shake, shake);
+  if (stop) state.hitStop = Math.max(state.hitStop, stop);
+}
+
+/** Shiden's move lands (enemy-ai.ts executeMove): every technique draws its own shape of light. */
 export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
   const element = ART[en.kind];
   if (!element) return;
-  const tint = SHIDEN_PALETTES[element].mid;
+  const tone = toneOf(en)!, tint = tone.mid, sc = en.scale;
   const { move, origin, yaw } = attack;
   // Leave a real opening after the last beat, even in the final phase.
   if ((attack.followUp || move.title) && !move.next) {
@@ -240,32 +293,107 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
     nextEvade.set(en, Math.max(nextEvade.get(en) ?? 0, state.time + travel + .9));
   }
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
-  if (move.shape === 'charge') {
-    shidenDash(element, origin, yaw, attack.length, move.duration ?? 0.36, en.scale);
-    dashGhost(origin, yaw, 1.15, tint);
-    impactRing(origin.clone(), tint, 2.6);
-    spray('glow', origin.clone().setY(origin.y + 1), tint, 26, 4, 0.09, { gravity: 1, life: 0.5, drag: 0.92, jitter: 0.4 });
-  } else if (move.shape === 'arc' && !move.heal) {
-    // every cut draws its blade of light; the sweeping and the crushing ones also ring the ground
-    const heavy = move.angle >= Math.PI * 0.9 || move.power >= 1.3;
-    shidenSlash(element, origin, yaw, move.radius, move.angle, en.scale, heavy);
-    if (heavy) {
-      if (move.angle < Math.PI) impactRing(origin.clone(), tint, move.radius * 0.8);
-      state.shake = Math.max(state.shake, 0.32);
+  // cuts in a chain alternate their direction, so a combo reads as forehand and backhand
+  const dir = en.swings % 2 ? 1 : -1;
+  const flavor = flavorOf(move), finisher = !move.next && (!!attack.followUp || !!move.title);
+  const ahead = (d: number, h: number) => origin.clone().add(new THREE.Vector3(fx * d, h, fz * d));
+  castShidenWavesIn(tone);
+  switch (flavor) {
+    case 'dash': {
+      if (move.shape !== 'charge') break;
+      const duration = move.duration ?? 0.36, big = !!attack.followUp;
+      shidenDash(element, origin, yaw, attack.length, duration, sc, tone);
+      dashGhost(origin, yaw, 1.15, tint);
+      impactRing(origin.clone(), tint, 2.6);
+      spray('glow', origin.clone().setY(origin.y + 1), tint, 26, 4, 0.09, { gravity: 1, life: 0.5, drag: 0.92, jitter: 0.4 });
+      // he is through you before the cut shows: it opens behind him a beat later
+      shidenDashCut(tone, origin, yaw, attack.length, sc, duration + 0.05, big, () => weight(big ? 0.5 : 0.32, big ? 0.05 : 0));
+      weight(0.2);
+      break;
     }
-  } else if (move.shape === 'wave') {
-    impactRing(origin.clone(), tint, 3.2);
-    const at = origin.clone().add(new THREE.Vector3(fx * 1.2, 0.9, fz * 1.2));
-    spray(SHIDEN_PALETTES[element].spark, at, SHIDEN_PALETTES[element].core, 22, 3.4, 0.09,
-      { gravity: -0.4, life: 0.6, drag: 0.92, jitter: 0.6, noFloor: true, color2: tint });
-    state.shake = Math.max(state.shake, 0.25);
+    case 'counter':
+      // the quick draw: a thin white-hot razor, gone almost at once
+      shidenSlash(element, origin, yaw, move.shape === 'arc' ? move.radius : 4, move.shape === 'arc' ? move.angle : 1, sc, false,
+        { tone, dir, roll: 0.5 * dir, life: 0.3, inner: 0.7, height: 1.2, sparks: 12 });
+      weight(0.22);
+      break;
+    case 'parry':
+      // the riposte rises from the guard: a steep upward cut, and the clash of steel at its root
+      if (move.shape !== 'arc') break;
+      shidenSlash(element, origin, yaw, move.radius, move.angle, sc, false, { tone, dir, roll: 0.78 * dir, life: 0.42, inner: 0.58, height: 1.0, sparks: 16 });
+      shidenGlint(ahead(1.2 * sc, 1.3 * sc), tone, 2);
+      weight(0.26);
+      break;
+    case 'eclipse': {
+      if (move.shape !== 'arc') break;
+      // the wide cut low and level, and over it a crescent moon cleaving down in front of him
+      shidenSlash(element, origin, yaw, move.radius, move.angle, sc, true, { tone, dir, roll: 0.12 * dir });
+      shidenSlash(element, origin, yaw, move.radius * 0.6, 1.25, sc, false, { tone, dir: -dir, roll: Math.PI / 2 * dir, life: 0.55, inner: 0.55, height: 0.7, sparks: 10 });
+      impactRing(ahead(move.radius * 0.55, 0), tint, move.radius * 0.7);
+      shidenGlint(ahead(move.radius * 0.55, 1.1 * sc), tone, 2.6);
+      weight(0.45, finisher ? 0.06 : 0.04);
+      break;
+    }
+    case 'hollow':
+      if (move.shape !== 'arc') break;
+      // the hollow eclipse: a full ring of light at the edge, and the shockwave racing out to it
+      shidenSlash(element, origin, yaw, move.radius, move.angle, sc, true, { tone, dir, inner: (move.innerRadius ?? 0) / move.radius });
+      impactRing(origin.clone(), tint, move.radius - 1);
+      weight(0.45, 0.04);
+      break;
+    case 'implode':
+      if (move.shape !== 'arc') break;
+      // and the refuge it left you collapses on him
+      shidenImplode(tone, origin, move.radius, sc);
+      shidenSlash(element, origin, yaw, move.radius, move.angle, sc, true, { tone, dir: -dir, inner: 0.5, life: 0.42 });
+      weight(0.55, 0.07);
+      break;
+    case 'cut': {
+      if (move.shape !== 'arc') break;
+      const heavy = move.power >= 1.2;
+      shidenSlash(element, origin, yaw, move.radius, move.angle, sc, heavy, { tone, dir, roll: 0.36 * dir });
+      weight(heavy ? 0.3 : 0.18);
+      break;
+    }
+    case 'fan':
+    case 'wheel': {
+      if (move.shape !== 'wave') break;
+      // the cut that throws the crescents: a full turn for the eight moons, a sweep across the fan otherwise
+      const spread = ((move.fan ?? 1) - 1) / 2 * (move.spread ?? 0) + 0.4;
+      const wheel = flavor === 'wheel';
+      shidenSlash(element, origin, yaw, wheel ? 2.8 : 2.4, wheel ? Math.PI : spread, sc, wheel, { tone, dir, roll: wheel ? 0 : 0.22 * dir, life: 0.4, sparks: wheel ? 26 : 14 });
+      impactRing(origin.clone(), tint, wheel ? 3.6 : 3.2);
+      const at = origin.clone().add(new THREE.Vector3(fx * 1.2, 0.9, fz * 1.2));
+      spray(tone.spark === 'jinGlyph' ? 'streak' : tone.spark, at, tone.core, 22, 3.4, tone.spark === 'jinGlyph' ? 0.05 : 0.09,
+        { gravity: -0.4, life: 0.6, drag: 0.92, jitter: 0.6, noFloor: true, color2: tint });
+      weight(wheel ? 0.4 : 0.25, wheel ? 0.04 : 0);
+      break;
+    }
+    case 'blades': {
+      // each falling blade strikes home where it was aimed; the last of the rain hardest
+      const final = !move.next, radius = move.shape === 'zones' ? move.radius : 2;
+      for (const z of attack.zones) shidenBladeImpact(tone, new THREE.Vector3(z.x, surfaceY(z.x, z.z) + 0.05, z.z), radius, final);
+      weight(final ? 0.45 : 0.26, final ? 0.05 : 0);
+      break;
+    }
+    case 'sky':
+      for (const z of attack.zones) impactRing(new THREE.Vector3(z.x, surfaceY(z.x, z.z), z.z), tint, 2.2);
+      shidenGlint(ahead(0.3 * sc, 2.1 * sc), tone, 1.8);
+      break;
   }
 }
 
-/** Every frame of a Shiden dash: a trail of afterimages behind him. */
+/** Every frame of a Shiden dash: afterimages behind him, and his element shed along the way. */
 export function shidenTrail(en: Enemy, yaw: number) {
-  const tint = tintOf(en);
-  if (tint !== undefined && Math.random() < 0.6) dashGhost(en.g.position, yaw, 0.8, tint);
+  const tone = toneOf(en);
+  if (!tone) return;
+  if (Math.random() < 0.6) dashGhost(en.g.position, yaw, 0.8, tone.mid);
+  if (Math.random() < 0.5) {
+    const at = en.g.position.clone().setY(en.g.position.y + rnd(0.3, 1.6) * en.scale);
+    const kind = tone.spark === 'jinGlyph' ? 'streak' : tone.spark;
+    spray(kind, at, Math.random() < 0.3 ? tone.core : tone.mid, 2, 0.8, kind === 'streak' ? 0.05 : 0.09,
+      { gravity: kind === 'flame' ? -2 : 0.5, life: 0.4, drag: 0.9, jitter: 0.25, noFloor: true, color2: tone.edge });
+  }
 }
 
 /** Every frame (boss-mechanics.ts): the conjuring rhythm, and the reflections' end when he stops fighting. */

@@ -96,6 +96,8 @@ export interface EnemyModel {
     state: 'windup' | 'strike' | 'idle';
     progress?: number;
     style?: EnemyAnimStyle;
+    /** the move being thrown (enemy-moves.ts), for models that dress each technique differently */
+    move?: { shape: string; power: number; angle?: number; fan?: number; parry?: boolean; effect?: string; innerRadius?: number; next?: object };
     phase?: number;
     dazed?: boolean;
     look?: number;
