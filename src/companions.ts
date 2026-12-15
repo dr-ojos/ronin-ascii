@@ -12,6 +12,9 @@ import * as THREE from 'three';
 import { SKELETON_TIERS, nextSkeletonTier, skeletonCount, BASE_SKELETONS } from './skeleton-upgrades';
 import { camera, scene } from './renderer';
 import { createCompanionModel, type CompanionKind, type CompanionModel } from './companion-models';
+import {
+  approach, followPatrol, formationPoint, PATROL_RATE, patrolPoint, separateFromHero, steerFlight, stepAside, type PackSlot
+} from './companion-movement';
 import { enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
 import {
@@ -38,7 +41,7 @@ import { weaponDmg } from './weapon-upgrades';
 import { level } from './progression';
 import { readVault, saveVault } from './vault';
 import { angDiff } from './utils';
-import type { Enemy, EnemyKind } from './types';
+import type { Enemy, EnemyKind, XZ } from './types';
 
 export type CompanionId = CompanionKind | `sombra:${string}`;
 export type CompanionSlot = 1 | 2;
@@ -129,7 +132,6 @@ const KILL_RECHARGE_BONUS = 0.07;
 type CompState = 'rise' | 'follow' | 'chase' | 'windup' | 'strike' | 'dive' | 'climb';
 
 /** packs 0 and 1 are the companions called with R; pack 2 is the boss shadow, called with C */
-type PackSlot = 0 | 1 | 2;
 const SHADOW_SLOT = 2;
 
 interface ActiveCompanion {
@@ -153,6 +155,7 @@ interface ActiveCompanion {
   knock: THREE.Vector3;
   target: Enemy | null;
   orbitAngle: number;
+  flight: XZ;
   altitude: number;
   hitDone: boolean;
   comboStep: number;
@@ -166,7 +169,8 @@ const memberMaxHp = (d: CompanionDef) => Math.max(5, Math.round(scaledMaxHp(d) *
 /** opaque id handed to enemy-ai with each target, given back to hurtCompanion */
 const keyOf = (c: ActiveCompanion) => c.slot * 8 + c.member;
 const allActive = () => [...packs[0], ...packs[1], ...packs[2]];
-const tmp = new THREE.Vector3();
+const previousHero = new THREE.Vector3();
+const heroSpeed = new THREE.Vector3();
 
 const getSlotId = (slot: PackSlot) => (slot === 0 ? state.companion : slot === 1 ? state.companion2 : ownedShadow() ?? null);
 const setSlotId = (slot: 0 | 1, id: CompanionId | null) => {
@@ -183,8 +187,6 @@ const setSlotCharge = (slot: PackSlot, v: number) => {
 /** the R slots in use (the second from level 50) */
 const companionSlots = (): (0 | 1)[] => (maxCompanionSlots() >= 2 ? [0, 1] : [0]);
 const liveSlots = (): PackSlot[] => [...companionSlots(), SHADOW_SLOT];
-/** a shadow walks behind the ronin; the R companions flank left and right */
-const sideAngle = (slot: PackSlot, a: number) => (slot === SHADOW_SLOT ? Math.PI : slot === 0 ? a : -a);
 const boughtCompanions = () => state.ownedCompanions.filter(id => !isShadowId(id));
 
 // ------------------------------------------------------------ Ownership & Shop/Inventory API
@@ -419,7 +421,7 @@ export function recruitShadow(kind = nextShadow()) {
     state.ownedCompanions = state.ownedCompanions.filter(id => id !== prev);
   }
   const p = latest?.kind === kind && latest.dungeon === state.inDungeon && latest.pos.distanceTo(player.pos) < 8
-    ? latest.pos.clone() : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face + Math.PI) * 2.5, 0, Math.cos(player.face + Math.PI) * 2.5));
+    ? latest.pos.clone() : undefined;
   state.ownedCompanions.push(d.id);
   shadowNoticeTime = 0;
   saveVault();
@@ -675,19 +677,18 @@ function spawnSlot(slot: PackSlot, d: CompanionDef) {
   else sfx.chime(true);
 }
 
-// Stable offsets keep new recruits clear of squad members already in the field.
-const skeletonFlank = (slot: PackSlot, member: number) => player.face + (slot === 0 ? 1 : -1) * (1.04 + member * .51);
-const skeletonRadius = (member: number) => 3.1 + (member % 2) * .65;
+function placeMember(p: THREE.Vector3, slot: PackSlot, d: CompanionDef, member: number, phase: number) {
+  const goal = d.flying ? patrolPoint(player.pos, state.yaw, slot, phase)
+    : formationPoint(player.pos, state.yaw, slot, member, d.radius);
+  p.set(goal.x, 0, goal.z);
+  if (!d.flying) collide(p, d.radius);
+}
 
 function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number, origin?: THREE.Vector3) {
-  // a pack fans out around the summoning point
-  const angle = d.id === 'esqueleto' ? skeletonFlank(slot, member)
-    : player.face + sideAngle(slot, 0.95) + (member - (n - 1) / 2) * 0.75;
-  const dist = d.id === 'esqueleto' ? skeletonRadius(member) : 2.4 + (member % 2) * 0.6;
-  const sx = player.pos.x + Math.sin(angle) * dist;
-  const sz = player.pos.z + Math.cos(angle) * dist;
-  const p = origin ?? new THREE.Vector3(sx, 0, sz);
-  if (!d.flying) collide(p, d.radius);
+  const phase = -Math.PI / 2;
+  const p = origin ?? new THREE.Vector3();
+  if (!origin || Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 3.4) placeMember(p, slot, d, member, phase);
+  else collide(p, d.radius);
   const gy = surfaceY(p.x, p.z);
   const altitude = d.flying ? (d.flyHeight ?? 3.4) : 0;
   p.y = gy + altitude;
@@ -721,7 +722,8 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
     lastHurt: -99,
     knock: new THREE.Vector3(),
     target: null,
-    orbitAngle: slot * Math.PI + member * 2.1,
+    orbitAngle: phase,
+    flight: { x: 0, z: 0 },
     altitude,
     hitDone: false,
     comboStep: member,
@@ -948,88 +950,75 @@ function updateFlyingCompanion(c: ActiveCompanion, dt: number) {
   const d = c.def;
   const cruiseH = d.flyHeight ?? 3.4;
   c.attackCd = Math.max(0, c.attackCd - dt);
-  c.orbitAngle += dt * 1.35;
-
+  const startX = c.pos.x, startZ = c.pos.z;
+  const climb = (duration: number) => {
+    c.state = 'climb';
+    c.t = c.phaseDur = duration;
+    c.attackCd = d.attackCd * (c.hitDone ? 1 : .6);
+  };
   if (!isAliveEnemy(c.target) || Math.hypot(c.target.g.position.x - player.pos.x, c.target.g.position.z - player.pos.z) > FLY_SEEK_RANGE + 6) {
+    if (c.state === 'dive') climb(.45);
     c.target = pickEnemy(c);
   }
 
-  let moving = 1;
-  let animState: 'idle' | 'windup' | 'strike' | 'dive' = 'idle';
-
-  if (c.state === 'dive' && isAliveEnemy(c.target)) {
-    animState = 'dive';
-    const ex = c.target.g.position.x, ez = c.target.g.position.z;
-    const ey = c.target.g.position.y + 1.05 * c.target.scale;
-    const dx = ex - c.pos.x, dy = ey - c.pos.y, dz = ez - c.pos.z;
-    const dist3 = Math.hypot(dx, dy, dz);
-    const diveSpeed = d.speed * 1.55;
-    if (dist3 > 0.1) {
-      const step = Math.min(dist3, diveSpeed * dt);
-      c.pos.x += (dx / dist3) * step;
-      c.pos.y += (dy / dist3) * step;
-      c.pos.z += (dz / dist3) * step;
-      c.face += angDiff(Math.atan2(dx, dz), c.face) * Math.min(1, dt * 14);
-    }
-    if (!c.hitDone && dist3 < 1.85) {
-      c.hitDone = true;
-      dealCompanionAttack(c);
-      c.state = 'climb';
-      c.t = 0.55;
-      c.attackCd = d.attackCd;
-    } else if ((c.t -= dt) <= 0) {
-      c.state = 'climb';
-      c.t = 0.45;
-      c.attackCd = d.attackCd * 0.6;
-    }
-  } else if (c.state === 'climb') {
-    animState = 'windup';
-    c.t -= dt;
-    const gy = surfaceY(c.pos.x, c.pos.z);
-    const fx = Math.sin(c.face), fz = Math.cos(c.face);
-    c.pos.x += fx * d.speed * 0.72 * dt;
-    c.pos.z += fz * d.speed * 0.72 * dt;
-    c.pos.y = THREE.MathUtils.lerp(c.pos.y, gy + cruiseH, Math.min(1, dt * 5.2));
-    if (c.t <= 0) c.state = c.target ? 'chase' : 'follow';
-  } else if (isAliveEnemy(c.target)) {
-    c.state = 'chase';
-    const ex = c.target.g.position.x, ez = c.target.g.position.z;
-    const dx = ex - c.pos.x, dz = ez - c.pos.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 7.2 && c.attackCd <= 0) {
-      c.state = 'dive';
-      c.hitDone = false;
-      c.t = 1.2;
-      c.face = Math.atan2(dx, dz);
-    } else {
-      const tx = ex + Math.cos(c.orbitAngle) * 4.2;
-      const tz = ez + Math.sin(c.orbitAngle) * 4.2;
-      const mdx = tx - c.pos.x, mdz = tz - c.pos.z;
-      const md = Math.hypot(mdx, mdz);
-      if (md > 0.2) {
-        c.pos.x += (mdx / md) * Math.min(md, d.speed * dt);
-        c.pos.z += (mdz / md) * Math.min(md, d.speed * dt);
-        c.face += angDiff(Math.atan2(mdx, mdz), c.face) * Math.min(1, dt * 8);
-      }
-      const gy = surfaceY(c.pos.x, c.pos.z);
-      c.pos.y = THREE.MathUtils.lerp(c.pos.y, gy + cruiseH + Math.sin(state.time * 2.4) * 0.25, Math.min(1, dt * 4));
-    }
-  } else {
-    c.state = 'follow';
-    const tx = player.pos.x + Math.cos(c.orbitAngle * 0.85) * 3.2;
-    const tz = player.pos.z + Math.sin(c.orbitAngle * 0.85) * 3.2;
-    const mdx = tx - c.pos.x, mdz = tz - c.pos.z;
-    const md = Math.hypot(mdx, mdz);
-    const spd = md > 8 ? d.speed * 1.15 : d.speed * 0.65;
-    if (md > 0.2) {
-      c.pos.x += (mdx / md) * Math.min(md, spd * dt);
-      c.pos.z += (mdz / md) * Math.min(md, spd * dt);
-      c.face += angDiff(Math.atan2(mdx, mdz), c.face) * Math.min(1, dt * 7);
-    }
-    const gy = surfaceY(c.pos.x, c.pos.z);
-    c.pos.y = THREE.MathUtils.lerp(c.pos.y, gy + cruiseH + Math.sin(state.time * 2.1) * 0.28, Math.min(1, dt * 4));
+  let animState: 'idle' | 'windup' | 'dive' = 'idle';
+  const target = c.target?.g.position;
+  const dist = target ? Math.hypot(target.x - c.pos.x, target.z - c.pos.z) : Infinity;
+  if (c.state !== 'climb' && c.state !== 'dive' && dist < 7.2 && c.attackCd <= 0) {
+    c.state = 'dive';
+    c.hitDone = false;
+    c.t = c.phaseDur = 1.2;
   }
 
+  if (c.state === 'dive' && target && c.target) {
+    animState = 'dive';
+    const dx = target.x - c.pos.x, dz = target.z - c.pos.z;
+    const dy = target.y + 1.05 * c.target.scale - c.pos.y;
+    const dist3 = Math.hypot(dx, dy, dz);
+    const step = Math.min(dist3, d.speed * 1.55 * dt);
+    if (dist3 > 1e-5) {
+      c.pos.x += dx / dist3 * step;
+      c.pos.y += dy / dist3 * step;
+      c.pos.z += dz / dist3 * step;
+    }
+    if (dist > .01) c.face += angDiff(Math.atan2(dx, dz), c.face) * (1 - Math.exp(-22 * dt));
+    if (dist3 - step < 1.85) {
+      if (dist > .01) c.face = Math.atan2(dx, dz);
+      c.hitDone = true;
+      dealCompanionAttack(c);
+      climb(.55);
+    } else if ((c.t -= dt) <= 0) climb(.45);
+  } else if (c.state === 'climb') {
+    animState = 'windup';
+    // Pull out along the strike and bank into the following orbit.
+    c.face -= (1 - c.t / c.phaseDur) * 2.8 * dt;
+    c.flight.x = Math.sin(c.face) * d.speed * .72;
+    c.flight.z = Math.cos(c.face) * d.speed * .72;
+    c.pos.x += c.flight.x * dt;
+    c.pos.z += c.flight.z * dt;
+    c.pos.y = THREE.MathUtils.damp(c.pos.y, surfaceY(c.pos.x, c.pos.z) + cruiseH, 5.2, dt);
+    if ((c.t -= dt) <= 0) c.state = target ? 'chase' : 'follow';
+  } else {
+    if (target) {
+      c.state = 'chase';
+      // Orbit from the current bearing, including when the enemy moves.
+      const nx = dist > .01 ? (c.pos.x - target.x) / dist : Math.sin(c.face);
+      const nz = dist > .01 ? (c.pos.z - target.z) / dist : Math.cos(c.face);
+      const radial = (4.2 - dist) * 3;
+      steerFlight(c.pos, c.flight, nx * radial - nz * 5.7, nz * radial + nx * 5.7, d.speed, dt);
+    } else {
+      c.state = 'follow';
+      const goal = patrolPoint(player.pos, state.yaw, c.slot, c.orbitAngle);
+      c.orbitAngle += dt * PATROL_RATE;
+      followPatrol(c.pos, c.flight, goal, heroSpeed, Math.max(d.speed * 1.15, 10.2 * runMult() + 5), dt);
+    }
+    const heading = Math.atan2(c.flight.x, c.flight.z);
+    c.face += angDiff(heading, c.face) * (1 - Math.exp(-11 * dt));
+    const height = surfaceY(c.pos.x, c.pos.z) + cruiseH + Math.sin(state.time * 2.1) * .32;
+    c.pos.y = THREE.MathUtils.damp(c.pos.y, height, 4, dt);
+  }
+
+  const speed = dt > 0 ? Math.hypot(c.pos.x - startX, c.pos.z - startZ) / dt : 0;
   const gy = surfaceY(c.pos.x, c.pos.z);
   c.altitude = Math.max(0, c.pos.y - gy);
   c.model.ring.position.y = (gy - c.pos.y + 0.06) / d.scale;
@@ -1037,7 +1026,7 @@ function updateFlyingCompanion(c: ActiveCompanion, dt: number) {
   const attackProg = c.phaseDur > 1e-4 ? THREE.MathUtils.clamp(1 - c.t / c.phaseDur, 0, 1) : 1;
   c.model.root.position.copy(c.pos);
   c.model.root.rotation.y = c.face;
-  c.model.update(dt, { moving, speed: d.speed, state: animState, turnRate, attackStyle: c.comboStep, attackProg });
+  c.model.update(dt, { moving: 1, speed, state: animState, turnRate, attackStyle: c.comboStep, attackProg });
 }
 
 function updateGroundCompanion(c: ActiveCompanion, dt: number) {
@@ -1048,8 +1037,9 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     c.target = pickEnemy(c);
   }
 
-  let moving = 0;
-  let actualSpeed = d.speed;
+  const startX = c.pos.x, startZ = c.pos.z;
+  // Leave room for the silhouette, but still reach an enemy standing on the player.
+  const clearance = c.target && !d.ranged ? Math.min(d.reach - .2, 1.15 + 1.55 * d.radius) : 2.35 + 1.5 * d.radius;
   let sprinting = 0;
   const playerRunning = (keys.ShiftLeft || keys.ShiftRight) && player.moving > 0.25;
   const sprintSpeed = Math.max(d.speed * 1.55, 10.2 * runMult());
@@ -1094,59 +1084,28 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
       c.phaseDur = d.id === 'golem' ? (style === 3 ? d.windup * 1.25 : style === 2 ? d.windup * 0.95 : d.windup * 0.78) : d.windup;
       c.t = c.phaseDur;
     } else if (dist > reach * 0.85) {
-      moving = 1;
       const chaseSprint = dist > 7.5 || playerRunning;
       const baseSpd = chaseSprint ? Math.max(d.speed * 1.35, sprintSpeed * 0.92) : d.speed;
-      actualSpeed = baseSpd * (1 - 0.35 * wadeDepth(c.pos.x, c.pos.z));
+      const actualSpeed = baseSpd * (1 - 0.35 * wadeDepth(c.pos.x, c.pos.z));
       sprinting = chaseSprint ? 1 : 0;
       const step = Math.min(dist - reach * 0.7, actualSpeed * dt);
-      if (step > 0) {
-        c.pos.x += (dx / dist) * step;
-        c.pos.z += (dz / dist) * step;
-      }
+      approach(c.pos, c.target.g.position, player.pos, state.yaw, clearance, step);
+    } else {
+      stepAside(c.pos, player.pos, state.yaw, c.slot, d.radius, Math.min(4 * dt, reach * .85 - dist));
     }
   } else {
     c.state = 'follow';
-    // Flank left or right depending on slot; pack members fan out behind the lead
-    const n = packSize(d);
-    const flank = d.id === 'esqueleto'
-      ? skeletonFlank(c.slot, c.member)
-      : player.face + sideAngle(c.slot, 1.15 * (1 + (c.member > 0 ? 0.35 * Math.ceil(c.member / 2) : 0)))
-      + (n > 1 ? (c.member % 2 ? 1 : -1) * Math.min(1, c.member) * 0.55 : 0);
-    const fdist = d.id === 'esqueleto' ? skeletonRadius(c.member) : 2.6 + c.member * 0.9;
-    const tx = player.pos.x + Math.sin(flank) * fdist;
-    const tz = player.pos.z + Math.cos(flank) * fdist;
-    const dx = tx - c.pos.x, dz = tz - c.pos.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 1.2) {
-      moving = 1;
-      const wantSprint = playerRunning || dist > 6.5;
-      const baseSpd = wantSprint ? sprintSpeed : (dist > 4 ? d.speed * 1.05 : Math.min(d.speed, 5.6 * runMult()));
-      actualSpeed = baseSpd * (1 - 0.35 * wadeDepth(c.pos.x, c.pos.z));
-      sprinting = wantSprint ? 1 : 0;
-      const step = Math.min(dist - 0.8, actualSpeed * dt);
-      if (step > 0) {
-        c.pos.x += (dx / dist) * step;
-        c.pos.z += (dz / dist) * step;
-      }
-      c.face += angDiff(Math.atan2(dx, dz), c.face) * Math.min(1, dt * (wantSprint ? 12 : 9));
-    } else {
-      c.face += angDiff(player.face, c.face) * Math.min(1, dt * 4);
-    }
+    const goal = formationPoint(player.pos, state.yaw, c.slot, c.member, d.radius);
+    const dist = Math.hypot(goal.x - c.pos.x, goal.z - c.pos.z);
+    const wantSprint = playerRunning || dist > 4;
+    const speed = (wantSprint ? sprintSpeed : Math.max(d.speed, 6.2 * runMult())) * (1 - .35 * wadeDepth(c.pos.x, c.pos.z));
+    const step = Math.min(dist * (1 - Math.exp(-6 * dt)), speed * dt);
+    approach(c.pos, goal, player.pos, state.yaw, clearance, step);
+    sprinting = wantSprint ? 1 : 0;
   }
 
   c.pos.addScaledVector(c.knock, dt);
   c.knock.multiplyScalar(Math.exp(-8 * dt));
-  collide(c.pos, d.radius);
-
-  // Soft separation from player
-  tmp.set(c.pos.x - player.pos.x, 0, c.pos.z - player.pos.z);
-  const pd = tmp.length();
-  const minSep = d.radius + 0.55;
-  if (pd < minSep && pd > 1e-4) {
-    c.pos.x += (tmp.x / pd) * (minSep - pd) * 0.5;
-    c.pos.z += (tmp.z / pd) * (minSep - pd) * 0.5;
-  }
 
   // Soft separation from every other ground companion (pack mates included)
   for (const other of allActive()) {
@@ -1158,6 +1117,16 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
       c.pos.x += (ox / od) * (minOther - od) * 0.5;
       c.pos.z += (oz / od) * (minOther - od) * 0.5;
     }
+  }
+
+  separateFromHero(c.pos, player.pos, state.yaw, c.slot, clearance, 18 * dt);
+  collide(c.pos, d.radius);
+  const dx = c.pos.x - startX, dz = c.pos.z - startZ;
+  const actualSpeed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
+  const moving = THREE.MathUtils.smoothstep(actualSpeed, .12, 1.5);
+  if (c.state === 'follow') {
+    const heading = moving > .12 ? Math.atan2(dx, dz) : player.face;
+    c.face += angDiff(heading, c.face) * (1 - Math.exp(-(moving > .12 ? 11 : 4) * dt));
   }
 
   const wd = wadeDepth(c.pos.x, c.pos.z);
@@ -1183,6 +1152,10 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
 
 export function updateCompanions(dt: number) {
   updateReviveNotice(dt);
+  // Match actual travel, including strafing and collisions. A warp isn't a sprint.
+  heroSpeed.subVectors(player.pos, previousHero).multiplyScalar(dt > 0 ? 1 / dt : 0);
+  if (Math.hypot(heroSpeed.x, heroSpeed.z) > 30) heroSpeed.set(0, 0, 0);
+  previousHero.copy(player.pos);
   const slots = maxCompanionSlots();
   // Auto-fill Slot 2 when the player reaches Level 50 mid-run and already owns 2+ companions
   const bought = boughtCompanions();
@@ -1234,9 +1207,8 @@ function updateMember(c: ActiveCompanion, slot: PackSlot, dt: number) {
 
     const distPlayer = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z);
     if (distPlayer > TELEPORT_DIST) {
-      const a = player.face + sideAngle(slot, 0.95) + c.member * 0.6;
-      c.pos.set(player.pos.x + Math.sin(a) * 2.4, 0, player.pos.z + Math.cos(a) * 2.4);
-      if (!c.def.flying) collide(c.pos, c.def.radius);
+      placeMember(c.pos, slot, c.def, c.member, c.orbitAngle);
+      c.flight.x = c.flight.z = 0;
       c.pos.y = surfaceY(c.pos.x, c.pos.z) + (c.def.flying ? (c.def.flyHeight ?? 3.4) : 0);
       c.target = null;
       c.state = 'follow';

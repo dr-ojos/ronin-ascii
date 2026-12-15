@@ -573,13 +573,15 @@ function buildEagle(): CompanionModel {
       // Launch from the seal with folded wrists, then open into a lifting downstroke.
       const fold = 1 - THREE.MathUtils.smoothstep(elapsed / SHADOW_RISE, .2, .8);
       const climbing = o.state === 'windup' || elapsed < SHADOW_RISE;
-      const rate = climbing ? 11.8 : diving ? 9.5 : 6.4;
+      const effort = THREE.MathUtils.smoothstep(o.speed, 3, 12);
+      const rate = climbing ? 11.8 : diving ? 9.5 : 7.2 + effort * 2.4;
       flapT += dt * rate;
-      glideT += dt * 1.15;
+      glideT += dt * 1.65;
 
       // Natural raptor flight rhythm: powerful deep strokes with brief soaring glide modulation
       const glideWave = 0.5 + 0.5 * Math.sin(glideT);
-      const flapAmp = climbing ? 1.12 : diving ? 0.18 : 0.055 + 0.945 * THREE.MathUtils.smoothstep(glideWave, 0.14, 0.62);
+      const lift = THREE.MathUtils.smoothstep(glideWave, .04, .52);
+      const flapAmp = climbing ? 1.12 : diving ? .18 : THREE.MathUtils.lerp(.32 + effort * .38, 1, lift);
       const stroke = (Math.sin(flapT) + 0.16 * Math.sin(2 * flapT - 0.35)) * flapAmp;
       const down = Math.max(0, -Math.cos(flapT - 0.22));
       const up = Math.max(0, Math.cos(flapT - 0.12));
