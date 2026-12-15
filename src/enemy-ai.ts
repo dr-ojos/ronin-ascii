@@ -23,7 +23,7 @@ import { lifesteal } from './upgrades';
 import { foeRecovery, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
-import { affixLabel } from './boss-mechanics';
+import { affixLabel, phaseBreak } from './boss-mechanics';
 import { onTownCampCleared, startTownMission } from './liberation';
 import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
@@ -269,7 +269,7 @@ function slam(en: Enemy, r: number) {
 }
 
 const CHARGE_T = 0.36;
-const moveDamage = (en: Enemy, attack: EnemyAttack) => Math.round(en.dmg * attack.move.power * (en.phase === 3 ? 1.34 : en.enraged ? 1.2 : 1));
+const moveDamage = (en: Enemy, attack: EnemyAttack) => Math.round(en.dmg * attack.move.power * (en.phase === 3 ? 1.18 : en.enraged ? 1.1 : 1));
 
 interface FirePatch {
   owner: Enemy;
@@ -333,7 +333,7 @@ function finishMove(en: Enemy, attack: EnemyAttack) {
     }
   }
   en.state = 'recover';
-  en.t = attack.move.recovery * (en.phase === 3 ? 0.78 : en.enraged ? 0.88 : 1) * (en.tempo ?? 1) * foeRecovery();
+  en.t = attack.move.recovery * (en.phase === 3 ? 0.86 : en.enraged ? 0.92 : 1) * (en.tempo ?? 1) * foeRecovery();
 }
 
 function executeMove(en: Enemy, attack: EnemyAttack) {
@@ -519,6 +519,7 @@ export function updateEnemies(dt: number) {
           sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
           if (camp.worldEvent) onWorldEventBossPhase(en, 2);
           else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE II !`, 2); }
+          phaseBreak(en);
         } else if (curPhase < 3 && en.hp <= en.maxHp * 0.33) {
           en.phase = 3; en.enraged = true;
           burst(g.position.clone().add(new THREE.Vector3(0, 1.35 * en.scale, 0)), def.boss.aura, 130, 9, 0.2);
@@ -526,6 +527,7 @@ export function updateEnemies(dt: number) {
           sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
           if (camp.worldEvent) onWorldEventBossPhase(en, 3);
           else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); }
+          phaseBreak(en);
         }
       } else if (!en.enraged && en.hp <= en.maxHp * 0.5) {
         en.phase = 2; en.enraged = true;
@@ -533,6 +535,7 @@ export function updateEnemies(dt: number) {
         if (en.aura) en.aura.intensity = def.look?.colossal ? 7.2 : 4;
         sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
         onEnrage(en);
+        phaseBreak(en);
         showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !\nllama a sus refuerzos`, 2);
       }
     } else if (def.elite?.enraged && !en.enraged && en.state !== 'idle' && en.state !== 'return' && !leaving && en.hp <= en.maxHp * 0.5) {
@@ -550,7 +553,7 @@ export function updateEnemies(dt: number) {
       en.swings = 0;
       if (en.attack) en.attack.skipTurn = true;
     }
-    const speed = en.speed * (en.phase === 3 ? 1.22 : en.enraged ? 1.13 : 1) * (1 - 0.4 * wadeDepth(g.position.x, g.position.z));
+    const speed = en.speed * (en.phase === 3 ? 1.16 : en.enraged ? 1.1 : 1) * (1 - 0.4 * wadeDepth(g.position.x, g.position.z));
     en.t -= dt; en.cd -= dt;
     en.strikeT = Math.max(0, en.strikeT - dt);
     const slamming = en.kind === 'bruto' || (en.kind === 'raijin' && en.swings % 3 === 2);

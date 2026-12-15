@@ -437,6 +437,11 @@ export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | n
   return item.name;
 }
 
+/** healing rice balls tossed out around (x, z): what a boss drops when it changes phase */
+export function dropHealing(x: number, z: number, value: number, n: number) {
+  for (let i = 0; i < n; i++) addPickup('onigiri', value, x + rnd(-1.4, 1.4), z + rnd(-1.4, 1.4));
+}
+
 /** what a slain oni leaves behind */
 export function dropLoot(x: number, z: number, tier: number, big: boolean) {
   const mon = Math.round((big ? 70 : rnd(10, 30)) * (1 + tier) / 5) * 5;

@@ -326,9 +326,11 @@ const oniGeo = {
 const hornMat = M(0xdccca2), bladeMat = M(0xdbe4ed, { metalness: 0.7 }), bootMat = M(0x2e2426);
 export const enemies: Enemy[] = [];
 
-/** every enemy is tougher, hits harder and strikes sooner than its table numbers; bosses and temple guards even more */
+/** every enemy is tougher, hits harder and strikes sooner than its table numbers; temple guards even more.
+ *  Bosses are long fights, not deadly ones: lots of life, readable wind-ups and blows that hurt without
+ *  killing in two hits (the stagger bar and the phase breaks in boss-mechanics.ts give the openings). */
 const HP_MULT = 1.5, DMG_MULT = 1.3, WINDUP_MULT = 0.88, SPEED_MULT = 1.08;
-const BOSS_HP = 1.95, BOSS_DMG = 1.6, BOSS_WINDUP = 0.84, BOSS_SPEED = 1.13;
+const BOSS_HP = 2.25, BOSS_DMG = 1.28, BOSS_WINDUP = 0.98, BOSS_SPEED = 1.05;
 const GUARDIAN_HP = 1.32, GUARDIAN_DMG = 1.24, GUARDIAN_WINDUP = 0.88, GUARDIAN_SPEED = 1.08;
 const TEMPLE_HP = 1.65, TEMPLE_DMG = 1.45, TEMPLE_WINDUP = 0.82, TEMPLE_SPEED = 1.15;
 /** Regional danger and your level (progression.ts) scale independently; what you own never hardens them. */

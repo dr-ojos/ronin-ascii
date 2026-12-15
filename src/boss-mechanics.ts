@@ -13,16 +13,17 @@ import { pullOntoDungeonFloor } from './dungeon';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { foeRecovery, level } from './progression';
+import { dropHealing } from './loot';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { shidenStruck, updateShidenBoss } from './shiden-boss';
 import type { Affix, Enemy, EnemyKind } from './types';
 
-const DAZE = { boss: 2.6, elite: 2.0 };   // seconds stunned when the bar fills
+const DAZE = { boss: 3.4, elite: 2.0 };   // seconds stunned when the bar fills
 const VULNERABLE = 1.5;                    // damage taken while stunned
-const NEED = { boss: 0.38, elite: 0.46 };  // share of its life worth of stagger to fill the bar
-const NEED_GROWTH = 1.35;                  // each stun makes the next one harder
-const DECAY_AFTER = 4.0;                   // seconds without stagger before the bar empties...
+const NEED = { boss: 0.24, elite: 0.46 };  // share of its life worth of stagger to fill the bar
+const NEED_GROWTH = 1.18;                  // each stun makes the next one a little harder
+const DECAY_AFTER = 5.5;                   // seconds without stagger before the bar empties...
 const DECAY = 0.06;                        // ...by this share of the bar per second
 
 export const AFFIXES: Record<Affix, { name: string; desc: string }> = {
@@ -53,13 +54,13 @@ export function affixesOf(en: Enemy): Affix[] {
   const n = rank === 'elite'
     ? (lv >= 40 || en.camp.dungeonRoom ? 3 : 2)
     : colossal
-      ? Math.min(4, 3 + (lv >= 80 ? 1 : 0))
-      : Math.min(3, Math.max(2, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 35 ? 1 : 0)));
+      ? 2 + (lv >= 60 ? 1 : 0)   // the titans already bring phases and waves: fewer extra tricks
+      : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   const pool = ALL.slice(), out: Affix[] = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
-  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 1.2 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : 1); en.dazedT = 0;
-  en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(2.8, 4.4) : rnd(3.6, 5.6)) * foeRecovery();
+  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : 1); en.dazedT = 0;
+  en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecovery();
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
   return out;
 }
@@ -82,7 +83,7 @@ export function addStagger(en: Enemy, amount: number) {
   if (en.stagger < en.staggerNeed!) return;
   en.stagger = 0; en.staggerNeed! *= NEED_GROWTH;
   // Shiden shakes a stun off sooner than any other
-  en.dazedT = isShiden(en) ? 1.7 : KINDS[en.kind].boss?.phase3 ? 2.2 : en.camp.templeGuard ? 2.4 : DAZE[rank];
+  en.dazedT = isShiden(en) ? 1.7 : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
   staggerEnemy(en, en.dazedT);
   en.knock.set(0, 0, 0);
   const p = en.g.position, at = new THREE.Vector3(p.x, p.y + 2 * en.scale, p.z);
@@ -90,6 +91,21 @@ export function addStagger(en: Enemy, amount: number) {
   state.hitStop = Math.max(state.hitStop, 0.14); state.shake = Math.max(state.shake, 0.5);
   sfx.taiko(1.2);
   showMsg(`¡ ${KINDS[en.kind].name.toUpperCase()} ATURDIDO !\nvulnerable · +50 % daño`, 1.6);
+}
+
+/** A boss changing phase (enraged at half life, or a titan's Phase II / III): it staggers under its own
+ *  fury for a moment and sheds a couple of rice balls, a breath and a chance to strike back before the
+ *  harder cycle begins, as the best action RPGs pace their boss fights. */
+export function phaseBreak(en: Enemy) {
+  if (isShiden(en)) return;   // Shiden opens each phase with his signature attack instead (shiden-boss.ts)
+  const colossal = !!KINDS[en.kind].boss?.phase3;
+  en.dazedT = Math.max(en.dazedT ?? 0, colossal ? 2.6 : 2.0);
+  staggerEnemy(en, en.dazedT);
+  en.knock.set(0, 0, 0);
+  const p = en.g.position, k = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) || 1;
+  // the food lands between you and the beast: you have to step in to take it
+  const x = p.x + (player.pos.x - p.x) / k * 3, z = p.z + (player.pos.z - p.z) / k * 3;
+  dropHealing(x, z, Math.round(player.maxHp * (colossal ? 0.16 : 0.12)), colossal ? 2 : 1);
 }
 
 /** a katana cut landed on this foe (after its damage): stagger, and the thorns of a spiny one */
@@ -148,19 +164,21 @@ export function updateBossMechanics(dt: number) {
     if (state.time - (lastStagger.get(en) ?? -99) > DECAY_AFTER) en.stagger = Math.max(0, (en.stagger ?? 0) - en.staggerNeed! * DECAY * dt);
     const fighting = en.state !== 'idle' && en.state !== 'return' && !state.dead;
     const apex = !!KINDS[en.kind].boss?.phase3 || !!en.camp.templeGuard;
-    if (affixes.includes('regenerador') && fighting) en.hp = Math.min(en.maxHp, en.hp + en.maxHp * (apex ? 0.011 : 0.008) * dt);
+    // it only knits its wounds while you leave it alone: keep cutting and it cannot outheal you
+    if (affixes.includes('regenerador') && fighting && state.time - (lastStagger.get(en) ?? -99) > 3)
+      en.hp = Math.min(en.maxHp, en.hp + en.maxHp * (apex ? 0.005 : 0.007) * dt);
     if (!fighting || state.time < (en.affixT ?? 0)) continue;
     // one affix acts at a time, every few seconds
     const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
     const active = affixes.filter(a => a === 'gelido' || a === 'invocador' || (a === 'errante' && d > 4));
-    en.affixT = state.time + (apex ? rnd(3.4, 5.4) : rnd(4.5, 7.0)) * foeRecovery();
+    en.affixT = state.time + (apex ? rnd(4.2, 6.4) : rnd(4.8, 7.4)) * foeRecovery();
     if (!active.length) continue;
     const a = active[Math.floor(Math.random() * active.length)];
     if (a === 'gelido') {
       const at = new THREE.Vector3(player.pos.x, surfaceY(player.pos.x, player.pos.z) + 0.05, player.pos.z);
       impactRing(at, 0x7fd8ff, 2.5); burst(at.clone().setY(at.y + 0.3), 0x7fd8ff, 24, 2, 0.1);
       frost.push({ at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
-    } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 6 : 4)) {
+    } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 3 : 4)) {
       summoned.set(en, (summoned.get(en) ?? 0) + 1);
       summon(en, [MINIONS[Math.floor(Math.random() * MINIONS.length)]], 1);
       sfx.roar({ big: false, pan: panOf(p.x, p.z) });

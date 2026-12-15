@@ -253,14 +253,15 @@ function prizeHint(kind: EnemyKind) {
   return `✦ ${w.name} · ${chance === 1 ? 'garantizada' : Math.round(chance * 100) + ' % · victorias ' + wins + '/' + GUARANTEED_WIN}`;
 }
 
-/** On top of the world's usual level scaling, a calamity titan grows markedly with the warrior who
- *  hunts it: more life (and poise), harder blows and quicker strikes every level. */
+/** On top of the world's usual level scaling, a calamity titan grows with the warrior who hunts it.
+ *  Like a world boss of the great action RPGs it is a long, spectacular fight rather than a deadly one:
+ *  its life (and poise) grows a lot, its blows only a little, and its wind-ups stay readable. */
 export function calamityPowerAt(lv: number) {
   const n = Math.max(0, lv - 1);
   return {
-    hp: 1 + 0.025 * n + 0.00015 * n * n,  // ×2.6 at level 50, ×5.0 at level 100
-    dmg: 1 + 0.01 * n,                    // ×1.5 at level 50, ×2.0 at level 100
-    windup: Math.max(0.85, 1 - 0.0015 * n),
+    hp: 1 + 0.03 * n + 0.0002 * n * n,   // ×3.0 at level 50, ×5.9 at level 100
+    dmg: 1 + 0.004 * n,                   // ×1.2 at level 50, ×1.4 at level 100
+    windup: 1,
   };
 }
 
@@ -371,7 +372,8 @@ export function onWorldEventBossPhase(boss: Enemy, phase: 2 | 3) {
   if (!active || boss.camp !== active.camp) return;
   const { def } = active;
   const p = boss.g.position;
-  const wave = phase === 3 ? def.phase3Wave : def.phase2Wave;
+  // a smaller wave than the list names: the titan is the show, its servants only spice it up
+  const wave = (phase === 3 ? def.phase3Wave : def.phase2Wave).slice(0, phase === 3 ? 4 : 3);
   summon(boss, wave, wave.length);
   impactRing(new THREE.Vector3(p.x, p.y + 0.14, p.z), def.color, phase === 3 ? 12 : 9.5);
   burst(new THREE.Vector3(p.x, p.y + 2.6, p.z), def.color, phase === 3 ? 160 : 110, phase === 3 ? 11 : 8.5, 0.2);
