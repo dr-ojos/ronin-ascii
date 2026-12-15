@@ -15,7 +15,7 @@ import { enemies, KINDS } from './enemies';
 import { sfx } from './sfx';
 import { TECHNIQUES } from './techniques';
 import { MAX_RANGED_CHARGES, ORB_INFO } from './elemental-orb';
-import { companionStatuses } from './companions';
+import { companionStatuses, shadowStatus } from './companions';
 import { cls } from './classes';
 import { freePoints, level, MAX_LEVEL, threatLabel, xpFrac } from './progression';
 import { KI_BURST } from './ki';
@@ -46,6 +46,7 @@ type THudRefs = {
   slot2: HTMLElement; slot2Name: HTMLElement; slot2Bar: HTMLProgressElement; slot2Val: HTMLElement;
   compSlot: HTMLElement; compName: HTMLElement; compBar: HTMLProgressElement; compVal: HTMLElement;
   compSlot2: HTMLElement; compName2: HTMLElement; compBar2: HTMLProgressElement; compVal2: HTMLElement;
+  shadowSlot: HTMLElement; shadowName: HTMLElement; shadowBar: HTMLProgressElement; shadowVal: HTMLElement;
   orbSlot: HTMLElement; orbSub: HTMLElement; orbName: HTMLElement; orbDots: HTMLElement[]; orbBar: HTMLProgressElement; orbVal: HTMLElement;
   dash: HTMLElement; dashTxt: HTMLElement; snare: HTMLElement; mute: HTMLElement;
   meta: HTMLElement; ups: HTMLElement;
@@ -90,6 +91,7 @@ function mountTHud(): THudRefs {
       `<div class="th-slot" data-r="slot2"><kbd>P</kbd><span class="th-sname" data-r="slot2Name"></span><progress class="th-bar th-tbar" data-r="slot2Bar" max="100" value="0" aria-label="Técnica P"></progress><span class="th-sval" data-r="slot2Val"></span></div>` +
       `<div class="th-slot" data-r="compSlot"><kbd>R</kbd><span class="th-sname" data-r="compName"></span><progress class="th-bar th-tbar" data-r="compBar" max="100" value="100" aria-label="Compañero 1"></progress><span class="th-sval" data-r="compVal"></span></div>` +
       `<div class="th-slot" data-r="compSlot2" hidden><kbd>R2</kbd><span class="th-sname" data-r="compName2"></span><progress class="th-bar th-tbar" data-r="compBar2" max="100" value="100" aria-label="Compañero 2"></progress><span class="th-sval" data-r="compVal2"></span></div>` +
+      `<div class="th-slot th-shadow" data-r="shadowSlot" hidden><kbd>C</kbd><span class="th-sname" data-r="shadowName"></span><progress class="th-bar th-tbar" data-r="shadowBar" max="100" value="100" aria-label="Sombra de jefe"></progress><span class="th-sval" data-r="shadowVal"></span></div>` +
       `<div class="th-slot" data-r="potSlot"><kbd>X</kbd><span class="th-sname th-pot-name">Poción</span><div class="th-orbs">${Array.from({ length: MAX_POTIONS }, () => '<i class="th-orb-dot th-pot-dot"></i>').join('')}</div><span class="th-sval" data-r="potVal"></span></div>` +
       `<div class="th-slot" data-r="orbSlot"><kbd>Ñ</kbd><span class="th-sname" data-r="orbName"></span><div class="th-orbs">${Array.from({ length: MAX_RANGED_CHARGES }, () => '<i class="th-orb-dot"></i>').join('')}</div><span class="th-sval" data-r="orbVal"></span></div>` +
       `<div class="th-orb-sub" data-r="orbSub"><span>⇧Ñ cambiar elemento</span><progress class="th-bar th-tbar" data-r="orbBar" max="100" value="100" aria-label="Carga de orbe"></progress></div>` +
@@ -130,6 +132,7 @@ function mountTHud(): THudRefs {
     slot2: q('slot2'), slot2Name: q('slot2Name'), slot2Bar: q('slot2Bar'), slot2Val: q('slot2Val'),
     compSlot: q('compSlot'), compName: q('compName'), compBar: q('compBar'), compVal: q('compVal'),
     compSlot2: q('compSlot2'), compName2: q('compName2'), compBar2: q('compBar2'), compVal2: q('compVal2'),
+    shadowSlot: q('shadowSlot'), shadowName: q('shadowName'), shadowBar: q('shadowBar'), shadowVal: q('shadowVal'),
     orbSlot: q('orbSlot'), orbSub: q('orbSub'), orbName: q('orbName'), orbDots: [...hud.querySelectorAll<HTMLElement>('.th-orb-dot:not(.th-pot-dot)')],
     orbBar: q('orbBar'), orbVal: q('orbVal'),
     dash: q('dash'), dashTxt: q('dashTxt'), snare: q('snare'), mute: q('mute'),
@@ -227,13 +230,13 @@ function updateTHud() {
   const comps = companionStatuses();
   const syncComp = (
     slotEl: HTMLElement, nameEl: HTMLElement, barEl: HTMLProgressElement, valEl: HTMLElement,
-    comp: (typeof comps)[number] | undefined
+    comp: ReturnType<typeof shadowStatus>
   ) => {
     slotEl.hidden = !comp;
     if (!comp) return;
     const compHex = '#' + comp.def.color.toString(16).padStart(6, '0');
     const count = comp.id === 'esqueleto' ? ` ×${comp.alive ? comp.members : comp.def.packSize}` : '';
-    nameEl.textContent = `${comp.def.kanji} ${comp.def.short}${count}`;
+    nameEl.textContent = comp.def.shadow ? `影 Sombra · ${comp.def.short}` : `${comp.def.kanji} ${comp.def.short}${count}`;
     nameEl.style.color = compHex;
     if (comp.alive) {
       const pct = Math.max(0, Math.min(100, Math.round((comp.hp / Math.max(1, comp.maxHp)) * 100)));
@@ -246,11 +249,12 @@ function updateTHud() {
       slotEl.dataset.ready = ready ? '1' : '0';
       barEl.value = Math.min(100, Math.floor(comp.charge * 100));
       barEl.style.setProperty('--fill', ready ? 'linear-gradient(90deg,#e09f3e,#fff0b3)' : compHex);
-      valEl.textContent = ready ? 'LISTO' : `${Math.floor(comp.charge * 100)}%`;
+      valEl.textContent = ready ? (comp.def.shadow ? 'LISTA' : 'LISTO') : `${Math.floor(comp.charge * 100)}%`;
     }
   };
   syncComp(r.compSlot, r.compName, r.compBar, r.compVal, comps[0]);
   syncComp(r.compSlot2, r.compName2, r.compBar2, r.compVal2, comps[1]);
+  syncComp(r.shadowSlot, r.shadowName, r.shadowBar, r.shadowVal, shadowStatus());
 
   const orbEl = state.rangedElement;
   r.orbSlot.hidden = !orbEl;

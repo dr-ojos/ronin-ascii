@@ -109,6 +109,11 @@
   #hud[data-mode="t"] progress.th-tbar{height:5px}
   #hud[data-mode="t"] .th-sval{font-size:10px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;color:#7e8aa3;letter-spacing:.04em}
   #hud[data-mode="t"] .th-slot[data-ready="1"] .th-sval{color:#ffd27a;text-shadow:0 0 8px rgba(255,210,122,.5)}
+  /* the boss shadow (C) sits apart from the R companions */
+  #hud[data-mode="t"] .th-slot.th-shadow{margin-top:2px;padding-top:7px;border-top:1px dashed rgba(0,239,255,.28)}
+  #hud[data-mode="t"] .th-slot.th-shadow kbd{color:#7ff6ff;border-color:rgba(0,239,255,.45);background:rgba(0,239,255,.08)}
+  #hud[data-mode="t"] .th-slot.th-shadow[data-ready="1"] kbd{color:#031014;background:#00efff;border-color:#9ffaff}
+  #hud[data-mode="t"] .th-slot.th-shadow[data-ready="1"] .th-sval{color:#7ff6ff;text-shadow:0 0 8px rgba(0,239,255,.5)}
   #hud[data-mode="t"] .th-orbs{display:flex;align-items:center;gap:4px;justify-content:flex-end}
   #hud[data-mode="t"] .th-orb-dot{width:8px;height:8px;border-radius:50%;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.06);transition:transform .2s,background .2s}
   #hud[data-mode="t"] .th-orb-dot.on{border-color:transparent;background:var(--oc,#ffd27a);box-shadow:0 0 7px var(--oc,#ffd27a)}

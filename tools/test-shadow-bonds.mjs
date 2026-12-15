@@ -54,11 +54,11 @@ test('Ranged, tank, sweeper and duelist roles have distinct companion stats', ()
   for (const d of roles) assert.ok(d.hpRatio > 0 && d.hpRatio < 1 && d.rechargeTime > 0);
 });
 
-test('A shadow costs 100 000 mon and 30 jade, has 75 % of the hero\'s health and five falls', () => {
+test('A shadow costs 100 000 mon and 30 jade, has 90 % of the hero\'s health and five falls', () => {
   assert.ok(SHADOW_PRICE_MON >= 100_000 && SHADOW_PRICE_JADE >= 30);
-  assert.equal(SHADOW_HP_RATIO, .75);
+  assert.equal(SHADOW_HP_RATIO, .9);
   assert.equal(SHADOW_LIVES, 5);
-  for (const w of ['staff','bigclub','scythe','sword']) assert.equal(shadowDef('enma', { ...boss, look: { weapon: w } }).hpRatio, .75);
+  for (const w of ['staff','bigclub','scythe','sword']) assert.equal(shadowDef('enma', { ...boss, look: { weapon: w } }).hpRatio, .9);
 });
 
 test('An old save with several shadows keeps only the one worn', () => {

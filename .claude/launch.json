@@ -18,6 +18,17 @@
         "8767"
       ],
       "port": 8767
+    },
+    {
+      "name": "ronin-ascii-shiden",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5288",
+        "--strictPort"
+      ],
+      "port": 5288
     }
   ]
 }

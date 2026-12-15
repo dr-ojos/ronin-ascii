@@ -6,6 +6,8 @@
 //     draw aggro (especially the Golem), take damage from enemies, and can die.
 //   - Once a companion dies, its slot's summon charge resets to 0 and must recharge (over time + kills)
 //     before it can be summoned again.
+//   - A defeated boss can be raised as a shadow (C): it has its own place apart from the R slots, rises
+//     ready to fight the moment it is recruited, and C calls it back after it recharges.
 import * as THREE from 'three';
 import { SKELETON_TIERS, nextSkeletonTier, skeletonCount, BASE_SKELETONS } from './skeleton-upgrades';
 import { camera, scene } from './renderer';
@@ -125,8 +127,12 @@ const KILL_RECHARGE_BONUS = 0.07;
 
 type CompState = 'rise' | 'follow' | 'chase' | 'windup' | 'strike' | 'dive' | 'climb';
 
+/** packs 0 and 1 are the companions called with R; pack 2 is the boss shadow, called with C */
+type PackSlot = 0 | 1 | 2;
+const SHADOW_SLOT = 2;
+
 interface ActiveCompanion {
-  slot: 0 | 1;
+  slot: PackSlot;
   /** index inside the slot's pack */
   member: number;
   id: CompanionId;
@@ -153,24 +159,32 @@ interface ActiveCompanion {
 }
 
 /** every slot holds a pack: one body for most companions, 3 wolves, 2–5 skeletons */
-const packs: [ActiveCompanion[], ActiveCompanion[]] = [[], []];
+const packs: [ActiveCompanion[], ActiveCompanion[], ActiveCompanion[]] = [[], [], []];
 const packSize = (d: CompanionDef) => d.packSize ?? 1;
 const memberMaxHp = (d: CompanionDef) => Math.max(5, Math.round(scaledMaxHp(d) * (d.packHp ?? 1)));
 /** opaque id handed to enemy-ai with each target, given back to hurtCompanion */
 const keyOf = (c: ActiveCompanion) => c.slot * 8 + c.member;
-const allActive = () => [...packs[0], ...packs[1]];
+const allActive = () => [...packs[0], ...packs[1], ...packs[2]];
 const tmp = new THREE.Vector3();
 
-const getSlotId = (slot: 0 | 1) => (slot === 0 ? state.companion : state.companion2);
+const getSlotId = (slot: PackSlot) => (slot === 0 ? state.companion : slot === 1 ? state.companion2 : ownedShadow() ?? null);
 const setSlotId = (slot: 0 | 1, id: CompanionId | null) => {
   if (slot === 0) state.companion = id;
   else state.companion2 = id;
 };
-const getSlotCharge = (slot: 0 | 1) => (slot === 0 ? state.companionCharge : state.companionCharge2);
-const setSlotCharge = (slot: 0 | 1, v: number) => {
+const getSlotCharge = (slot: PackSlot) =>
+  (slot === 0 ? state.companionCharge : slot === 1 ? state.companionCharge2 : state.shadowCharge);
+const setSlotCharge = (slot: PackSlot, v: number) => {
   if (slot === 0) state.companionCharge = v;
-  else state.companionCharge2 = v;
+  else if (slot === 1) state.companionCharge2 = v;
+  else state.shadowCharge = v;
 };
+/** the R slots in use (the second from level 50) */
+const companionSlots = (): (0 | 1)[] => (maxCompanionSlots() >= 2 ? [0, 1] : [0]);
+const liveSlots = (): PackSlot[] => [...companionSlots(), SHADOW_SLOT];
+/** a shadow walks behind the ronin; the R companions flank left and right */
+const sideAngle = (slot: PackSlot, a: number) => (slot === SHADOW_SLOT ? Math.PI : slot === 0 ? a : -a);
+const boughtCompanions = () => state.ownedCompanions.filter(id => !isShadowId(id));
 
 // ------------------------------------------------------------ Ownership & Shop/Inventory API
 export const maxCompanionSlots = () => (level() >= DUAL_COMPANION_LEVEL ? 2 : 1);
@@ -228,7 +242,8 @@ export function upgradeSkeletons() {
 }
 
 export function equipCompanion(id: CompanionId, targetSlot?: CompanionSlot) {
-  if (!ownsCompanion(id)) return;
+  // The boss shadow has its own place (C) and never takes an R slot.
+  if (!ownsCompanion(id) || isShadowId(id)) return;
   const dual = maxCompanionSlots() >= 2;
   let slot: 0 | 1;
   if (targetSlot === 2 && dual) slot = 1;
@@ -264,19 +279,20 @@ export function equipCompanion(id: CompanionId, targetSlot?: CompanionSlot) {
 }
 
 export function cycleCompanion() {
-  if (state.ownedCompanions.length === 0) {
-    showMsg('Recluta con Masa o alza la sombra de un jefe derrotado', 2.4);
+  const owned = boughtCompanions();
+  if (owned.length === 0) {
+    showMsg('Recluta compañeros en la tienda de Masa', 2.4);
     return;
   }
   const dual = maxCompanionSlots() >= 2;
-  if (state.ownedCompanions.length === 1) {
-    const only = COMPANIONS[state.ownedCompanions[0]];
-    showMsg(`Solo tienes a ${only.name} · Recluta con Masa o alza una sombra con C`, 2.2);
+  if (owned.length === 1) {
+    const only = COMPANIONS[owned[0]];
+    showMsg(`Solo tienes a ${only.name} · Recluta más compañeros en la tienda de Masa`, 2.2);
     return;
   }
-  if (dual && state.ownedCompanions.length === 2) {
+  if (dual && owned.length === 2) {
     // Ensure both are equipped in Slot 1 & Slot 2
-    const [a, b] = state.ownedCompanions;
+    const [a, b] = owned;
     if (!state.companion2) {
       equipCompanion(state.companion === a ? b : a, 2);
       showMsg(`R · 2 COMPAÑEROS LISTOS: ${COMPANIONS[state.companion!].short} y ${COMPANIONS[state.companion2!].short}`, 1.8);
@@ -286,10 +302,10 @@ export function cycleCompanion() {
     return;
   }
   // Pick next owned companion not already in the other slot
-  const idx = state.companion ? state.ownedCompanions.indexOf(state.companion) : -1;
-  let next = state.ownedCompanions[(idx + 1) % state.ownedCompanions.length];
+  const idx = state.companion ? owned.indexOf(state.companion) : -1;
+  let next = owned[(idx + 1) % owned.length];
   if (dual && next === state.companion2) {
-    next = state.ownedCompanions[(idx + 2) % state.ownedCompanions.length];
+    next = owned[(idx + 2) % owned.length];
   }
   equipCompanion(next, 1);
   const d = COMPANIONS[next];
@@ -305,19 +321,18 @@ function removeMember(c: ActiveCompanion) {
   if (i >= 0) pack.splice(i, 1);
 }
 
-function clearSlot(slot: 0 | 1) {
+function clearSlot(slot: PackSlot) {
   for (const c of [...packs[slot]]) removeMember(c);
 }
 
 export function clearCompanion() {
-  clearApparition();
   clearSlot(0);
   clearSlot(1);
+  clearSlot(SHADOW_SLOT);
 }
 
 // Shadows are earned, never sold. Build the catalogue after the game's cyclic imports have settled.
 let latest: { kind: EnemyKind; pos: THREE.Vector3; dungeon: boolean } | undefined;
-let apparition: { model: CompanionModel; ground: number; time: number; dungeon: boolean } | undefined;
 let shadowNoticeTime = 0;
 // a faded shadow woken by a boss victory announces itself once the victory banner has had its moment
 let reviveNoticeTime = 0, revived: CompanionId | null = null;
@@ -325,7 +340,7 @@ let reviveNoticeTime = 0, revived: CompanionId | null = null;
 export function shadowNotice(dt: number, blocked: boolean) {
   if (blocked || shadowNoticeTime <= 0) return;
   shadowNoticeTime -= dt;
-  return nextShadow();
+  return pendingShadow();
 }
 
 function loadShadows(v: ReturnType<typeof readVault>) {
@@ -345,24 +360,25 @@ export const ownedShadow = () => state.ownedCompanions.find(isShadowId);
 const monText = (n: number) => Math.floor(n).toLocaleString('es-ES');
 export const SHADOW_PRICE_TEXT = `${monText(SHADOW_PRICE_MON)} mon y ${SHADOW_PRICE_JADE} sellos de jade`;
 
-/** why this shadow cannot be raised right now, or nothing if it can */
+/** why this shadow cannot be raised right now, or nothing if it can (a shadow already held is swapped) */
 export function shadowRecruitBlock(kind: EnemyKind): string | undefined {
   const held = ownedShadow();
-  if (held) return `Ya te sigue la ${COMPANIONS[held].name}. Solo puede acompañarte una sombra.`;
   const mon = Math.max(0, SHADOW_PRICE_MON - state.mon), jade = Math.max(0, SHADOW_PRICE_JADE - state.jade);
   if (!mon && !jade) return;
   const lack = [mon && `${monText(mon)} mon`, jade && `${jade} sellos de jade`].filter(Boolean).join(' y ');
-  return `Alzar la ${COMPANIONS[shadowId(kind)].name} cuesta ${SHADOW_PRICE_TEXT}. Te faltan ${lack}.`;
+  return `${held ? 'Cambiar a' : 'Alzar'} la ${COMPANIONS[shadowId(kind)].name} cuesta ${SHADOW_PRICE_TEXT}. Te faltan ${lack}.`;
 }
 
-export function nextShadow() {
-  // With a shadow already at your side there is nothing to raise: the C prompt stays quiet.
-  if (ownedShadow()) return;
+/** the newest defeated boss whose shadow you do not hold */
+export function pendingShadow() {
   for (let i = state.defeatedBosses.length - 1; i >= 0; i--) {
     const kind = state.defeatedBosses[i];
     if (!ownsCompanion(shadowId(kind))) return kind;
   }
 }
+
+/** what C raises: nothing while a shadow follows you (C calls it; a swap is bought in I → Sombras) */
+export const nextShadow = () => (ownedShadow() ? undefined : pendingShadow());
 
 export function recordBossDefeat(en: Enemy) {
   const kind = en.kind;
@@ -374,16 +390,15 @@ export function recordBossDefeat(en: Enemy) {
   saveVault();
 }
 
-function clearApparition() {
-  if (!apparition) return;
-  scene.remove(apparition.model.root);
-  apparition.model.dispose();
-  apparition = undefined;
+/** the C key: calls the shadow that follows you, or raises the newest defeated boss as one */
+export function shadowKey() {
+  if (ownedShadow()) trySummonShadow();
+  else recruitShadow();
 }
 
 export function recruitShadow(kind = nextShadow()) {
   if (!state.playing || state.dead || state.photo || state.menu) return;
-  if (!kind) return showMsg('ALZAR SOMBRA · C\nDerrota a un jefe fuera de los eventos de calamidad.', 2.2);
+  if (!kind) return showMsg('ALZAR SOMBRA · C\nAún no has vencido a ningún jefe.\nDerrota uno y pulsa C para alzar su sombra.', 2.6);
   const d = COMPANIONS[shadowId(kind)];
   if (!d || ownsCompanion(d.id) || !state.defeatedBosses.includes(kind)) return;
   const blocked = shadowRecruitBlock(kind);
@@ -396,46 +411,26 @@ export function recruitShadow(kind = nextShadow()) {
   state.jade -= SHADOW_PRICE_JADE;
   state.shadowFalls = 0;
   state.fadedShadow = null;
-  const slot = !state.companion ? 0 : maxCompanionSlots() === 2 && !state.companion2 ? 1 : null;
+  // Buying another shadow swaps it in: the one that followed you fades and its falls are forgotten.
+  const prev = ownedShadow();
+  if (prev) {
+    dismissSlot(SHADOW_SLOT, false);
+    state.ownedCompanions = state.ownedCompanions.filter(id => id !== prev);
+  }
   const p = latest?.kind === kind && latest.dungeon === state.inDungeon && latest.pos.distanceTo(player.pos) < 8
-    ? latest.pos.clone() : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face + .8) * 2.5, 0, Math.cos(player.face + .8) * 2.5));
+    ? latest.pos.clone() : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face + Math.PI) * 2.5, 0, Math.cos(player.face + Math.PI) * 2.5));
   state.ownedCompanions.push(d.id);
-  if (slot !== null) setSlotId(slot, d.id);
-  shadowNoticeTime = nextShadow() ? 9 : 0;
+  shadowNoticeTime = 0;
   saveVault();
 
-  clearApparition();
-  if (slot !== null) {
-    spawnMember(slot, d, 0, 1, p);
-  } else {
-    // Full party: let the shadow rise and bow without creating an extra combatant.
-    collide(p, d.radius);
-    p.y = surfaceY(p.x, p.z);
-    const model = createShadowModel(kind);
-    model.root.scale.setScalar(d.scale);
-    model.root.position.copy(p);
-    riseFromSeal(model.root, p.y, 0);
-    model.root.rotation.y = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
-    model.hpBarGroup.visible = false;
-    scene.add(model.root);
-    apparition = { model, ground: p.y, time: 0, dungeon: state.inDungeon };
-    impactRing(p, d.color, 2.7);
-  }
+  // The shadow has its own place beside the R companions: it rises at once, ready to fight.
+  clearSlot(SHADOW_SLOT);
+  state.shadowCharge = 1;
+  spawnMember(SHADOW_SLOT, d, 0, 1, p);
   sfx.taiko(.9);
   sfx.chime(true);
-  showMsg(`¡ÁLZATE! · ${d.short.toUpperCase()}\n−${SHADOW_PRICE_TEXT} · ` + (slot !== null
-    ? `Ranura ${slot + 1} · R para llamar`
-    : 'Equípala en I → Compañeros') + `\nSe desvanecerá si cae ${SHADOW_LIVES} veces`, 3.2);
-}
-
-function updateApparition(dt: number) {
-  if (!apparition) return;
-  const { model, dungeon } = apparition;
-  const t = apparition.time += dt;
-  if (dungeon !== state.inDungeon || t >= 2.5) return clearApparition();
-  riseFromSeal(model.root, apparition.ground, Math.min(t, 2.5 - t));
-  model.update(dt, { moving: 0, speed: 0, state: 'idle' });
-  model.root.rotation.x = .26 * Math.sin(Math.PI * THREE.MathUtils.smoothstep(t, .8, 2));
+  showMsg(`¡ÁLZATE! · ${d.short.toUpperCase()}\n` + (prev ? `Sustituye a ${COMPANIONS[prev].short}\n` : '') +
+    `−${monText(SHADOW_PRICE_MON)} mon · −${SHADOW_PRICE_JADE} jade\nYa lucha a tu lado · C para llamarla`, 3.2);
 }
 
 export function resetCompanions() {
@@ -451,25 +446,29 @@ export function resetCompanions() {
   revived = null;
   shadowNoticeTime = nextShadow() ? 9 : 0;
   state.skeletonCount = ownsCompanion('esqueleto') ? skeletonCount(v.skeletonCount) : BASE_SKELETONS;
-  state.companion = v.companion && state.ownedCompanions.includes(v.companion)
+  // The R slots hold bought companions only: an older save may have put the shadow there.
+  const bought = boughtCompanions();
+  state.companion = v.companion && bought.includes(v.companion)
     ? v.companion
-    : (state.ownedCompanions[0] ?? null);
+    : (bought[0] ?? null);
 
   if (maxCompanionSlots() >= 2) {
-    const saved2 = v.companion2 && state.ownedCompanions.includes(v.companion2) && v.companion2 !== state.companion
+    const saved2 = v.companion2 && bought.includes(v.companion2) && v.companion2 !== state.companion
       ? v.companion2
-      : (state.ownedCompanions.find(id => id !== state.companion) ?? null);
+      : (bought.find(id => id !== state.companion) ?? null);
     state.companion2 = saved2;
   } else {
     state.companion2 = null;
   }
   state.companionCharge = 1;
   state.companionCharge2 = 1;
+  state.shadowCharge = 1;
 }
 
 // ------------------------------------------------------------ Public status for HUD & Enemy AI
 export interface CompanionStatus {
-  slot: CompanionSlot;
+  /** 1 and 2 are the R slots, 3 the boss shadow (C) */
+  slot: CompanionSlot | 3;
   id: CompanionId;
   def: CompanionDef;
   members: number;
@@ -479,29 +478,31 @@ export interface CompanionStatus {
   charge: number;
 }
 
-export function companionStatuses(): CompanionStatus[] {
-  const out: CompanionStatus[] = [];
-  const slots = maxCompanionSlots();
-  for (let s = 0; s < slots; s++) {
-    const slot = s as 0 | 1;
-    const pack = packs[slot];
-    const def = companionDef(pack.length ? pack[0].id : getSlotId(slot));
-    if (!def) continue;
-    // a pack shows its combined health; fallen members count as empty
-    const hp = pack.reduce((a, c) => a + Math.max(0, c.hp), 0);
-    out.push({
-      slot: (slot + 1) as CompanionSlot,
-      id: def.id,
-      def,
-      members: pack.length,
-      alive: pack.length > 0,
-      hp: Math.ceil(hp),
-      maxHp: memberMaxHp(def) * packSize(def),
-      charge: getSlotCharge(slot),
-    });
-  }
-  return out;
+function statusOf(slot: PackSlot): CompanionStatus | undefined {
+  const pack = packs[slot];
+  const def = companionDef(pack.length ? pack[0].id : getSlotId(slot));
+  if (!def) return;
+  // a pack shows its combined health; fallen members count as empty
+  const hp = pack.reduce((a, c) => a + Math.max(0, c.hp), 0);
+  return {
+    slot: (slot + 1) as CompanionSlot | 3,
+    id: def.id,
+    def,
+    members: pack.length,
+    alive: pack.length > 0,
+    hp: Math.ceil(hp),
+    maxHp: memberMaxHp(def) * packSize(def),
+    charge: getSlotCharge(slot),
+  };
 }
+
+/** the companions called with R (the boss shadow is apart: shadowStatus) */
+export function companionStatuses(): CompanionStatus[] {
+  return companionSlots().map(statusOf).filter((c): c is CompanionStatus => !!c);
+}
+
+/** the boss shadow called with C, if one follows you */
+export const shadowStatus = () => statusOf(SHADOW_SLOT);
 
 export interface CompanionTarget {
   /** opaque handle for hurtCompanion (slot and pack member) */
@@ -572,7 +573,7 @@ function fallMember(c: ActiveCompanion) {
   showMsg(`${c.def.kanji} ${c.def.short} caído · quedan ${packs[c.slot].length}`, 1.4);
 }
 
-function dismissSlot(slot: 0 | 1, killed: boolean) {
+function dismissSlot(slot: PackSlot, killed: boolean) {
   const pack = packs[slot];
   if (!pack.length) return;
   for (const m of pack) {
@@ -610,34 +611,13 @@ function shadowFell(d: CompanionDef) {
     return;
   }
   state.ownedCompanions = state.ownedCompanions.filter(id => id !== d.id);
-  for (const slot of [0, 1] as const) {
-    if (getSlotId(slot) !== d.id) continue;
-    setSlotId(slot, null);
-    setSlotCharge(slot, 1);
-  }
-  // The first slot is the one R calls: hand it the second companion, or any other one owned.
-  if (!state.companion) {
-    const spare = state.ownedCompanions.find(id => id !== state.companion2);
-    if (spare) state.companion = spare;
-    else if (state.companion2) {
-      // Only the second companion is left: it moves to the first slot (and is called again with R).
-      if (packs[1].length) dismissSlot(1, false);
-      state.companion = state.companion2;
-      state.companion2 = null;
-      state.companionCharge = state.companionCharge2;
-      state.companionCharge2 = 1;
-    }
-  }
-  if (maxCompanionSlots() >= 2 && !state.companion2) {
-    state.companion2 = state.ownedCompanions.find(id => id !== state.companion) ?? null;
-  }
+  state.shadowCharge = 1;
   state.shadowFalls = 0;
   state.fadedShadow = d.id;
   shadowNoticeTime = nextShadow() ? 9 : 0;
   saveVault();
-  showMsg(`¡ LA ${d.name.toUpperCase()} SE HA DESVANECIDO !\nCayó ${SHADOW_LIVES} veces · vence a un jefe de mazmorra o de calamidad para despertarla,\no recluta otra en I → Compañeros (${SHADOW_PRICE_TEXT})`, 4.2);
+  showMsg(`¡ LA ${d.name.toUpperCase()} SE HA DESVANECIDO !\nCayó ${SHADOW_LIVES} veces · vence a un jefe de mazmorra o de calamidad para despertarla,\no alza otra con C (${SHADOW_PRICE_TEXT})`, 4.2);
 }
-
 
 /** a dungeon's final boss or a calamity titan slain wakes the shadow that faded after its fifth fall, for free */
 export function reviveFadedShadow(en: Enemy) {
@@ -648,8 +628,7 @@ export function reviveFadedShadow(en: Enemy) {
   if (!d || ownedShadow()) return saveVault();
   state.ownedCompanions.push(id);
   state.shadowFalls = 0;
-  const slot = !state.companion ? 0 : maxCompanionSlots() === 2 && !state.companion2 ? 1 : null;
-  if (slot !== null) { setSlotId(slot, id); setSlotCharge(slot, 1); }
+  state.shadowCharge = 1;
   shadowNoticeTime = 0;
   saveVault();
   // the victory banner speaks first; the shadow answers a moment later
@@ -659,20 +638,17 @@ export function reviveFadedShadow(en: Enemy) {
 
 function updateReviveNotice(dt: number) {
   if (!revived || (reviveNoticeTime -= dt) > 0) return;
-  const d = COMPANIONS[revived], slot = companionSlotOf(revived);
+  const d = COMPANIONS[revived];
   revived = null;
   if (!d || !ownsCompanion(d.id)) return;
   sfx.taiko(.9);
   sfx.chime(true);
-  showMsg(`¡ LA ${d.name.toUpperCase()} DESPIERTA !\nLa victoria la ha devuelto a tu lado · ` +
-    (slot ? `Ranura ${slot} · R para llamar` : 'Equípala en I → Compañeros') + `\nCaídas 0 de ${SHADOW_LIVES}`, 3.4);
+  showMsg(`¡ LA ${d.name.toUpperCase()} DESPIERTA !\nLa victoria la ha devuelto a tu lado · C para llamarla\nCaídas 0 de ${SHADOW_LIVES}`, 3.4);
 }
 
 /** Boosts recharging companion slots on every enemy kill. */
 export function chargeCompanionKill() {
-  const slots = maxCompanionSlots();
-  for (let s = 0; s < slots; s++) {
-    const slot = s as 0 | 1;
+  for (const slot of liveSlots()) {
     const id = getSlotId(slot);
     if (packs[slot].length || !id || getSlotCharge(slot) >= 1) continue;
     setSlotCharge(slot, Math.min(1, getSlotCharge(slot) + KILL_RECHARGE_BONUS));
@@ -683,11 +659,12 @@ export function chargeCompanionKill() {
 function notifyReady(id: CompanionId) {
   const d = COMPANIONS[id];
   sfx.chime(false);
-  showMsg(`— ${d.kanji} ${d.name.toUpperCase()} LISTO —\nPulsa R para invocar`, 1.7);
+  showMsg(d.shadow ? `— ${d.kanji} ${d.name.toUpperCase()} LISTA —\nPulsa C para llamarla`
+    : `— ${d.kanji} ${d.name.toUpperCase()} LISTO —\nPulsa R para invocar`, 1.7);
 }
 
 // ------------------------------------------------------------ Summoning (Key R)
-function spawnSlot(slot: 0 | 1, d: CompanionDef) {
+function spawnSlot(slot: PackSlot, d: CompanionDef) {
   const n = packSize(d);
   for (let m = 0; m < n; m++) spawnMember(slot, d, m, n);
   const lead = packs[slot][0];
@@ -698,14 +675,13 @@ function spawnSlot(slot: 0 | 1, d: CompanionDef) {
 }
 
 // Stable offsets keep new recruits clear of squad members already in the field.
-const skeletonFlank = (slot: 0 | 1, member: number) => player.face + (slot === 0 ? 1 : -1) * (1.04 + member * .51);
+const skeletonFlank = (slot: PackSlot, member: number) => player.face + (slot === 0 ? 1 : -1) * (1.04 + member * .51);
 const skeletonRadius = (member: number) => 3.1 + (member % 2) * .65;
 
-function spawnMember(slot: 0 | 1, d: CompanionDef, member: number, n: number, origin?: THREE.Vector3) {
-  const side = slot === 0 ? 1 : -1;
+function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number, origin?: THREE.Vector3) {
   // a pack fans out around the summoning point
   const angle = d.id === 'esqueleto' ? skeletonFlank(slot, member)
-    : player.face + side * 0.95 + (member - (n - 1) / 2) * 0.75;
+    : player.face + sideAngle(slot, 0.95) + (member - (n - 1) / 2) * 0.75;
   const dist = d.id === 'esqueleto' ? skeletonRadius(member) : 2.4 + (member % 2) * 0.6;
   const sx = player.pos.x + Math.sin(angle) * dist;
   const sz = player.pos.z + Math.cos(angle) * dist;
@@ -775,14 +751,14 @@ function spawnMember(slot: 0 | 1, d: CompanionDef, member: number, n: number, or
 export function trySummonCompanion() {
   if (!state.playing || state.dead || state.photo || state.menu) return;
   if (!state.companion) {
-    showMsg('Recluta con Masa o pulsa C tras derrotar a un jefe', 2.4);
+    showMsg(ownedShadow() ? 'Recluta compañeros en la tienda de Masa · tu sombra se llama con C'
+      : 'Recluta compañeros en la tienda de Masa', 2.4);
     return;
   }
 
-  const slots = maxCompanionSlots();
+  const slots = companionSlots();
   const summoned: CompanionDef[] = [];
-  for (let s = 0; s < slots; s++) {
-    const slot = s as 0 | 1;
+  for (const slot of slots) {
     const id = getSlotId(slot);
     if (!id || packs[slot].length || getSlotCharge(slot) < 1) continue;
     const d = COMPANIONS[id];
@@ -804,7 +780,7 @@ export function trySummonCompanion() {
   }
 
   // No slot was ready to summon: either rally active ones or show recharge progress
-  const live = allActive();
+  const live = [...packs[0], ...packs[1]];
   if (live.length > 0) {
     let rallied = false;
     for (const c of live) {
@@ -826,13 +802,34 @@ export function trySummonCompanion() {
 
   // All equipped slots are recharging
   const lines: string[] = [];
-  for (let s = 0; s < slots; s++) {
-    const slot = s as 0 | 1;
+  for (const slot of slots) {
     const id = getSlotId(slot);
     if (!id) continue;
     lines.push(`${COMPANIONS[id].short} ${Math.floor(getSlotCharge(slot) * 100)} %`);
   }
   showMsg(`Recargando · ${lines.join(' · ')}`, 1.2);
+}
+
+/** C with a shadow at your side: call it, bring it back to you, or show its recharge */
+export function trySummonShadow() {
+  if (!state.playing || state.dead || state.photo || state.menu) return;
+  const id = ownedShadow();
+  if (!id) return;
+  const d = COMPANIONS[id], pack = packs[SHADOW_SLOT];
+  const falls = `${state.shadowFalls}/${SHADOW_LIVES} caídas`;
+  if (pack.length) {
+    const c = pack[0];
+    if (Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) > 8) {
+      c.target = null;
+      c.state = 'follow';
+      sfx.chime(false);
+    }
+    return showMsg(`${d.kanji} ${d.short} ${Math.ceil(c.hp)}/${c.maxHp} HP · ${falls}`, 1.4);
+  }
+  if (state.shadowCharge < 1) return showMsg(`${d.kanji} ${d.short} recargando · ${Math.floor(state.shadowCharge * 100)} % · ${falls}`, 1.2);
+  spawnSlot(SHADOW_SLOT, d);
+  sfx.taiko(.8);
+  showMsg(`— ${d.kanji} ${d.name.toUpperCase()} —\n${d.role} · ${scaledMaxHp(d)} vida · ${falls}`, 1.7);
 }
 
 // ------------------------------------------------------------ Combat helpers
@@ -1122,7 +1119,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     const n = packSize(d);
     const flank = d.id === 'esqueleto'
       ? skeletonFlank(c.slot, c.member)
-      : player.face + (c.slot === 0 ? 1.15 : -1.15) * (1 + (c.member > 0 ? 0.35 * Math.ceil(c.member / 2) : 0))
+      : player.face + sideAngle(c.slot, 1.15 * (1 + (c.member > 0 ? 0.35 * Math.ceil(c.member / 2) : 0)))
       + (n > 1 ? (c.member % 2 ? 1 : -1) * Math.min(1, c.member) * 0.55 : 0);
     const fdist = d.id === 'esqueleto' ? skeletonRadius(c.member) : 2.6 + c.member * 0.9;
     const tx = player.pos.x + Math.sin(flank) * fdist;
@@ -1191,12 +1188,12 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
 }
 
 export function updateCompanions(dt: number) {
-  updateApparition(dt);
   updateReviveNotice(dt);
   const slots = maxCompanionSlots();
   // Auto-fill Slot 2 when the player reaches Level 50 mid-run and already owns 2+ companions
-  if (slots >= 2 && !state.companion2 && state.ownedCompanions.length >= 2) {
-    const spare = state.ownedCompanions.find(id => id !== state.companion) ?? null;
+  const bought = boughtCompanions();
+  if (slots >= 2 && !state.companion2 && bought.length >= 2) {
+    const spare = bought.find(id => id !== state.companion) ?? null;
     if (spare) {
       state.companion2 = spare;
       state.companionCharge2 = 1;
@@ -1205,8 +1202,7 @@ export function updateCompanions(dt: number) {
     }
   }
 
-  for (let s = 0; s < slots; s++) {
-    const slot = s as 0 | 1;
+  for (const slot of liveSlots()) {
     if (!packs[slot].length) {
       const id = getSlotId(slot);
       if (id && getSlotCharge(slot) < 1) {
@@ -1220,7 +1216,7 @@ export function updateCompanions(dt: number) {
   }
 }
 
-function updateMember(c: ActiveCompanion, slot: 0 | 1, dt: number) {
+function updateMember(c: ActiveCompanion, slot: PackSlot, dt: number) {
   {
     // Always keep companion max HP strictly below player's max HP (e.g. if player's maxHp changes)
     const capMax = memberMaxHp(c.def);
@@ -1244,7 +1240,7 @@ function updateMember(c: ActiveCompanion, slot: 0 | 1, dt: number) {
 
     const distPlayer = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z);
     if (distPlayer > TELEPORT_DIST) {
-      const a = player.face + (slot === 0 ? 0.95 : -0.95) + c.member * 0.6;
+      const a = player.face + sideAngle(slot, 0.95) + c.member * 0.6;
       c.pos.set(player.pos.x + Math.sin(a) * 2.4, 0, player.pos.z + Math.cos(a) * 2.4);
       if (!c.def.flying) collide(c.pos, c.def.radius);
       c.pos.y = surfaceY(c.pos.x, c.pos.z) + (c.def.flying ? (c.def.flyHeight ?? 3.4) : 0);

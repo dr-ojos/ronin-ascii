@@ -264,6 +264,7 @@ export function resetWeapons() {
   state.weapon = v.weapon && state.owned.includes(v.weapon) ? v.weapon : id;
   state.weaponLevels = { ...(v.weaponLevels ?? {}) };
   state.weaponXp = { ...(v.weaponXp ?? {}) };
+  state.weaponMods = { ...(v.weaponMods ?? {}) };
   state.newWeapons = (v.newWeapons ?? []).filter(id => owns(id) && !starter.includes(id));
   weaponNotices.reset();
   state.legendWins = { ...v.legendWins };

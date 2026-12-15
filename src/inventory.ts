@@ -12,6 +12,7 @@ import { cinematicActive } from './cinematic';
 import { saveVault } from './vault';
 import { weaponNotices } from './weapon-rewards';
 import './weapon-rewards.css';
+import type { CompanionDef } from './companions';
 import { shadowId, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON } from './shadow-bonds';
 import './shadow-notice.css';
 import { WEAPONS, equip, owns, weapon, weaponById } from './weapons';
@@ -37,6 +38,9 @@ function ownedWeapons() {
   const fresh = state.newWeapons.map(id => weaponById(id)!);
   return [...fresh, ...WEAPONS.filter(w => owns(w.id) && !state.newWeapons.includes(w.id))];
 }
+
+/** the shadow swap waiting for its confirming second press */
+let swapArmed: { id: string; at: number } | undefined;
 
 function inventoryRows(): MenuRow[] {
   const eqW = weapon();
@@ -174,8 +178,19 @@ function inventoryRows(): MenuRow[] {
     });
   }
 
-  const pending = state.defeatedBosses.slice().reverse().map(shadowId).filter(id => !ownsCompanion(id));
-  if (state.ownedCompanions.length || pending.length) {
+  const chipsOf = (c: CompanionDef) => {
+    const chips = [c.role];
+    if (c.id === 'esqueleto') chips.push(`${c.packSize} guerreros`);
+    if (c.flying) chips.push('Vuela');
+    if (c.tauntRadius) chips.push('Atrae enemigos');
+    else if (c.aoeRadius) chips.push('Daño en área');
+    if (c.ranged) chips.push('A distancia');
+    return chips;
+  };
+
+  // Companions bought from Masa fill the R slots.
+  const bought = state.ownedCompanions.filter(id => !COMPANIONS[id].shadow);
+  if (bought.length) {
     const dual = maxCompanionSlots() >= 2;
     rows.push({
       label: 'Compañeros', kanji: '獣', head: true,
@@ -183,51 +198,83 @@ function inventoryRows(): MenuRow[] {
         ? '2 ranuras activas (Nv. 50+) · R invocar · ⇧R alternar'
         : `1 ranura activa (2 en Nv. ${DUAL_COMPANION_LEVEL}) · R invocar`
     });
-    for (const id of [...pending, ...state.ownedCompanions]) {
+    for (const id of bought) {
       const c = COMPANIONS[id];
       const slot = companionSlotOf(id);
-      const chips = [c.role];
-      if (id === 'esqueleto') chips.push(`${c.packSize} guerreros`);
-      if (c.flying) chips.push('Vuela');
-      if (c.tauntRadius) chips.push('Atrae enemigos');
-      else if (c.aoeRadius) chips.push('Daño en área');
-      if (c.ranged) chips.push('A distancia');
-      const available = !ownsCompanion(id);
-      const blocked = available && c.shadow ? shadowRecruitBlock(c.shadow) : undefined;
-      if (c.shadow && !available) chips.push(`Caídas ${state.shadowFalls}/${SHADOW_LIVES}`);
-      const image = c.shadow ? itemImage('sombras', c.shadow) : id === 'esqueleto' ? itemImage('companeros', id) : undefined;
       rows.push({
         label: c.name,
-        image,
-        tag: c.shadow ? (available ? 'JEFE DERROTADO' : 'SOMBRA RECLUTADA') : undefined,
+        image: id === 'esqueleto' ? itemImage('companeros', id) : undefined,
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
-        value: available ? `${(SHADOW_PRICE_MON / 1000).toLocaleString('es-ES')}k mon · ${SHADOW_PRICE_JADE} jade` : slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
-        cta: available ? (blocked ? 'No puedes alzarla ahora' : 'Alzar sombra') : slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
-        cls: slot ? 'y' : blocked ? 'r' : 'b',
+        value: slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
+        cta: slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
+        cls: slot ? 'y' : 'b',
         equipped: Boolean(slot),
-        disabled: Boolean(blocked),
         desc: cap(c.desc),
         stats: companionStatBars(c),
-        chips,
-        note: available
-          ? blocked ?? `Cuesta ${SHADOW_PRICE_TEXT}. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece, y despierta de nuevo al vencer a un jefe de mazmorra o de calamidad.`
-          : c.shadow
-            ? `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa R para invocarla.`
-            : 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',
+        chips: chipsOf(c),
+        note: 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',
         act() {
-          if (available && c.shadow) {
-            if (blocked) { sfx.warn(); return menuStatus(blocked); }
-            closeMenu();
-            recruitShadow(c.shadow);
-            return;
-          }
           if (slot && !dual) return menuStatus(`${c.name} ya está equipado en R.`);
           const to = dual ? (slot === 1 ? 2 : 1) : 1;
           equipCompanion(id, to);
           sfx.chime(false);
           menuStatus(`${c.name} en ranura ${to} · pulsa R para invocar`);
+        }
+      });
+    }
+  }
+
+  // The boss shadow has its own place (C), apart from the companions.
+  const held = state.ownedCompanions.find(id => COMPANIONS[id].shadow);
+  const pending = state.defeatedBosses.slice().reverse().map(shadowId).filter(id => !ownsCompanion(id));
+  if (held || pending.length) {
+    rows.push({
+      label: 'Sombras de jefes', kanji: '影', head: true,
+      sub: held ? `Te sigue la ${COMPANIONS[held].name} · C llamar · compra otra para cambiarla`
+        : `Alza una con C · ${SHADOW_PRICE_TEXT} · solo una a la vez`
+    });
+    for (const id of held ? [held, ...pending] : pending) {
+      const c = COMPANIONS[id];
+      const available = id !== held;
+      const blocked = available ? shadowRecruitBlock(c.shadow!) : undefined;
+      const chips = chipsOf(c);
+      if (!available) chips.push(`Caídas ${state.shadowFalls}/${SHADOW_LIVES}`);
+      rows.push({
+        label: c.name,
+        image: itemImage('sombras', c.shadow!),
+        tag: available ? 'JEFE DERROTADO' : 'TU SOMBRA',
+        kanji: c.kanji,
+        accent: hex(c.color),
+        sub: `${c.role} · Recarga ${c.rechargeTime}s`,
+        value: available ? `${(SHADOW_PRICE_MON / 1000).toLocaleString('es-ES')}k mon · ${SHADOW_PRICE_JADE} jade` : 'en C',
+        cta: available
+          ? (blocked ? (held ? 'No puedes cambiarla ahora' : 'No puedes alzarla ahora') : held ? 'Cambiar por esta sombra' : 'Alzar sombra')
+          : 'Lista en C',
+        cls: available ? (blocked ? 'r' : 'b') : 'y',
+        equipped: !available,
+        disabled: Boolean(blocked),
+        desc: cap(c.desc),
+        stats: companionStatBars(c),
+        chips,
+        note: available
+          ? blocked ?? (held
+            ? `Cuesta ${SHADOW_PRICE_TEXT}. Sustituye a tu ${COMPANIONS[held].name}, que se desvanece; la nueva se alza al momento a tu lado.`
+            : `Cuesta ${SHADOW_PRICE_TEXT}. Se alza al momento a tu lado. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece, y despierta de nuevo al vencer a un jefe de mazmorra o de calamidad.`)
+          : `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa C para llamarla.`,
+        act() {
+          if (!available) return menuStatus(`${c.name} te sigue · pulsa C para llamarla`);
+          if (blocked) { sfx.warn(); return menuStatus(blocked); }
+          // A swap spends 100 000 mon and loses the shadow you have: it takes a second press.
+          if (held && (swapArmed?.id !== id || performance.now() - swapArmed.at > 6000)) {
+            swapArmed = { id, at: performance.now() };
+            sfx.warn();
+            return menuStatus(`¿Cambiar tu ${COMPANIONS[held].name} por la ${c.name}? Pulsa otra vez para pagar ${SHADOW_PRICE_TEXT}.`);
+          }
+          swapArmed = undefined;
+          closeMenu();
+          recruitShadow(c.shadow);
         }
       });
     }
@@ -291,11 +338,16 @@ export function updateInventoryButton(dt: number) {
   const id = weaponNotices.update(dt, blocked);
   const kind = shadowNotice(dt, blocked || !!id || !!state.prompt);
   shadowCard.hidden = !kind;
-  if (kind && shadowCard.dataset.kind !== kind) {
-    shadowCard.dataset.kind = kind;
+  const swap = kind && state.ownedCompanions.some(c => COMPANIONS[c].shadow);
+  const cardKey = kind ? `${kind}${swap ? ':swap' : ''}` : '';
+  if (kind && shadowCard.dataset.kind !== cardKey) {
+    shadowCard.dataset.kind = cardKey;
     const d = COMPANIONS[shadowId(kind)];
+    // With a shadow already at your side, C calls it: the new one is bought as a swap in the inventory.
     shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate</strong>` +
-      `<h2>${d.name}</h2><p><kbd>C</kbd> Reclutar · ${SHADOW_PRICE_TEXT} <span>·</span> <kbd>I</kbd> Compañeros</p></div>`;
+      `<h2>${d.name}</h2><p>` + (swap
+        ? `<kbd>I</kbd> Sombras de jefes · cámbiala por la tuya · ${SHADOW_PRICE_TEXT}`
+        : `<kbd>C</kbd> Reclutar · ${SHADOW_PRICE_TEXT} <span>·</span> <kbd>I</kbd> Sombras de jefes`) + `</p></div>`;
   }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;

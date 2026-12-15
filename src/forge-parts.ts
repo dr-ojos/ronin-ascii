@@ -1,5 +1,5 @@
 // Forge parts: materials certain foes leave behind (the crystal scorpion's sting, the spider's silk, a wolf's
-// fang...). Masa folds them, together with mon, into a blade already tempered to +10 to awaken it up to +15
+// fang...). Masa folds them, together with mon, into a blade already tempered to +15 to awaken it up to +20
 // (weapon-upgrades.ts). They are kept in the class vault (vault.ts) like the mon.
 import { state } from './state';
 import type { EnemyKind } from './types';
@@ -49,17 +49,17 @@ export function addPart(id: PartId, n = 1) {
 }
 export const partLabel = (id: PartId, n: number) => `${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}`;
 
-// ------------------------------------------------------------ awakening recipes (+11 .. +15)
+// ------------------------------------------------------------ awakening recipes (+16 .. +20)
 export type Recipe = Partial<Record<PartId, number>>;
 const RECIPES: Recipe[] = [
-  { colmillo: 3, cuerno: 2 },                          // +11
-  { seda: 3, aguijon: 3 },                             // +12
-  { caparazon: 4, obsidiana: 2, colmillo: 3 },         // +13
-  { aguijon: 5, cuerno: 4, alma: 1 },                  // +14
-  { obsidiana: 4, caparazon: 4, seda: 4, alma: 2 }     // +15
+  { colmillo: 3, cuerno: 2 },                          // +16
+  { seda: 3, aguijon: 3 },                             // +17
+  { caparazon: 4, obsidiana: 2, colmillo: 3 },         // +18
+  { aguijon: 5, cuerno: 4, alma: 1 },                  // +19
+  { obsidiana: 4, caparazon: 4, seda: 4, alma: 2 }     // +20
 ];
-/** the parts to go from `lv` to `lv + 1` (only past the mastery cap of +10) */
-export const awakenRecipe = (lv: number): Recipe | null => RECIPES[lv - 10] ?? null;
+/** the parts for the `step`-th awakening (0 = the first level past the mastery cap) */
+export const awakenRecipe = (step: number): Recipe | null => RECIPES[step] ?? null;
 export const recipeEntries = (r: Recipe) => PART_IDS.filter(id => r[id]).map(id => [id, r[id]!] as [PartId, number]);
 export const hasRecipe = (r: Recipe) => recipeEntries(r).every(([id, n]) => partCount(id) >= n);
 export function spendRecipe(r: Recipe) {

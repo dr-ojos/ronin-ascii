@@ -104,6 +104,61 @@ export function forgeBlade(outline: THREE.Shape, o: ForgeOpts) {
   return g;
 }
 
+/** the half-thickness of a forgeBlade() at (s along the outline, y across): what mounts sit on */
+export function bladeSurface(outline: THREE.Shape, o: ForgeOpts) {
+  const spec = SECTIONS[o.section], poly = outline.getPoints(10);
+  let sMin = Infinity, sMax = -Infinity;
+  for (const p of poly) { sMin = Math.min(sMin, p.x); sMax = Math.max(sMax, p.x); }
+  const refSpan = spanAt(poly, sMin + (sMax - sMin) * (1 - Math.pow(0.88, 1.35)));
+  const ref = refSpan ? refSpan[1] - refSpan[0] : 1e-3;
+  const h = (u: number) => {
+    const pts = spec.pts;
+    for (let i = 1; i < pts.length; i++) {
+      if (u <= pts[i][0]) { const [u0, h0] = pts[i - 1], [u1, h1] = pts[i]; return h0 + (h1 - h0) * (u - u0) / Math.max(1e-6, u1 - u0); }
+    }
+    return pts[pts.length - 1][1];
+  };
+  return (s: number, y: number) => {
+    const span = spanAt(poly, THREE.MathUtils.clamp(s, sMin + 1e-6, sMax - 1e-6));
+    if (!span) return 0;
+    const width = span[1] - span[0], u = THREE.MathUtils.clamp((y - span[0]) / Math.max(1e-6, width), 0, 1);
+    return o.half * h(u) * (1 - 0.3 * Math.min(1, (s - sMin) / o.length)) * Math.min(1, width / (ref * 0.75));
+  };
+}
+
+/** turn a non-indexed geometry inside out (after a mirroring transform) */
+export function flipWinding(g: THREE.BufferGeometry) {
+  const geo = g.index ? g.toNonIndexed() : g;
+  for (const name of Object.keys(geo.attributes)) {
+    const a = geo.attributes[name], n = a.itemSize;
+    for (let i = 0; i < a.count; i += 3) for (let k = 0; k < n; k++) {
+      const t = a.array[(i + 1) * n + k];
+      (a.array as Float32Array)[(i + 1) * n + k] = a.array[(i + 2) * n + k];
+      (a.array as Float32Array)[(i + 2) * n + k] = t;
+    }
+  }
+  return geo;
+}
+
+/** a plate set into one face (side ±1) of a forged blade: `shape` is drawn in the outline's own (s, y);
+ *  its underside follows the facets, its top is flat `depth` above the highest steel it covers */
+export function bladeMount(shape: THREE.Shape, surface: (s: number, y: number) => number, base: number, side: 1 | -1, depth = 0.0016, bevel = 0.0007) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 10 });
+  const p = g.attributes.position;
+  let top = 0;
+  for (let i = 0; i < p.count; i++) top = Math.max(top, surface(p.getX(i), p.getY(i)));
+  top += depth;
+  for (let i = 0; i < p.count; i++) {
+    const sx = p.getX(i), sy = p.getY(i), t = (p.getZ(i) + bevel) / (depth + 2 * bevel);
+    const x = THREE.MathUtils.lerp(surface(sx, sy) - 0.0006, top + bevel, t);
+    p.setXYZ(i, side * x, sy, base + sx);
+  }
+  const out = side > 0 ? flipWinding(g) : g;
+  out.deleteAttribute('uv');
+  out.computeVertexNormals();
+  return out;
+}
+
 /** blade-space coordinates for a blade that keeps its own extruded geometry (the manga swords): the
  *  outline is the shape before it was turned to run along +z from `base` */
 export function forgeCoordinates(g: THREE.BufferGeometry, outline: THREE.Shape, base: number, length: number, section: Section = 'hira') {
@@ -119,7 +174,18 @@ export function forgeCoordinates(g: THREE.BufferGeometry, outline: THREE.Shape, 
 
 // ------------------------------------------------------------------------------------ forged steel
 /** shared by every forged blade: time for the nie's twinkle, how awakened the wielded weapon is (0 … 1) */
-export const forgeUniforms = { uForgeTime: { value: 0 }, uForgeAwake: { value: 0 } };
+export const forgeUniforms = { uForgeTime: { value: 0 }, uForgeAwake: { value: 0 },
+  /** how much of the lit steel (its reflections) comes back over the weapon's glow (katana-fx.ts keeps a quarter) */
+  uForgeLit: { value: 0.38 } };
+
+// a studio key over the viewer's shoulder: the facet that turns to it flares, the one turned away dims,
+// so the steel keeps its planes even when its own glow outshines the scene's light
+const FORGE_KEY = /* glsl */`
+  if (vForge.z > 0.5) {
+    float fKey = dot(normal, normalize(vec3(-0.35, 0.62, 0.7)));
+    totalEmissiveRadiance *= mix(0.72, 1.25, smoothstep(0.45, 0.92, fKey));
+  }
+`;
 
 const FORGE_PAINT = /* glsl */`
   if (vForge.z > 0.5) {
@@ -156,7 +222,11 @@ const FORGE_PAINT = /* glsl */`
     vec3 fBase = diffuseColor.rgb * fHada;
     float fLum = dot(fBase, vec3(0.3, 0.5, 0.2));
     vec3 fFrost = mix(fBase, fBase * 0.55 + vec3(fLum * 0.45 + 0.14), 0.75);
+    // a double-edged or flat-ground blade turns one bevel to the light and leaves the other in shade
+    float fShade = fDouble ? (1.0 - smoothstep(fRidge - 0.012, fRidge + 0.012, fAcross)) : fFlat ? 1.0 - smoothstep(fRidge - 0.02, fRidge + 0.02, fAcross) : 0.0;
+    float fFall = fDouble ? abs(fAcross - fRidge) / max(fRidge, 1.0 - fRidge) : 0.0;
     diffuseColor.rgb = mix(fBase * 0.9, fFrost, fHamon) * mix(1.0, 0.72, fShinogi) * (1.0 - 0.35 * fHi);
+    diffuseColor.rgb *= mix(1.0, fDouble ? 0.6 : 0.82, fShade);
     roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * 0.5, fShinogi), max(roughnessFactor, 0.36), fHamon);
     metalnessFactor *= mix(1.0, 0.75, fHamon);
     // the blade's own glow, lit the same way: the temper line burns brightest
@@ -165,9 +235,10 @@ const FORGE_PAINT = /* glsl */`
     vec3 fGlow = fE * fHada * mix(0.8, 1.1, fHamon);
     fGlow = mix(fGlow, mix(fE, fWhite, 0.3), 0.25 * fHamon);
     fGlow *= mix(1.0, 0.62, fShinogi) * (1.0 - 0.35 * fHi);
+    fGlow *= mix(1.0, fDouble ? 0.42 : 0.74, fShade) * mix(1.12, 0.76, fFall);
     fGlow += (fE * 0.55 + fWhite * 0.25) * fNioi * (0.8 + 0.6 * uForgeAwake);
     fGlow += mix(fE, fWhite, 0.7) * fNie * (1.6 + 2.0 * uForgeAwake);
-    fGlow += mix(fE, fWhite, 0.4) * (fKeen * 0.45 + fRidgeLine * 0.2);
+    fGlow += mix(fE, fWhite, 0.4) * (fKeen * (fDouble ? 0.7 : 0.45) + fRidgeLine * 0.2);
     totalEmissiveRadiance = fGlow;
   }
 `;
@@ -181,10 +252,14 @@ export function forgeSteel<M extends THREE.MeshStandardMaterial>(mat: M): M {
     // a geometry without the attribute reads (0, 0, 0, 1): kind 0, untouched
     sh.vertexShader = 'attribute vec4 forge;\nvarying vec4 vForge;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvForge = forge;');
-    sh.fragmentShader = 'varying vec4 vForge;\nuniform float uForgeTime;\nuniform float uForgeAwake;\n' + sh.fragmentShader
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + FORGE_PAINT);
+    sh.fragmentShader = 'varying vec4 vForge;\nuniform float uForgeTime;\nuniform float uForgeAwake;\nuniform float uForgeLit;\n' + sh.fragmentShader
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + FORGE_PAINT)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FORGE_KEY)
+      // keep the lit steel before the glow takes over (katana-fx.ts mixes right before this include),
+      // and give forged blades back their reflections so they read as metal, not glass
+      .replace('#include <opaque_fragment>', 'vec3 fLit = outgoingLight;\n#include <opaque_fragment>\nif (vForge.z > 0.5) gl_FragColor.rgb = mix(gl_FragColor.rgb, fLit, uForgeLit);');
   };
-  mat.customProgramCacheKey = () => key() + '|forge-v1';
+  mat.customProgramCacheKey = () => key() + '|forge-v3';
   return mat;
 }
 
@@ -326,6 +401,27 @@ const pair = (key: string, draw: (x: CanvasRenderingContext2D, height: boolean) 
     return m;
   });
 
+/** a feather laid along u (0 root, 1 tip) with its quill at v = .5: the barbs sweep from the quill towards the tip */
+function drawFeather(x: CanvasRenderingContext2D, tint: string, groove: string, shine: string, height: boolean) {
+  const W = 256, H = 128;
+  x.fillStyle = height ? '#7a7a7a' : tint;
+  x.fillRect(0, 0, W, H);
+  for (let i = -6; i < 44; i++) {
+    const px = i * W / 38;
+    for (const [edge, dy] of [[0, 1], [H, -1]] as const) {
+      x.strokeStyle = height ? 'rgba(30,30,30,.75)' : groove; x.lineWidth = 2.2;
+      x.beginPath(); x.moveTo(px, H / 2); x.quadraticCurveTo(px + W * .07, H / 2 - dy * H * .28, px + W * .17, edge); x.stroke();
+      x.strokeStyle = height ? 'rgba(235,235,235,.7)' : shine; x.lineWidth = 1.2;
+      x.beginPath(); x.moveTo(px + 3, H / 2 - dy * 3); x.quadraticCurveTo(px + 3 + W * .07, H / 2 - dy * H * .28, px + 3 + W * .17, edge); x.stroke();
+    }
+  }
+  // the quill, thick at the root and drawn to a hair at the tip
+  for (let k = 0; k < 2; k++) {
+    x.fillStyle = height ? (k ? '#ffffff' : '#202020') : (k ? shine : groove);
+    x.beginPath(); x.moveTo(0, H / 2 - 7 + k * 2); x.lineTo(W * .97, H / 2 - .6); x.lineTo(W * .97, H / 2 + .6); x.lineTo(0, H / 2 + 7 - k * 2); x.fill();
+  }
+}
+
 /** the finishes; every material is shared, the geometry's UVs set the scale of the pattern */
 export const FORGE = {
   /** silk tsuka-ito over rayskin, in the wrap's colour */
@@ -365,6 +461,28 @@ export const FORGE = {
     const c = new THREE.Color(tint), t = pair('spiral' + tint, (x, h) => drawSpiral(x, c, h), 64, 64);
     return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.alphaMap, bumpScale: 1.6, roughness: metal ? .3 : .75, metalness: metal ? 1 : 0 });
   }),
+  /** polished gold, burnished smooth: a relic's mounts */
+  gilt: () => cached('gilt', () => new THREE.MeshPhysicalMaterial({ color: 0xf0c060, metalness: 1, roughness: .17,
+    clearcoat: .5, clearcoatRoughness: .1 })),
+  /** a chased gold feather (UVs: u along it, v = .5 on the quill) */
+  plume: () => cached('plume', () => {
+    const t = pair('plume', (x, h) => drawFeather(x, '#efc164', 'rgba(110,66,8,.55)', 'rgba(255,244,205,.6)', h), 256, 128);
+    t.map!.wrapS = t.map!.wrapT = t.alphaMap!.wrapS = t.alphaMap!.wrapT = THREE.ClampToEdgeWrapping;
+    return new THREE.MeshPhysicalMaterial({ map: t.map, bumpMap: t.alphaMap, bumpScale: 1.2, metalness: 1, roughness: .22, clearcoat: .4, clearcoatRoughness: .15 });
+  }),
+  /** a mother-of-pearl feather */
+  pearlPlume: () => cached('pearl-plume', () => {
+    const t = pair('pearl-plume', (x, h) => drawFeather(x, '#efe3cc', 'rgba(140,112,84,.5)', 'rgba(255,255,255,.7)', h), 256, 128);
+    t.map!.wrapS = t.map!.wrapT = t.alphaMap!.wrapS = t.alphaMap!.wrapT = THREE.ClampToEdgeWrapping;
+    return new THREE.MeshPhysicalMaterial({ map: t.map, bumpMap: t.alphaMap, bumpScale: 1, roughness: .3, metalness: .05,
+      clearcoat: 1, clearcoatRoughness: .08, sheen: 1, sheenColor: new THREE.Color(0xffd9a8), sheenRoughness: .4, iridescence: .4 });
+  }),
+  /** mother-of-pearl enamel: the seraph's feathers */
+  pearl: () => cached('pearl', () => new THREE.MeshPhysicalMaterial({ color: 0xf2e9da, roughness: .32, metalness: .1,
+    clearcoat: 1, clearcoatRoughness: .1, sheen: 1, sheenColor: new THREE.Color(0xffd9a8), sheenRoughness: .4, iridescence: .35 })),
+  /** a cut gem lit from inside */
+  gem: (tint: number, glow = tint) => cached('gem' + tint + ':' + glow, () => new THREE.MeshPhysicalMaterial({ color: tint, emissive: glow,
+    emissiveIntensity: 1.1, roughness: .06, metalness: 0, clearcoat: 1, clearcoatRoughness: .02, flatShading: true })),
   lacquer: (tint: number) => cached('lacquer' + tint, () =>
     new THREE.MeshPhysicalMaterial({ color: tint, roughness: .35, metalness: .05, clearcoat: 1, clearcoatRoughness: .08 }))
 };

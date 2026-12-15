@@ -1,7 +1,8 @@
-// Weapon improvement over time: every weapon grows stronger (+0 to +10) through combat mastery
+// Weapon improvement over time: every weapon grows stronger (+0 to +15) through combat mastery
 // (hits, kills, and time wielded) and can also be tempered directly at Masa's forge for mon.
-// Past +10 only Masa can go on: he awakens the blade up to +15 with mon and the parts certain foes drop
-// (forge-parts.ts). Progress persists per weapon in the class vault (vault.ts).
+// Past +15 only Masa can go on: he awakens the blade up to +20 with mon and the parts certain foes drop
+// (forge-parts.ts). On top of that he sells specific refinements (weapon-mods.ts). Progress persists per
+// weapon in the class vault (vault.ts).
 import * as THREE from 'three';
 import { player, state } from './state';
 import { saveVault } from './vault';
@@ -10,10 +11,11 @@ import { sfx } from './sfx';
 import { showMsg } from './hud';
 import type { Weapon } from './weapons';
 import { awakenRecipe, hasRecipe, spendRecipe } from './forge-parts';
+import { modDmg, modReach, modSpeed } from './weapon-mods';
 
-export const MAX_WEAPON_LEVEL = 15;
+export const MAX_WEAPON_LEVEL = 20;
 /** mastery and plain tempering stop here; the levels above are awakened with forge parts */
-export const MASTERY_MAX = 10;
+export const MASTERY_MAX = 15;
 export const isAwakening = (lv: number) => lv >= MASTERY_MAX;
 
 export const weaponLevel = (id: string) => Math.min(MAX_WEAPON_LEVEL, Math.max(0, state.weaponLevels[id] || 0));
@@ -33,12 +35,12 @@ export function weaponUpgradeCost(w: Weapon) {
   return Math.round((base * (1 + lv * 0.6) * (isAwakening(lv) ? 1.5 : 1)) / 50) * 50;
 }
 
-/** damage bonus of a level: +6% per temper up to +10, +8% per awakened level beyond */
+/** damage bonus of a level: +6% per temper up to +15, +8% per awakened level beyond */
 export const dmgBonus = (lv: number) => 0.06 * Math.min(lv, MASTERY_MAX) + 0.08 * Math.max(0, lv - MASTERY_MAX);
 // Effective combat stats including weapon upgrade level
-export const weaponDmg = (w: Weapon) => w.dmg * (1 + dmgBonus(weaponLevel(w.id)));
-export const weaponReach = (w: Weapon) => w.reach + 0.04 * weaponLevel(w.id);
-export const weaponSpeed = (w: Weapon) => w.speed * Math.max(0.82, 1 - 0.015 * weaponLevel(w.id));
+export const weaponDmg = (w: Weapon) => w.dmg * (1 + dmgBonus(weaponLevel(w.id))) * modDmg(w);
+export const weaponReach = (w: Weapon) => w.reach + 0.04 * weaponLevel(w.id) + modReach(w);
+export const weaponSpeed = (w: Weapon) => w.speed * Math.max(0.78, 1 - 0.015 * weaponLevel(w.id)) * modSpeed(w);
 export const weaponHeal = (w: Weapon) => (w.heal ? w.heal + Math.floor(weaponLevel(w.id) / 5) : 0);
 export const weaponCharge = (w: Weapon) => (w.charge ? w.charge * (1 + 0.05 * weaponLevel(w.id)) : 0);
 export const weaponDaze = (w: Weapon) => (w.daze ?? 1) * (1 + 0.05 * weaponLevel(w.id));
@@ -60,7 +62,7 @@ export function weaponNextBonusText(w: Weapon) {
   const lv = weaponLevel(w.id);
   if (lv >= MAX_WEAPON_LEVEL) return 'temple máximo alcanzado';
   const nextLv = lv + 1;
-  const parts = [`daño +${Math.round(dmgBonus(nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(18, nextLv * 1.5))}%`];
+  const parts = [`daño +${Math.round(dmgBonus(nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(22, nextLv * 1.5))}%`];
   if (w.heal && nextLv % 5 === 0) parts.push(`cura +1`);
   return `al +${nextLv}: ${parts.join(' · ')}`;
 }
@@ -95,13 +97,13 @@ export function gainWeaponXp(amount: number, w: Weapon, onLevelUp?: () => void):
   return leveled;
 }
 
-/** temper a weapon immediately at Masa's forge for mon (and, past +10, the parts of its awakening recipe) */
+/** temper a weapon immediately at Masa's forge for mon (and, past +15, the parts of its awakening recipe) */
 export function forgeWeapon(w: Weapon, onUpgraded?: () => void): 'ok' | 'poor' | 'parts' | 'max' {
   const lv = weaponLevel(w.id);
   if (lv >= MAX_WEAPON_LEVEL) return 'max';
   const cost = weaponUpgradeCost(w);
   if (state.mon < cost) return 'poor';
-  const recipe = isAwakening(lv) ? awakenRecipe(lv) : null;
+  const recipe = isAwakening(lv) ? awakenRecipe(lv - MASTERY_MAX) : null;
   if (recipe && !hasRecipe(recipe)) return 'parts';
   if (recipe) spendRecipe(recipe);
   state.mon -= cost;

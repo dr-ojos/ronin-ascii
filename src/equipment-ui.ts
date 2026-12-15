@@ -1,4 +1,5 @@
 // Shared by Masa's catalogue and the player's inventory.
+import { MODS, MOD_IDS, modRank } from './weapon-mods';
 import { armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
 import type { CompanionDef } from './companions';
 import type { StatBar } from './menu';
@@ -108,6 +109,7 @@ export function weaponChips(w: Weapon): string[] {
   if (chg) chips.push(`Carga +${Math.round(chg * 100)}%`);
   if (w.form === 'staff' || w.daze) chips.push(w.daze && w.daze > 1 ? 'Aturde mucho' : 'Aturde');
   if (w.fx.extra && FX_LABEL[w.fx.extra]) chips.push(`Efecto: ${FX_LABEL[w.fx.extra]}`);
+  for (const id of MOD_IDS) { const n = modRank(w.id, id); if (n) chips.push(`${MODS[id].kanji} ${MODS[id].bonus(n)}`); }
   return chips;
 }
 

@@ -1026,7 +1026,7 @@ export function updateSparks(dt: number, emit: boolean) {
   const level = weaponLevel(w.id);
   forgeUniforms.uForgeTime.value = state.time;
   forgeUniforms.uForgeAwake.value = level / MAX_WEAPON_LEVEL;
-  // an awakened blade (+10 and up) breathes slow motes of its own light, at rest and hotter in the cut
+  // an awakened blade (past mastery) breathes slow motes of its own light, at rest and hotter in the cut
   if (level >= MASTERY_MAX && emit && !w.jinBlade && sam.root.visible) {
     awakeAcc += dt * (2 + (level - MASTERY_MAX) * 1.2) * (1 + bladeHeat * 2.5);
     while (awakeAcc >= 1) {

@@ -54,7 +54,8 @@ const TIPS = [
   'Los cofres dan mon y sellos de jade.',
   'Con los sellos aprendes técnicas en los templos ◆ del mapa.',
   'Masa, el armero del santuario, vende y templa armas y armaduras.',
-  'Las armas mejoran hasta +10 al combatir con ellas o en la forja de Masa.',
+  'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
+  'Masa vende refinamientos caros para tu arma equipada: más daño, más velocidad o más alcance.',
   'Pulsa B para teletransportarte a las afueras de la tienda de Masa.',
   'Cada baja da experiencia: sube hasta el nivel 100.'
 ];
