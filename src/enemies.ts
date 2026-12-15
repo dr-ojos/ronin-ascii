@@ -300,15 +300,17 @@ const HP_MULT = 1.5, DMG_MULT = 1.3, WINDUP_MULT = 0.88, SPEED_MULT = 1.08;
 const BOSS_HP = 1.65, BOSS_DMG = 1.38, BOSS_WINDUP = 0.92, BOSS_SPEED = 1.07;
 const GUARDIAN_HP = 1.32, GUARDIAN_DMG = 1.24, GUARDIAN_WINDUP = 0.88, GUARDIAN_SPEED = 1.08;
 const TEMPLE_HP = 1.65, TEMPLE_DMG = 1.45, TEMPLE_WINDUP = 0.82, TEMPLE_SPEED = 1.15;
-/** Regional danger, acquired gear and your level (progression.ts) scale independently. */
+/** Regional danger and your level (progression.ts) scale independently; what you own never hardens them. */
 function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const k = KINDS[kind], t = camp.tier, tg = !!camp.templeGuard;
   const cg = !k.boss && (!!k.elite || camp.chest?.kind === 'guardian');
   const dungeonScorpion = kind === 'escorpion' && !!camp.dungeonRoom;
   const bh = HP_MULT * (k.boss ? BOSS_HP : 1) * (cg ? GUARDIAN_HP : 1) * (tg ? TEMPLE_HP : 1) * (dungeonScorpion ? 1.35 : 1);
   const bd = DMG_MULT * (k.boss ? BOSS_DMG : 1) * (cg ? GUARDIAN_DMG : 1) * (tg ? TEMPLE_DMG : 1) * (dungeonScorpion ? 1.25 : 1);
-  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * (1 + (camp.threat?.offense ?? 0) * 0.16) * foeHp() * (camp.combatScale?.hp ?? 1));
-  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * (1 + (camp.threat?.defense ?? 0) * 0.11) * foeDmg() * (camp.combatScale?.damage ?? 1));
+  // the common oni follow your level closely; elites, guardians and bosses keep their own curve (progression.ts)
+  const elite = !!k.boss || cg;
+  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHp(elite) * (camp.combatScale?.hp ?? 1));
+  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmg(elite) * (camp.combatScale?.damage ?? 1));
   const bw = (k.boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
   const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);
   return {
@@ -316,13 +318,19 @@ function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
     big: k.heavy || !!k.elite || !!k.boss, enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeed(), camp, wander: { x, z }
   };
 }
+/** a common oni (not a boss, an elite or a chest's guardian): the ones that follow the steeper level curve */
+export const isCommonFoe = (en: Pick<Enemy, 'kind' | 'camp'>) => {
+  const k = KINDS[en.kind];
+  return !k.boss && !k.elite && en.camp.chest?.kind !== 'guardian';
+};
 onLevelUp(({ from, to }) => {
-  const hpK = foeHpAt(to) / foeHpAt(from);
-  const dmgK = foeDmgAt(to) / foeDmgAt(from);
   const spdK = foeSpeedAt(to) / foeSpeedAt(from);
   const wndK = foeWindupAt(to) / foeWindupAt(from);
   for (const en of enemies) {
     if (en.hp <= 0) continue;
+    const elite = !isCommonFoe(en);
+    const hpK = foeHpAt(to, elite) / foeHpAt(from, elite);
+    const dmgK = foeDmgAt(to, elite) / foeDmgAt(from, elite);
     const ratio = en.maxHp > 0 ? en.hp / en.maxHp : 1;
     en.maxHp = Math.max(1, Math.round(en.maxHp * hpK));
     en.hp = Math.max(1, Math.round(en.maxHp * ratio));

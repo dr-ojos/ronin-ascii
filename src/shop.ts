@@ -31,8 +31,7 @@ import {
 import { MAX_SKELETONS, SKELETON_TIERS, nextSkeletonTier } from './skeleton-upgrades';
 import { upgradeSkeletons, COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
 import { player, state } from './state';
-import { threatLabel } from './equipment-threat';
-import { level, levelReq } from './progression';
+import { level, levelReq, threatLabel } from './progression';
 import {
   armorChips, armorStatBars, cap, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
 } from './equipment-ui';

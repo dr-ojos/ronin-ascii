@@ -2,7 +2,6 @@
 import type * as THREE from 'three';
 import type { EnemyAttack } from './enemy-moves';
 import type { LightAnchor } from './lights';
-import type { EquipmentThreat } from './equipment-threat';
 import type { TechniqueId } from './techniques';
 
 export type Vec3 = [number, number, number];
@@ -165,8 +164,8 @@ export interface Camp {
   roster: EnemyKind[];
   /** 0 = near the shrine .. 1 = the edge of the world (tougher oni) */
   tier: number;
-  /** equipment bonuses locked when the group appears */
-  threat?: EquipmentThreat;
+  /** the level's threat rank (progression.ts foeRank), locked when the group appears */
+  threat?: { rank: number };
   /** encounter multipliers applied after regional and progression scaling */
   combatScale?: { hp: number; damage: number };
   active: boolean;

@@ -20,13 +20,13 @@ import { showMsg } from './hud';
 import { addPoints } from './score';
 import { skyFlash } from './special';
 import { saveVault } from './vault';
-import { equipmentThreat } from './equipment-threat';
 import { buildPortalGateway, PORTAL_PALETTES, type PortalVisual } from './portal-art';
 import { DUNGEON_ORIGIN, dungeonElev, dungeonFloorY, player, state } from './state';
 import { bakeStonework, clearDungeonView, gate, medallion, registerPassage, registerWall, wallBay } from './dungeon-architecture';
 import { basaltRock } from './dungeon-minerals';
 import { cavePaving, dungeonFinishes } from './dungeon-finishes';
 import { rnd } from './utils';
+import { foeRank } from './progression';
 import {
   DM, addPropBox, buildBannerStand, buildBrazier, buildCastleWallSeg, buildCaveWallSeg,
   buildCobweb, buildColumn, buildCrystalSpire, buildGlowingPool, buildSarcophagus,
@@ -912,7 +912,7 @@ function populateDungeonRun() {
 
   const { archetype, boss, mirrorX } = currentInterior();
   const mx = (v: number) => (mirrorX ? -v : v);
-  const threat = equipmentThreat();
+  const threat = { rank: foeRank() };
   const combatScale = boss.hardPortal ? RED_PORTAL_COMBAT : undefined;
   const subBosses = rollDungeonSubBosses(archetype);
 

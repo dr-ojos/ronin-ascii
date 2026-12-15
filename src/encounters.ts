@@ -25,9 +25,8 @@ import { CAMP_SPOTS, HIDDEN_CHESTS, POIS, WILDLIFE_SPOTS } from './landmarks';
 import { chests, makeChest, resetChests, updateLoot } from './loot';
 import { resetScore, updateScore } from './score';
 import { resetUpgrades } from './upgrades';
-import { baseHp, level } from './progression';
+import { baseHp, foeRank } from './progression';
 import { resetBattle } from './battle';
-import { equipmentThreat } from './equipment-threat';
 import { showMsg } from './hud';
 import { sfx, panOf } from './sfx';
 import { resetSpecial } from './special';
@@ -82,9 +81,8 @@ const REINFORCEMENTS: { kind: EnemyKind; rank: number; tier: number }[] = [
 ];
 
 function prepareRoster(c: Camp) {
-  const gear = equipmentThreat(), lv = level();
-  const lvRank = lv >= 70 ? 3 : lv >= 45 ? 2 : lv >= 20 ? 1 : 0;
-  const threat = { offense: gear.offense, defense: gear.defense, rank: Math.max(gear.rank, lvRank) };
+  // as in Diablo 4, only the level decides who joins the camp: buying a blade never calls in a coloso
+  const threat = { rank: foeRank() };
   const previous = c.threat;
   // A squad that has taken casualties keeps its survivors and stats until it is cleared.
   if (previous && c.roster.length !== c.size) return;

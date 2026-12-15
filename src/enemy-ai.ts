@@ -1,7 +1,7 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { enemies, KINDS, despawn } from './enemies';
+import { enemies, KINDS, despawn, isCommonFoe } from './enemies';
 import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack } from './enemy-moves';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion } from './companions';
@@ -13,10 +13,10 @@ import { collide } from './physics';
 import { surfaceY, wadeDepth } from './structures';
 import { navTarget } from './navigation';
 import { wader, splash, WADE_SINK } from './water';
-import { addPoints, POINTS } from './score';
+import { addPoints, MON_RATE, POINTS } from './score';
 import { dropBossRelic, dropLoot, unseal } from './loot';
 import { lifesteal } from './upgrades';
-import { foeRecovery, level } from './progression';
+import { foeRecovery, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
 import { affixLabel } from './boss-mechanics';
@@ -710,7 +710,8 @@ function kill(en: Enemy, i: number, gy: number) {
   else if (def.beast?.species === 'spider') { sfx.spiderHiss(pan); sfx.hit({ heavy: false, pan }); }
   else if (def.beast) sfx.hit({ heavy: en.big, pan });
   else sfx.death({ big: en.big, pan });
-  addPoints(Math.round(def.points * (1 + camp.tier * 0.5) * (1 + (camp.threat?.rank ?? 0) * 0.08) / 10) * 10, def.name, true);
+  // as in Diablo 4, a common oni's experience grows with your level (the points and the mon do not)
+  addPoints(Math.round(def.points * (1 + camp.tier * 0.5) * (1 + (camp.threat?.rank ?? 0) * 0.08) / 10) * 10, def.name, true, MON_RATE, isCommonFoe(en) ? foeXp() : 1);
   gainWeaponXp(def.boss ? 120 : def.elite ? 55 : 22, weapon(), () => applyWeapon());
   chargeKill();
   if (lifesteal()) player.hp = Math.min(player.maxHp, player.hp + lifesteal());

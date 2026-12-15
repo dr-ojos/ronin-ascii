@@ -3,8 +3,8 @@
 // of a technique (the U menu, level-menu.ts, and the inventory), mon for the purse, a jade seal every ten levels, and at set levels a passive skill (PERKS) or
 // the right to buy a legendary blade or armour from Masa (LEVEL_REQ, shop.ts).
 //
-// Unlike the gear of a run, the level is kept: one profile per class, saved in the browser. The oni of the world
-// grow a little with it (foeHp / foeDmg), so the ronin of level 80 still has to fight.
+// The level is kept: one profile per class, saved in the browser. The oni of the world grow with it, and only
+// with it (foeHp / foeDmg), so the ronin of level 80 still has to fight.
 //
 // This module only keeps the numbers; level-fx.ts draws the celebration and the rest of the game reads the
 // helpers below (upgrades.ts, special.ts, special-damage.ts, player.ts, damage.ts, score.ts).
@@ -12,6 +12,7 @@ import { player, state } from './state';
 import { cls } from './classes';
 import type { ClassId } from './classes';
 import { TECHNIQUES, type TechniqueId } from './techniques';
+import { foeDmgAt, foeHpAt, foeRankAt, foeRecoveryAt, foeSpeedAt, foeWindupAt, foeXpAt } from './foe-scaling';
 
 export const MAX_LEVEL = 100;
 /** experience from `level` to the next: steep, so the last levels are a long road */
@@ -162,29 +163,17 @@ export const rollCrit = () => Math.random() < critChance();
 export const perkHeal = () => hasPerk('sed') ? 3 : 0;
 export const perkStreakTime = () => hasPerk('tigre') ? 2 : 0;
 export const maxStreak = () => hasPerk('tigre') ? 6 : 5;
-/** the oni of the world grow proportionally with you: more life, damage, speed and faster attack cadence per level */
-export const foeHpAt = (lv: number) => {
-  const n = Math.max(0, lv - 1);
-  return 1 + 0.024 * n + 0.00014 * n * n;
+// how the oni grow with your level: foe-scaling.ts (pure, so tools/test-foe-scaling.mjs can check it)
+export { foeDmgAt, foeGearAt, foeHpAt, foeRankAt, foeRecoveryAt, foeSpeedAt, foeWindupAt, foeXpAt } from './foe-scaling';
+export const foeHp = (elite = false) => foeHpAt(prof.level, elite);
+export const foeDmg = (elite = false) => foeDmgAt(prof.level, elite);
+export const foeRank = () => foeRankAt(prof.level);
+export const foeXp = () => foeXpAt(prof.level);
+/** "Amenaza II · nv 47" for the HUD and Masa's shop */
+export const threatLabel = () => {
+  const r = foeRank();
+  return `${r ? 'Amenaza ' + ['', 'I', 'II', 'III'][r] : 'Amenaza inicial'} · nv ${prof.level}`;
 };
-export const foeDmgAt = (lv: number) => {
-  const n = Math.max(0, lv - 1);
-  return 1 + 0.016 * n + 0.00007 * n * n;
-};
-export const foeSpeedAt = (lv: number) => {
-  const n = Math.max(0, lv - 1);
-  return 1 + Math.min(0.24, 0.0024 * n);
-};
-export const foeWindupAt = (lv: number) => {
-  const n = Math.max(0, lv - 1);
-  return Math.max(0.76, 1 - 0.0024 * n);
-};
-export const foeRecoveryAt = (lv: number) => {
-  const n = Math.max(0, lv - 1);
-  return Math.max(0.72, 1 - 0.0028 * n);
-};
-export const foeHp = () => foeHpAt(prof.level);
-export const foeDmg = () => foeDmgAt(prof.level);
 export const foeSpeed = () => foeSpeedAt(prof.level);
 export const foeWindup = () => foeWindupAt(prof.level);
 export const foeRecovery = () => foeRecoveryAt(prof.level);
