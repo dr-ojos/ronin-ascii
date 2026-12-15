@@ -62,6 +62,8 @@ export const state = {
   ownedCompanions: [] as CompanionId[], companionCharge: 1, companionCharge2: 1,
   // the one recruited boss shadow fades on its fifth fall (shadow-bonds.ts)
   shadowFalls: 0,
+  // the shadow that faded after its fifth fall: a dungeon or calamity boss slain brings it back (companions.ts)
+  fadedShadow: null as CompanionId | null,
   // healing potions (X, potion.ts) and Ki (Z, ki.ts): ki 0..1 fills in combat or by focusing; kiT = seconds of power ×2 left
   potions: 3, ki: 0, kiT: 0, kiCharging: false,
   // feel

@@ -9,7 +9,7 @@ import { bossInk, bossStrike, bossWave, bossZone, bossRushTrail, projectileFleck
 import type { ElementInk } from './melee-elements';
 import { lairStrokes } from './combat-strokes';
 import { hurtPlayer } from './damage';
-import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat } from './companions';
+import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat, reviveFadedShadow } from './companions';
 import { burst, dashGhost } from './fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
@@ -772,7 +772,7 @@ function kill(en: Enemy, i: number, gy: number) {
   if (en.big) state.shake = 0.6;
   if (!def.clone) dropLoot(g.position.x, g.position.z, camp.tier, !!(def.boss || def.elite));
   if (!def.clone) dropParts(en.kind, !!def.elite, !!def.boss, def.points, g.position.x, g.position.z);
-  if (def.boss) recordBossDefeat(en);
+  if (def.boss) { recordBossDefeat(en); reviveFadedShadow(en); }
   const relicName = def.boss ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
   const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);

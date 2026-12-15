@@ -22,6 +22,8 @@ export interface Vault {
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
   /** falls of the one boss shadow: a shadow can be lost, so the newest list of shadows wins */
   shadowFalls?: number;
+  /** the shadow that faded and can still come back ('' once it has, or another was raised) */
+  fadedShadow?: string;
   weapon?: string; armor?: string; technique?: TechniqueId; technique2?: TechniqueId;
   weaponLevels?: Record<string, number>; weaponXp?: Record<string, number>;
   armorLevels?: Record<string, number>;
@@ -56,6 +58,7 @@ export function parseVault(raw: string | null): Vault {
       defeatedBosses: strings(v.defeatedBosses),
       companions: strings(v.companions) as CompanionId[], companion: str(v.companion) as CompanionId | undefined,
       companion2: str(v.companion2) as CompanionId | undefined,
+      fadedShadow: str(v.fadedShadow),
       shadowFalls: typeof v.shadowFalls === 'number' && Number.isFinite(v.shadowFalls) && v.shadowFalls >= 0 ? Math.floor(v.shadowFalls) : undefined,
       weapon: str(v.weapon), armor: str(v.armor), technique: str(v.technique) as TechniqueId | undefined,
       technique2: str(v.technique2) as TechniqueId | undefined,
@@ -108,6 +111,7 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
     defeatedBosses,
     companions: mergeCompanions(a, b), companion: b.companion ?? a.companion,
     shadowFalls: b.shadowFalls ?? a.shadowFalls,
+    fadedShadow: b.fadedShadow ?? a.fadedShadow,
     companion2: b.companion2 ?? a.companion2,
     weapon: b.weapon ?? a.weapon, armor: b.armor ?? a.armor, technique: b.technique ?? a.technique,
     technique2: b.technique2 ?? a.technique2,
@@ -127,7 +131,7 @@ export function saveVault() {
   if (!ready) return;
   const sig = [
     state.cls, state.owned, state.newWeapons, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
-    state.skeletonCount, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', state.shadowFalls,
+    state.skeletonCount, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', state.shadowFalls, state.fadedShadow ?? '',
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon,
     JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
@@ -141,7 +145,7 @@ export function saveVault() {
     skeletonCount: state.skeletonCount,
     defeatedBosses: state.defeatedBosses.slice(),
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,
-    shadowFalls: state.shadowFalls,
+    shadowFalls: state.shadowFalls, fadedShadow: state.fadedShadow ?? '',
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
     newWeapons: state.newWeapons.slice(), legendWins: { ...state.legendWins },
     weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp }, armorLevels: { ...state.armorLevels },

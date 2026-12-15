@@ -212,7 +212,7 @@ function inventoryRows(): MenuRow[] {
         stats: companionStatBars(c),
         chips,
         note: available
-          ? blocked ?? `Cuesta ${SHADOW_PRICE_TEXT}. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece y debes volver a reclutarla.`
+          ? blocked ?? `Cuesta ${SHADOW_PRICE_TEXT}. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece, y despierta de nuevo al vencer a un jefe de mazmorra o de calamidad.`
           : c.shadow
             ? `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa R para invocarla.`
             : 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',

@@ -318,6 +318,8 @@ export function clearCompanion() {
 let latest: { kind: EnemyKind; pos: THREE.Vector3; dungeon: boolean } | undefined;
 let apparition: { model: CompanionModel; ground: number; time: number; dungeon: boolean } | undefined;
 let shadowNoticeTime = 0;
+// a faded shadow woken by a boss victory announces itself once the victory banner has had its moment
+let reviveNoticeTime = 0, revived: CompanionId | null = null;
 
 export function shadowNotice(dt: number, blocked: boolean) {
   if (blocked || shadowNoticeTime <= 0) return;
@@ -392,6 +394,7 @@ export function recruitShadow(kind = nextShadow()) {
   state.mon -= SHADOW_PRICE_MON;
   state.jade -= SHADOW_PRICE_JADE;
   state.shadowFalls = 0;
+  state.fadedShadow = null;
   const slot = !state.companion ? 0 : maxCompanionSlots() === 2 && !state.companion2 ? 1 : null;
   const p = latest?.kind === kind && latest.dungeon === state.inDungeon && latest.pos.distanceTo(player.pos) < 8
     ? latest.pos.clone() : player.pos.clone().add(new THREE.Vector3(Math.sin(player.face + .8) * 2.5, 0, Math.cos(player.face + .8) * 2.5));
@@ -441,6 +444,10 @@ export function resetCompanions() {
   const saved = (v.companions ?? []).filter(id => Object.hasOwn(COMPANIONS, id));
   state.ownedCompanions = keepOneShadow([...new Set<CompanionId>(saved)], [v.companion, v.companion2]);
   state.shadowFalls = ownedShadow() ? Math.min(SHADOW_LIVES - 1, v.shadowFalls ?? 0) : 0;
+  const faded = v.fadedShadow as CompanionId | undefined;
+  state.fadedShadow = faded && !ownedShadow() && Object.hasOwn(COMPANIONS, faded) ? faded : null;
+  reviveNoticeTime = 0;
+  revived = null;
   shadowNoticeTime = nextShadow() ? 9 : 0;
   state.skeletonCount = ownsCompanion('esqueleto') ? skeletonCount(v.skeletonCount) : BASE_SKELETONS;
   state.companion = v.companion && state.ownedCompanions.includes(v.companion)
@@ -622,9 +629,40 @@ function shadowFell(d: CompanionDef) {
     state.companion2 = state.ownedCompanions.find(id => id !== state.companion) ?? null;
   }
   state.shadowFalls = 0;
+  state.fadedShadow = d.id;
   shadowNoticeTime = nextShadow() ? 9 : 0;
   saveVault();
-  showMsg(`¡ LA ${d.name.toUpperCase()} SE HA DESVANECIDO !\nCayó ${SHADOW_LIVES} veces · reclútala de nuevo en I → Compañeros (${SHADOW_PRICE_TEXT})`, 3.6);
+  showMsg(`¡ LA ${d.name.toUpperCase()} SE HA DESVANECIDO !\nCayó ${SHADOW_LIVES} veces · vence a un jefe de mazmorra o de calamidad para despertarla,\no recluta otra en I → Compañeros (${SHADOW_PRICE_TEXT})`, 4.2);
+}
+
+
+/** a dungeon's final boss or a calamity titan slain wakes the shadow that faded after its fifth fall, for free */
+export function reviveFadedShadow(en: Enemy) {
+  const id = state.fadedShadow;
+  if (!id || !(en.camp.finalBoss || en.camp.worldEvent) || KINDS[en.kind].clone) return;
+  state.fadedShadow = null;
+  const d = COMPANIONS[id];
+  if (!d || ownedShadow()) return saveVault();
+  state.ownedCompanions.push(id);
+  state.shadowFalls = 0;
+  const slot = !state.companion ? 0 : maxCompanionSlots() === 2 && !state.companion2 ? 1 : null;
+  if (slot !== null) { setSlotId(slot, id); setSlotCharge(slot, 1); }
+  shadowNoticeTime = 0;
+  saveVault();
+  // the victory banner speaks first; the shadow answers a moment later
+  revived = id;
+  reviveNoticeTime = 3.4;
+}
+
+function updateReviveNotice(dt: number) {
+  if (!revived || (reviveNoticeTime -= dt) > 0) return;
+  const d = COMPANIONS[revived], slot = companionSlotOf(revived);
+  revived = null;
+  if (!d || !ownsCompanion(d.id)) return;
+  sfx.taiko(.9);
+  sfx.chime(true);
+  showMsg(`¡ LA ${d.name.toUpperCase()} DESPIERTA !\nLa victoria la ha devuelto a tu lado · ` +
+    (slot ? `Ranura ${slot} · R para llamar` : 'Equípala en I → Compañeros') + `\nCaídas 0 de ${SHADOW_LIVES}`, 3.4);
 }
 
 /** Boosts recharging companion slots on every enemy kill. */
@@ -1151,6 +1189,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
 
 export function updateCompanions(dt: number) {
   updateApparition(dt);
+  updateReviveNotice(dt);
   const slots = maxCompanionSlots();
   // Auto-fill Slot 2 when the player reaches Level 50 mid-run and already owns 2+ companions
   if (slots >= 2 && !state.companion2 && state.ownedCompanions.length >= 2) {
