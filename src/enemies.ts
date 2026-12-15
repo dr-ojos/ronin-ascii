@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { createOniWarrior, oniDrum, oniScythe, type OniLook } from './rig';
 import { createHordeFoe } from './horde-art';
+import { MINION_TINT } from './horde-minions';
 import { createLairFoe } from './lair-art';
 import { createBeast, type BeastLook } from './beasts';
 import { createHunterModel, type HumanLook } from './hunter-model';
@@ -25,6 +26,8 @@ type KindDef = {
   heavy: boolean; points: number; glyph: string;
   /** shoots instead of striking (keeps its distance) */
   ranged?: boolean;
+  /** a horde caste that borrows another demon's body under its own colour (horde-minions.ts) */
+  tint?: number;
   /** a sub-boss: guards a chest, glows with its own colour, its name shows over the life bar;
    *  with `enraged` it switches to a deadlier attack cycle at half health */
   elite?: { aura: number; enraged?: readonly EnemyMove[] };
@@ -97,6 +100,14 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                    creature: 'arieteBasalto', moves: ['faultBreach', 'faultSplit', 'faultRush', 'faultStomp'] },
   acolitoVelo: { name: 'acólito del velo', scale: .95, hp: 5, speed: [3.6, 4.1], dmg: 12, tempo: .94, reach: 10, windup: 1.23, heavy: false, points: 170, glyph: 'v',
              creature: 'acolitoVelo', ranged: true, moves: ['moonDust', 'veilNeedles', 'veilFork'] },
+  brasero: { name: 'brasero errante', scale: .84, hp: 2, speed: [5.6, 6.2], dmg: 9, tempo: .9, reach: 4.6, windup: .6, heavy: false, points: 120, glyph: 'e',
+             creature: 'desollado', tint: MINION_TINT.brasero, moves: ['emberDash', 'emberBurst', 'emberDash'] },
+  heraldo: { name: 'heraldo de la horda', scale: 1.16, hp: 8, speed: [3.2, 3.6], dmg: 14, tempo: .95, reach: 3.4, windup: 1, heavy: true, points: 280, glyph: 'H',
+             creature: 'arieteBasalto', tint: MINION_TINT.heraldo, moves: ['bannerSlam', 'bannerSweep'] },
+  tejedorGrieta: { name: 'tejedor de grietas', scale: 1.02, hp: 5, speed: [3.4, 3.9], dmg: 12, tempo: .94, reach: 11, windup: 1.2, heavy: false, points: 210, glyph: 't',
+                   creature: 'acolitoVelo', tint: MINION_TINT.tejedorGrieta, ranged: true, moves: ['riftPools', 'riftLash', 'riftLash'] },
+  verdugoInfernal: { name: 'verdugo infernal', scale: 1.32, hp: 13, speed: [3.8, 4.3], dmg: 19, tempo: .92, reach: 3.6, windup: .9, heavy: true, points: 380, glyph: 'X',
+                     creature: 'desollado', tint: MINION_TINT.verdugoInfernal, moves: ['hellGuard', 'executionCleave', 'bloodSweep', 'hellGuard'] },
   vorag: { name: 'Vórag, Señor de la Caldera', scale: 1.77, hp: 72, speed: [4.3, 4.9], dmg: 27, tempo: .84, reach: 4.2, windup: .86, heavy: true, points: 2200, glyph: 'V',
            creature: 'vorag', moves: ['tripleHowl', 'hellPounce', 'hellBite', 'hellRush'],
            boss: { aura: 0xff571c, enraged: ['calderaVault', 'pyre', 'hellPounce', 'hellHunt', 'hellBite'],
@@ -415,6 +426,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (def.creature) {
     const k = def.creature;
     const model = k === 'goblin' || k === 'chamanGoblin' || k === 'kabuto' ? createLairFoe(k) : createHordeFoe(k);
+    if (def.tint) model.root.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) o.material.color.setHex(def.tint!); });
     return spawnAnimated(model, camp, kind, x, z);
   }
   if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);

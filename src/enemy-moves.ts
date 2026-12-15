@@ -6,6 +6,7 @@ import { surfaceY } from './structures';
 import { foeWindup } from './progression';
 import type { Enemy, XZ } from './types';
 import { hordeMoves, lunarRing, specialLane } from './horde-moves';
+import { minionMoves } from './horde-minions';
 import { isHordeBoss } from './hordes';
 import { attackLanes, shidenTechniques } from './shiden-techniques';
 
@@ -31,6 +32,7 @@ export type Move = {
 const MOVES = {
   ...shidenTechniques,
   ...hordeMoves,
+  ...minionMoves,
   thornLeap:  { shape: 'charge', range: 4.2, length: 4.9, width: 0.68, duration: 0.32, windup: 0.61, recovery: 1.05, power: 1, color: 0xffac48 },
   thornClaw:  { shape: 'arc', range: 1.65, radius: 2.15, angle: 1.16, windup: 0.54, recovery: 0.94, power: 0.9, color: 0xffac48 },
   wisp:       { shape: 'zones', range: 10, radius: 1.8, layout: 'single', effect: 'curse', windup: 1.14, recovery: 1.65, power: 1, color: 0x58ffdb },

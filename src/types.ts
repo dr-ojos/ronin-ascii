@@ -65,7 +65,7 @@ export interface XZ { x: number; z: number }
 /** the kinds of oni: each looks and fights differently (enemies.ts KINDS) */
 export type Wildlife = 'lobos' | 'oso' | 'jabalies' | 'aranas' | 'escorpiones';
 export type LairKind = 'goblin' | 'chamanGoblin' | 'kabuto';
-export type HordeKind = 'desollado' | 'arieteBasalto' | 'acolitoVelo'
+export type HordeKind = 'desollado' | 'arieteBasalto' | 'acolitoVelo' | import('./horde-minions').MinionKind
   | 'vorag' | 'noctiluma' | 'grathul' | 'hielmora' | 'azhrak' | 'ulkra';
 export type EnemyKind = HordeKind | LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 'acechador' | 'hechicero'
   | 'guadanero' | 'piromante' | 'duelista' | 'tambor' | 'sombra' | 'coloso'

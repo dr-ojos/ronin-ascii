@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { planHorde, nextWave, bossCall, pickHordeBoss, HORDE_BOSSES, HORDE_LORDS, HORDE_CAP, CALL_LIMIT } from '../src/hordes.ts';
 import { hordeMoves, lordMoves, lunarRing, specialLane } from '../src/horde-moves.ts';
 import { attackLanes } from '../src/shiden-techniques.ts';
+import { minionMoves, EMBER_DEATH, BANNER } from '../src/horde-minions.ts';
 import { MeshStandardMaterial } from 'three';
 import { Sculpt } from '../src/horde-skin.ts';
 
@@ -48,7 +49,7 @@ test('The boss calls bigger packs faster each phase, bounded by escort room and 
   assert.equal(bossCall(h,0,3,60),undefined);   // not before the boss wave
   while (h.reserves) nextWave(h,h.reserves,60);
   assert.equal(bossCall(h,0,1,14),undefined);
-  assert.deepEqual(bossCall(h,0,1,1),['desollado','desollado','desollado']);
+  assert.deepEqual(bossCall(h,0,1,1),['desollado','brasero','desollado']);
   assert.equal(bossCall(h,6,1,60),undefined);    // its escort is already thick
   const p3=bossCall(h,0,3,8);
   assert.equal(p3.length,5);
@@ -64,6 +65,22 @@ test('Horde foes chain their techniques', () => {
     const move=hordeMoves[id];
     assert.ok(move.next && move.next.shape==='arc' && move.next.minWindup>=.4);
   }
+});
+
+test('Every wave mixes several castes, and the new ones each fight their own way', () => {
+  const castes = ['brasero','heraldo','tejedorGrieta','verdugoInfernal'];
+  for (const boss of HORDE_BOSSES) for (const [tier,rank] of [[.1,0],[.6,1],[1,3]]) {
+    const {waves} = planHorde(tier,rank,boss);
+    assert.ok(waves.every(w => new Set(w).size >= 4));
+    for (const c of castes) assert.ok(waves.flat().includes(c), boss+' lacks '+c);
+  }
+  assert.ok(minionMoves.hellGuard.parry);
+  assert.equal(minionMoves.riftPools.effect,'fire');
+  assert.ok(minionMoves.executionCleave.next && minionMoves.bannerSlam.next);
+  assert.ok(EMBER_DEATH.delay >= .6 && BANNER.tempo < 1);
+  const h = planHorde(.5,1,'vorag');
+  while (h.reserves) nextWave(h,h.reserves,60);
+  assert.deepEqual(bossCall(h,0,3,8),['desollado','brasero','verdugoInfernal','desollado','arieteBasalto']);
 });
 
 test('Every radial projectile has its own lane and the eclipse leaves safe ground inside', () => {

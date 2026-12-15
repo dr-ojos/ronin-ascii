@@ -29,7 +29,8 @@ export const HORDE_BOSSES = Object.keys(HORDE_LORDS) as HordeBoss[];
 export const isHordeBoss = (kind: string): kind is HordeBoss => kind in HORDE_LORDS;
 
 const MINION_FORMS: Record<Exclude<HordeKind, HordeBoss>, HordeForm> = {
-  desollado: 'feral', arieteBasalto: 'brute', acolitoVelo: 'acolyte'
+  desollado: 'feral', arieteBasalto: 'brute', acolitoVelo: 'acolyte',
+  brasero: 'feral', heraldo: 'brute', tejedorGrieta: 'acolyte', verdugoInfernal: 'feral'
 };
 export const hordeForm = (kind: HordeKind): HordeForm => isHordeBoss(kind) ? HORDE_LORDS[kind].form : MINION_FORMS[kind];
 /** casters trail lunar petals and charge orbs rather than growl */
@@ -64,11 +65,16 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   const extra = Math.min(6, Math.floor(tier*4) + rank);
   const hounds = (n: number): HordeKind[] => Array(n).fill('desollado');
   const own: HordeKind = HORDE_LORDS[boss].own;
+  // Every wave mixes castes so no single answer clears it: braseros to
+  // step away from, heralds to cut down first, weavers to chase and
+  // executioners whose guard only a heavy cut breaks.
   const waves: HordeKind[][] = [
-    [...hounds(8+extra), own, own],
-    ['arieteBasalto', 'acolitoVelo', ...hounds(7+extra), 'arieteBasalto', 'acolitoVelo', ...(extra >= 3 ? ['arieteBasalto' as const] : [])],
-    ['arieteBasalto', ...hounds(6+extra), 'acolitoVelo', 'arieteBasalto', 'acolitoVelo', ...(own === 'arieteBasalto' ? [own] : [])],
-    [boss, ...hounds(4+Math.floor(extra/2)), own, 'arieteBasalto']
+    [...hounds(5+extra), 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
+    ['arieteBasalto', 'acolitoVelo', ...hounds(5+extra), 'tejedorGrieta', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
+      ...(extra >= 3 ? ['tejedorGrieta' as const] : [])],
+    ['verdugoInfernal', ...hounds(4+extra), 'arieteBasalto', 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero',
+      ...(extra >= 4 ? ['verdugoInfernal' as const] : []), ...(own === 'arieteBasalto' ? [own] : [])],
+    [boss, ...hounds(3+Math.floor(extra/2)), own, 'verdugoInfernal', 'brasero', 'heraldo']
   ];
   return {boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0};
 }
@@ -101,7 +107,8 @@ export function bossCall(h: Horde, escorts: number, phase: number, dt: number): 
   h.call = 0;
   const size = Math.min(room, 2 + phase);
   const own: HordeKind = HORDE_LORDS[h.boss].own;
-  const pack = Array.from({length: size}, (_, i): HordeKind => phase >= 2 && i === size - 1 ? own : 'desollado');
+  const pack = Array.from({length: size}, (_, i): HordeKind =>
+    phase >= 2 && i === size - 1 ? own : i === 1 ? 'brasero' : phase >= 3 && i === 2 ? 'verdugoInfernal' : 'desollado');
   h.called += pack.length;
   return pack;
 }

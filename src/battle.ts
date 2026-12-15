@@ -16,6 +16,7 @@ import { impactFlash, slowMo } from './cinematic';
 import { cameraPunch } from './hit-feel';
 import { showMsg } from './hud';
 import { addPoints } from './score';
+import { onMinionDeath, resetMinionFx, updateMinionFx } from './horde-minion-fx';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { level } from './progression';
@@ -145,6 +146,7 @@ export function onPlayerHurt() {
 }
 /** an enemy fell (enemy-ai.ts kill): the last one of the fight falls in slow motion */
 export function onKill(en: Enemy) {
+  onMinionDeath(en);
   if (!battle.active) return;
   battle.kills++;
   if (!en.camp.massAttack?.reserves && !engagedNow().some(e => e !== en)) {
@@ -175,6 +177,7 @@ function rank() {
 const RANK_BONUS: Record<string, number> = { S: 25, A: 15, B: 8, C: 0 };
 
 export function updateBattle(dt: number) {
+  updateMinionFx(dt);
   updateBossMechanics(dt);
   if (summaryT >= 0 && (summaryT -= dt) < 0) { showMsg(summary, 2.8); if (summaryBonus) addPoints(summaryBonus, 'batalla'); }
   if (state.time - battle.lastHit > COMBO_WINDOW) battle.combo = 0;
@@ -242,5 +245,5 @@ export function updateMusic(dt: number) {
 
 export function resetBattle() {
   Object.assign(battle, { active: false, t: 0, kills: 0, finishers: 0, hurt: 0, combo: 0, bestCombo: 0, lastHit: -99, foes: 0 });
-  tokens.clear(); horde = undefined; summaryT = -1; resetBossMechanics();
+  tokens.clear(); horde = undefined; summaryT = -1; resetBossMechanics(); resetMinionFx();
 }
