@@ -19,7 +19,6 @@ import { companionStatuses, shadowStatus } from './companions';
 import { cls } from './classes';
 import { freePoints, level, MAX_LEVEL, threatLabel, xpFrac } from './progression';
 import { KI_BURST } from './ki';
-import { MAX_POTIONS } from './potion';
 import { KI_POWER } from './upgrades';
 
 const hud = document.getElementById('hud')!, msgEl = document.getElementById('msg')!, promptEl = document.getElementById('prompt')!;
@@ -27,29 +26,33 @@ export const overlay = document.getElementById('overlay')!;
 
 const esc = (t: string) => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
 const fmt = (n: number) => Math.floor(n).toLocaleString('es-ES');
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
-// Inline SVG icons for the Modo T (3D) HUD ledger and equipped gear
 const ICON_SCORE = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5l1.9 4.2 4.6.5-3.4 3.1.9 4.5L8 11.5 4 13.8l.9-4.5L1.5 6.2l4.6-.5L8 1.5z" fill="#e6ebf5" opacity=".88"/></svg>';
 const ICON_MON = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="#ffd27a" stroke-width="1.6"/><rect x="6" y="6" width="4" height="4" stroke="#ffd27a" stroke-width="1.3"/></svg>';
 const ICON_JADE = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5L13.5 8 8 14.5 2.5 8 8 1.5z" stroke="#87efbd" stroke-width="1.5" fill="rgba(135,239,189,.2)"/></svg>';
 const ICON_WEAPON = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.5 2.5L6.2 9.8M4.8 8.4l2.8 2.8M3 13l2.2-2.2" stroke="#8fb4ff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const ICON_ARMOR = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2l5 2v4.2c0 2.9-2.1 5-5 5.8-2.9-.8-5-2.9-5-5.8V4l5-2z" stroke="#cfd8ea" stroke-width="1.4" fill="rgba(207,216,234,.12)"/></svg>';
 
+/*
+ * Layout, in the manner of action games: the play field stays clear and every piece of information lives in
+ * the corner where the eye looks for it.
+ *   top left     · vitals: who you are, life, ki, purse
+ *   bottom centre · action bar: every key you press in a fight (O P R R2 C X Ñ V) with its cooldown, and XP
+ *   top centre   · the boss you are fighting
+ *   right        · tracker under the minimap: mission, world event, battle combo
+ *   map (N)      · world progress, gear and upgrades: they only matter while you plan, not while you fight
+ */
+type Skill = { el: HTMLElement; glyph: HTMLElement; val: HTMLElement; name: HTMLElement };
 type THudRefs = {
-  crest: HTMLElement; name: HTMLElement; lv: HTMLElement; pts: HTMLElement; weaponTxt: HTMLElement; armorTxt: HTMLElement;
-  vital: HTMLElement; hpNum: HTMLElement; hpMax: HTMLElement; hpBar: HTMLProgressElement;
+  crest: HTMLElement; name: HTMLElement; lv: HTMLElement; pts: HTMLElement;
+  vital: HTMLElement; hpNum: HTMLElement; hpBar: HTMLProgressElement;
   kiRow: HTMLElement; kiBar: HTMLProgressElement; kiVal: HTMLElement;
-  potSlot: HTMLElement; potDots: HTMLElement[]; potVal: HTMLElement;
+  snare: HTMLElement; mute: HTMLElement;
+  score: HTMLElement; mult: HTMLElement; mon: HTMLElement; jade: HTMLElement; gain: HTMLElement;
+  slot1: Skill; slot2: Skill; comp1: Skill; comp2: Skill; shadow: Skill; potion: Skill; orb: Skill; dash: Skill;
   xpBar: HTMLProgressElement; xpTxt: HTMLElement;
-  score: HTMLElement; mult: HTMLElement; best: HTMLElement; mon: HTMLElement; jade: HTMLElement; gain: HTMLElement;
-  slot1: HTMLElement; slot1Name: HTMLElement; slot1Bar: HTMLProgressElement; slot1Val: HTMLElement;
-  slot2: HTMLElement; slot2Name: HTMLElement; slot2Bar: HTMLProgressElement; slot2Val: HTMLElement;
-  compSlot: HTMLElement; compName: HTMLElement; compBar: HTMLProgressElement; compVal: HTMLElement;
-  compSlot2: HTMLElement; compName2: HTMLElement; compBar2: HTMLProgressElement; compVal2: HTMLElement;
-  shadowSlot: HTMLElement; shadowName: HTMLElement; shadowBar: HTMLProgressElement; shadowVal: HTMLElement;
-  orbSlot: HTMLElement; orbSub: HTMLElement; orbName: HTMLElement; orbDots: HTMLElement[]; orbBar: HTMLProgressElement; orbVal: HTMLElement;
-  dash: HTMLElement; dashTxt: HTMLElement; snare: HTMLElement; mute: HTMLElement;
-  meta: HTMLElement; ups: HTMLElement;
+  world: HTMLElement; weaponTxt: HTMLElement; armorTxt: HTMLElement; meta: HTMLElement; ups: HTMLElement;
   mission: HTMLElement; mTitle: HTMLElement; mBar: HTMLProgressElement; mSub: HTMLElement;
   eventCard: HTMLElement; evKanji: HTMLElement; evTitle: HTMLElement; evBoss: HTMLElement; evWhere: HTMLElement; evPrize: HTMLElement;
   battleCard: HTMLElement; bCombo: HTMLElement; bSpirit: HTMLElement; bInfo: HTMLElement;
@@ -59,84 +62,88 @@ type THudRefs = {
 
 let tRefs: THudRefs | null = null;
 
+const skill = (r: string, key: string, label: string, extra = '') =>
+  `<div class="th-sk${extra}" data-r="${r}" role="img" aria-label="${label}"><kbd>${key}</kbd>` +
+  `<span class="th-sk-g"></span><span class="th-sk-v"></span><span class="th-sk-n"></span></div>`;
+
 function mountTHud(): THudRefs {
   hud.dataset.mode = 't';
   hud.innerHTML =
-    `<section class="th-card th-main" aria-label="Estado del guerrero">` +
-      `<div class="th-head">` +
+    `<section class="th-vitals" aria-label="Estado del guerrero">` +
+      `<div class="th-id">` +
         `<div class="th-crest" data-r="crest"></div>` +
-        `<div class="th-id">` +
-          `<div class="th-name-row"><span class="th-name" data-r="name"></span><span class="th-lv" data-r="lv"></span><span class="th-pts-badge" data-r="pts" hidden></span></div>` +
-        `</div>` +
+        `<span class="th-name" data-r="name"></span><span class="th-lv" data-r="lv"></span>` +
+        `<span class="th-pts-badge" data-r="pts" hidden></span>` +
       `</div>` +
-      `<div class="th-gear">` +
-        `<span class="th-gear-item th-weapon">${ICON_WEAPON}<span data-r="weaponTxt"></span></span>` +
-        `<span class="th-gear-item th-armor">${ICON_ARMOR}<span data-r="armorTxt"></span></span>` +
-      `</div>` +
-      `<div class="th-vital" data-r="vital">` +
-        `<div class="th-row-lbl"><span class="th-lbl">VIDA</span><span class="th-hp-num"><b data-r="hpNum"></b> <span data-r="hpMax"></span></span></div>` +
+      `<div class="th-hp-wrap" data-r="vital">` +
         `<progress class="th-bar th-hp" data-r="hpBar" max="100" value="100" aria-label="Vida"></progress>` +
-        `<div class="th-ki-row" data-r="kiRow"><kbd>Z</kbd><span class="th-lbl">KI</span><progress class="th-bar th-ki" data-r="kiBar" max="100" value="0" aria-label="Energía Ki"></progress><span class="th-ki-val" data-r="kiVal"></span></div>` +
-        `<div class="th-xp-row"><progress class="th-bar th-xp" data-r="xpBar" max="100" value="0" aria-label="Experiencia"></progress><span class="th-xp-txt" data-r="xpTxt"></span></div>` +
+        `<span class="th-hp-num" data-r="hpNum"></span>` +
       `</div>` +
-      `<div class="th-econ">` +
-        `<div class="th-stat th-stat-score"><span class="th-stat-k">${ICON_SCORE}PUNTOS</span><span class="th-stat-v"><span data-r="score">0</span><span class="th-mult" data-r="mult" hidden></span></span><span class="th-stat-sub" data-r="best"></span></div>` +
-        `<div class="th-stat th-stat-mon"><span class="th-stat-k">${ICON_MON}MON</span><span class="th-stat-v" data-r="mon">0</span><span class="th-stat-sub">monedas</span></div>` +
-        `<div class="th-stat th-stat-jade"><span class="th-stat-k">${ICON_JADE}JADE</span><span class="th-stat-v" data-r="jade">0</span><span class="th-stat-sub">sellos</span></div>` +
+      `<div class="th-ki-row" data-r="kiRow"><kbd>Z</kbd><progress class="th-bar th-ki" data-r="kiBar" max="100" value="0" aria-label="Energía Ki"></progress><span class="th-ki-val" data-r="kiVal"></span></div>` +
+      `<div class="th-purse">` +
+        `<span class="th-coin th-score" title="Puntos">${ICON_SCORE}<b data-r="score">0</b><span class="th-mult" data-r="mult" hidden></span></span>` +
+        `<span class="th-coin th-mon" title="Mon">${ICON_MON}<b data-r="mon">0</b></span>` +
+        `<span class="th-coin th-jade" title="Jade">${ICON_JADE}<b data-r="jade">0</b></span>` +
+        `<span class="th-flag th-snare" data-r="snare" hidden>TELARAÑA</span>` +
+        `<span class="th-flag th-mute" data-r="mute" hidden>SIN SONIDO</span>` +
       `</div>` +
       `<div class="th-gain" data-r="gain" hidden></div>` +
     `</section>` +
-    `<section class="th-card th-techs" aria-label="Técnicas">` +
-      `<div class="th-slot" data-r="slot1"><kbd>O</kbd><span class="th-sname" data-r="slot1Name"></span><progress class="th-bar th-tbar" data-r="slot1Bar" max="100" value="0" aria-label="Técnica O"></progress><span class="th-sval" data-r="slot1Val"></span></div>` +
-      `<div class="th-slot" data-r="slot2"><kbd>P</kbd><span class="th-sname" data-r="slot2Name"></span><progress class="th-bar th-tbar" data-r="slot2Bar" max="100" value="0" aria-label="Técnica P"></progress><span class="th-sval" data-r="slot2Val"></span></div>` +
-      `<div class="th-slot" data-r="compSlot"><kbd>R</kbd><span class="th-sname" data-r="compName"></span><progress class="th-bar th-tbar" data-r="compBar" max="100" value="100" aria-label="Compañero 1"></progress><span class="th-sval" data-r="compVal"></span></div>` +
-      `<div class="th-slot" data-r="compSlot2" hidden><kbd>R2</kbd><span class="th-sname" data-r="compName2"></span><progress class="th-bar th-tbar" data-r="compBar2" max="100" value="100" aria-label="Compañero 2"></progress><span class="th-sval" data-r="compVal2"></span></div>` +
-      `<div class="th-slot th-shadow" data-r="shadowSlot" hidden><kbd>C</kbd><span class="th-sname" data-r="shadowName"></span><progress class="th-bar th-tbar" data-r="shadowBar" max="100" value="100" aria-label="Sombra de jefe"></progress><span class="th-sval" data-r="shadowVal"></span></div>` +
-      `<div class="th-slot" data-r="potSlot"><kbd>X</kbd><span class="th-sname th-pot-name">Poción</span><div class="th-orbs">${Array.from({ length: MAX_POTIONS }, () => '<i class="th-orb-dot th-pot-dot"></i>').join('')}</div><span class="th-sval" data-r="potVal"></span></div>` +
-      `<div class="th-slot" data-r="orbSlot"><kbd>Ñ</kbd><span class="th-sname" data-r="orbName"></span><div class="th-orbs">${Array.from({ length: MAX_RANGED_CHARGES }, () => '<i class="th-orb-dot"></i>').join('')}</div><span class="th-sval" data-r="orbVal"></span></div>` +
-      `<div class="th-orb-sub" data-r="orbSub"><span>⇧Ñ cambiar elemento</span><progress class="th-bar th-tbar" data-r="orbBar" max="100" value="100" aria-label="Carga de orbe"></progress></div>` +
-      `<div class="th-foot"><span class="th-dash" data-r="dash"><i></i><span data-r="dashTxt"></span></span><span class="th-flags"><span class="th-snare" data-r="snare" hidden>TELARAÑA</span><span class="th-mute" data-r="mute" hidden>SIN SONIDO</span></span></div>` +
+    `<section class="th-hotbar" aria-label="Habilidades">` +
+      `<div class="th-skills">` +
+        `<div class="th-grp">${skill('slot1', 'O', 'Técnica O')}${skill('slot2', 'P', 'Técnica P')}</div>` +
+        `<div class="th-grp">${skill('comp1', 'R', 'Compañero')}${skill('comp2', 'R2', 'Segundo compañero')}${skill('shadow', 'C', 'Sombra', ' th-sk-shadow')}</div>` +
+        `<div class="th-grp">${skill('potion', 'X', 'Poción')}${skill('orb', 'Ñ', 'Orbe elemental')}${skill('dash', 'V', 'Esquiva')}</div>` +
+      `</div>` +
+      `<div class="th-xp-row"><progress class="th-bar th-xp" data-r="xpBar" max="100" value="0" aria-label="Experiencia"></progress><span class="th-xp-txt" data-r="xpTxt"></span></div>` +
     `</section>` +
-    `<section class="th-card th-world" aria-label="Progreso del mundo">` +
+    `<section class="th-world" data-r="world" aria-label="Progreso del mundo" hidden>` +
+      `<div class="th-world-h">PROGRESO</div>` +
+      `<div class="th-gear">` +
+        `<span class="th-gear-item">${ICON_WEAPON}<span data-r="weaponTxt"></span></span>` +
+        `<span class="th-gear-item">${ICON_ARMOR}<span data-r="armorTxt"></span></span>` +
+      `</div>` +
       `<div class="th-meta" data-r="meta"></div>` +
       `<div class="th-ups" data-r="ups" hidden></div>` +
     `</section>` +
-    `<section class="th-card th-mission" data-r="mission" hidden>` +
-      `<div class="th-mtitle" data-r="mTitle"></div>` +
-      `<progress class="th-bar th-mbar" data-r="mBar" max="1" value="0" aria-label="Progreso de liberación"></progress>` +
-      `<div class="th-msub" data-r="mSub"></div>` +
-    `</section>` +
-    `<section class="th-card th-event" data-r="eventCard" hidden>` +
-      `<div class="th-ev-row"><div class="th-ev-kanji" data-r="evKanji"></div><div class="th-ev-body"><div class="th-ev-title" data-r="evTitle"></div><div class="th-ev-boss" data-r="evBoss"></div><div class="th-ev-where" data-r="evWhere"></div><div class="th-ev-where y" data-r="evPrize"></div></div></div>` +
-    `</section>` +
-    `<section class="th-card th-battle" data-r="battleCard" hidden>` +
-      `<div><span class="th-bcombo" data-r="bCombo"></span><span class="th-bspirit" data-r="bSpirit"></span></div>` +
-      `<span class="th-binfo" data-r="bInfo"></span>` +
-    `</section>` +
-    `<section class="th-card th-boss" data-r="bossCard" hidden>` +
+    `<section class="th-boss" data-r="bossCard" hidden>` +
       `<div class="th-boss-head"><span class="th-boss-name" data-r="bossName"></span><span class="th-boss-phase" data-r="bossPhase"></span></div>` +
-      `<div class="th-boss-affix" data-r="bossAffix"></div>` +
       `<progress class="th-bar th-bhp" data-r="bossHp" max="100" value="100" aria-label="Vida del jefe"></progress>` +
-      `<div class="th-stagger-row" data-r="bossStgRow"><span class="th-lbl">ATURDIR</span><progress class="th-bar th-bstg" data-r="bossStg" max="100" value="0" aria-label="Aturdimiento"></progress></div>` +
+      `<div class="th-stagger-row" data-r="bossStgRow"><progress class="th-bar th-bstg" data-r="bossStg" max="100" value="0" aria-label="Aturdimiento"></progress></div>` +
+      `<div class="th-boss-affix" data-r="bossAffix"></div>` +
       `<div class="th-dazed" data-r="bossDazed" hidden>¡ ATURDIDO ! · VULNERABLE</div>` +
+    `</section>` +
+    `<section class="th-tracker" aria-label="Objetivos">` +
+      `<div class="th-trk th-mission" data-r="mission" hidden>` +
+        `<div class="th-mtitle" data-r="mTitle"></div>` +
+        `<progress class="th-bar th-mbar" data-r="mBar" max="1" value="0" aria-label="Progreso de la misión"></progress>` +
+        `<div class="th-msub" data-r="mSub"></div>` +
+      `</div>` +
+      `<div class="th-trk th-event" data-r="eventCard" hidden>` +
+        `<div class="th-ev-kanji" data-r="evKanji"></div>` +
+        `<div class="th-ev-body"><div class="th-ev-title" data-r="evTitle"></div><div class="th-ev-boss" data-r="evBoss"></div>` +
+        `<div class="th-ev-where" data-r="evWhere"></div><div class="th-ev-where y" data-r="evPrize"></div></div>` +
+      `</div>` +
+      `<div class="th-trk th-battle" data-r="battleCard" hidden>` +
+        `<div><span class="th-bcombo" data-r="bCombo"></span><span class="th-bspirit" data-r="bSpirit"></span></div>` +
+        `<div class="th-binfo" data-r="bInfo"></div>` +
+      `</div>` +
     `</section>`;
   const q = <T extends HTMLElement>(k: string) => hud.querySelector<T>(`[data-r="${k}"]`)!;
+  const sk = (k: string): Skill => {
+    const el = q(k);
+    return { el, glyph: el.querySelector('.th-sk-g')!, val: el.querySelector('.th-sk-v')!, name: el.querySelector('.th-sk-n')! };
+  };
   return {
-    crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'), weaponTxt: q('weaponTxt'), armorTxt: q('armorTxt'),
-    vital: q('vital'), hpNum: q('hpNum'), hpMax: q('hpMax'), hpBar: q('hpBar'),
+    crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'),
+    vital: q('vital'), hpNum: q('hpNum'), hpBar: q('hpBar'),
     kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
-    potSlot: q('potSlot'), potDots: [...hud.querySelectorAll<HTMLElement>('.th-pot-dot')], potVal: q('potVal'),
+    snare: q('snare'), mute: q('mute'),
+    score: q('score'), mult: q('mult'), mon: q('mon'), jade: q('jade'), gain: q('gain'),
+    slot1: sk('slot1'), slot2: sk('slot2'), comp1: sk('comp1'), comp2: sk('comp2'), shadow: sk('shadow'),
+    potion: sk('potion'), orb: sk('orb'), dash: sk('dash'),
     xpBar: q('xpBar'), xpTxt: q('xpTxt'),
-    score: q('score'), mult: q('mult'), best: q('best'), mon: q('mon'), jade: q('jade'), gain: q('gain'),
-    slot1: q('slot1'), slot1Name: q('slot1Name'), slot1Bar: q('slot1Bar'), slot1Val: q('slot1Val'),
-    slot2: q('slot2'), slot2Name: q('slot2Name'), slot2Bar: q('slot2Bar'), slot2Val: q('slot2Val'),
-    compSlot: q('compSlot'), compName: q('compName'), compBar: q('compBar'), compVal: q('compVal'),
-    compSlot2: q('compSlot2'), compName2: q('compName2'), compBar2: q('compBar2'), compVal2: q('compVal2'),
-    shadowSlot: q('shadowSlot'), shadowName: q('shadowName'), shadowBar: q('shadowBar'), shadowVal: q('shadowVal'),
-    orbSlot: q('orbSlot'), orbSub: q('orbSub'), orbName: q('orbName'), orbDots: [...hud.querySelectorAll<HTMLElement>('.th-orb-dot:not(.th-pot-dot)')],
-    orbBar: q('orbBar'), orbVal: q('orbVal'),
-    dash: q('dash'), dashTxt: q('dashTxt'), snare: q('snare'), mute: q('mute'),
-    meta: q('meta'), ups: q('ups'),
+    world: q('world'), weaponTxt: q('weaponTxt'), armorTxt: q('armorTxt'), meta: q('meta'), ups: q('ups'),
     mission: q('mission'), mTitle: q('mTitle'), mBar: q('mBar'), mSub: q('mSub'),
     eventCard: q('eventCard'), evKanji: q('evKanji'), evTitle: q('evTitle'), evBoss: q('evBoss'), evWhere: q('evWhere'), evPrize: q('evPrize'),
     battleCard: q('battleCard'), bCombo: q('bCombo'), bSpirit: q('bSpirit'), bInfo: q('bInfo'),
@@ -145,6 +152,20 @@ function mountTHud(): THudRefs {
   };
 }
 
+/** one action-bar key: `p` 0..1 fills the dial clockwise, `ready` lights it up */
+function setSkill(s: Skill, o: { glyph: string; name: string; color: string; p: number; ready: boolean; val: string; kind?: string }) {
+  s.el.hidden = false;
+  s.el.dataset.ready = o.ready ? '1' : '0';
+  if (o.kind) s.el.dataset.kind = o.kind; else delete s.el.dataset.kind;
+  s.el.style.setProperty('--c', o.color);
+  s.el.style.setProperty('--p', Math.max(0, Math.min(1, o.p)).toFixed(3));
+  if (s.glyph.textContent !== o.glyph) s.glyph.textContent = o.glyph;
+  if (s.name.textContent !== o.name) s.name.textContent = o.name;
+  s.val.textContent = o.val;
+  s.el.setAttribute('aria-label', `${o.name}: ${o.val || (o.ready ? 'lista' : '')}`);
+}
+
+let dashMax = 0.75;
 let msgTimer = 0;
 export function showMsg(t: string, d = 1.8, style?: 'portal') {
   msgEl.classList.toggle('portal', style === 'portal');
@@ -173,17 +194,16 @@ function updateTHud() {
   if (!tRefs) tRefs = mountTHud();
   const r = tRefs;
   const lv = level(), free = freePoints(), xf = xpFrac();
+
+  // ---- vitals (top left)
   r.crest.textContent = cls().kanji;
   r.name.textContent = (look.name || cls().name).toUpperCase();
   r.lv.textContent = `NV. ${lv}`;
   r.pts.hidden = !free;
   if (free) r.pts.textContent = `+${free} U`;
-  r.weaponTxt.textContent = weaponDisplayName(weapon());
-  r.armorTxt.textContent = cls().garbName && state.armor === 'kimono' ? cls().garbName! : armorDisplayName(armor());
 
   const hp = Math.max(0, Math.ceil(player.hp)), maxHp = Math.max(1, Math.round(player.maxHp));
-  r.hpNum.textContent = String(hp);
-  r.hpMax.textContent = `/ ${maxHp}`;
+  r.hpNum.textContent = `${hp} / ${maxHp}`;
   r.hpBar.max = maxHp;
   r.hpBar.value = Math.min(maxHp, hp);
   r.vital.dataset.low = player.hp / maxHp < 0.3 ? '1' : '0';
@@ -194,19 +214,9 @@ function updateTHud() {
   r.kiBar.value = Math.floor((kiOn ? state.kiT / KI_BURST : state.ki) * 100);
   r.kiVal.textContent = kiOn ? `×${KI_POWER} ${state.kiT.toFixed(1)}s` : kiFull ? 'LIBERAR' : `${Math.floor(state.ki * 100)}%`;
 
-  r.potSlot.dataset.ready = state.potions > 0 ? '1' : '0';
-  r.potDots.forEach((dot, i) => { dot.classList.toggle('on', i < state.potions); dot.style.setProperty('--oc', '#5cff9d'); });
-  r.potVal.textContent = `×${state.potions}`;
-
-  r.xpBar.max = 100;
-  r.xpBar.value = lv >= MAX_LEVEL ? 100 : Math.floor(xf * 100);
-  r.xpBar.dataset.max = lv >= MAX_LEVEL ? '1' : '0';
-  r.xpTxt.textContent = lv >= MAX_LEVEL ? 'LEYENDA' : `XP ${Math.floor(xf * 100)}%`;
-
   r.score.textContent = fmt(state.score);
   r.mult.hidden = state.mult <= 1;
   if (state.mult > 1) r.mult.textContent = `×${state.mult}`;
-  r.best.textContent = `récord ${fmt(state.best)}`;
   r.mon.textContent = fmt(state.mon);
   r.jade.textContent = fmt(state.jade);
   r.gain.hidden = state.gainT <= 0;
@@ -214,85 +224,82 @@ function updateTHud() {
     r.gain.textContent = state.gain;
     r.gain.style.opacity = Math.min(1, state.gainT).toFixed(2);
   }
-
-  const syncSlot = (slotEl: HTMLElement, nameEl: HTMLElement, barEl: HTMLProgressElement, valEl: HTMLElement, id: typeof state.technique, charge: number) => {
-    const t = TECHNIQUES[id], hex = '#' + t.color.toString(16).padStart(6, '0'), ready = charge >= 1;
-    slotEl.dataset.ready = ready ? '1' : '0';
-    nameEl.textContent = t.short;
-    nameEl.style.color = hex;
-    barEl.value = Math.min(100, Math.floor(charge * 100));
-    barEl.style.setProperty('--fill', ready ? 'linear-gradient(90deg,#e09f3e,#fff0b3)' : hex);
-    valEl.textContent = ready ? 'LISTA' : `${Math.floor(charge * 100)}%`;
-  };
-  syncSlot(r.slot1, r.slot1Name, r.slot1Bar, r.slot1Val, state.technique, state.special);
-  syncSlot(r.slot2, r.slot2Name, r.slot2Bar, r.slot2Val, state.technique2, state.special2);
-
-  const comps = companionStatuses();
-  const syncComp = (
-    slotEl: HTMLElement, nameEl: HTMLElement, barEl: HTMLProgressElement, valEl: HTMLElement,
-    comp: ReturnType<typeof shadowStatus>
-  ) => {
-    slotEl.hidden = !comp;
-    if (!comp) return;
-    const compHex = '#' + comp.def.color.toString(16).padStart(6, '0');
-    const count = comp.id === 'esqueleto' ? ` ×${comp.alive ? comp.members : comp.def.packSize}` : '';
-    nameEl.textContent = comp.def.shadow ? `影 Sombra · ${comp.def.short}` : `${comp.def.kanji} ${comp.def.short}${count}`;
-    nameEl.style.color = compHex;
-    if (comp.alive) {
-      const pct = Math.max(0, Math.min(100, Math.round((comp.hp / Math.max(1, comp.maxHp)) * 100)));
-      slotEl.dataset.ready = '0';
-      barEl.value = pct;
-      barEl.style.setProperty('--fill', pct > 50 ? 'linear-gradient(90deg,#3bc98b,#7cf5b5)' : pct > 25 ? '#ffc957' : '#ff4d40');
-      valEl.textContent = `${comp.hp} HP`;
-    } else {
-      const ready = comp.charge >= 1;
-      slotEl.dataset.ready = ready ? '1' : '0';
-      barEl.value = Math.min(100, Math.floor(comp.charge * 100));
-      barEl.style.setProperty('--fill', ready ? 'linear-gradient(90deg,#e09f3e,#fff0b3)' : compHex);
-      valEl.textContent = ready ? (comp.def.shadow ? 'LISTA' : 'LISTO') : `${Math.floor(comp.charge * 100)}%`;
-    }
-  };
-  syncComp(r.compSlot, r.compName, r.compBar, r.compVal, comps[0]);
-  syncComp(r.compSlot2, r.compName2, r.compBar2, r.compVal2, comps[1]);
-  syncComp(r.shadowSlot, r.shadowName, r.shadowBar, r.shadowVal, shadowStatus());
-
-  const orbEl = state.rangedElement;
-  r.orbSlot.hidden = !orbEl;
-  r.orbSub.hidden = !orbEl;
-  if (orbEl) {
-    const orb = ORB_INFO[orbEl], orbHex = '#' + orb.color.toString(16).padStart(6, '0');
-    const orbFull = state.rangedCharges >= MAX_RANGED_CHARGES;
-    r.orbSlot.dataset.ready = state.rangedCharges > 0 ? '1' : '0';
-    r.orbName.textContent = `${orb.kanji} ${orb.short}`;
-    r.orbName.style.color = orbHex;
-    r.orbDots.forEach((dot, i) => {
-      dot.classList.toggle('on', i < state.rangedCharges);
-      dot.style.setProperty('--oc', orbHex);
-    });
-    r.orbVal.textContent = orbFull ? 'LISTA' : `${Math.floor(state.rangedCharge * 100)}%`;
-    r.orbBar.value = orbFull ? 100 : Math.floor(state.rangedCharge * 100);
-    r.orbBar.style.setProperty('--fill', orbHex);
-  }
-
-  const dashCd = player.dashCd > 0;
-  r.dash.dataset.cd = dashCd ? '1' : '0';
-  r.dashTxt.textContent = dashCd ? `Esquiva ${player.dashCd.toFixed(1)}s` : 'Esquiva lista';
   r.snare.hidden = player.snareT <= 0;
   r.mute.hidden = !sfx.muted;
 
-  const lairs = camps.filter(c => !c.route && !c.temp && !c.wildlife), cleared = lairs.filter(c => !c.roster.length).length;
-  const lib = liberatedCount();
-  r.meta.innerHTML =
-    `<span>Bajas <b>${state.kills}</b></span>` +
-    `<span>Guaridas <b>${cleared}/${lairs.length}</b></span>` +
-    `<span>Cofres <b>${state.chests}/${state.chests + chestsLeft()}</b></span>` +
-    `<span>Lugares <b>${discovered.size}/${placeCount()}</b></span>` +
-    `<span>Pueblos <b class="${lib.done ? 'jade' : ''}">${lib.done}/${lib.total}</b></span>` +
-    `<span class="th-threat">${esc(threatLabel())}</span>`;
-  const ups = upgradeList();
-  r.ups.hidden = !ups;
-  if (ups) r.ups.innerHTML = ups.split(' · ').map(u => `<span class="th-up">${esc(u)}</span>`).join('');
+  // ---- action bar (bottom centre)
+  const tech = (s: Skill, id: typeof state.technique, charge: number) => {
+    const t = TECHNIQUES[id], ready = charge >= 1;
+    setSkill(s, { glyph: t.kanji, name: t.short, color: hex(t.color), p: charge, ready, val: ready ? '' : `${Math.floor(charge * 100)}%` });
+  };
+  tech(r.slot1, state.technique, state.special);
+  tech(r.slot2, state.technique2, state.special2);
 
+  const comps = companionStatuses();
+  const comp = (s: Skill, c: ReturnType<typeof shadowStatus>) => {
+    if (!c) { s.el.hidden = true; return; }
+    const color = hex(c.def.color);
+    const name = c.def.shadow ? `Sombra · ${c.def.short}` : c.def.short;
+    const glyph = c.def.shadow ? '影' : c.def.kanji;
+    if (c.alive) {
+      // summoned: the dial becomes its life
+      const f = Math.max(0, Math.min(1, c.hp / Math.max(1, c.maxHp)));
+      const count = c.id === 'esqueleto' ? `×${c.members} ` : '';
+      setSkill(s, { glyph, name, color: f > 0.5 ? '#5fe3a1' : f > 0.25 ? '#ffc957' : '#ff4d40', p: f, ready: false, val: `${count}${c.hp}`, kind: 'alive' });
+    } else {
+      const ready = c.charge >= 1;
+      setSkill(s, { glyph, name, color, p: c.charge, ready, val: ready ? '' : `${Math.floor(c.charge * 100)}%` });
+    }
+  };
+  comp(r.comp1, comps[0]);
+  comp(r.comp2, comps[1]);
+  comp(r.shadow, shadowStatus());
+
+  setSkill(r.potion, { glyph: '薬', name: 'Poción', color: '#5cff9d', p: state.potions > 0 ? 1 : 0, ready: state.potions > 0, val: `×${state.potions}`, kind: 'count' });
+
+  const orbEl = state.rangedElement;
+  if (!orbEl) r.orb.el.hidden = true;
+  else {
+    const orb = ORB_INFO[orbEl], full = state.rangedCharges >= MAX_RANGED_CHARGES;
+    setSkill(r.orb, {
+      glyph: orb.kanji, name: orb.short, color: hex(orb.color), p: full ? 1 : state.rangedCharge,
+      ready: state.rangedCharges > 0, val: `${state.rangedCharges}/${MAX_RANGED_CHARGES}`, kind: 'count'
+    });
+  }
+
+  if (player.dashCd <= 0) dashMax = 0;
+  else dashMax = Math.max(dashMax, player.dashCd);
+  const dashP = player.dashCd > 0 ? 1 - player.dashCd / Math.max(0.01, dashMax) : 1;
+  setSkill(r.dash, { glyph: '迅', name: 'Esquiva', color: '#87efbd', p: dashP, ready: player.dashCd <= 0, val: player.dashCd > 0 ? player.dashCd.toFixed(1) : '' });
+
+  r.xpBar.max = 100;
+  r.xpBar.value = lv >= MAX_LEVEL ? 100 : Math.floor(xf * 100);
+  r.xpBar.dataset.max = lv >= MAX_LEVEL ? '1' : '0';
+  r.xpTxt.textContent = lv >= MAX_LEVEL ? 'LEYENDA' : `NV ${lv} · ${Math.floor(xf * 100)}%`;
+
+  // ---- world progress, gear and upgrades: only while the map (N) is open
+  const mapOpen = state.bigMap && !state.menu;
+  r.world.hidden = !mapOpen;
+  hud.dataset.map = mapOpen ? '1' : '0';
+  if (mapOpen) {
+    r.weaponTxt.textContent = weaponDisplayName(weapon());
+    r.armorTxt.textContent = cls().garbName && state.armor === 'kimono' ? cls().garbName! : armorDisplayName(armor());
+    const lairs = camps.filter(c => !c.route && !c.temp && !c.wildlife), cleared = lairs.filter(c => !c.roster.length).length;
+    const lib = liberatedCount();
+    r.meta.innerHTML =
+      `<span>Récord <b>${fmt(state.best)}</b></span>` +
+      `<span>Bajas <b>${state.kills}</b></span>` +
+      `<span>Guaridas <b>${cleared}/${lairs.length}</b></span>` +
+      `<span>Cofres <b>${state.chests}/${state.chests + chestsLeft()}</b></span>` +
+      `<span>Lugares <b>${discovered.size}/${placeCount()}</b></span>` +
+      `<span>Pueblos <b class="${lib.done ? 'jade' : ''}">${lib.done}/${lib.total}</b></span>` +
+      `<span class="th-threat">${esc(threatLabel())}</span>`;
+    const ups = upgradeList();
+    r.ups.hidden = !ups;
+    if (ups) r.ups.innerHTML = ups.split(' · ').map(u => `<span class="th-up">${esc(u)}</span>`).join('');
+  }
+
+  // ---- tracker (right, under the minimap)
   const dng = dungeonStatus();
   const m = dng ? null : liberationStatus();
   r.mission.hidden = !dng && !m;
@@ -335,6 +342,7 @@ function updateTHud() {
     r.bInfo.textContent = b.wave ? `Oleada ${b.wave}/3 · bajas ${b.kills} · en pie ${b.left}` : `bajas ${b.kills} · quedan ${b.left} · remates ${b.finishers}`;
   }
 
+  // ---- boss (top centre)
   const foe = findTrackedFoe();
   r.bossCard.hidden = !foe;
   if (foe) {
@@ -346,6 +354,7 @@ function updateTHud() {
     const technique = def.creature && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
+    r.bossAffix.dataset.warn = technique ? '1' : '0';
     r.bossHp.max = Math.max(1, foe.maxHp);
     r.bossHp.value = Math.max(0, foe.hp);
     const hasStagger = !!(foe.staggerNeed && foe.staggerNeed > 0);
@@ -364,7 +373,7 @@ let hudT = 0;
 export function updateHud(dt: number) {
   hudT -= dt;
   if (hudT > 0) return;
-  hudT = 0.1;
+  hudT = 0.05;
   promptEl.textContent = state.menu ? '' : state.prompt;
   updateTHud();
 }
