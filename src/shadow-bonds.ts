@@ -12,8 +12,15 @@ export const isShadowId = (id: string) => id.startsWith('sombra:');
 export const SHADOW_PRICE_MON = 100_000;
 export const SHADOW_PRICE_JADE = 30;
 export const SHADOW_LIVES = 5;
-/** every shadow has three quarters of the hero's health, whatever its role */
-export const SHADOW_HP_RATIO = .75;
+/** every shadow has nine tenths of the hero's health, whatever its role */
+export const SHADOW_HP_RATIO = .9;
+/** a shadow wears the hero's protection (armour, class, ofuda) and on top of it shrugs off this share of every blow */
+export const SHADOW_GUARD = .6;
+/** seconds untouchable after a blow, as long as the hero's */
+export const SHADOW_HIT_GRACE = .5;
+/** health mended per second, as a share of its maximum: a trickle in battle, faster once it has been left alone */
+export const SHADOW_REGEN_FIGHT = .012;
+export const SHADOW_REGEN_REST = .06;
 
 /** an older save may hold several shadows: keep the one worn (first slot first), else the first recruited */
 export function keepOneShadow<T extends string>(ids: T[], worn: (T | undefined)[]): T[] {

@@ -13,7 +13,8 @@ import { createCompanionModel, type CompanionKind, type CompanionModel } from '.
 import { enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
 import {
-  isShadowId, keepOneShadow, restoredBosses, shadowDef, shadowId, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON
+  isShadowId, keepOneShadow, restoredBosses, shadowDef, shadowId, SHADOW_GUARD, SHADOW_HIT_GRACE, SHADOW_LIVES,
+  SHADOW_PRICE_JADE, SHADOW_PRICE_MON, SHADOW_REGEN_FIGHT, SHADOW_REGEN_REST
 } from './shadow-bonds';
 import { createShadowModel, riseFromSeal, SHADOW_RISE } from './shadow-model';
 import { provoke, staggerEnemy } from './enemy-ai';
@@ -28,7 +29,7 @@ import { showMsg } from './hud';
 import { keys, player, state } from './state';
 import { surfaceY, wadeDepth } from './structures';
 import { WADE_SINK } from './water';
-import { dmgMult, runMult } from './upgrades';
+import { dmgMult, hurtMult, runMult } from './upgrades';
 import { weapon } from './weapons';
 import { weaponDmg } from './weapon-upgrades';
 import { level } from './progression';
@@ -533,9 +534,11 @@ export function getActiveCompanionTargets(): CompanionTarget[] {
 export function hurtCompanion(key: number, dmg: number, fromPos?: THREE.Vector3): boolean {
   const c = allActive().find(m => keyOf(m) === key);
   if (!c || c.hp <= 0 || c.invuln > 0) return false;
-  const reduced = Math.max(1, dmg * (c.def.id === 'golem' ? 0.8 : 1));
+  // a boss shadow is armoured like the hero it follows, and harder still
+  const guard = c.def.shadow ? hurtMult() * SHADOW_GUARD : c.def.id === 'golem' ? 0.8 : 1;
+  const reduced = Math.max(1, dmg * guard);
   c.hp -= reduced;
-  c.invuln = 0.35;
+  c.invuln = c.def.shadow ? SHADOW_HIT_GRACE : 0.35;
   c.flash = 1;
   c.lastHurt = state.time;
 
@@ -1250,7 +1253,10 @@ function updateMember(c: ActiveCompanion, slot: 0 | 1, dt: number) {
     }
 
     const fighting = !!c.target || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && state.time - c.lastHurt > 6 && c.hp < c.maxHp) {
+    if (c.def.shadow && c.hp < c.maxHp) {
+      const rest = !fighting && state.time - c.lastHurt > 3;
+      c.hp = Math.min(c.maxHp, c.hp + c.maxHp * (rest ? SHADOW_REGEN_REST : SHADOW_REGEN_FIGHT) * dt);
+    } else if (!fighting && state.time - c.lastHurt > 6 && c.hp < c.maxHp) {
       c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.03 * dt);
     }
 
