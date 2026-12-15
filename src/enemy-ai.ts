@@ -7,10 +7,11 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { bossInk, bossStrike, bossWave, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
-import { lairStrokes } from './combat-strokes';
+import { spray } from './particles';
+import { dashStrokes, lairStrokes } from './combat-strokes';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat, reviveFadedShadow } from './companions';
-import { burst, dashGhost } from './fx';
+import { burst, dashGhost, impactRing } from './fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { collide } from './physics';
@@ -351,7 +352,13 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     return;
   }
   if (move.shape === 'wave') {
-    for (const lane of attack.lanes) castCrescent(attack, lane, move.width, dmg, en.kind === 'escorpion', shidenElement(en.kind), ink);
+    const waveInk = en.kind === 'arieteBasalto' ? bossInk('vorag') : ink;
+    for (const lane of attack.lanes) castCrescent(attack, lane, move.width, dmg, en.kind === 'escorpion', shidenElement(en.kind), waveInk);
+    if (move.motion === 'crush') {
+      impactRing(origin, move.color, 2.2);
+      spray('ember', origin, move.color, 28, 4, .16, { life: .48, lift: 1, gravity: 4 });
+      sfx.taiko(.58);
+    }
     if (en.kind !== 'escorpion') sfx.swing({ power: attack.lanes.length > 1 ? 1.2 : .9, pan: panOf(origin.x, origin.z) });
   } else if (move.shape === 'volley') {
     for (let i = 0; i < move.arrows; i++) {
@@ -380,7 +387,16 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       }
     }
     const edge = origin.clone().add(new THREE.Vector3(Math.sin(yaw), en.kind === 'escorpion' ? 0.95 : 0.24, Math.cos(yaw)).multiplyScalar(move.angle < Math.PI ? move.radius * 0.55 : 1));
-    if (en.kind === 'kabuto' || en.kind === 'goblin') {
+    if (move.motion === 'crush') {
+      spray('streak', origin, move.color, 42, 9, .23, { life: .45, lift: .4, color2: 0xffdd88 });
+      spray('smoke', origin, 0x834538, 16, 5, .8, { life: .72, gravity: -1, grow: 1.6 });
+    } else if (en.kind === 'desollado') {
+      spray('ember', edge, move.color, 12, 3.2, .091, { life: .34, color2: 0xffda64 });
+    } else if (en.kind === 'arieteBasalto') {
+      impactRing(origin, move.color, move.radius);
+      spray('streak', origin, move.color, 27, 6.2, .14, { life: .45, lift: .35 });
+      spray('smoke', origin, 0x754637, 8, 3, .62, { life: .6, gravity: -1, grow: 1.3 });
+    } else if (en.kind === 'kabuto' || en.kind === 'goblin') {
       lairStrokes(edge, yaw, move.color, en.kind);
       burst(edge, move.color, 23, 4, .09);
     } else if (!ink) burst(edge, move.color, 80, 8, 0.16);
@@ -391,13 +407,18 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     }
     state.shake = Math.max(state.shake, move.angle === Math.PI ? 0.6 : 0.3);
     const p = panOf(origin.x, origin.z);
-    if (en.kind === 'goblin') sfx.swing({ power: 0.7, pan: p });
+    if (en.kind === 'desollado') sfx.hit({heavy:false,pan:p});
+    else if (en.kind === 'goblin') sfx.swing({ power: 0.7, pan: p });
     else if (en.kind === 'arana') sfx.spiderBite(p);
     else if (en.kind === 'escorpion') sfx.scorpionSting(p);
     else sfx.taiko(0.7);
   } else {
     const centers = zones.map(({ x, z }) => new THREE.Vector3(x, surfaceY(x, z) + 0.12, z));
     for (const p of centers) {
+      if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') {
+        spray('petal', p, move.color, 18, 3.8, .18, { lift: 1, flutter: 2, gravity: 3, life: .92, color2: 0xbb78ff });
+        if (!ink) impactRing(p, move.color, move.radius);
+      }
       if (ink) bossZone(p, move, ink, p === centers[0]);
       else if (move.effect === 'thunder') bolt(p);
       else burst(p, move.color, 54, 8, 0.18);
@@ -415,6 +436,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       en.attack = undefined;   // the fire keeps its own ground marker until it expires
     }
     if (move.effect === 'thunder') { skyFlash(0.35); sfx.thunder(panOf(target.x, target.z), en.enraged); }
+    else if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') sfx.orbHit('viento', panOf(target.x,target.z));
     else if (en.kind === 'chamanGoblin') {
       for (const p of centers) lairStrokes(p, yaw, move.color, en.kind);
       sfx.orbHit('viento', panOf(target.x, target.z));
@@ -435,6 +457,17 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
   if (!blocked) {
     p.x = x; p.z = z;
     const ink = bossInk(en.kind);
+    if ((en.kind === 'desollado' || en.kind === 'arieteBasalto') && Math.floor(prev) !== Math.floor(distance)) {
+      dashStrokes(p, yaw, .64, move.color);
+      spray('ember', p, move.color, 5, 2, .094, { life: .44, lift: 1, gravity: 1 });
+    }
+    if (move.motion && Math.floor(prev * 3) !== Math.floor(distance * 3)) {
+      const jump = move.motion === 'vault', t = distance / length;
+      const lift = jump ? 1.47 * 4 * t * (1 - t) : .56 * Math.sin(Math.PI * t);
+      const trail = p.clone().setY(surfaceY(x, z) + (.86 + lift) * en.scale);
+      spray(jump ? 'ember' : 'petal', trail, move.color, 5, 1.8, .16,
+        { life: .48, gravity: 2, jitter: .4, flutter: 1.3, color2: jump ? 0xffc562 : 0xc497ff });
+    }
     if (shidenElement(en.kind)) shidenTrail(en, yaw);
     else if (ink && Math.floor(prev * 2) !== Math.floor(distance * 2)) bossRushTrail(p, yaw, ink);
     const dx = player.pos.x - origin.x, dz = player.pos.z - origin.z;
@@ -455,6 +488,15 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     }
   }
   if (blocked || en.t <= 0) {
+    if (move.motion === 'vault' || move.motion === 'flank') {
+      const heavy = move.motion === 'vault';
+      const at = p.clone().setY(surfaceY(p.x, p.z) + .12);
+      impactRing(at, move.color, heavy ? 3.8 : 2.5);
+      spray(heavy ? 'ember' : 'petal', at, move.color, 32, 5, .17,
+        { life: .66, lift: 1.2, gravity: 4, flutter: 1.4, color2: heavy ? 0xffbb47 : 0xb586ff });
+      if (heavy) { state.shake = Math.max(state.shake, .36); sfx.taiko(.62); }
+      else sfx.orbCharge('viento');
+    }
     if (en.kind === 'kabuto' || en.kind === 'goblin') {
       burst(p, move.color, 24, 3.5, 0.1);
       if (en.kind === 'kabuto') sfx.taiko(0.55);
@@ -602,7 +644,9 @@ export function updateEnemies(dt: number) {
         const turn = takeTurn(en);
         if (d <= move.range && en.t <= 0 && !waiting && turn) {
           beginMove(en, move, goal);
-          if (en.kind === 'kabuto') sfx.growl(panOf(g.position.x, g.position.z), true);
+          if (en.kind === 'desollado' || en.kind === 'vorag') sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
+          else if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') sfx.orbCharge('viento');
+          else if (en.kind === 'kabuto' || en.kind === 'arieteBasalto') sfx.growl(panOf(g.position.x, g.position.z), true);
           else if (en.kind === 'chamanGoblin') sfx.orbCharge('viento');
           else if (def.beast) {
             const p = panOf(g.position.x, g.position.z);
@@ -721,6 +765,7 @@ export function updateEnemies(dt: number) {
         state: winding ? 'windup' : strike ? 'strike' : 'idle',
         progress,
         style,
+        motion: en.attack?.move.motion,
         phase: en.phase ?? (en.enraged ? 2 : 1),
         dazed: (en.dazedT ?? 0) > 0,
         look: lookYaw,
@@ -756,7 +801,9 @@ function kill(en: Enemy, i: number, gy: number) {
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
   else {
-    burst(c, en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a, en.big ? 160 : 70, en.big ? 10 : 7);
+    const lunar = en.kind === 'noctiluma' || en.kind === 'acolitoVelo';
+    if (lunar) spray('petal', c, 0x66ffee, 26, 4, .18, {life:1.3, color2:0xbf81ff, flutter:2.3, gravity:4});
+    burst(c, lunar || en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a, en.big ? 160 : 70, en.big ? 10 : 7);
     burst(c, 0xffe0c0, 30, 4, 0.1);
   }
   shatterReflections(en);
@@ -812,8 +859,8 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
   // (a guardian killed before its escort was already paid for)
   const eliteLast = camp.elite && camp.chest?.state === 'sealed';
   const hunterLast = !!camp.hunter && camp.elite === last;
-  const bonus = camp.boss ? POINTS.bossCamp : eliteLast || hunterLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;
-  const label = camp.massAttack ? 'ataque repelido' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia';
+  const bonus = camp.massAttack ? POINTS.camp * camp.size + POINTS.bossCamp : camp.boss ? POINTS.bossCamp : eliteLast || hunterLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;
+  const label = camp.massAttack ? 'horda derrotada' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia';
   addPoints(bonus, camp.hunter ? 'subjefe errante' : label);
   player.hp = Math.min(player.maxHp, player.hp + (hunterLast ? 35 : 20));
   sfx.taiko(1.1);
@@ -821,7 +868,7 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
     showMsg(`¡ ${KINDS[last].name.toUpperCase()} ABATIDO !\n+${bonus}  ·  +35 vida${relicName ? `\n✦ Ha soltado: ${relicName}` : ''}`, 2.6);
     return;
   }
-  const title = (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : `— ${label.toUpperCase()} —`;
+  const title = camp.massAttack ? '— HORDA DERROTADA · 3/3 —' : (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : `— ${label.toUpperCase()} —`;
   const chest = camp.chest && camp.chest.state === 'sealed' ? '\nel cofre se ha abierto' : '';
   const drop = relicName ? `\n✦ Ha soltado: ${relicName}` : '';
   if (camp.chest) unseal(camp.chest);

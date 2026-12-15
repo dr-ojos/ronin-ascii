@@ -65,7 +65,8 @@ export interface XZ { x: number; z: number }
 /** the kinds of oni: each looks and fights differently (enemies.ts KINDS) */
 export type Wildlife = 'lobos' | 'oso' | 'jabalies' | 'aranas' | 'escorpiones';
 export type LairKind = 'goblin' | 'chamanGoblin' | 'kabuto';
-export type EnemyKind = LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 'acechador' | 'hechicero'
+export type HordeKind = 'desollado' | 'arieteBasalto' | 'acolitoVelo' | 'vorag' | 'noctiluma';
+export type EnemyKind = HordeKind | LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 'acechador' | 'hechicero'
   | 'guadanero' | 'piromante' | 'duelista' | 'tambor' | 'sombra' | 'coloso'
   | 'verdugo' | 'raiju' | 'lobo' | 'loboAlfa' | 'oso' | 'jabali' | 'arana' | 'escorpion' | 'espectro'
   | 'jefe' | 'kuro' | 'tenguMayor' | 'raijinMayor' | 'guardianViento' | 'guardianFuego' | 'guardianAgua' | 'guardianRayo' | 'shuten' | 'enma' | 'senorBosque' | 'yukiOnna'
@@ -96,6 +97,7 @@ export interface EnemyModel {
     state: 'windup' | 'strike' | 'idle';
     progress?: number;
     style?: EnemyAnimStyle;
+    motion?: import('./enemy-moves').Move['motion'];
     phase?: number;
     dazed?: boolean;
     look?: number;
@@ -104,6 +106,7 @@ export interface EnemyModel {
     hit?: EnemyHitPose;
   }): void;
   setFlash(v: number): void;
+  dissolve?(progress: number): void;
   dispose?(): void;
 }
 
@@ -185,8 +188,8 @@ export interface Camp {
   routeT?: number;
   /** one-off encounters that vanish once cleared or left behind */
   temp?: boolean;
-  /** a large group of common enemies that surrounds the player in the wilds */
-  massAttack?: boolean;
+  /** roster includes the reserves until the last wave enters the fight */
+  massAttack?: import('./hordes').Horde;
   /** a wandering sub-boss that came hunting you on its own (encounters.ts) */
   hunter?: boolean;
   /** camps with a chest at their centre (opened once cleared) */

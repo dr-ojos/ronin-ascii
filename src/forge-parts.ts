@@ -8,18 +8,21 @@ export type PartId = 'colmillo' | 'seda' | 'aguijon' | 'caparazon' | 'cuerno' | 
 
 export interface PartDef { name: string; plural: string; kanji: string; color: number; from: string }
 export const PARTS: Record<PartId, PartDef> = {
-  colmillo:  { name: 'colmillo de lobo',       plural: 'colmillos de lobo',       kanji: '牙', color: 0xf0e2c4, from: 'lobos, lobos alfa y el Raijū' },
-  seda:      { name: 'hilo de seda',           plural: 'hilos de seda',           kanji: '糸', color: 0xe4d4ff, from: 'arañas de seda' },
+  colmillo:  { name: 'colmillo de lobo',       plural: 'colmillos de lobo',       kanji: '牙', color: 0xf0e2c4, from: 'lobos, desollados y el Raijū' },
+  seda:      { name: 'hilo de seda',           plural: 'hilos de seda',           kanji: '糸', color: 0xe4d4ff, from: 'arañas de seda y acólitos del velo' },
   aguijon:   { name: 'aguijón de cristal',     plural: 'aguijones de cristal',    kanji: '棘', color: 0x7fe6ff, from: 'escorpiones de cristal' },
   caparazon: { name: 'caparazón de ónice',     plural: 'caparazones de ónice',    kanji: '甲', color: 0x9a7aff, from: 'escarabajos de ónice' },
   cuerno:    { name: 'cuerno de oni',          plural: 'cuernos de oni',          kanji: '角', color: 0xff6a4a, from: 'brutos, verdugos y subjefes' },
-  obsidiana: { name: 'esquirla de obsidiana',  plural: 'esquirlas de obsidiana',  kanji: '黒', color: 0xc070ff, from: 'colosos de obsidiana' },
+  obsidiana: { name: 'esquirla de obsidiana',  plural: 'esquirlas de obsidiana',  kanji: '黒', color: 0xc070ff, from: 'colosos de obsidiana y arietes de basalto' },
   alma:      { name: 'alma de jefe',           plural: 'almas de jefe',           kanji: '魂', color: 0xffd27a, from: 'los grandes jefes' }
 };
 export const PART_IDS = Object.keys(PARTS) as PartId[];
 
 /** which part each kind of foe can leave, how likely and how many */
 const DROPS: Partial<Record<EnemyKind, { part: PartId; chance: number; n?: [number, number] }>> = {
+  desollado:  { part: 'colmillo', chance: .14 },
+  acolitoVelo:   { part: 'seda', chance: .35 },
+  arieteBasalto: { part: 'obsidiana', chance: .32 },
   lobo:      { part: 'colmillo', chance: 0.3 },
   loboAlfa:  { part: 'colmillo', chance: 0.75, n: [1, 2] },
   raiju:     { part: 'colmillo', chance: 1, n: [2, 3] },

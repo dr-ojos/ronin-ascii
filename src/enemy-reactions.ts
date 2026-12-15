@@ -69,7 +69,7 @@ const fallRotation = new THREE.Quaternion();
 
 /** The combatant leaves the live list immediately while its visual finishes falling. */
 export function beginOniFall(enemy: Enemy, ground: number, attacker: XZ) {
-  if (enemy.kind !== 'oni' || enemy.hp > 0) return false;
+  if ((enemy.kind !== 'oni' && !enemy.model?.dissolve) || enemy.hp > 0) return false;
   if (falling.some(fall => fall.enemy === enemy)) return true;
   const direction = reactions.get(enemy)?.direction.clone() ?? enemy.knock.clone();
   direction.setY(0);
@@ -100,7 +100,9 @@ export function updateOniFalls(dt: number) {
     enemy.g.position.copy(origin).addScaledVector(direction, collapse * 0.28 * enemy.scale);
     const ground = surfaceY(enemy.g.position.x, enemy.g.position.z) - wadeDepth(enemy.g.position.x, enemy.g.position.z) * WADE_SINK;
     enemy.g.position.y = ground + collapse * 0.15 * enemy.scale - THREE.MathUtils.smoothstep(p, 0.78, 1) * 0.5 * enemy.scale;
-    enemy.g.quaternion.copy(fallRotation.setFromAxisAngle(fall.axis, collapse * 1.47).multiply(fall.facing));
+    const angle = enemy.model?.dissolve ? .52 : 1.47;
+    enemy.g.quaternion.copy(fallRotation.setFromAxisAngle(fall.axis, collapse * angle).multiply(fall.facing));
+    enemy.model?.dissolve?.(p);
     enemy.model?.update(dt, { moving: 0, speed: 0, state: 'idle', dazed: true });
     if (p >= 1) { removeFall(fall); falling.splice(i, 1); }
   }
