@@ -19,7 +19,7 @@ import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { level } from './progression';
 import { angDiff, rnd } from './utils';
-import type { Enemy, EnemyKind } from './types';
+import type { Camp, Enemy, EnemyKind } from './types';
 import type { MusicMode } from './audio';
 
 const RANGE = 40;              // how far an enemy still counts as part of the fight
@@ -29,6 +29,7 @@ const SUMMARY_DELAY = 2.4;     // the summary waits for the camp's own message
 
 /** who a boss calls when it is enraged */
 const REINFORCE: Partial<Record<EnemyKind, EnemyKind[]>> = {
+  vorag: ['desollado', 'desollado'], noctiluma: ['desollado', 'acolitoVelo'],
   jefe: ['oni', 'bruto', 'oni'], kuro: ['escudero', 'duelista', 'espectro'], tenguMayor: ['sombra', 'arquero', 'hechicero'],
   kuroCapitan: ['escudero', 'ashigaru', 'duelista'],
   kuroOnmyoji: ['hechicero', 'piromante', 'espectro'],
@@ -53,6 +54,9 @@ const REINFORCE: Partial<Record<EnemyKind, EnemyKind[]>> = {
 export const battle = {
   active: false, t: 0, kills: 0, finishers: 0, hurt: 0, combo: 0, bestCombo: 0, lastHit: -99, foes: 0
 };
+let horde: Camp | undefined;
+const inHorde = () => !!horde?.active && !state.inDungeon && horde.roster.length > 0
+  && Math.hypot(player.pos.x - horde.x, player.pos.z - horde.z) <= horde.leash + 4;
 let summaryT = -1, summary = '', summaryBonus = 0;
 
 const tokens = new Map<Enemy, { since: number; struck: boolean }>();   // the common foes whose turn it is
@@ -99,7 +103,8 @@ export const ringRadius = (en: Enemy) => 3.3 + 0.9 * en.scale;
  *  returns the walking speed */
 export function circle(en: Enemy, dx: number, dz: number, d: number, speed: number, dt: number) {
   if (d < 1e-3) return 0;
-  const spot = player.face + Math.PI + (Math.floor(en.seed * 10) % 3 - 1) * 0.95;   // behind you, or to a flank
+  const spot = en.camp.massAttack ? player.face + en.seed * 2.4
+    : player.face + Math.PI + (Math.floor(en.seed * 10) % 3 - 1) * 0.95;   // behind you, or to a flank
   const side = THREE.MathUtils.clamp(angDiff(spot, Math.atan2(-dx, -dz)) * 1.5, -1, 1);
   const radial = THREE.MathUtils.clamp((d - ringRadius(en)) * 0.9, -1, 1);
   const sx = dx / d * radial - dz / d * side * 0.8, sz = dz / d * radial + dx / d * side * 0.8;
@@ -138,7 +143,7 @@ export function onPlayerHurt() {
 export function onKill(en: Enemy) {
   if (!battle.active) return;
   battle.kills++;
-  if (!engagedNow().some(e => e !== en)) {
+  if (!en.camp.massAttack?.reserves && !engagedNow().some(e => e !== en)) {
     state.hitStop = Math.max(state.hitStop, 0.5); state.shake = Math.max(state.shake, 0.5);
     cameraPunch(10);
   }
@@ -147,6 +152,13 @@ export function onKill(en: Enemy) {
 export function onEnrage(boss: Enemy) {
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
+  if (boss.kind === 'vorag' || boss.kind === 'noctiluma') {
+    boss.swings = 0;
+    const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
+    summon(boss, REINFORCE[boss.kind]!, Math.min(2, Math.max(0, 4-left)));
+    sfx.waveStart(true);
+    return;
+  }
   summon(boss, REINFORCE[boss.kind] ?? ['oni', 'ashigaru'], boss.camp.templeGuard ? 4 : boss.camp.tier > 0.6 ? 3 : 2);
   sfx.waveStart(true);
 }
@@ -162,6 +174,12 @@ export function updateBattle(dt: number) {
   if (summaryT >= 0 && (summaryT -= dt) < 0) { showMsg(summary, 2.8); if (summaryBonus) addPoints(summaryBonus, 'batalla'); }
   if (state.time - battle.lastHit > COMBO_WINDOW) battle.combo = 0;
   const engaged = engagedNow();
+  // Fleeing with survivors earns the individual kills, never a victory rank.
+  if (horde && !inHorde()) {
+    if (horde.roster.length) { battle.active = false; tokens.clear(); }
+    horde = undefined;
+  }
+  horde ??= engaged.find(e => e.camp.massAttack)?.camp;
   if (!battle.active) {
     if (!engaged.length || state.dead) return;
     Object.assign(battle, { active: true, t: 0, kills: 0, finishers: 0, hurt: 0, bestCombo: 0, foes: engaged.length });
@@ -170,7 +188,7 @@ export function updateBattle(dt: number) {
   }
   battle.t += dt;
   battle.foes = Math.max(battle.foes, engaged.length + battle.kills);
-  if (engaged.length && !state.dead) return;
+  if ((engaged.length || inHorde()) && !state.dead) return;
   // the fight is over
   battle.active = false; tokens.clear();
   if (state.dead || battle.kills < 2) return;
@@ -184,28 +202,29 @@ export function updateBattle(dt: number) {
 /** structured combat status for the Modo T HUD */
 export function battleStatus() {
   if (!battle.active) return null;
-  return { combo: battle.combo, spirit: spirit(), kills: battle.kills, left: engagedNow().length, finishers: battle.finishers };
+  return { combo: battle.combo, spirit: spirit(), kills: battle.kills, left: engagedNow().length, wave: inHorde() ? horde?.massAttack?.released : undefined, finishers: battle.finishers };
 }
 
 /** a line for the HUD while fighting */
 export function battleLine() {
   if (!battle.active) return '';
   const s = spirit(), left = engagedNow().length;
-  return `BATALLA  combo <span class="y">x${battle.combo}</span>${s > 1 ? `  <span class="r">espíritu +${Math.round((s - 1) * 100)} %</span>` : ''}`
+  const label = inHorde() ? `HORDA ${horde!.massAttack!.released}/3` : 'BATALLA';
+  return `${label}  combo <span class="y">x${battle.combo}</span>${s > 1 ? `  <span class="r">espíritu +${Math.round((s - 1) * 100)} %</span>` : ''}`
     + `   <span class="d">bajas ${battle.kills} · quedan ${left} · remates ${battle.finishers}</span>\n`;
 }
 
 // ------------------------------------------------------------ music
 const MUSIC_HOLD = 3;   // seconds the fight music lingers after the last foe, so short lulls do not cut it
 let musicHold = 0, fightTheme: MusicMode | null = null;
-/** the theme a foe's fight deserves: only the calamity events and the dungeons' final bosses get one;
+/** the theme a foe's fight deserves: hordes, calamity events and dungeon finales get one;
  *  any other fight keeps the exploration theme */
 function themeOf(e: Enemy): MusicMode | null {
   if (e.camp.worldEvent) return 'boss';     // colossal calamity titan and its vanguard
-  if (e.camp.finalBoss) return 'combat';    // the throne room at the end of a dungeon
+  if (e.camp.finalBoss || e.camp.massAttack) return 'combat';
   return null;
 }
-/** picks the music: a fight theme for the calamity events and the final dungeon bosses, the deep ambient theme otherwise */
+/** picks the music: a fight theme for hordes, calamities and final dungeon bosses, the deep ambient theme otherwise */
 export function updateMusic(dt: number) {
   if (!state.playing || state.dead) { musicHold = 0; fightTheme = null; sfx.setMusic('explore'); return; }
   if (state.menu) return;   // paused: keep whatever is playing
@@ -218,5 +237,5 @@ export function updateMusic(dt: number) {
 
 export function resetBattle() {
   Object.assign(battle, { active: false, t: 0, kills: 0, finishers: 0, hurt: 0, combo: 0, bestCombo: 0, lastHit: -99, foes: 0 });
-  tokens.clear(); summaryT = -1; resetBossMechanics();
+  tokens.clear(); horde = undefined; summaryT = -1; resetBossMechanics();
 }

@@ -5,9 +5,11 @@ import { scene } from './renderer';
 import { surfaceY } from './structures';
 import { foeWindup } from './progression';
 import type { Enemy, XZ } from './types';
+import { hordeMoves, lunarRing, specialLane } from './horde-moves';
 import { attackLanes, shidenTechniques } from './shiden-techniques';
 
 export type Move = {
+  motion?: 'vault' | 'flank' | 'crush';
   title?: string;
   next?: Move;
   minWindup?: number;
@@ -21,12 +23,13 @@ export type Move = {
   | { shape: 'charge'; length: number; width: number; duration?: number }
   /** Waves thrown at once, spread radians apart, each with its own ground mark. */
   | { shape: 'wave'; length: number; width: number; fan?: number; spread?: number }
-  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
+  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross' | 'ring'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
   | { shape: 'volley'; arrows: number; angle: number }
 );
 
 const MOVES = {
   ...shidenTechniques,
+  ...hordeMoves,
   thornLeap:  { shape: 'charge', range: 4.2, length: 4.9, width: 0.68, duration: 0.32, windup: 0.61, recovery: 1.05, power: 1, color: 0xffac48 },
   thornClaw:  { shape: 'arc', range: 1.65, radius: 2.15, angle: 1.16, windup: 0.54, recovery: 0.94, power: 0.9, color: 0xffac48 },
   wisp:       { shape: 'zones', range: 10, radius: 1.8, layout: 'single', effect: 'curse', windup: 1.14, recovery: 1.65, power: 1, color: 0x58ffdb },
@@ -239,14 +242,24 @@ export function chargeBlocked(en: Enemy, x: number, z: number) {
 }
 
 export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3, yaw: number): EnemyAttack {
-  const origin = en.g.position.clone(), fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const origin = en.g.position.clone();
+  const blocked = (dx: number, dz: number) => chargeBlocked(en, origin.x + dx, origin.z + dz);
+  let lanes: EnemyAttack['lanes'] = [];
+  if (move.shape === 'charge' && (move.motion === 'vault' || move.motion === 'flank')) {
+    const d = Math.hypot(target.x - origin.x, target.z - origin.z);
+    const lane = specialLane(move.motion, yaw, d, move.length, en.seed + (en.phase ?? 1), (angle, length) =>
+      attackLanes({ ...move, length }, angle, (dx, dz) => blocked(dx, dz) ||
+        Math.hypot(origin.x + dx - en.camp.x, origin.z + dz - en.camp.z) >= en.camp.leash - 1)[0]);
+    yaw = lane.yaw;
+    lanes.push(lane);
+  }
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
   const scaled = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindup();
   const windup = Math.max(move.minWindup ?? 0, scaled);
   const zones: XZ[] = [];
-  let lanes: EnemyAttack['lanes'] = [];
   let outlines: XZ[][], length = 0;
   if (move.shape === 'charge' || move.shape === 'wave') {
-    lanes = attackLanes(move, yaw, (dx, dz) => chargeBlocked(en, origin.x + dx, origin.z + dz));
+    if (!lanes.length) lanes = attackLanes(move, yaw, blocked);
     length = Math.max(...lanes.map(lane => lane.length));
     outlines = lanes.filter(lane => lane.length > 0).map(lane => {
       const x = Math.sin(lane.yaw), z = Math.cos(lane.yaw);
@@ -258,9 +271,10 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
       return outline;
     });
   } else if (move.shape === 'zones') {
-    zones.push({ x: target.x, z: target.z });
+    if (move.layout === 'ring') zones.push(...lunarRing(target, yaw, move.radius));
+    else zones.push({ x: target.x, z: target.z });
     const gap = move.radius * 1.75;
-    if (move.layout !== 'single') {
+    if (move.layout === 'line' || move.layout === 'cross') {
       zones.push({ x: target.x + fz * gap, z: target.z - fx * gap }, { x: target.x - fz * gap, z: target.z + fx * gap });
     }
     if (move.layout === 'cross') {
@@ -288,10 +302,10 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     farOf = (x, z) => (Math.hypot(x - origin.x, z - origin.z) - inner) / Math.max(0.5, outer - inner);
     sweepOf = farOf;
   }
-  return {
-    move, origin, target: target.clone(), yaw, windup, zones, length, lanes, hit: false, age: 0,
-    warning: groundWarning(outlines, move.color, innerRadiusRatio, move.minWindup ? (x, z) => farOf(x, z) * .54 : farOf, sweepOf)
-  };
+  const warning = groundWarning(outlines, move.color, innerRadiusRatio, move.minWindup ? (x, z) => farOf(x, z) * .54 : farOf, sweepOf);
+  // The edge of a raised paving stone can otherwise hide a lunar seal.
+  if (en.kind === 'vorag' || en.kind === 'noctiluma') warning.position.y = .075;
+  return { move, origin, target: target.clone(), yaw, windup, zones, length, lanes, hit: false, age: 0, warning };
 }
 
 export function removeEnemyWarning(warning: EnemyAttack['warning']) {

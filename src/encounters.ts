@@ -2,7 +2,7 @@
 //  - camps: the strong ones at the named places, and many small ones in the wilds (landmarks.ts),
 //  - patrols: small groups walking the roads back and forth,
 //  - ambushes: now and then, out in the wilds, a group waiting a little ahead of you.
-//  - mass attacks: a large group of common foes closing in from three directions.
+//  - hordes: flanking packs, siege beasts and finally their three-phase boss.
 //  - hunters: every few minutes a wandering sub-boss (Rōnin Maldito, Hannya, Yama-uba, Shiden, Gōriki)
 //    appears on its own close to you, with a column of light and a roar, and comes straight for you.
 //  - temple guardians: a boss in the courtyard of the Templo del Rayo; beat it to earn the lightning.
@@ -10,6 +10,7 @@
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
+import { nextWave, planHorde, type HordeBoss } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
 import { burst, impactRing } from './fx';
@@ -63,6 +64,7 @@ function roster(size: number, tier: number, boss: boolean): EnemyKind[] {
     ['acechador', tier > 0.27 ? 1.7 * tier + 0.4 : 0], ['hechicero', tier > 0.42 ? 1.5 * tier + 0.3 : 0],
     ['guadanero', tier > 0.19 ? 1 + tier : 0], ['piromante', tier > 0.36 ? 0.65 + tier : 0],
     ['verdugo', tier > 0.46 ? tier * 0.8 : 0],
+    ['desollado', 1.5], ['arieteBasalto', tier > .22 ? 1.1 : 0], ['acolitoVelo', tier > .18 ? .85 : 0],
     ['espectro', tier > 0.51 ? tier * 1.5 : 0]
   ];
   const tot = pool.reduce((s, [, w]) => s + w, 0), out: EnemyKind[] = boss ? [pickBoss(tier)] : [];
@@ -311,7 +313,7 @@ export function reset() {
   resetDungeon();
   discovered.clear(); discovered.add('claro');
   ambushT = rnd(20, 35);
-  massAttackT = rnd(45, 75);
+  massAttackT = rnd(24, 38); lastHorde = undefined;
   hunterT = rnd(HUNTER_FIRST[0], HUNTER_FIRST[1]); lastHunter = undefined;
 }
 
@@ -337,24 +339,62 @@ function tryAmbush() {
 }
 
 // ------------------------------------------------------------ mass attacks
-let massAttackT = 60;
+let massAttackT = 32, lastHorde: HordeBoss | undefined;
+function releaseWave(c: Camp, dt: number) {
+  const h = c.massAttack!;
+  const wave = nextWave(h, c.roster.length, dt);
+  if (!wave) return;
+  const px = player.pos.x, pz = player.pos.z;
+  // The ring was vetted before committing the encounter. Rotate the flanks
+  // and prefer clear approaches if the player has since moved to one side.
+  const offset = h.released * 5 % h.spots.length;
+  const spots = h.spots.slice(offset).concat(h.spots.slice(0, offset));
+  const previous = enemies.filter(e => e.camp === c);
+  const clearance = ([x,z]: P2) => Math.min(Math.hypot(px-x,pz-z)/12,
+    ...previous.map(e => Math.hypot(e.g.position.x-x,e.g.position.z-z)/3));
+  const available = spots.map(at => ({ at, score: Math.min(1,clearance(at)) })).sort((a,b) => b.score-a.score);
+  for (const [i, kind] of wave.entries()) {
+    const [x,z] = available[i].at;
+    spawnEnemy(c, kind, x, z);
+    const enemy = enemies[enemies.length - 1];
+    enemy.g.rotation.y = Math.atan2(px-x, pz-z);
+    enemy.state = 'chase';
+    enemy.t = rnd(.65,1.35) + i*.1;
+    const boss = KINDS[kind].boss;
+    const tint = boss?.aura ?? (kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
+    burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
+    if (boss) {
+      impactRing(enemy.g.position, tint, 5);
+      sfx.roar({big:true, pan:panOf(x,z)});
+    }
+  }
+  const final = h.released === h.waves.length;
+  const name = c.boss === 'vorag' ? 'HORDA DE LA CALDERA' : 'HORDA DEL VELO';
+  sfx.waveStart(final);
+  showMsg(`${name} · ${h.released}/${h.waves.length}\n${final ? KINDS[c.boss!].name : h.released === 1 ? '¡Te rodean los desollados!' : '¡Llegan los arietes!'}`, 2.35);
+}
+
 function tryMassAttack(px: number, pz: number) {
+  if (activeWorldEvent()?.fighting) return false;
   if (camps.some(c => c.roster.length && (c.massAttack || Math.hypot(c.x - px, c.z - pz) < (c.worldEvent ? 95 : 50)))) return false;
   const nearbyPlaces = PLACES.filter(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 30);
   if (nearbyPlaces.some(p => Math.hypot(p.x - px, p.z - pz) < p.r + 15)) return false;
 
   const tier = Math.min(1, Math.hypot(px, pz) / WORLD_R);
-  const count = 12 + Math.floor(4 * tier) + Math.floor(rnd(0, 6));
+  const boss = (lastHorde ? lastHorde === 'noctiluma' : Math.random() < .5) ? 'vorag' : 'noctiluma';
+  const horde = planHorde(tier, foeRank(), boss);
+  const count = Math.max(...horde.waves.map(w => w.length)) + 5;
   const spots: P2[] = [];
   const angle = rnd(0, Math.PI * 2);
   for (let i = 0; i < count; i++) {
     const flank = angle + (i % 3) * Math.PI * 2 / 3;
     for (let attempt = 0; attempt < 18; attempt++) {
-      const a = flank + rnd(-0.85, 0.85), distance = rnd(16, 30);
+      const a = flank + rnd(-.84, .84) + (attempt > 8 ? rnd(-Math.PI, Math.PI) : 0), distance = rnd(15, 25);
       const x = px + Math.sin(a) * distance, z = pz + Math.cos(a) * distance;
       if (Math.hypot(x, z) > WORLD_R - 6 || inLake(x, z, 3) || lineDist(x, z, RIVER) < RIVER.width / 2 + 3) continue;
       if (nearbyPlaces.some(p => Math.hypot(p.x - x, p.z - z) < p.r) || !isFree(x, z, 1.3)) continue;
-      if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 2.4)) continue;
+      if (Math.abs(surfaceY(x,z)-surfaceY(px,pz)) > 4) continue;
+      if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 3.2)) continue;
       const point = { x, z };
       collide(point, 0.7);
       if (point.x !== x || point.z !== z) continue;
@@ -364,27 +404,14 @@ function tryMassAttack(px: number, pz: number) {
     if (spots.length <= i) return false;
   }
 
-  // Keep the bulk of the group in melee, even in regions with more ranged enemies.
-  let ranged = 0;
-  const kinds = roster(count, tier, false).map(kind => {
-    if (KINDS[kind].reach <= 6) return kind;
-    if (ranged++ < 4) return kind;
-    return Math.random() < 0.5 ? 'oni' : 'ashigaru';
+  horde.spots = spots;
+  lastHorde = boss;
+  const camp = makeCamp(px, pz, horde.waves.flat(), 10, {
+    temp: true, massAttack: horde, active: true, leash: MASS_ATTACK_LEASH
   });
-  const camp = makeCamp(px, pz, kinds, 10, { temp: true, massAttack: true, active: true, leash: MASS_ATTACK_LEASH });
-  // Apply equipment scaling without upgrading any of the common foes in this roster.
   prepareRoster(camp);
   camps.push(camp);
-  for (const [i, kind] of camp.roster.entries()) {
-    const [x, z] = spots[i];
-    spawnEnemy(camp, kind, x, z);
-    const enemy = enemies[enemies.length - 1];
-    enemy.g.rotation.y = Math.atan2(px - x, pz - z);
-    enemy.state = 'chase';
-    enemy.t = rnd(0.6, 1.4);
-  }
-  sfx.waveStart(false);
-  showMsg(`¡ ATAQUE MASIVO !\n${count} enemigos te rodean`, 2.5);
+  releaseWave(camp, 0);
   return true;
 }
 
@@ -447,6 +474,7 @@ export function updateEncounters(dt: number) {
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
       if (c.massAttack && (!c.active || d > c.leash + 4)) { deactivate(c); continue; }
+      if (c.massAttack?.reserves && !state.dead) releaseWave(c, elapsed);
       const busy = enemies.some(e => e.camp === c && e.state !== 'idle' && e.state !== 'return');
       if (!c.roster.length) {
         if (c.active) c.active = false;
@@ -459,12 +487,12 @@ export function updateEncounters(dt: number) {
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
     const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && !state.dead) {
+    if (!fighting && !state.dead && !camps.some(c => c.massAttack && c.active)) {
       const { x, z } = player.pos;
       if (!state.indoors && player.moving >= 0.5 && Math.hypot(x, z) > SAFE_R + MASS_ATTACK_LEASH + 4
         && (massAttackT -= elapsed) <= 0) {
         const started = tryMassAttack(x, z);
-        massAttackT = started ? rnd(90, 150) : rnd(4, 8);
+        massAttackT = started ? rnd(68, 105) : rnd(3, 6);
         if (started) return;
       }
       if (!activeWorldEvent()) {

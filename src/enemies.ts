@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { createOniWarrior, oniDrum, oniScythe, type OniLook } from './rig';
+import { createHordeFoe } from './horde-art';
 import { createLairFoe } from './lair-art';
 import { createBeast, type BeastLook } from './beasts';
 import { createHunterModel, type HumanLook } from './hunter-model';
@@ -16,7 +17,7 @@ import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
 import { foeDmg, foeDmgAt, foeHp, foeHpAt, foeSpeed, foeSpeedAt, foeWindup, foeWindupAt, onLevelUp } from './progression';
-import type { Camp, Enemy, EnemyKind, LairKind, EnemyModel } from './types';
+import type { Camp, Enemy, EnemyKind, LairKind, HordeKind, EnemyModel } from './types';
 
 /** every kind of oni: size, toughness, speed, how hard and how far it hits, its look and its worth */
 type KindDef = {
@@ -37,7 +38,7 @@ type KindDef = {
   /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
   clone?: boolean;
 } & (
-  | { creature: LairKind; beast?: never; look?: never }
+  | { creature: LairKind | HordeKind; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
@@ -90,6 +91,18 @@ export const KINDS: Record<EnemyKind, KindDef> = {
          beast: { species: 'bear', coat: 0x594031, trim: 0x997457, eye: 0xcfa974 }, moves: ['bearSwipe', 'bearRush', 'bearSwipe'] },
   jabali: { name: 'jabalí', scale: 1.14, hp: 5, speed: [3.2, 3.8], dmg: 15, reach: 7, windup: 0.75, heavy: true, points: 190, glyph: 'j',
             beast: { species: 'boar', coat: 0x56514a, trim: 0x8d7662, eye: 0xffa873 }, moves: ['boarRush'] },
+  desollado: { name: 'desollado', scale: .97, hp: 3, speed: [5, 5.65], dmg: 9, reach: 4.4, windup: .71, heavy: false, points: 110, glyph: 'h',
+              creature: 'desollado', moves: ['coalLeap', 'coalRend', 'coalBite'] },
+  arieteBasalto: { name: 'ariete de basalto', scale: 1.31, hp: 9, speed: [2.95, 3.5], dmg: 16, reach: 5.9, windup: 1.08, heavy: true, points: 245, glyph: 'b',
+                   creature: 'arieteBasalto', moves: ['faultRush', 'faultSplit', 'faultStomp'] },
+  acolitoVelo: { name: 'acólito del velo', scale: .95, hp: 5, speed: [3.6, 4.1], dmg: 11, reach: 10, windup: 1.23, heavy: false, points: 170, glyph: 'v',
+             creature: 'acolitoVelo', ranged: true, moves: ['moonDust', 'veilFork'] },
+  vorag: { name: 'Vórag, Señor de la Caldera', scale: 1.77, hp: 48, speed: [3.9, 4.5], dmg: 24, tempo: .94, reach: 4.2, windup: .86, heavy: true, points: 1450, glyph: 'V',
+           creature: 'vorag', moves: ['tripleHowl', 'hellBite', 'hellRush'],
+           boss: { aura: 0xff571c, enraged: ['calderaVault', 'pyre', 'hellRush', 'hellBite'], phase3: ['calderaRupture', 'hellHunt', 'pyre', 'tripleHowl', 'hellBite'] } },
+  noctiluma: { name: 'Noctiluma, Oráculo del Velo', scale: 1.57, hp: 43, speed: [3.8, 4.3], dmg: 22, tempo: .95, reach: 12, windup: 1.1, heavy: false, points: 1450, glyph: 'M',
+               creature: 'noctiluma', ranged: true, moves: ['moonBloom', 'wingGale', 'moonDust'],
+               boss: { aura: 0x58ffea, enraged: ['veilStep', 'moonHalo', 'wingGale', 'moonBloom'], phase3: ['veilPrison', 'moonEclipse', 'moonHalo', 'wingGale'] } },
   goblin: { name: 'goblin de zarzas', scale: 0.91, hp: 2, speed: [4.2, 4.8], dmg: 8, reach: 4.2, windup: 0.61, heavy: false, points: 125, glyph: 'z',
             creature: 'goblin', moves: ['thornLeap', 'thornClaw'] },
   chamanGoblin: { name: 'chamán goblin', scale: 1, hp: 3, speed: [3, 3.4], dmg: 10, reach: 10, windup: 1.14, heavy: false, points: 190, glyph: 'u', ranged: true,
@@ -305,7 +318,7 @@ export const ELITES: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
 export const HUNTERS: [EnemyKind, number][] = [['roninMaldito', 0], ['hannya', 0.2], ['yamauba', 0.3], ['shidenNeon', 0.32], ['goriki', 0.4]];
 /** the bosses that can lead a camp or a patrol of the wilds, and how far out (tier) they start to appear */
 export const WILD_BOSSES: [EnemyKind, number][] = [
-  ['jefe', 0], ['daimyoHueso', 0.25], ['senorBosque', 0.3], ['yukiOnna', 0.35],
+  ['vorag', .28], ['noctiluma', .33], ['jefe', 0], ['daimyoHueso', 0.25], ['senorBosque', 0.3], ['yukiOnna', 0.35],
   ['taikoDemonio', 0.4], ['enma', 0.45], ['shuten', 0.5], ['kagutsuchi', 0.55]
 ];
 export const isElite = (k: EnemyKind) => !!KINDS[k].elite;
@@ -381,7 +394,11 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 }
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
-  if (def.creature) return spawnAnimated(createLairFoe(def.creature), camp, kind, x, z);
+  if (def.creature) {
+    const k = def.creature;
+    const model = k === 'goblin' || k === 'chamanGoblin' || k === 'kabuto' ? createLairFoe(k) : createHordeFoe(k);
+    return spawnAnimated(model, camp, kind, x, z);
+  }
   if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
   if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020)), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);

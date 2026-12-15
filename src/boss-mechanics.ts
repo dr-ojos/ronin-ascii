@@ -180,7 +180,8 @@ export function updateBossMechanics(dt: number) {
       frost.push({ at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
     } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 3 : 4)) {
       summoned.set(en, (summoned.get(en) ?? 0) + 1);
-      summon(en, [MINIONS[Math.floor(Math.random() * MINIONS.length)]], 1);
+      const minion = en.kind === 'vorag' || en.kind === 'noctiluma' ? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
+      summon(en, [minion], 1);
       sfx.roar({ big: false, pan: panOf(p.x, p.z) });
     } else if (a === 'errante') blink(en, true);
   }

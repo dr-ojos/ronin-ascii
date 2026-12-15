@@ -18,6 +18,7 @@ import { state } from './state';
 import type { Enemy, EnemyKind } from './types';
 
 const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
+  noctiluma: 'viento', vorag: 'fuego',
   guardianViento: 'viento', tenguMayor: 'viento', tengu: 'viento', senorBosque: 'viento',
   orochiVeneno: 'viento', yamauba: 'viento', daimyoHueso: 'viento', hannya: 'viento',
   guardianAgua: 'agua', kuroOnmyoji: 'agua', kuroSombra: 'agua', taikoDemonio: 'agua',

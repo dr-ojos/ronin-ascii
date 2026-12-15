@@ -332,7 +332,7 @@ function updateTHud() {
   if (b) {
     r.bCombo.textContent = `COMBO ×${b.combo}`;
     r.bSpirit.textContent = b.spirit > 1 ? `ESPÍRITU +${Math.round((b.spirit - 1) * 100)}%` : '';
-    r.bInfo.textContent = `bajas ${b.kills} · quedan ${b.left} · remates ${b.finishers}`;
+    r.bInfo.textContent = b.wave ? `Oleada ${b.wave}/3 · bajas ${b.kills} · en pie ${b.left}` : `bajas ${b.kills} · quedan ${b.left} · remates ${b.finishers}`;
   }
 
   const foe = findTrackedFoe();
@@ -343,8 +343,9 @@ function updateTHud() {
     r.bossPhase.hidden = !def.boss;
     if (def.boss) r.bossPhase.textContent = `FASE ${foe.phase === 3 ? 'III' : foe.enraged ? 'II' : 'I'}`;
     const affix = affixLabel(foe);
-    r.bossAffix.hidden = !affix;
-    r.bossAffix.textContent = affix;
+    const technique = def.creature && foe.state === 'windup' ? foe.attack?.move.title : undefined;
+    r.bossAffix.hidden = !affix && !technique;
+    r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossHp.max = Math.max(1, foe.maxHp);
     r.bossHp.value = Math.max(0, foe.hp);
     const hasStagger = !!(foe.staggerNeed && foe.staggerNeed > 0);
