@@ -55,3 +55,20 @@ test('he comes at your level or above it, never below', async () => {
     assert.ok(Number.isInteger(b) && b >= 0 && b <= RONIN_LEVEL.max);
   }
 });
+
+test('a long string of cuts pins him into his breaking wave; a few cuts do not', async () => {
+  const { pinnedBy, RONIN_BREAK } = await import('../src/ronin-techniques.ts');
+  for (let phase = 0; phase < 3; phase++) {
+    const need = RONIN_BREAK.hits[phase];
+    const flurry = Array.from({ length: need }, (_, i) => 10 + i * 0.3);
+    const now = flurry[flurry.length - 1];
+    assert.ok(pinnedBy(flurry, now, phase), `phase ${phase + 1}: ${need} quick cuts pin him`);
+    assert.ok(!pinnedBy(flurry.slice(1), now, phase), `phase ${phase + 1}: one fewer does not`);
+    // the same cuts, paced out past the window, never pin him
+    const paced = Array.from({ length: need }, (_, i) => 10 + i * (RONIN_BREAK.window / (need - 1) + 0.2));
+    assert.ok(!pinnedBy(paced, paced[paced.length - 1], phase));
+  }
+  // it comes sooner as the fight goes on, and the wave never reaches past a short throw
+  assert.ok(RONIN_BREAK.cd[0] > RONIN_BREAK.cd[1] && RONIN_BREAK.cd[1] > RONIN_BREAK.cd[2]);
+  assert.ok(RONIN_BREAK.push < RONIN_BREAK.radius && RONIN_BREAK.power < 0.5);
+});

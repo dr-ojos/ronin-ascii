@@ -53,3 +53,17 @@ export const readChanceFor = (phase: number, streak: number) =>
 export const RONIN_LEVEL = { same: 0.4, max: 8 } as const;
 export const rollLevelBonus = (r1 = Math.random(), r2 = Math.random()) =>
   r1 < RONIN_LEVEL.same ? 0 : 1 + Math.min(RONIN_LEVEL.max - 1, Math.floor(r2 * RONIN_LEVEL.max));
+
+/** The breaking wave: pinned under a long string of cuts, he bursts out of it with a short shockwave that
+ *  throws you back and cuts your combo (ronin-maldito.ts). Per phase, how many cuts landed within `window`
+ *  seconds set it off, and how long before it can come again. A full stun (the stagger bar) is the reward
+ *  for breaking his guard, so he does not burst out of that. */
+export const RONIN_BREAK = {
+  hits: [6, 5, 5], window: 2.4, cd: [6.5, 5.5, 4.5],
+  /** reach of the wave, how far it throws you, and its share of his damage */
+  radius: 4.6, push: 3.6, power: 0.35
+} as const;
+
+/** whether the cuts landed at `times` (seconds, oldest first) pin him enough to burst out at `now` */
+export const pinnedBy = (times: readonly number[], now: number, phase: number) =>
+  times.filter(t => now - t <= RONIN_BREAK.window).length >= RONIN_BREAK.hits[phase];

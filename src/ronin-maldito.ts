@@ -5,6 +5,7 @@
 //  - he reads your cuts between his attacks: turns a light one aside or slips back out of a heavy one, and
 //    answers at once. Swinging without pause makes him read you more often: pace your cuts, dodge his;
 //  - struck between his attacks, he may draw straight back;
+//  - pinned under a long string of cuts, he bursts out with a short shockwave that throws you back (RONIN_BREAK);
 //  - three phases: at half life his deadlier cycle (enemies.ts elite.enraged) opens with Luna sangrienta;
 //    at a quarter the curse consumes him (elite.phase3): faster, harder, opening with Juicio del rōnin.
 // After each of his titled chains he leaves a real opening, where he neither reads nor counters.
@@ -20,9 +21,10 @@ import { surfaceY } from './structures';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { rnd } from './utils';
-import { RONIN_READS, readChanceFor, rollLevelBonus } from './ronin-techniques';
+import { pinnedBy, RONIN_BREAK, RONIN_READS, readChanceFor, rollLevelBonus } from './ronin-techniques';
+import { hurtPlayer } from './damage';
 import { foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, level } from './progression';
-import type { EnemyAttack } from './enemy-moves';
+import { clearEnemyAttack, type EnemyAttack } from './enemy-moves';
 import type { Enemy } from './types';
 
 const KIND = 'roninMaldito';
@@ -39,6 +41,9 @@ const nextRead = new WeakMap<Enemy, number>();
 const seenPhase = new WeakMap<Enemy, number>();
 const measured = new WeakSet<Enemy>();
 const levelBonus = new WeakMap<Enemy, number>();
+/** when the cuts that landed on him struck (the last few seconds), and when he can burst out again */
+const struckAt = new WeakMap<Enemy, number[]>();
+const nextBreak = new WeakMap<Enemy, number>();
 
 /** how many levels above yours this foe fights (the HUD shows your level plus this); 0 for any other */
 export const foeLevelBonus = (en: Enemy) => levelBonus.get(en) ?? 0;
@@ -66,13 +71,56 @@ const chest = (en: Enemy) => en.g.position.clone().setY(en.g.position.y + 1.3 * 
 
 /** A cut landed on him (boss-mechanics.ts bossHit): between his own attacks he may draw straight back. */
 export function roninStruck(en: Enemy) {
-  if (!isRonin(en) || !between(en)) return;
+  if (!isRonin(en)) return;
+  if (pinned(en)) { breakingWave(en); return; }
+  if (!between(en)) return;
   const phase = phaseIndex(en);
   if (state.time < (nextCounter.get(en) ?? 0) || Math.random() > RONIN_READS.counterChance[phase]) return;
   nextCounter.set(en, state.time + RONIN_READS.counterCd[phase]);
   counterStrike(en, 'roninCounter');
   burst(chest(en), CRIMSON, 24, 4.5, 0.1);
   showMsg('¡ EL RŌNIN CONTRAATACA !', 0.6);
+}
+
+/** Counts a cut that landed; true when the string of them pins him and his wave is ready. */
+function pinned(en: Enemy) {
+  if (en.hp <= 0 || (en.dazedT ?? 0) > 0 || state.dead) return false;
+  const times = (struckAt.get(en) ?? []).filter(t => state.time - t <= RONIN_BREAK.window);
+  times.push(state.time);
+  struckAt.set(en, times);
+  return state.time >= (nextBreak.get(en) ?? 0) && pinnedBy(times, state.time, phaseIndex(en));
+}
+
+/** The breaking wave: a ring of cursed force bursts from him, throws you back out of your combo and
+ *  frees him to strike first. Dodging through it (invulnerable) spares you the cut, never the push. */
+function breakingWave(en: Enemy) {
+  const phase = phaseIndex(en), p = en.g.position;
+  nextBreak.set(en, state.time + RONIN_BREAK.cd[phase]);
+  struckAt.set(en, []);
+  // free him from the hit reactions he was caught in, a beat before he strikes back
+  clearEnemyAttack(en);
+  en.state = 'recover'; en.t = 0.35; en.strikeT = 0; en.knock.set(0, 0, 0);
+  const ground = new THREE.Vector3(p.x, p.y + 0.05, p.z);
+  impactRing(ground, CRIMSON, RONIN_BREAK.radius);
+  impactRing(ground, 0xffffff, RONIN_BREAK.radius * 0.6);
+  burst(chest(en), CRIMSON, 70, 7, 0.14);
+  spray('glow', ground.clone().setY(p.y + 0.4), CRIMSON, 36, 5.5, 0.09, { gravity: 0.5, life: 0.5, drag: 0.9, jitter: 0.3, noFloor: true, color2: 0x3a0a14 });
+  state.shake = Math.max(state.shake, 0.45);
+  state.hitStop = Math.max(state.hitStop, 0.06);
+  sfx.taiko(0.6);
+  showMsg('¡ ONDA DE RUPTURA !', 0.8);
+  const dx = player.pos.x - p.x, dz = player.pos.z - p.z, d = Math.hypot(dx, dz);
+  if (d > RONIN_BREAK.radius || state.dead) return;
+  // your swing is cut short and you are thrown back, out of his reach
+  player.attackT = -1; player.combo = 0;
+  const ux = d > 0.01 ? dx / d : Math.sin(player.face + Math.PI), uz = d > 0.01 ? dz / d : Math.cos(player.face + Math.PI);
+  const shove = RONIN_BREAK.push * (1 - 0.4 * d / RONIN_BREAK.radius), steps = Math.ceil(shove / 0.25);
+  for (let i = 0; i < steps; i++) {
+    player.pos.x += ux * shove / steps;
+    player.pos.z += uz * shove / steps;
+    collide(player.pos, 0.45, player.pos.y);
+  }
+  hurtPlayer(Math.max(1, Math.round(en.dmg * RONIN_BREAK.power)));
 }
 
 /**
