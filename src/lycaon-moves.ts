@@ -9,10 +9,10 @@ const hunt: Move = {
   length: 13,
   width: 1.56,
   duration: 0.51,
-  windup: 1.12,
-  minWindup: 0.78,
-  recovery: 1.36,
-  power: 0.94,
+  windup: 1.03,
+  minWindup: 0.66,
+  recovery: 1.09,
+  power: 1.05,
   color: frost,
 };
 const fang: Move = {
@@ -21,10 +21,10 @@ const fang: Move = {
   range: 4.4,
   radius: 4.95,
   angle: 0.89,
-  windup: 0.89,
-  minWindup: 0.57,
-  recovery: 1.23,
-  power: 1.03,
+  windup: 0.82,
+  minWindup: 0.48,
+  recovery: 0.98,
+  power: 1.15,
   color: blood,
 };
 const howl: Move = {
@@ -35,10 +35,10 @@ const howl: Move = {
   width: 0.66,
   fan: 5,
   spread: 0.42,
-  windup: 1.31,
-  minWindup: 0.91,
-  recovery: 1.44,
-  power: 0.86,
+  windup: 1.21,
+  minWindup: 0.77,
+  recovery: 1.15,
+  power: 0.96,
   color: frost,
 };
 const eclipse: Move = {
@@ -48,10 +48,10 @@ const eclipse: Move = {
   radius: 7,
   angle: Math.PI,
   innerRadius: 2.4,
-  windup: 1.52,
-  minWindup: 1.04,
-  recovery: 1.73,
-  power: 1.32,
+  windup: 1.4,
+  minWindup: 0.88,
+  recovery: 1.38,
+  power: 1.48,
   color: blood,
 };
 export const lycaonMoves = {
@@ -59,12 +59,12 @@ export const lycaonMoves = {
   // Only chained from the veil. Lock the player's position at the instant of the reveal.
   lycaonAmbush: {
     ...hunt, title: 'Emboscada del eclipse', range: 16, length: 16, width: 1.55,
-    windup: .18, minWindup: .18, duration: .42, recovery: 1.5, power: 1.1, color: 0x00faff,
+    windup: .18, minWindup: .18, duration: .42, recovery: 1.2, power: 1.23, color: 0x00faff,
   },
   lycaonFang: fang,
   lycaonHowl: howl,
   lycaonEclipse: eclipse,
-  lycaonClaw: { ...fang, title: 'Zarpazo carmesí', angle: 1.63, parry: true, windup: 1.09, minWindup: 0.72 },
+  lycaonClaw: { ...fang, title: 'Zarpazo carmesí', angle: 1.63, parry: true, windup: 1.0, minWindup: 0.61 },
   lycaonReturn: { ...hunt, next: { ...hunt, title: 'Caza de regreso', range: 15, color: blood } },
   lycaonMoon: { ...howl, next: eclipse },
 } satisfies Record<string, Move>;

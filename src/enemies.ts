@@ -240,18 +240,18 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                   look: { tint: 0x3b1520, mask: 0xd9a036, eye: 0xff5a36, weapon: 'drum', crest: 'halo', plated: true, spikes: true }, robe: 0x5c1a24, maskC: 0xd9a036,
                   moves: ['rally', 'shockwave', 'slam'], boss: { aura: 0xffb840, enraged: ['rally', 'quake', 'storm', 'shockwave'] } },
   lycaon: {
-    name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: 2.73, hp: 49, speed: [4.6, 4.9], dmg: 23,
-    reach: 2.3, windup: .9, heavy: true, points: 2300, glyph: 'L',
+    name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: 2.73, hp: 56, speed: [5.3, 5.6], dmg: 27, tempo: .84,
+    reach: 2.45, windup: .78, heavy: true, points: 2700, glyph: 'L',
     beast: { species: 'wolf', alpha: true, coat: 0x222435, trim: 0x838cb0, eye: 0x00faff },
     moves: ['lycaonHunt', 'lycaonHowl', 'lycaonFang', 'lycaonClaw', 'lycaonEclipse'],
     boss: { aura: 0xff2547, enraged: ['lycaonReturn', 'lycaonMoon', 'lycaonClaw', 'lycaonFang', 'lycaonHunt', 'lycaonEclipse'] }
   },
   wezaemon: {
-    name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 132, speed: [4.6, 5], dmg: 42,
-    reach: 4.8, windup: .85, heavy: true, points: 5800, glyph: 'W',
+    name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 150, speed: [5.3, 5.7], dmg: 50, tempo: .84,
+    reach: 5.1, windup: .74, heavy: true, points: 6800, glyph: 'W',
     look: { tint: 0x171a21, mask: 0xe8f1ff, eye: 0x75faff, weapon: 'sword', plated: true, colossal: true },
     robe: 0xf4f4f4, maskC: 0xe8f1ff,
-    moves: ['wezaSky', 'wezaDraw', 'wezaCut', 'wezaFan'],
+    moves: ['wezaSky', 'wezaDraw', 'wezaCut', 'wezaFan', 'wezaDouble'],
     boss: { aura: 0x65eaff, enraged: ['wezaDouble', 'wezaSky', 'wezaHalo', 'wezaFan'],
       phase3: ['wezaJudgment', 'wezaFan', 'wezaDouble', 'wezaSky', 'wezaHalo'] }
   },
