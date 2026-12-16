@@ -22,8 +22,8 @@ import { skyFlash } from './special';
 import { saveVault } from './vault';
 import { buildPortalGateway, PORTAL_PALETTES, type PortalVisual } from './portal-art';
 import { DUNGEON_ORIGIN, dungeonElev, dungeonFloorY, player, state } from './state';
-import { bakeStonework, clearDungeonView, gate, medallion, registerPassage, registerWall, wallBay } from './dungeon-architecture';
-import { basaltRock } from './dungeon-minerals';
+import { bakeStonework, clearDungeonView, dungeonColumn, gate, medallion, registerPassage, registerWall, wallBay } from './dungeon-architecture';
+import { excludeLightPlanes, grotto } from './dungeon-vaults';
 import { floatingDust, stoneFragments } from './dungeon-details';
 import { cavePaving, dungeonFinishes } from './dungeon-finishes';
 import { rnd } from './utils';
@@ -539,8 +539,13 @@ function buildDungeonGeometry() {
   const f = archetype.id === 'castilloKuro' ? null : dungeonFinishes(archetype.id);
   if (f) dungeonElev.style = f.style;
   function arch(x: number, y: number, z: number, w: number, across: boolean, obsidian: boolean) {
-    if (f) gate(g, f, x, y, z, w, across);
+    if (f) gate(g, f, x, y, z, w, across, dungeonLightSpecs);
     else buildStoneArchway(g, x, y, z, w, across, obsidian);
+  }
+  function column(x: number, y: number, z: number, h: number, r: number, dark: boolean) {
+    if (!f) return buildColumn(g, x, y, z, OX, OZ, dungeonColliderSpecs, h, r, dark);
+    dungeonColumn(g, f, x, y, z, h, r, dark);
+    dungeonColliderSpecs.push({ x: OX + x, z: OZ + z, r: r * 1.2 });
   }
   function carpet(x: number, y: number, z: number, w: number, d: number) {
     const mat = f?.runner ?? (z >= KURO_FIRST_HALL_END ? DM.kuroCarpet : DM.carpet);
@@ -647,26 +652,33 @@ function buildDungeonGeometry() {
       const h = isBridge ? 0.95 : dir.lowForCam ? 1.25 : room.theme === 'boss' ? 6.0 : room.theme === 'cave' ? 5.2 : 4.5;
       let wall = g;
       const slot = Math.abs(alongZ ? gz : gx);
-      if (f && room.theme !== 'cave') {
+      const cliffSeed = gx * 73 + gz * 137 + dir.dx * 11 + dir.dz * 23;
+      if (f) {
         const key = cKey(Math.floor(gx / 6), Math.floor(gz / 6));
         if (!bays.has(key)) bays.set(key, new THREE.Group());
         wall = bays.get(key)!;
-        wallBay(wall, f, wx, y0, wz, Math.atan2(-dir.dx, -dir.dz), isBridge, h > 3, slot % 2 === 0);
-      }
-      if (isBridge && !f) {
+        const angle = Math.atan2(-dir.dx, -dir.dz);
+        if (room.theme === 'cave') {
+          const cliff = new THREE.Group();
+          cliff.position.set(wx, y0, wz);
+          cliff.rotation.y = angle;
+          wall.add(cliff);
+          grotto(cliff, f, h, cliffSeed);
+          if (!dir.lowForCam && slot % 3 === 1) {
+            buildCrystalSpire(g, wx - dir.dx * 1.17, y0, wz - dir.dz * 1.17, OX, OZ, dungeonLightSpecs,
+              slot % 4 !== 0, .49 + (slot % 5) * .17, slot % 2 === 0);
+          }
+        } else wallBay(wall, f, wx, y0, wz, angle, isBridge, h, slot % 2 === 0);
+      } else if (isBridge) {
         addPropBox(g, alongZ ? 0.85 : CELL + 0.2, h, alongZ ? CELL + 0.2 : 0.85, DM.castleTrim, wx, y0, wz, true);
       } else if (room.theme === 'cave') {
-        buildCaveWallSeg(g, wx, y0, wz, CELL + 0.35, WALL_T, h, alongZ, gx * 73 + gz * 137 + dir.dx * 11 + dir.dz * 23, f ? basaltRock : DM.caveRock);
-        if (f && !dir.lowForCam && slot % 3 === 1) {
-          buildCrystalSpire(g, wx - dir.dx * 1.17, y0, wz - dir.dz * 1.17, OX, OZ, dungeonLightSpecs,
-            slot % 4 !== 0, .49 + (slot % 5) * .17, slot % 2 === 0);
-        }
-      } else if (!isBridge) {
-        buildCastleWallSeg(wall, wx, y0, wz, CELL + .2, WALL_T, h, alongZ, f?.wall);
+        buildCaveWallSeg(g, wx, y0, wz, CELL + 0.35, WALL_T, h, alongZ, cliffSeed);
+      } else {
+        buildCastleWallSeg(g, wx, y0, wz, CELL + .2, WALL_T, h, alongZ);
       }
       const halfX = alongZ ? WALL_T / 2 : CELL / 2;
       const halfZ = alongZ ? CELL / 2 : WALL_T / 2;
-      if (f && !isBridge) registerWall(wx, y0, wz, halfX + .26, halfZ + .26, h + (room.theme === 'cave' ? .3 : 1.2));
+      if (f && !isBridge) registerWall(wx, y0, wz, halfX + .26, halfZ + .26, h + (room.theme === 'cave' ? 1 : h > 3 ? 3.4 : .3));
       dungeonColliderSpecs.push({ rect: [OX + wx - halfX, OX + wx + halfX, OZ + wz - halfZ, OZ + wz + halfZ] });
 
       // Mount path-guiding fire torches along tall walls at regular intervals to light every corridor & room
@@ -678,6 +690,8 @@ function buildDungeonGeometry() {
         const tooClose = dungeonLightSpecs.some(l => Math.hypot(l.x - twx, l.z - twz) < 9.5);
         if (!tooClose) {
           const isArcane = room.theme === 'boss' || gz <= -55 || f?.style === 'catacumbas';
+          // Bridge the recess between the curved stone and the iron bracket.
+          if (f) addPropBox(wall, .32, .57, .32, DM.iron, wx - dir.dx * .53, y0 + 1.71, wz - dir.dz * .53);
           buildWallTorch(g, wx, y0, wz, -dir.dx, -dir.dz, OX, OZ, dungeonLightSpecs, isArcane, kuroOpening || !!f);
         }
       }
@@ -696,10 +710,11 @@ function buildDungeonGeometry() {
   }
   if (f) {
     medallion(g, f, 0, 0, -1, 4.45);
-    dungeonLightSpecs.push({ x: OX, y: 5, z: OZ - 5, color: f.light, intensity: 16, distance: 17, decay: 1.25 });
+    if (f.style === 'cavernas') arch(0, 0, -12, 10.4, false, true);
+    dungeonLightSpecs.push({ x: OX, y: 5, z: OZ - 5, color: f.light, intensity: 9, distance: 14, decay: 1.25 });
     for (const room of archetype.roomSpecs) {
       if (room.bossRoom) continue;
-      dungeonLightSpecs.push({ x: OX + mx(room.lx), y: 6, z: OZ + room.lz, color: f.light, intensity: 18, distance: 22, decay: 1.25 });
+      dungeonLightSpecs.push({ x: OX + mx(room.lx), y: 6, z: OZ + room.lz, color: f.light, intensity: 13, distance: 20, decay: 1.25 });
     }
   }
   for (const s of [-1, 1]) {
@@ -721,7 +736,7 @@ function buildDungeonGeometry() {
     } else if (p.kind === 'arch') arch(px, py, pz, p.w ?? 9.6, !!p.alongZ, !!p.obsidian);
     else if (p.kind === 'brazier') buildBrazier(g, px, py, pz, OX, OZ, dungeonLightSpecs, !!p.violet);
     else if (p.kind === 'banner') buildBannerStand(g, px, py, pz, ry, !!p.violet, f?.banner);
-    else if (p.kind === 'column') buildColumn(g, px, py, pz, OX, OZ, dungeonColliderSpecs, p.h ?? 4.8, p.r ?? 0.85, !!p.obsidian);
+    else if (p.kind === 'column') column(px, py, pz, p.h ?? 4.8, p.r ?? 0.85, !!p.obsidian);
     else if (p.kind === 'sarcophagus') buildSarcophagus(g, px, py, pz, ry, OX, OZ, dungeonColliderSpecs);
     else if (p.kind === 'rack') buildWeaponRack(g, px, py, pz, ry);
     else if (p.kind === 'web') buildCobweb(g, px, py, pz, ry, p.scale ?? 2.2);
@@ -748,7 +763,7 @@ function buildDungeonGeometry() {
   carpet(bx, by, bossCenterZ + (f ? 4 : 5), 4.8, f ? 32 : 34);
   if (f) medallion(g, f, bx, by, bossCenterZ, 7.6);
   for (const [dx, dz] of [[-16, 12], [16, 12], [-19, 0], [19, 0], [-16, -12], [16, -12]] as [number, number][]) {
-    buildColumn(g, bx + dx, by, bossCenterZ + dz, OX, OZ, dungeonColliderSpecs, 6.4, 1.1, true);
+    column(bx + dx, by, bossCenterZ + dz, 6.4, 1.1, true);
     buildBrazier(g, bx + dx + (dx < 0 ? 1.8 : -1.8), by, bossCenterZ + dz, OX, OZ, dungeonLightSpecs, !inKuroCastle);
   }
   if (inKuroCastle) {
@@ -793,6 +808,7 @@ function buildDungeonGeometry() {
   buildBannerStand(g, bx + 7.2, by + 0.5, daisCenterZ - 2.5, 0, true, f?.banner);
 
   shadowTree(g);
+  if (f) excludeLightPlanes(g);
   fragments.finish();
   floatingDust(g, dungeonLightSpecs, archetype.id);
   entrancePortal = buildPortalGateway(g, ENTRANCE_PORTAL_LOCAL.x, 0, ENTRANCE_PORTAL_LOCAL.z, Math.PI, 'retreat', boss.portalColors);

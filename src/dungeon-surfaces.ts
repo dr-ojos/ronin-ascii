@@ -62,23 +62,48 @@ const water = /* glsl */`
   float ripple = length(fract(cell)-.3-.4*seed)-age*.31;
   float wavelet = (1.-smoothstep(.005,.024,abs(ripple)))*(1.-age)*film*step(.68,seed.y);
   relief = mix(relief,.52,film*.83)+wavelet*.14;
-  roughnessFactor = mix(roughnessFactor,.25+.08*grit,film);
+  #ifdef THRONE
+    roughnessFactor = mix(roughnessFactor,.25+.08*grit,film);
+    vec3 reflection = vec3(.13,.18,.25);
+  #else
+    roughnessFactor = mix(roughnessFactor,.35+.11*grit,film);
+    vec3 reflection = vec3(.069,.103,.14);
+  #endif
 
   float grazing = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
-  totalEmissiveRadiance += vec3(.13,.18,.25)*(wavelet*.77 + film*(.07+.74*grazing));
+  totalEmissiveRadiance += reflection*(wavelet*.77 + film*(.07+.74*grazing));
 `;
 export const KEEP_PAVING = slabs + water;
 export const CRYPT_PAVING = '#define CRYPT\n' + KEEP_PAVING;
 export const BASALT_POOLS = '#define BASALT\n' + water;
-export const OBSIDIAN = water;
+export const OBSIDIAN = '#define THRONE\n' + water;
 export const WALL_SEEPAGE = /* glsl */`
   vec2 wallUV = vec2(vSurfacePosition.x+vSurfacePosition.z,vSurfacePosition.y);
+  #ifndef USE_MAP
+    // The untextured fallback also runs while the scans load. Avoid
+    // derivative-based face selection on curved masonry at the world edge.
+    diffuseColor.rgb *= stoneTint;
+    #ifndef USE_COLOR
+      vec2 courses = wallUV / vec2(.94,.46) + .09*(tex.rg-.5);
+      courses.x += .5*mod(floor(courses.y),2.);
+      float joint = stoneJoint(courses,.18);
+      float face = 1.-smoothstep(-.09,.035,joint);
+      diffuseColor.rgb *= (.23+.77*face)*(.71+.46*cellVariation(floor(courses)));
+      relief += .51*face;
+    #endif
+  #endif
   vec2 streak = texture2D(uSurfaceTile,wallUV*vec2(.26,.035)+tex.rg*.013).rg;
   float foot = 1.-smoothstep(.1,1.65,vSurfacePosition.y+.63*(tex.r-.5));
   float run = smoothstep(.47,.72,streak.r*.84+grit*.16);
   float moss = smoothstep(.48,.78,.52*streak.r+.28*grit+.2*stain)*foot;
   diffuseColor.rgb *= 1.-.29*foot-.29*run;
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.043,.068,.033),moss*.77);
-  roughnessFactor = mix(roughnessFactor,.39,run);
-  relief += .19*moss;
+  roughnessFactor = mix(max(roughnessFactor,.72),.51,run);
+  // A little skylight reflected up from the wet floor reaches the vaults.
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(.095,.114,.149) * (.61+.72*mineral);
+  // Thin mineral deposits trace the edges of damp patches.
+  float salts = (1.-smoothstep(.01,.075,abs(run-.43)))*grain;
+  float cleft = fissure*smoothstep(.46,.74,streak.g);
+  diffuseColor.rgb *= (.82+.35*grit+.48*salts)*(1.-.62*cleft);
+  relief += .19*moss + .17*salts - .35*cleft;
 `;

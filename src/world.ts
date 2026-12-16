@@ -272,21 +272,22 @@ function applyDungeonAtmosphere() {
     }
   } else {
     const ice = dungeonElev.style === 'cavernas', crypt = dungeonElev.style === 'catacumbas';
-    moonLight.color.setHex(ice ? 0x8ac6cc : crypt ? 0xa493c6 : 0xc6bcad);
-    moonLight.intensity = 2.05;
-    hemiLight.color.setHex(ice ? 0x779fb7 : crypt ? 0x9185af : 0x998e89);
-    hemiLight.groundColor.setHex(ice ? 0x123334 : crypt ? 0x271d35 : 0x38211d);
-    hemiLight.intensity = 1.18;
-    rimLight.color.setHex(ice ? 0x56e5ec : crypt ? 0xb688ff : 0xff935a);
-    rimLight.intensity = 2.0;
+    // Cold grazing light on the stone, warm local pools at the sconces.
+    moonLight.color.setHex(ice ? 0x83c6dc : crypt ? 0xb5b6ed : 0xadbedb);
+    moonLight.intensity = 1.48;
+    hemiLight.color.setHex(ice ? 0x82baca : crypt ? 0xada1c7 : 0xb0bbd2);
+    hemiLight.groundColor.setHex(ice ? 0x1b363f : crypt ? 0x30213c : 0x422824);
+    hemiLight.intensity = .74;
+    rimLight.color.setHex(ice ? 0x56e5ec : crypt ? 0xc195fc : 0xff904c);
+    rimLight.intensity = 1.45;
     keyLight.color.setHex(ice ? 0xc6efff : crypt ? 0xe7d6ff : 0xffe5bd);
-    keyLight.intensity = 4.5;
-    renderer.toneMappingExposure = 1.12;
-    const haze = ice ? 0x0a252f : crypt ? 0x1e142c : 0x23151b;
+    keyLight.intensity = 3.35;
+    renderer.toneMappingExposure = 1.04;
+    const haze = ice ? 0x0e303b : crypt ? 0x261e38 : 0x1b2130;
     (scene.background as THREE.Color).setHex(haze);
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.setHex(haze);
-      scene.fog.density = ice ? .025 : .022;
+      scene.fog.density = ice ? .032 : .029;
     }
   }
   if (kuro) gradeKuroOpening(kuroLightWeight, true);

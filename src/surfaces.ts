@@ -253,7 +253,7 @@ const finishes = {
   cryptPaving: { scale: .35, stretch: 1, bump: .041, height: 'mineral', color: '', roughness: .66, shader: CRYPT_PAVING },
   cavern: { scale: .28, stretch: 1, bump: .027, height: 'mineral', color: '', roughness: .68, shader: flagstone + BASALT_POOLS },
   throne: { scale: .35, stretch: 1, bump: .016, height: 'mineral', color: '', roughness: .54, metalness: .25, shader: OBSIDIAN },
-  keepWall: { scale: .43, stretch: 1, bump: .048, height: 'mineral', color: '', roughness: .77, shader: MASONRY + WALL_SEEPAGE },
+  keepWall: { scale: .43, stretch: 1, bump: .021, height: 'mineral', color: '', roughness: .84, shader: WALL_SEEPAGE },
   wornPaving: { scale: 0.41, stretch: 1, bump: 0.013, height: 'mineral', color: '', roughness: 0.82, shader: wornPaving },
   tiles: { scale: 0.45, stretch: 1, bump: 0.016, height: 'mineral', color: '', roughness: 0.42, metalness: 0.22, sunGlow: 0.65, shader: TILES },
   sweptTiles: { scale: 0.45, stretch: 1, bump: 0.018, height: 'mineral', color: '', roughness: 0.40, metalness: 0.24, sunGlow: 0.68, shader: SWEPT_TILES },

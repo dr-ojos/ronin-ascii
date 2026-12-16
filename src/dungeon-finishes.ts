@@ -124,6 +124,91 @@ function basalt() {
   return tagMat(surfaceMaterial(M(0xc2dedd, { map, bumpMap: map, bumpScale: .031, roughness: .83 }), 'cavern'), CLS.ground);
 }
 
+// Share the scans across all houses. Keep the procedural finish until the
+// complete set is ready, including on a slow connection or a missing map.
+function loadStone(name: string) {
+  const loader = new THREE.TextureLoader();
+  return Promise.all(['diff', 'nor_gl', 'arm'].map(async suffix => {
+    const t = await loader.loadAsync(`${import.meta.env.BASE_URL}textures/dungeon/${name}_${suffix}.jpg`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    if (suffix === 'diff') t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }));
+}
+const scans = new Map<string, ReturnType<typeof loadStone>>();
+function dressedStone(name: 'slate' | 'rock_01', color: number) {
+  const carved = name === 'rock_01';
+  const mat = tagMat(surfaceMaterial(M(0x716e69, { vertexColors: carved, metalness: .02,
+    roughness: .91, envMapIntensity: .62 }), 'keepWall'), CLS.ground);
+  if (!scans.has(name)) scans.set(name, loadStone(name));
+  scans.get(name)!.then(([map, normal, arm]) => {
+    mat.color.setHex(color).multiplyScalar(carved ? 1.55 : 1.21);
+    mat.map = map;
+    mat.normalMap = normal;
+    mat.normalScale.setScalar(carved ? .68 : .83);
+    mat.aoMap = mat.roughnessMap = arm;
+    mat.aoMapIntensity = .87;
+    mat.needsUpdate = true;
+  }).catch(() => console.warn('Piedra procedural en uso', name));
+  return mat;
+}
+
+// Leaded glass high above the playable floor. Paint the iron tracery into
+// the same atlas as the panes so the whole gallery shares one material.
+function stainedGlass(style: DungeonStyle) {
+  const { light, rays } = houses[style], c = canvas(384), rng = seeded(2719);
+  const palette = style==='fortaleza' ? ['#ec6421','#ffbc5b','#a22810','#ffdb89']
+    : style==='catacumbas' ? ['#8c6bb7','#979feb','#695891','#e4ceff']
+    : ['#348da2','#92e7d3','#487284','#adfbff'];
+  c.translate(192,192);
+  c.fillStyle='#100e14'; c.fillRect(-192,-192,384,384);
+  c.strokeStyle='#18111c';
+  const petals = rays<5 ? rays*2 : rays;
+  for (let i=0;i<petals;i++) {
+    c.rotate(tau/petals);
+    for (const [r0,r1,count] of [[30,117,2],[118,143,3],[144,182,4]]) {
+      for (let j=0;j<count;j++) {
+        const a=j*tau/petals/count, b=(j+1)*tau/petals/count;
+        c.beginPath(); c.arc(0,0,r0,a,b); c.arc(0,0,r1,b,a,true); c.closePath();
+        c.fillStyle=palette[Math.floor(rng()*4)]; c.fill(); c.lineWidth=5; c.stroke();
+      }
+    }
+    c.beginPath(); c.ellipse(86,0,53,29,0,0,tau); c.lineWidth=10; c.stroke();
+  }
+  c.beginPath(); c.arc(0,0,22,0,tau); c.fillStyle=palette[3]; c.fill();
+  const map = texture(c);
+  return tagMat(M(0x433b39,{ map,emissiveMap:map,emissive:light,emissiveIntensity:1.55 }),CLS.light);
+}
+
+// Weathered interlaced fretwork. A single strip wraps the neck and foot of
+// each pier, with the same pattern driving relief and reflected colour.
+function engravedBronze() {
+  const c = canvas(1024,64), rand = seeded(571);
+  c.fillStyle = '#281d1c'; c.fillRect(0,0,1024,64);
+  for (const y of [3,56]) {
+    c.fillStyle = '#bb8346'; c.fillRect(0,y,1024,5);
+  }
+  c.lineWidth = 4;
+  for (let i=-1;i<=16;i++) {
+    c.save(); c.translate(64*i,32);
+    c.strokeStyle = '#d4ae70';
+    c.beginPath(); c.moveTo(-32,0); c.quadraticCurveTo(0,-41,32,0);
+    c.quadraticCurveTo(0,41,-32,0); c.stroke();
+    c.rotate(Math.PI/4);
+    c.fillStyle = '#f2c689'; c.fillRect(-6,-6,12,12);
+    c.restore();
+  }
+  for (let i=0;i<5800;i++) {
+    c.fillStyle = i%3 ? '#17141470' : '#68836b57';
+    c.fillRect(rand()*1024,rand()*64,1+rand()*6,1+rand()*3);
+  }
+  const map = texture(c);
+  return tagMat(M(0xffffff,{ map,bumpMap:map,bumpScale:.018,metalness:.47,roughness:.58,
+    emissiveMap:map,emissive:0xffbe83,emissiveIntensity:.26 }),CLS.wood);
+}
+let fretwork: ReturnType<typeof engravedBronze> | undefined;
+
 function finishes(style: DungeonStyle) {
   const { dye, light, stone } = houses[style], mark = seal(style), map = texture(mark);
   const crest = tagMat(M(0xffffff, { map, bumpMap: map, bumpScale: .056, roughness: .51, metalness: .3,
@@ -133,8 +218,10 @@ function finishes(style: DungeonStyle) {
   const lamp = tagMat(M(light, { emissive: light, emissiveIntensity: 2.6 }), CLS.light);
   const lacquer = tagMat(surfaceMaterial(M(dye), 'wood'), CLS.wood);
   const floor = tagMat(surfaceMaterial(M(stone, { roughness: .72 }), style === 'catacumbas' ? 'cryptPaving' : 'keepPaving'), CLS.ground);
-  const wall = tagMat(surfaceMaterial(M(stone), 'keepWall'), CLS.ground);
-  return { style, light, lamp, crest, mosaic, lacquer, floor, wall,
+  const wall = dressedStone('slate', style === 'cavernas' ? 0x859ca7 : style === 'catacumbas' ? 0x9b98a1 : 0xa59c92);
+  const carving = dressedStone('rock_01', style === 'cavernas' ? 0x98cace : style === 'catacumbas' ? 0xd4cdd3 : 0xe4d3b8);
+  return { style, light, lamp, crest, mosaic, lacquer, floor, wall, carving, glass: stainedGlass(style),
+    fretwork: fretwork ??= engravedBronze(),
     runner: brocade(style, mark, false), banner: brocade(style, mark, true) };
 }
 

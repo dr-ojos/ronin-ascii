@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addPropBox, DM } from './dungeon-art';
+import { arcade, pier, portalVault } from './dungeon-vaults';
+import { addPropBox, DM, type LightSpec } from './dungeon-art';
 import type { DungeonFinish } from './dungeon-finishes';
 import { CLS, M, tagMat } from './materials';
 import { surfaceMaterial } from './surfaces';
@@ -80,43 +81,36 @@ function lantern(g: THREE.Group, f: DungeonFinish, x: number, y: number, z: numb
   post(g, x, cap + r, z, r * .42, r * .65, brass, .018);
 }
 
-export function gate(parent: THREE.Group, f: DungeonFinish, x: number, y: number, z: number, span: number, across: boolean) {
+export function dungeonColumn(parent: THREE.Group, f: DungeonFinish, x: number, y: number, z: number,
+  height: number, radius: number, dark: boolean) {
+  const g = new THREE.Group();
+  pier(g, f, 0, height + 1.2, radius, dark);
+  bakeStonework(g);
+  g.position.set(x, y, z);
+  parent.add(g);
+  registerPassage(g, radius * 2.6, 0, height + 1.2);
+}
+
+export function gate(parent: THREE.Group, f: DungeonFinish, x: number, y: number, z: number, span: number,
+  across: boolean, lights: LightSpec[]) {
   const g = new THREE.Group(), half = span / 2;
+  const rise = portalVault(g, f, half);
   for (const side of [-1, 1]) {
-    const px = side * half;
-    addPropBox(g, 1.48, .42, 1.58, slate, px, 0, 0);
-    post(g, px, .42, 0, .74, .46, brass, .53);
-    post(g, px, .88, 0, .53, 4.25, f.lacquer, .45);
-    for (const h of [.9, 1.12, 3.95, 4.15]) post(g, px, h, 0, .55, .09, brass);
-    for (let i = 0; i < 3; i++) {
-      addPropBox(g, 1.3 + i * .58, .22, 1.4 + i * .21, i === 1 ? brass : slate, px, 4.31 + .22 * i, 0);
-    }
-    const lx = side * (half - 1.23);
-    post(g, lx, 4, 0, .034, 1.34, brass);
-    lantern(g, f, lx, 3.23, 0, .325);
-    for (const face of [-1, 1]) {
-      addPropBox(g, span / 2 - 1, .08, .08, brass, side * (half / 2 + .38), 5.57, face * .67);
-    }
-  }
-  for (const face of [-1, 1]) {
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(.85, 48), f.crest);
-    disc.position.set(0, 5.53, face * .78); disc.rotation.y = face < 0 ? Math.PI : 0;
-    g.add(disc);
-  }
-  addPropBox(g, span + 2.8, .84, 1.32, f.lacquer, 0, 5.02, 0);
-  // The cap curves up towards its ends, with a gilded edge under the eaves.
-  const w = half + 1.95, lift = (t: number) => .79 * t ** 6;
-  for (let i = -10; i < 10; i++) {
-    const a = lift(i / 10), b = lift((i + 1) / 10), l = Math.hypot(w / 10, b - a);
-    for (const [dy, h, d, mat] of [[0, .14, 2.04, brass], [.14, .41, 2.18, slate]] as const) {
-      const m = addPropBox(g, l + .1, h, d, mat, (i + .5) * w / 10, 5.86 + (a + b) / 2 + dy, 0);
-      m.rotation.z = Math.atan2(b - a, w / 10);
-    }
+    const lx = side * (half - 1.42);
+    const top = 3.12 + rise * Math.sqrt(1 - (lx / (half - .68)) ** 2);
+    const bottom = 2.86;
+    post(g, lx, bottom + .92, 0, .026, top - bottom - .82, DM.iron);
+    lantern(g, f, lx, bottom, 0, .268);
+    lights.push({
+      x: DUNGEON_ORIGIN.x + x + (across ? 0 : lx), y: y + bottom + .42,
+      z: DUNGEON_ORIGIN.z + z - (across ? lx : 0),
+      color: f.style === 'fortaleza' ? 0xffb357 : f.light, intensity: 12, distance: 9, decay: 1.39, flicker: .4
+    });
   }
   bakeStonework(g);
   g.position.set(x, y, z); g.rotation.y = across ? Math.PI / 2 : 0;
   parent.add(g);
-  registerPassage(g, span + 3, 3.2, 7.4);
+  registerPassage(g, span + 2, 2.8, rise + 4.6);
 }
 
 export function medallion(parent: THREE.Group, f: DungeonFinish, x: number, y: number, z: number, r: number) {
@@ -150,8 +144,7 @@ export function medallion(parent: THREE.Group, f: DungeonFinish, x: number, y: n
 
 // Local +Z faces the path. Memorial tablets occupy the bays between the crypt's pilasters.
 export function wallBay(g: THREE.Group, f: DungeonFinish, x: number, y: number, z: number,
-  angle: number, bridge: boolean, tall: boolean, lit: boolean) {
-  if (!bridge && !tall) return;
+  angle: number, bridge: boolean, height: number, lit: boolean) {
   const bay = new THREE.Group();
   bay.position.set(x, y, z); bay.rotation.y = angle; g.add(bay);
   if (bridge) {
@@ -163,20 +156,5 @@ export function wallBay(g: THREE.Group, f: DungeonFinish, x: number, y: number, 
     else post(bay, 0, 1.15, 0, .32, .26, brass, .09);
     return;
   }
-  addPropBox(bay, 4.04, .075, .11, brass, 0, .5, .78);
-  addPropBox(bay, .49, 3.69, .15, f.lacquer, 0, .57, .99);
-  for (const h of [.65, 2.4, 4.1]) addPropBox(bay, .79, .12, .33, brass, 0, h, .96);
-  if (f.style === 'catacumbas') {
-    for (const s of [-1, 1]) {
-      const tx = 1.15 * s;
-      addPropBox(bay, 1.26, 2.22, .14, DM.obsidian, tx, .67, .76);
-      addPropBox(bay, 1.36, .13, .57, slate, tx, .72, .93);
-      addPropBox(bay, .4, 1.28, .17, f.lacquer, tx, 1.04, .87);
-      for (const h of [1.29, 1.57, 1.85]) addPropBox(bay, .09, .09, .04, brass, tx, h, .958).rotation.z = .785;
-      for (const off of [-.38, .38]) {
-        post(bay, tx + off, .85, 1.04, .06, .23, DM.bone);
-        post(bay, tx + off, 1.08, 1.04, .045, .16, f.lamp, .002);
-      }
-    }
-  }
+  arcade(bay, f, height, Math.round(Math.abs(x) * 7 + Math.abs(z) * 11));
 }
