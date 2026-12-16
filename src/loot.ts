@@ -19,6 +19,8 @@ import { LEGENDS, legendChance, GUARANTEED_WIN } from './legendary';
 import { legendModel } from './legendary-art';
 import { grantWeapon, owns, weaponById } from './weapons';
 import { armorById, canWear, grantArmor, ownsArmor } from './armor';
+import { LYCAON_BLADES, lycaonPrize } from './lycaon-relics';
+import { heroBladeModel } from './hero-blade-art';
 import { duelPrize, thunderArmor, thunderKatana } from './wetzermon-relics';
 import { wetzermonArmorPickup, wetzermonSword } from './wezaemon-art';
 import { dressUp } from './outfit';
@@ -233,7 +235,15 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
   const beam = new THREE.Mesh(RELIC_BEAM, beamMat); beam.position.y = 1.65; m.add(beam);
   const halo = new THREE.Mesh(RELIC_RING, trimMat); halo.position.y = 0.42; halo.rotation.x = Math.PI / 3; m.add(halo);
   const legend = relic.kind === 'weapon' && weaponById(relic.id)?.legend;
-  if (relic.id === thunderKatana.id) {
+  const lunar = LYCAON_BLADES.find(w => w.id === relic.id);
+  if (lunar) {
+    for (const side of lunar.form === 'dual' ? [-1, 1] : [1]) {
+      const model = heroBladeModel(lunar.sigil, side < 0);
+      model.rotation.set(0, Math.PI / 2, Math.PI / 2 - side * (lunar.form === 'dual' ? .56 : .31), 'ZYX');
+      model.position.set(0, .29, side * .035);
+      m.add(model);
+    }
+  } else if (relic.id === thunderKatana.id) {
     const model = wetzermonSword();
     model.rotation.set(0, Math.PI / 2, 1.21, 'ZYX');
     model.position.y = .28;
@@ -279,9 +289,9 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
 export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | null {
   const unavailable = (r: BossRelic) => (r.kind === 'weapon' ? owns(r.id) : ownsArmor(r.id))
     || pickups.some(p => p.itemId === r.id);
-  const duel = kind === 'wezaemon';
-  const relic = duel ? duelPrize(unavailable, Math.random()) : BOSS_RELICS[kind];
-  if (!duel && !relic) return null;
+  const draw = kind === 'lycaon' ? lycaonPrize : kind === 'wezaemon' ? duelPrize : undefined;
+  const relic = draw ? draw(unavailable, Math.random()) : BOSS_RELICS[kind];
+  if (!draw && !relic) return null;
   if (relic?.kind === 'armor') {
     const armor = armorById(relic.id);
     if (!armor || !canWear(armor)) {
@@ -289,7 +299,7 @@ export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | n
       return null;
     }
   }
-  if (!relic || (!duel && unavailable(relic))) {
+  if (!relic || (!draw && unavailable(relic))) {
     addPickup('mon', 250, x + rnd(-0.7, 0.7), z + rnd(-0.7, 0.7));
     return null;
   }

@@ -210,7 +210,7 @@ let active: ActiveEvent | null = null;
 let nextEventT = rnd(40, 62);  // first calamity arrives after exploring the wilds for a bit
 let lastEventId: WorldEventId | null = null;
 
-function compassDir(dx: number, dz: number): string {
+export function compassDir(dx: number, dz: number): string {
   // In this world, -Z is North (see minimap.ts: North at -Z, +X is East)
   const a = Math.atan2(dx, -dz);
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
@@ -434,7 +434,7 @@ export function updateWorldEvents(dt: number) {
   if (!state.playing || state.dead) return;
   updateCalamityWards(dt);
   if (!active) {
-    if (camps.some(c => (c.massAttack || c.wezaemonVisit) && c.active && c.roster.length)) return;
+    if (camps.some(c => (c.massAttack || c.wezaemonVisit || c.boss === 'lycaon') && c.active && c.roster.length)) return;
     // Only tick down the timer while roaming outside the starting clearing
     if (Math.hypot(player.pos.x, player.pos.z) > SAFE_R - 15) {
       nextEventT -= dt;

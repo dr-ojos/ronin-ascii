@@ -11,7 +11,7 @@ import { dashStrokes, impactStroke } from './combat-strokes';
 import { spray } from './particles';
 import { surfaceY } from './structures';
 import { quality } from './quality';
-import { addVfxProp, bellSealTex, fireSealTex, mandalaTex, sakuraSealTex, tideSealTex,
+import { addVfxProp, bellSealTex, fireSealTex, frostTex, mandalaTex, sakuraSealTex, tideSealTex,
   makeCrescentSlashMat, makeEnergyPillarMat, makeShockRingMat, spawnCinematicBolt, spawnGroundSeal } from './vfx-art';
 import type { EnemyAttack } from './enemy-moves';
 import { shidenGlint, shidenWindupFx, type Palette } from './shiden-fx';
@@ -29,8 +29,11 @@ const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
   wezaemon: 'rayo', susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
 };
 const inks = new Map<EnemyKind, ElementInk>();
+const frostInk: ElementInk = { id: 'hielo', glow: 0x6bdfff, edge: 0xf1fcff };
+const bloodInk: ElementInk = { id: 'hielo', glow: 0xff2046, edge: 0xffdadd };
 const judgmentInk: ElementInk = { id: 'rayo', glow: 0xff492b, edge: 0xffe3d9 };
 export function bossInk(kind: EnemyKind, phase = 1) {
+  if (kind === 'lycaon') return phase > 1 ? bloodInk : frostInk;
   if (kind === 'wezaemon' && phase === 3) return judgmentInk;
   const known = inks.get(kind);
   if (known) return known;
@@ -115,11 +118,58 @@ function scatter(at: THREE.Vector3, radius: number, yaw: number, span: number, i
   }
 }
 
+// Leave a strip of hoarfrost up to the actual position reached, including
+// when a stagger or a wall cuts the rush short. The mark itself is harmless.
+function frozenTrack(en: Enemy, attack: EnemyAttack, width: number, ink: ElementInk) {
+  if (attack.length < .1) return;
+  const { origin, length, yaw } = attack;
+  const geo = new THREE.PlaneGeometry(width*2, length, 5, Math.ceil(length*2));
+  geo.rotateX(-Math.PI/2).translate(0,0,length/2).rotateY(yaw);
+  const pos = geo.attributes.position;
+  for (let i=0;i<pos.count;i++) pos.setY(i,surfaceY(origin.x+pos.getX(i),origin.z+pos.getZ(i))+.085);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { frost:{value:frostTex}, tint:{value:new THREE.Color(ink.glow)}, end:{value:0}, fade:{value:1} },
+    vertexShader: `varying vec2 vUv;
+      void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform sampler2D frost;
+      uniform float end, fade;
+      uniform vec3 tint;
+      varying vec2 vUv;
+      void main(){
+        float d=1.-vUv.y;
+        float ice=texture2D(frost,vUv*vec2(1.,4.)).a;
+        float mask=1.-smoothstep(.26,.51,abs(vUv.x-.5)-ice*.07);
+        mask*=smoothstep(.0,.065,d)*(1.-smoothstep(end-.055,end,d));
+        gl_FragColor=vec4(tint+ice*.53,mask*fade*(.15+.82*ice));
+      }`,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+  });
+  const mesh=markCombatFx(new THREE.Mesh(geo,mat));
+  mesh.position.set(origin.x,0,origin.z);
+  addVfxProp(mesh,[mat],2.35,p=>{
+    if (en.attack===attack && en.state==='charge') {
+      const at=en.g.position;
+      mat.uniforms.end.value=Math.min(1,Math.hypot(at.x-origin.x,at.z-origin.z)/length+.04);
+    }
+    mat.uniforms.fade.value=1-THREE.MathUtils.smoothstep(p.t,.71,p.life);
+  },[geo]);
+}
+
 export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const { origin, yaw, move } = attack;
   if (en.kind === 'wezaemon') stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined);
   const height = Math.min(1.85, en.scale * .94);
   const chest = origin.clone().setY(origin.y + height);
+  if (en.kind === 'lycaon') {
+    if (move.shape === 'charge') frozenTrack(en,attack,move.width,ink);
+    if (move.shape === 'wave' || (move.shape === 'arc' && !move.innerRadius)) {
+      const socket = en.g.getObjectByName(move.shape === 'arc' && move.parry ? 'raking-paw' : 'jaw')!;
+      socket.getWorldPosition(point);
+      const drift = new THREE.Vector3(Math.sin(yaw),-.28,Math.cos(yaw)).multiplyScalar(6);
+      spray('smoke',point,ink.glow,10,2,.62,{drift,life:.56,gravity:1,grow:1.4,color2:ink.edge});
+      spray('streak',point,ink.edge,36,6,.17,{drift,life:.45,gravity:6,color2:ink.glow});
+    }
+  }
   if (move.shape === 'charge') {
     dashStrokes(origin, yaw, 1.6, ink.glow);
     shock(origin, 1.55, ink);
@@ -131,7 +181,7 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
     }
     const full = angle === Math.PI, heavy = full || move.power > 1.25;
     const weapon = KINDS[en.kind].look?.weapon;
-    const blunt = weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
+    const blunt = en.kind === 'lycaon' || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
     const sign = en.swings % 2 ? 1 : -1;
     if (!blunt) sweep(chest, yaw, radius, angle, ink, sign, !!(KINDS[en.kind].human?.shiden));
     if (full) shock(origin, radius, ink, innerRadius);

@@ -8,6 +8,7 @@
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
 import { HORDE_LORDS, isHordeBoss } from './hordes';
 import * as THREE from 'three';
+import { combatRoster } from './lycaon-veil';
 import { enemies, KINDS } from './enemies';
 import { resetBossMechanics, summon, updateBossMechanics } from './boss-mechanics';
 import { updateBossBreaker } from './boss-breaker';
@@ -71,7 +72,7 @@ let summaryT = -1, summary = '', summaryBonus = 0;
 
 const tokens = new Map<Enemy, { since: number; struck: boolean }>();   // the common foes whose turn it is
 const rest = new WeakMap<Enemy, number>();   // state.time until which a foe that just struck waits
-const engagedNow = () => enemies.filter(e => e.hp > 0 && e.state !== 'idle' && e.state !== 'return'
+const engagedNow = () => combatRoster().filter(e => e.hp > 0 && e.state !== 'idle' && e.state !== 'return'
   && Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z) < RANGE);
 
 /** bosses, guardians, beasts and shooters do not wait for a turn */
@@ -166,7 +167,7 @@ export function onKill(en: Enemy) {
 /** a boss reached its second phase: it calls reinforcements around it */
 export function onEnrage(boss: Enemy) {
   // A solo duel. Each phase starts with its signature chain.
-  if (boss.kind === 'wezaemon') { boss.swings = 0; return; }
+  if (boss.kind === 'wezaemon' || boss.kind === 'lycaon') { boss.swings = 0; return; }
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
   if (isHordeBoss(boss.kind)) {

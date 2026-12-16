@@ -5,7 +5,7 @@ import type { BladeProfile } from './samurai';
 export type Sigil = 'leaf' | 'tide' | 'kite' | 'sun' | 'equinox'
   | 'thorn' | 'wraith' | 'viper' | 'rift' | 'elegy'
   // Masa's supreme commissions: level, mon and jade seals, and the last two a calamity relic too
-  | 'comet' | 'prism' | 'seraph' | 'abyss' | 'monarch' | 'ruin';
+  | 'comet' | 'prism' | 'seraph' | 'abyss' | 'monarch' | 'ruin' | 'moonfang' | 'bloodclaws';
 
 export type HeroBlade = Weapon & {
   sigil: Sigil; form: 'katana' | 'dual'; cls: 'lumen' | 'jinwoo';

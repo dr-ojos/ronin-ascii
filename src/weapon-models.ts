@@ -204,7 +204,7 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     left.clear();
     if (!current) return;
     const attach = (parent: THREE.Object3D, model: THREE.Group) => {
-      model.traverse(o => o.layers.enable(ACTOR_LAYER));
+      model.traverse(o => { if (!o.userData.bladeAura) o.layers.enable(ACTOR_LAYER); });
       parent.add(model);
     };
     if (sigil) {

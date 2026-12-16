@@ -7,6 +7,7 @@ import { enemies, KINDS, despawn, isCommonFoe } from './enemies';
 import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
 import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail, shidenWindup } from './shiden-boss';
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
+import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
@@ -56,6 +57,7 @@ export function alertCamp(camp: Camp) {
   for (const o of enemies) {
     if (o.camp !== camp || (o.state !== 'idle' && o.state !== 'return')) continue;
     o.state = 'chase'; o.t = rnd(0, 0.4);
+    if (o.kind === 'lycaon') o.cd = rnd(8, 14);
     alert ??= o;
   }
   if (!alert) return;
@@ -213,6 +215,7 @@ export function clearCrescents(owner: Enemy) {
 }
 
 export function clearEnemyHazards() {
+  clearVeil();
   clearOniFalls();
   for (const web of webs.values()) web.fx.dispose();
   webs.clear();
@@ -608,6 +611,9 @@ function detour(en: Enemy, d: number, shootRange: number, goal: THREE.Vector3) {
 }
 
 export function updateEnemies(dt: number) {
+  const revealed = updateVeil(dt);
+  // The ambush always targets the player, without consuming the next move in the phase.
+  if (revealed) beginMove(revealed, moveDef('lycaonAmbush'), player.pos).skipTurn = true;
   updateOniFalls(dt);
   updateProjectiles(dt);
   updateWebs(dt);
@@ -654,7 +660,7 @@ export function updateEnemies(dt: number) {
         sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
         onEnrage(en);
         phaseBreak(en);
-        showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !\nllama a sus refuerzos`, 2);
+        showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !` + (en.kind === 'lycaon' ? '\nLa luna se tiñe de sangre' : '\nllama a sus refuerzos'), 2);
       }
     } else if (def.elite?.enraged && !en.enraged && en.state !== 'idle' && en.state !== 'return' && !leaving && en.hp <= en.maxHp * 0.5) {
       // a wandering sub-boss loses its temper at half health: deadlier cycle, faster, hits harder
@@ -670,6 +676,10 @@ export function updateEnemies(dt: number) {
     if (en.phase && en.phase !== curPhase && (en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
       en.swings = 0;
       if (en.attack) en.attack.skipTurn = true;
+    }
+    if (en.kind === 'lycaon' && !leaving && veilLycaon(en, i)) {
+      clearCrescents(en);
+      continue;
     }
     const speed = en.speed * (en.phase === 3 ? 1.16 : en.enraged ? 1.1 : 1) * (1 - 0.4 * wadeDepth(g.position.x, g.position.z));
     en.t -= dt; en.cd -= dt;

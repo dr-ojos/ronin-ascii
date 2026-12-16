@@ -18,6 +18,7 @@ import { surfaceY } from './structures';
 import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
+import { createLycaon, LYCAON_LEVEL } from './lycaon';
 import { createWezaemon } from './wezaemon';
 import { level, foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, onLevelUp } from './progression';
 import type { Camp, Enemy, EnemyKind, LairKind, HordeKind, EnemyModel } from './types';
@@ -238,6 +239,13 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   taikoDemonio: { name: 'Oni del Tambor Carmesí', scale: 1.68, hp: 30, speed: [2.8, 3.1], dmg: 24, reach: 3.7, windup: 0.78, heavy: true, points: 1200, glyph: 'G',
                   look: { tint: 0x3b1520, mask: 0xd9a036, eye: 0xff5a36, weapon: 'drum', crest: 'halo', plated: true, spikes: true }, robe: 0x5c1a24, maskC: 0xd9a036,
                   moves: ['rally', 'shockwave', 'slam'], boss: { aura: 0xffb840, enraged: ['rally', 'quake', 'storm', 'shockwave'] } },
+  lycaon: {
+    name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: 2.73, hp: 49, speed: [4.6, 4.9], dmg: 23,
+    reach: 2.3, windup: .9, heavy: true, points: 2300, glyph: 'L',
+    beast: { species: 'wolf', alpha: true, coat: 0x222435, trim: 0x838cb0, eye: 0x00faff },
+    moves: ['lycaonHunt', 'lycaonHowl', 'lycaonFang', 'lycaonClaw', 'lycaonEclipse'],
+    boss: { aura: 0xff2547, enraged: ['lycaonReturn', 'lycaonMoon', 'lycaonClaw', 'lycaonFang', 'lycaonHunt', 'lycaonEclipse'] }
+  },
   wezaemon: {
     name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 132, speed: [4.6, 5], dmg: 42,
     reach: 4.8, windup: .85, heavy: true, points: 5800, glyph: 'W',
@@ -454,6 +462,7 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 }
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
+  if (kind === 'lycaon') return spawnAnimated(createLycaon(), camp, kind, x, z);
   if (kind === 'wezaemon') return spawnAnimated(createWezaemon(), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
@@ -555,7 +564,7 @@ export function despawn(en: Enemy, keepFallingBody = false) {
 }
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
-  const { root: g, ring } = model, k = KINDS[kind].scale * (kind === 'wezaemon' ? 1 : rnd(0.97, 1.03));
+  const { root: g, ring } = model, k = KINDS[kind].scale * (kind === 'wezaemon' || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);
   enemies.push({ g, model, ring, scale: k, move: 0, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });

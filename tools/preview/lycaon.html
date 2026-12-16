@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" />
+  <title>Lycaon · Periferia</title>
+  <link rel="icon" href="data:," />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #070914;
+      color: #fff4e5;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    header,
+    aside,
+    nav {
+      position: fixed;
+    }
+    header {
+      top: 6vh;
+      left: 4vw;
+      pointer-events: none;
+    }
+    small,
+    button,
+    aside {
+      font:
+        600 12px/1.5 ui-monospace,
+        monospace;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+    small,
+    aside {
+      color: #ff9c99;
+    }
+    #rank { display: block; margin-top: 1em; color: #76f8ff; }
+    h1 {
+      margin: 0.17em 0;
+      font:
+        normal clamp(40px, 5.2vw, 90px)/1 Georgia,
+        serif;
+      letter-spacing: -0.045em;
+    }
+    p {
+      margin: 0;
+      color: #d5d6e2;
+      font:
+        italic 20px Georgia,
+        serif;
+    }
+    aside {
+      top: 6vh;
+      right: 4vw;
+      text-align: right;
+      line-height: 2;
+      color: #b3c0d1;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      left: 0;
+      right: 0;
+      bottom: 5vh;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 9px 13px;
+      color: #e7f1ff;
+      background: #0a101cde;
+      border: 1px solid #aecce64a;
+      cursor: pointer;
+    }
+    button:hover,
+    button[aria-pressed='true'] {
+      background: #efc7b4;
+      color: #15101b;
+    }
+  </style>
+  <header>
+    <small>Periferia　 /　 Aparición aleatoria</small>
+    <h1>Lycaon</h1>
+    <p>Rey del eclipse</p>
+    <small id="rank"></small>
+  </header>
+  <aside>Arrastrar · girar<br />Rueda · zoom<br />T · 3D / Mixto</aside>
+  <nav aria-label="Animaciones y vista"></nav>
+  <script type="module">
+    import * as T from 'three';
+    import { renderer, scene, camera, canvas } from '../../src/renderer.ts';
+    import { rankAt } from '../../src/progression.ts';
+    import { createLycaon, LYCAON_LEVEL, LYCAON_BODY_SCALE as size } from '../../src/lycaon.ts';
+    import { lycaonMoves as moves } from '../../src/lycaon-moves.ts';
+    import { ACTOR_LAYER, renderHybrid, resizeAscii, fitActorGrid } from '../../src/ascii.ts';
+    import { COMBAT_FX_LAYER, CLS, tagTree } from '../../src/materials.ts';
+    import { setActorAscii } from '../../src/surface-glyphs.ts';
+    import { veilMist, veilMark, veilTrail } from '../../src/lycaon-veil-fx.ts';
+    import { VEIL_WARNING } from '../../src/lycaon-teleport.ts';
+    import { spray, updateParticles } from '../../src/particles.ts';
+    import { updateVfxArt } from '../../src/vfx-art.ts';
+    import { dashGhost, impactRing, updateFx } from '../../src/fx.ts';
+    import { arena, clearStage } from './wezaemon-stage.js';
+
+    document.getElementById('rank').textContent = `Rango ${rankAt(LYCAON_LEVEL)}　 /　 Nv. ${LYCAON_LEVEL}`;
+    const dust = arena(),
+      model = createLycaon();
+    // Dark, matte stone keeps the highlights on the coat.
+    for (const mesh of scene.children) {
+      if (mesh.geometry?.type === 'CircleGeometry') {
+        mesh.material.metalness = 0.05;
+        mesh.material.roughness = 0.96;
+        mesh.material.color.setHex(0x768198);
+      }
+    }
+    const root = tagTree(model.root, CLS.actor);
+    root.traverse((o) => {
+      if (o.isMesh && o !== model.ring && !o.layers.isEnabled(COMBAT_FX_LAYER)) o.layers.enable(ACTOR_LAYER);
+    });
+    scene.background = new T.Color('#080c16');
+    scene.add(root, new T.HemisphereLight(0xc6deff, 0xb58386, 1.1));
+    for (const [x, y, z, color, intensity] of [
+      [-3, 5, 4, 0xdbedff, 2.1],
+      [2, 2, -3, 0xff274d, 3],
+      [-3, 2, -2, 0x73beff, 3],
+    ]) {
+      const light = new T.DirectionalLight(color, intensity);
+      light.position.set(x, y, z);
+      scene.add(light);
+    }
+    const shade = document.createElement('canvas');
+    shade.width = shade.height = 256;
+    const ctx = shade.getContext('2d'),
+      gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gradient.addColorStop(0, '#000212f7');
+    gradient.addColorStop(0.5, '#000211ad');
+    gradient.addColorStop(1, '#00020e00');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 256, 256);
+    const shadow = new T.Mesh(
+      new T.PlaneGeometry(2.5 * size, 4.25 * size),
+      new T.MeshBasicMaterial({ map: new T.CanvasTexture(shade), transparent: true, depthWrite: false }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.z = -0.18 * size;
+    root.add(shadow);
+    const paws = [];
+    root.traverse((node) => {
+      if (!node.name.endsWith('-paw') || node.name === 'raking-paw') return;
+      const contact = shadow.clone();
+      contact.material = shadow.material.clone();
+      contact.scale.set(0.21, 0.16, 1);
+      scene.add(contact);
+      paws.push({ node, contact });
+    });
+    camera.fov = 30;
+    const clips = [null, moves.lycaonHunt, moves.lycaonClaw, moves.lycaonHowl, moves.lycaonFang, moves.lycaonEclipse];
+    const veil = clips.length;
+    const labels = ['Reposo', 'Carga', 'Zarpazo', 'Aullido', 'Mordida', 'Eclipse', 'Velo del eclipse', 'Fase II', 'Mixto', 'Pausa'];
+    let angle = -0.97,
+      zoom = 1,
+      phase = 1,
+      mode = 0,
+      mixed = false,
+      paused = false,
+      time = 0,
+      last = performance.now();
+    const buttons = labels.map((label, i) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        if (i === veil + 1) phase = 3 - phase;
+        else if (i === veil + 2) {
+          mixed = !mixed;
+          setActorAscii(mixed);
+        } else if (i === veil + 3) paused = !paused;
+        else {
+          if (mode === veil) {
+            clearStage();
+            updateFx(1);
+            shadow.material.opacity = 1;
+            root.visible = true;
+            root.position.set(0, 0, 0);
+            root.rotation.y = 0;
+          }
+          veilStep = 0;
+          mode = i;
+          time = 0;
+          paused = false;
+        }
+        reflect();
+      };
+      document.querySelector('nav').append(button);
+      return button;
+    });
+    function reflect() {
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', i <= veil ? i === mode : [phase === 2, mixed, paused][i - veil - 1]));
+    }
+    reflect();
+    onkeydown = (e) => {
+      if (!e.repeat && e.code === 'KeyT') buttons[veil + 2].click();
+    };
+    canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+    canvas.onpointermove = (e) => {
+      if (canvas.hasPointerCapture(e.pointerId)) angle -= e.movementX * 0.009;
+    };
+    canvas.onwheel = (e) => (zoom = T.MathUtils.clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.66, 2.8));
+    onresize = () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+      renderer.setSize(innerWidth, innerHeight);
+      resizeAscii();
+      fitActorGrid(innerHeight * 0.45);
+    };
+    onresize();
+    // Show both ends of the jump in the same shot, in model units.
+    const scale = 1 / 2.73;
+    const ambush = moves.lycaonAmbush;
+    const leapYaw = angle - Math.PI / 2 + .32;
+    const den = new T.Vector3(Math.sin(leapYaw), 0, Math.cos(leapYaw)).multiplyScalar(1.96);
+    const flank = den.clone().negate();
+    const facing = angle + .88;
+    let veilStep = 0;
+    function previewVeil(t, dt) {
+      const jump = t - ambush.windup;
+      const step = t < -2 ? 0 : t < -VEIL_WARNING ? 1 : t < 0 ? 2 : jump < 0 ? 3 : jump < ambush.duration ? 4 : 5;
+      const changed = step !== veilStep;
+      if (changed && step === 1) {
+        veilMist(den, facing, false, scale);
+        veilTrail(den, flank, 2 - VEIL_WARNING, scale);
+      }
+      root.visible = step === 0 || step >= 3;
+      const u = T.MathUtils.clamp(jump / ambush.duration, 0, 1);
+      root.position.lerpVectors(flank, den, step === 0 ? 1 : u);
+      const turn = T.MathUtils.smoothstep(jump - ambush.duration, .18, 1.16);
+      root.rotation.y = step === 0 ? facing : T.MathUtils.lerp(leapYaw, facing, turn);
+      shadow.material.opacity = 1 - .56 * 4 * u * (1 - u);
+      if (changed && step === 2) veilMark(flank, scale);
+      if (changed && step === 3) veilMist(flank, leapYaw, true, scale);
+      const color = phase === 2 ? 0xff315b : ambush.color;
+      if (step === 4 && dt > 0) {
+        dashGhost(root.position, leapYaw, .52, color);
+        spray('streak', root.position, color, 5, 1.4, .075, { life: .34, gravity: 1, jitter: .31, color2: 0xffffff });
+      }
+      if (changed && step === 5) impactRing(den, color, 1.15);
+      veilStep = step;
+    }
+    if (new URLSearchParams(location.search).get('habilidad') === 'velo') buttons[veil].click();
+    function frame(now) {
+      const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000);
+      last = now;
+      time += dt;
+      const veilTime = time % 5 - 3;
+      if (mode === veil) {
+        previewVeil(veilTime, dt);
+        if (dt > 0) {
+          updateVfxArt(dt);
+          updateParticles(dt);
+          updateFx(dt);
+        }
+      }
+      const move = mode === veil && veilTime >= 0 ? ambush : clips[mode];
+      const duration = move?.duration ?? 0.24;
+      const t = mode === veil ? veilTime : move ? time % (move.windup + duration + 0.93) : 0;
+      const wind = move && t < move.windup,
+        strike = move && !wind && t < move.windup + duration;
+      model.update(dt, {
+        state: wind ? 'windup' : strike ? 'strike' : 'idle',
+        move,
+        phase,
+        moving: 0,
+        speed: 0,
+        progress: wind ? t / move.windup : strike ? (t - move.windup) / duration : 0,
+      });
+      for (const { node, contact } of paws) {
+        contact.visible = root.visible;
+        node.getWorldPosition(contact.position);
+        contact.material.opacity = 1 - T.MathUtils.smoothstep(contact.position.y / size, 0.271, 0.51);
+        contact.position.y = -0.01;
+        contact.position.x += Math.sin(root.rotation.y) * 0.15 * size;
+        contact.position.z += Math.cos(root.rotation.y) * 0.15 * size;
+      }
+      dust.rotation.y += dt * 0.027;
+      const d = (mode === veil ? Math.max(9.25, 15.5 / camera.aspect) : 6.39) / zoom;
+      camera.position.set(Math.sin(angle) * d, 1.08 + 0.216 * d, Math.cos(angle) * d - 0.16 * size);
+      camera.lookAt(0, 0.99, -0.16 * size);
+      if (mixed) renderHybrid(scene, camera);
+      else renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</html>

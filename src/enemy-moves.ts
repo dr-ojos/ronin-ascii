@@ -3,6 +3,7 @@ import { warningMaterial } from './ground-warning';
 import { collide } from './physics';
 import { scene } from './renderer';
 import { surfaceY } from './structures';
+import { lycaonMoves } from './lycaon-moves';
 import { wezaemonMoves } from './wezaemon-moves';
 import { foeWindupAt, level } from './progression';
 import type { Enemy, XZ } from './types';
@@ -34,6 +35,7 @@ export type Move = {
 );
 
 const MOVES = {
+  ...lycaonMoves,
   ...wezaemonMoves,
   ...shidenTechniques,
   ...roninTechniques,
@@ -197,7 +199,13 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
   const origin = en.g.position.clone();
   const blocked = (dx: number, dz: number) => chargeBlocked(en, origin.x + dx, origin.z + dz);
   let lanes: EnemyAttack['lanes'] = [];
-  if (move.shape === 'charge' && (move.motion === 'vault' || move.motion === 'flank')) {
+  if (move === lycaonMoves.lycaonAmbush) {
+    // Carry the jump slightly past the locked target, without leaving the arena.
+    const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
+    const length = Math.min(move.length, Math.max(4, distance + 2.5));
+    lanes = attackLanes({ ...move, length }, yaw, (dx, dz) => blocked(dx, dz) ||
+      Math.hypot(origin.x + dx - en.camp.x, origin.z + dz - en.camp.z) > en.camp.leash - 1);
+  } else if (move.shape === 'charge' && (move.motion === 'vault' || move.motion === 'flank')) {
     const d = Math.hypot(target.x - origin.x, target.z - origin.z);
     const lane = specialLane(move.motion, yaw, d, move.length, en.seed + (en.phase ?? 1), (angle, length) =>
       attackLanes({ ...move, length }, angle, (dx, dz) => blocked(dx, dz) ||

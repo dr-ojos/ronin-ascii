@@ -1158,7 +1158,8 @@ export function updateSparks(dt: number, emit: boolean) {
   if (w.design && !cutting) bladeLight.intensity *= .15;
   // the halo breathes at rest and flares with the cut
   const hk = Math.min(1, swingF * 1.2 + bladeHeat * 0.5);
-  if (w.sigil) lightHeroBlades(state.time, hk);
+  // The lunar blades keep burning on the ground before pickup.
+  lightHeroBlades(state.time, w.sigil ? hk : 0, !hiRes);
   haloMat.opacity = (0.1 + 0.05 * Math.sin(state.time * 3)) * w.fx.halo * 0.7 * calm + hk * 0.2 + edgeGlow * 0.14;
   haloCore.opacity = 0.08 * calm + hk * 0.25;
   if (w.fx.sparks) { haloMat.opacity *= 0.65; haloCore.opacity *= 0.45; }
@@ -1167,7 +1168,8 @@ export function updateSparks(dt: number, emit: boolean) {
   halo.visible = sam.root.visible && (!w.design || cutting) && (w.jinBlade ? rightCut > 0.05 : w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
   offhandHalo.scale.copy(halo.scale);
   offhandHalo.visible = dual && (w.jinBlade ? sam.root.visible && leftCut > 0.05 : halo.visible);
-  const hasFlames = (!w.design || cutting) && w.fx.extra === 'flames' && sam.root.visible && !state.dead;
+  const curvedFire = w.sigil === 'moonfang' || w.sigil === 'bloodclaws';
+  const hasFlames = !curvedFire && (!w.design || cutting) && w.fx.extra === 'flames' && sam.root.visible && !state.dead;
   bladeFlames.visible = hasFlames;
   offhandFlames.visible = dual && hasFlames;
   if (hasFlames) {

@@ -18,14 +18,16 @@ import { skyFlash } from './special';
 import { resetKi } from './ki';
 import { resetPotions } from './potion';
 import { clearCrescents, clearEnemyHazards } from './enemy-ai';
+import { LYCAON_OUTSKIRTS, lycaonSite } from './lycaon-roaming';
+import { veiled } from './lycaon-veil';
 import { advanceVisit, planVisit } from './wezaemon-visit';
 import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
-import { collide, isFree } from './physics';
+import { collide, isFree, removeColliders } from './physics';
 import { WORLD_R, PLACES, ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
 import * as THREE from 'three';
 import { surfaceY, toWorld } from './structures';
 import { CAMP_SPOTS, HIDDEN_CHESTS, POIS, WILDLIFE_SPOTS } from './landmarks';
-import { chests, makeChest, resetChests, updateLoot } from './loot';
+import { chests, makeChest, removeChest, resetChests, updateLoot } from './loot';
 import { resetScore, updateScore } from './score';
 import { resetUpgrades } from './upgrades';
 import { baseHp, foeRank } from './progression';
@@ -35,7 +37,7 @@ import { sfx, panOf } from './sfx';
 import { resetSpecial } from './special';
 import { resetCompanions } from './companions';
 import { isTownLiberated, registerTownCamp, resetLiberation, type TownId } from './liberation';
-import { activeWorldEvent, resetWorldEvents } from './world-events';
+import { activeWorldEvent, compassDir, resetWorldEvents } from './world-events';
 import { resetDungeon } from './dungeon';
 import { player, state } from './state';
 import { rnd } from './utils';
@@ -299,6 +301,9 @@ export const placeCount = () => PLACES.length + POIS.length;
 export function reset() {
   for (const e of enemies) despawn(e);
   enemies.length = 0; clearEnemyHazards();
+  clearLunarChest();
+  lycaonT = rnd(12, 30);
+  lycaonReadyAt = 0;
   if (!camps.length) buildCamps();
   for (let i = camps.length - 1; i >= 0; i--) if (camps[i].temp) camps.splice(i, 1);
   for (const c of camps) { c.active = false; c.roster = c.kinds.slice(); c.threat = undefined; c.clearedAt = -1; }
@@ -440,6 +445,47 @@ function tryMassAttack(px: number, pz: number) {
   return true;
 }
 
+// ------------------------------------------------------------ Lycaon, roaming the outskirts
+let lycaonT = rnd(12, 30), lycaonReadyAt = 0;
+let lunarChest: Camp['chest'];
+const lunarOwner = Symbol('lycaon-chest');
+
+function clearLunarChest() {
+  if (!lunarChest) return;
+  removeChest(lunarChest);
+  removeColliders(lunarOwner);
+  lunarChest = undefined;
+}
+
+function tryLycaon(px: number, pz: number) {
+  const event = activeWorldEvent();
+  if (event && (event.fighting || event.dist < 120)) return false;
+  if (camps.some(c => c.active && (c.wezaemonVisit || c.hunter))) return false;
+  const spot = lycaonSite(px, pz, player.face, WORLD_R, (x,z) => {
+    if (!isFree(x,z,4.5) || inLake(x,z,14) || lineDist(x,z,RIVER) < RIVER.width/2+14) return false;
+    if (PLACES.some(p => p.flat > 0 && Math.hypot(x-p.x,z-p.z) < p.r+32)) return false;
+    if (camps.some(c => c.roster.length && Math.hypot(x-c.x,z-c.z) < c.r+34)) return false;
+    const y = surfaceY(x,z);
+    if (Math.abs(y-surfaceY(px,pz)) > 6) return false;
+    for (const dir of [-1,1]) {
+      if (Math.abs(surfaceY(x+dir*7,z)-y) > 2 || Math.abs(surfaceY(x,z+dir*7)-y) > 2) return false;
+    }
+    return !!lunarChest || isFree(x,z-9,1.5);
+  });
+  if (!spot) return false;
+  const { x, z } = spot;
+  const den = makeCamp(x,z,['lycaon'],18,{ name:'Cacería del Eclipse', active:true, temp:true });
+  // A chest already earned stays where the fight ended, one per run.
+  if (!lunarChest) den.chest = lunarChest = makeChest(x,z-9,0,'jefe',den.tier,true,lunarOwner);
+  camps.push(den);
+  spawnEnemy(den,'lycaon',x,z);
+  const wolf = enemies[enemies.length-1];
+  wolf.g.rotation.y = Math.atan2(px-x,pz-z);
+  sfx.howl(panOf(x,z));
+  showMsg(`LYCAON  ·  RANGO S\nUn aullido en la periferia · ${compassDir(x-px,z-pz)} · ${Math.round(Math.hypot(x-px,z-pz))} m`, 4);
+  return true;
+}
+
 // ------------------------------------------------------------ Wezaemon's wandering duel
 let wezaemonT = 60;
 function tryWezaemon(px: number, pz: number) {
@@ -538,7 +584,7 @@ export function updateEncounters(dt: number) {
   updateScore(dt);
   updateLoot(dt);
   if (state.inDungeon) {
-    const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
+    const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
     if (!fighting && state.time - state.lastHurt > 5) player.hp = Math.min(player.maxHp, player.hp + 4 * dt);
     return;
   }
@@ -556,6 +602,14 @@ export function updateEncounters(dt: number) {
     scan = SCAN_INTERVAL;
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+      if (c.boss === 'lycaon') {
+        if (!c.roster.length) lycaonReadyAt = state.time + RESPAWN;
+        else if (!c.active || (d > DESPAWN_R && veiled?.camp !== c)) {
+          if (c.chest?.state === 'sealed') clearLunarChest();
+          deactivate(c);
+          continue;
+        }
+      }
       if (c.wezaemonVisit && c.roster.length) {
         if (updateDuel(c, elapsed)) { c.active = false; camps.splice(i, 1); }
         continue;
@@ -563,7 +617,7 @@ export function updateEncounters(dt: number) {
       if (c.massAttack && (!c.active || d > c.leash + 4)) { deactivate(c); continue; }
       if (c.massAttack?.reserves && !state.dead) releaseWave(c, elapsed);
       else if (c.massAttack && c.roster.length && !state.dead) callPack(c, elapsed);
-      const busy = enemies.some(e => e.camp === c && e.state !== 'idle' && e.state !== 'return');
+      const busy = veiled?.camp === c || enemies.some(e => e.camp === c && e.state !== 'idle' && e.state !== 'return');
       if (!c.roster.length) {
         if (c.active) c.active = false;
         if (c.temp) { camps.splice(i, 1); continue; }
@@ -574,9 +628,14 @@ export function updateEncounters(dt: number) {
       } else if (!c.active && d < SPAWN_R && Math.hypot(c.x, c.z) > SAFE_R) activate(c);
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
-    const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && !state.dead && !camps.some(c => c.massAttack && c.active)) {
+    const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
+    if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'lycaon') && c.active)) {
       const { x, z } = player.pos;
+      if (!state.indoors && player.moving >= .5 && state.time >= lycaonReadyAt
+        && Math.hypot(x,z) >= WORLD_R * LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {
+        lycaonT = rnd(12, 30);
+        if (tryLycaon(x,z)) return;
+      }
       if (!state.indoors && player.moving >= .5 && Math.hypot(x, z) > SAFE_R + 65 && (wezaemonT -= elapsed) <= 0) {
         const started = tryWezaemon(x, z);
         wezaemonT = started ? rnd(150, 250) : rnd(4, 9);
@@ -595,7 +654,7 @@ export function updateEncounters(dt: number) {
     }
   }
   // heal slowly when nobody is fighting you and you have not been hit for a while
-  const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
+  const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
   if (!fighting && state.time - state.lastHurt > 5) player.hp = Math.min(player.maxHp, player.hp + 4 * dt);
 }
 

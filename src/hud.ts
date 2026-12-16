@@ -15,6 +15,7 @@ import { look } from './look';
 import { weapon, type Weapon } from './weapons';
 import { weaponDisplayName } from './weapon-upgrades';
 import { armor, armorDisplayName } from './armor';
+import { combatRoster, veiled } from './lycaon-veil';
 import { enemies, KINDS } from './enemies';
 import { foeLevelBonus } from './ronin-maldito';
 import { sfx } from './sfx';
@@ -308,7 +309,7 @@ export function updateMsg(dt: number) {
 
 function findTrackedFoe() {
   let foe: (typeof enemies)[number] | null = null, fd = 40;
-  for (const e of enemies) {
+  for (const e of combatRoster()) {
     const def = KINDS[e.kind];
     if ((!def.boss && !def.elite) || e.state === 'idle' || e.state === 'return') continue;
     const d = Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z);
@@ -513,7 +514,8 @@ function updateTHud() {
     r.bossLv.textContent = `NV ${flv}`;
     r.bossRank.setAttribute('aria-label', `Rango ${frk} · nivel ${flv}`);
     const affix = affixLabel(foe);
-    const technique = (def.creature || foe.kind === 'wezaemon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
+    const technique = foe === veiled ? 'Velo del eclipse'
+      : (def.creature || foe.kind === 'wezaemon' || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';

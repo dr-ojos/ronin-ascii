@@ -3,18 +3,25 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CLS, tagTree } from './materials';
+import { sculptLycaonBlade } from './lycaon-blade-art';
+import { LYCAON_BLADES } from './lycaon-relics';
 import { HERO_BLADES, type HeroBlade, type Sigil } from './hero-blades';
 
 const cache = new Map<string,T.Group>();
-const pulse = { value: 0 }, heat = { value: 0 };
-export function lightHeroBlades(time: number, swing: number) {
+const pulse = { value: 0 }, heat = { value: 0 }, mixed = { value: false };
+export function lightHeroBlades(time: number, swing: number, hybrid = false) {
+  mixed.value = hybrid;
   pulse.value = time;
   heat.value = swing;
 }
 
 export function heroBladeModel(mark: Sigil, left = false) {
   const key = mark + (left ? '-left' : '-right');
-  if (!cache.has(key)) cache.set(key, sculpt(HERO_BLADES.find(b => b.sigil === mark)!, left));
+  if (!cache.has(key)) {
+    const lunar = LYCAON_BLADES.find(b => b.sigil === mark);
+    cache.set(key, lunar ? sculptLycaonBlade(lunar, left, pulse, heat, mixed)
+      : sculpt(HERO_BLADES.find(b => b.sigil === mark)!, left));
+  }
   return cache.get(key)!.clone();
 }
 
