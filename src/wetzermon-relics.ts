@@ -11,7 +11,7 @@ export const thunderKatana: Weapon = {
   bossDrop: true,
   price: 0,
   tier: 3,
-  dmg: 4.32,
+  dmg: 7.5,
   reach: 1.28,
   speed: 0.81,
   len: 1.52,
