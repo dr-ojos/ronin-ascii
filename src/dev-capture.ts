@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { devHooks } from './dev-hooks';
 import { renderer, camera, scene as world } from './renderer';
-import { player, state, keys } from './state';
+import { player, state, keys, type ViewMode } from './state';
 import { sam } from './avatar';
 import { dressUp } from './outfit';
 import { enterKuroCastle, exitDungeon } from './dungeon';
@@ -36,9 +36,8 @@ import { counterStrike } from './enemy-ai';
 import type { EnemyMove } from './enemy-moves';
 
 type View = 'game' | 'portrait' | 'front' | 'profile' | 'back' | 'top' | 'pair' | 'pairWide' | 'boss';
-type Mode = '3d' | 'hybrid' | 'ascii';
 interface SceneOpts {
-  view?: View; armor?: string; mode?: Mode; time?: number; hud?: boolean;
+  view?: View; armor?: string; mode?: ViewMode; time?: number; hud?: boolean;
   /** an oni in front of the ronin: true = common oni at 2.4 m, or a kind and a distance */
   oni?: boolean | EnemyKind; oniDist?: number; oniFace?: number;
   /** turn the ronin relative to the view's own facing (radians): π/2 = side-on, the oni beside him */
@@ -190,7 +189,7 @@ async function scene(o: SceneOpts = {}) {
   player.face = v.yaw + (o.face ?? v.face) + (o.turn ?? 0);
   state.raining = !!o.rain; state.rainAmt = o.rain ? 1 : 0; state.rainT = 1e9;
   state.time = o.time ?? 40; state.shake = 0; state.hitStop = 0;
-  state.viewMode = o.mode ?? '3d'; state.asciiOn = state.viewMode === 'ascii';
+  state.viewMode = o.mode === 'hybrid' ? 'hybrid' : '3d';
   dispatchEvent(new Event('resize'));   // main.ts resizes the ASCII buffers for the new mode
   if (o.oni) placeOni(o.oni === true ? 'oni' : o.oni, o.oniDist ?? 2.4, o.oniFace ?? 0);
   bossCam = null;
@@ -309,7 +308,7 @@ async function bossAttack(label: string, kind: EnemyKind, every = 3, max = 240, 
 
 /** one chosen move of a boss (`id`, enemy-moves.ts) thrown at the hidden ronin: a PNG at each of the
  *  steps in `at` (counted from the start of the wind-up), so before and after shots line up frame for frame */
-async function bossMove(label: string, kind: EnemyKind, id: EnemyMove, at: number[] = [], o: { face?: number; zoom?: number; lift?: number; mode?: Mode; game?: number } = {}) {
+async function bossMove(label: string, kind: EnemyKind, id: EnemyMove, at: number[] = [], o: { face?: number; zoom?: number; lift?: number; mode?: ViewMode; game?: number } = {}) {
   // `game`: the player's own camera, the boss that many metres in front of the ronin
   if (o.game) await scene({ view: 'game', oni: kind, oniDist: o.game, mode: o.mode });
   else await scene({ view: 'boss', boss: kind, bossFace: o.face ?? 1.1, bossZoom: o.zoom ?? 2.2, bossLift: o.lift ?? 0.35, mode: o.mode });
@@ -431,7 +430,7 @@ async function suite(label: string, armor = 'kimono', parts: readonly string[] =
   await step(30); await shot(p('recuperacion'));
   }
   // the view modes
-  if (has('modos')) for (const mode of ['hybrid', 'ascii'] as Mode[]) {
+  if (has('modos')) for (const mode of ['3d', 'hybrid'] as const) {
     await scene({ view: 'game', armor, mode, oni: true }); await shot(p('modo-' + mode));
     await scene({ view: 'portrait', armor, mode }); await shot(p('modo-' + mode + '-cerca'));
   }

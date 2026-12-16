@@ -5,7 +5,7 @@
 <script type="module">
 // The recruited boss shadows with their neon-cyan fire outline and ASCII embers.
 // ?k=kind1,kind2 picks the bosses (default: the first three that can leave a shadow)
-// ?st=idle|windup|strike  ?mv=1 walks them  ?ascii=1 renders through the game's text pass
+// ?st=idle|windup|strike  ?mv=1 walks them  ?hybrid=1 selects Mixto
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { renderer, scene, camera } from '/src/renderer.ts';
@@ -13,7 +13,8 @@ import { KINDS } from '/src/enemies.ts';
 import { createShadowModel } from '/src/shadow-model.ts';
 import { updateParticles } from '/src/particles.ts';
 import { updateVfxArt } from '/src/vfx-art.ts';
-import { renderAscii, resizeAscii } from '/src/ascii.ts';
+import { setActorAscii } from '/src/surface-glyphs.ts';
+import { renderHybrid, resizeAscii } from '/src/ascii.ts';
 
 const q = new URLSearchParams(location.search);
 const eligible = Object.keys(KINDS).filter(k => { const d = KINDS[k]; return d.boss && !d.clone && d.look && !d.look.colossal; });
@@ -36,8 +37,9 @@ const models = ids.map((id, i) => {
 });
 camera.position.set(+(q.get('cx') ?? 0), +(q.get('cy') ?? 2.2), +(q.get('cz') ?? 7.5));
 const ctl = new OrbitControls(camera, renderer.domElement); ctl.target.set(0, 1.2, 0); ctl.update();
-const ascii = q.get('ascii') === '1';
-const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (ascii) resizeAscii(); };
+const hybrid = q.get('hybrid') === '1';
+setActorAscii(hybrid);
+const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (hybrid) resizeAscii(); };
 addEventListener('resize', fit); fit();
 const st = q.get('st') || 'idle', mv = +(q.get('mv') ?? 0);
 const clock = new THREE.Clock();
@@ -49,6 +51,6 @@ renderer.setAnimationLoop(() => {
   for (const m of models) m.update(dt, { moving: mv, speed: mv * 4, state: st, attackProg: prog });
   updateParticles(dt);
   updateVfxArt?.(dt);
-  if (ascii) renderAscii(scene, camera); else renderer.render(scene, camera);
+  if (hybrid) renderHybrid(scene, camera); else renderer.render(scene, camera);
 });
 </script></body></html>

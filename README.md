@@ -1,6 +1,6 @@
 # Ronin ASCII
 
-Ronin ASCII es un mundo abierto de fantasía épica. Explora ruinas y mazmorras, descubre cofres ocultos y enfréntate a goblins, onis y monstruos en 3D, en ASCII o en modo híbrido.
+Ronin ASCII es un mundo abierto de fantasía épica. Explora ruinas y mazmorras, descubre cofres ocultos y enfréntate a goblins, onis y monstruos en 3D o en modo mixto. En el modo mixto, el mundo sigue en 3D y los personajes y efectos de combate se dibujan con caracteres ASCII.
 
 Cada región y cada pueblo tienen su propia identidad visual. La estética samurái pertenece a personajes y lugares concretos. Los goblins de las guaridas llevan pieles, cuero remendado y amuletos de hueso.
 
@@ -45,7 +45,7 @@ Con el servidor de desarrollo activo, abre el [bestiario de las guaridas](http:/
 ## Controles
 
 WASD moverse · SHIFT correr · ESPACIO saltar · clic / K combo · L golpe fuerte · clic derecho / V esquivar · E o tajo abrir cofre · E hablar con Masa o un maestro · I abrir el inventario · Q cambiar de arma · P usar técnica cargada · O cambiar de técnica · X beber poción · Z concentrar / liberar Ki · N mapa del mundo ·
-C paleta · T vista sin ASCII · G letras del ronin (sobre su superficie o en rejilla) · F modo foto · M sonido · + / - densidad de caracteres.
+C paleta · T alternar entre 3D y Mixto · G letras del ronin (sobre su superficie o en rejilla) · F modo foto · M sonido · + / - densidad de caracteres.
 
 Pulsa **I** o haz clic en **Inventario** para equipar armas, armaduras y técnicas que hayas conseguido en la partida. También puedes consultar las mejoras pasivas de los cofres. El combate se pausa mientras el inventario está abierto. Pulsa **I** o **Esc** para volver.
 

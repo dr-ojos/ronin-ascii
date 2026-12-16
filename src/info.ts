@@ -45,7 +45,7 @@ const SECTIONS: [string, [string, string][]][] = [
   ]],
   ['VISTA Y SONIDO', [
     ['Modo foto', 'F'],
-    ['Cambiar vista (3D / Híbrido / ASCII)', 'T'],
+    ['Cambiar vista (3D / Mixto)', 'T'],
     ['Letras del guerrero', 'G'],
     ['Densidad de letras', '+ / −'],
     ['Sonido', 'M']

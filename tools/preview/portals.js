@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { renderAscii, resizeAscii } from '../../src/ascii';
+import { renderHybrid, resizeAscii } from '../../src/ascii';
 import { buildPortalGateway, PORTAL_PALETTES } from '../../src/portal-art';
 import { camera, renderer, scene } from '../../src/renderer';
 import { renderWorld } from '../../src/world-effects';
@@ -23,7 +23,7 @@ const viewButtons = [...document.querySelectorAll('[data-view]')];
 const angleButtons = [...document.querySelectorAll('[data-angle]')];
 const params = new URLSearchParams(location.search);
 let specimen = Object.hasOwn(designs, params.get('portal')) ? params.get('portal') : 'white';
-let mode = params.get('vista') === 'ascii' ? 'ascii' : '3d';
+let mode = params.get('vista') === 'hybrid' ? 'hybrid' : '3d';
 let angle = params.get('angulo') === 'frente' ? 'front' : 'quarter';
 let portal;
 
@@ -119,6 +119,6 @@ frame();
 renderer.setAnimationLoop(time => {
   portal.update(time / 1000);
   controls.update();
-  if (mode === 'ascii') renderAscii(scene, camera);
+  if (mode === 'hybrid') renderHybrid(scene, camera);
   else renderWorld();
 });

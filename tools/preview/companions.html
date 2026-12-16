@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { renderer, scene, camera } from '/src/renderer.ts';
 import { updateParticles } from '/src/particles.ts';
 import { setActorAscii } from '/src/surface-glyphs.ts';
-import { renderAscii, resizeAscii } from '/src/ascii.ts';
+import { renderHybrid, resizeAscii } from '/src/ascii.ts';
 import { riseFromSeal, SHADOW_RISE } from '/src/summon-seal.ts';
 import { createCompanionModel } from '/src/companion-models.ts';
 const q = new URLSearchParams(location.search);
@@ -37,9 +37,9 @@ camera.position.set(+(q.get('cx') ?? 0), +(q.get('cy') ?? 2.2), +(q.get('cz') ??
 const ctl = new OrbitControls(camera, renderer.domElement); ctl.target.set(+(q.get('tx') ?? 0), +(q.get('ty') ?? 1.43), 0); ctl.update();
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-const ascii = q.has('ascii');
-setActorAscii(ascii);
-if (ascii) { resizeAscii(); addEventListener('resize',resizeAscii); }
+const hybrid = q.has('hybrid');
+setActorAscii(hybrid);
+if (hybrid) { resizeAscii(); addEventListener('resize',resizeAscii); }
 window.__prev = { models, camera, ctl, scene, frame };
 const moving = +(q.get('mv') ?? 0);
 let last = performance.now(), elapsed = 0;
@@ -63,7 +63,7 @@ function frame(dt) {
       sprinting: q.has('run') ? 1 : 0, attackStyle: q.has('style') ? +q.get('style') : (Math.floor(t / 1.68) + i) % 4 });
   });
   updateParticles(dt);
-  if (ascii) renderAscii(scene, camera); else renderer.render(scene, camera);
+  if (hybrid) renderHybrid(scene, camera); else renderer.render(scene, camera);
 }
 if (!q.has('manual')) renderer.setAnimationLoop(() => {
   const now = performance.now();

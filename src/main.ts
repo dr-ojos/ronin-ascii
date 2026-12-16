@@ -4,7 +4,7 @@ import { devHooks } from './dev-hooks';   // first: a dev `?seed=` must replace 
 import './assets';   // first: shows "cargando..." while the character model loads
 import { renderer, scene, camera } from './renderer';
 import { renderWorld, worldSceneDepth } from './world-effects';
-import { cellMat, renderAscii, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
+import { cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
 import { renderJinOutline } from './jin-outline';
 import { updateOutfit } from './outfit';
@@ -36,6 +36,8 @@ import { enemies } from './enemies';
 import { sfx } from './sfx';
 import { updateVillagers } from './villagers';
 
+setSunsetLighting(true);
+setDetailedSurfaces(true);
 const clock = new THREE.Clock();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 function frame() {
@@ -49,7 +51,6 @@ function frame() {
   if (state.hitStop > 0) { state.hitStop -= dt; dt *= 0.1; }
   // photo mode freezes the game: never leave the ronin hidden mid-blink
   if (state.photo) { state.time += dt; state.yaw += dt * 0.35; sam.root.visible = true; } else update(dt, elapsed);
-  setSunsetLighting(state.viewMode !== 'ascii');
   const weapon = displayedWeapon();
   animSamurai(dt, weapon.form ?? 'katana', weapon.jinBlade);
   updateOutfit(dt);
@@ -67,28 +68,25 @@ function frame() {
   updateTeleport(dt);
   updateMinimap(dt);
   cellMat.uniforms.uMode.value = state.colorMode;
-  cellMat.uniforms.uRain.value = state.rainAmt;
   syncQuality();
-  setDetailedSurfaces(state.viewMode !== 'ascii');
-  setActorAscii(state.viewMode !== '3d');
+  const hybrid = state.viewMode === 'hybrid';
+  setActorAscii(hybrid);
   // Size the surface letters by the projected height, including figures with glyphs in 3D.
   const fr = sam.root.position;
   _a.set(fr.x, fr.y, fr.z).project(camera); _b.set(fr.x, fr.y + 1.8, fr.z).project(camera);
   const tall = Math.abs(_b.y - _a.y) * 0.5 * renderer.domElement.height;
   fitGlyphs(tall);
-  if (state.viewMode !== '3d') {
+  if (hybrid) {
     fitActorGrid(tall);
-    if (state.viewMode === 'hybrid') renderHybrid(scene, camera);
-    else renderAscii(scene, camera);
-  }
-  else renderWorld();
-  if (state.cls === 'jinwoo' && !state.dead && (player.dashT > 0 || player.attackT >= 0)) renderJinOutline(sam, state.viewMode === '3d' ? worldSceneDepth : asciiSceneDepth);
+    renderHybrid(scene, camera);
+  } else renderWorld();
+  if (state.cls === 'jinwoo' && !state.dead && (player.dashT > 0 || player.attackT >= 0)) renderJinOutline(sam, hybrid ? asciiSceneDepth : worldSceneDepth);
   if (import.meta.env.DEV) devHooks.after();
 }
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
-  if (state.viewMode !== '3d') resizeAscii();
+  resizeAscii();   // Mixto must also fit after a resize in 3D.
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 });
 
