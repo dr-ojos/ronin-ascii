@@ -1,5 +1,6 @@
 // Realistic characters: a motion-captured human skeleton (Idle / Walk / Run) wearing
 // procedural samurai armour bolted onto its bones, with two-handed katana IK on top of the mocap.
+import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {
@@ -1972,9 +1973,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     attach('LeftForeArm', shield);
   }
 
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 28), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring);
+  const ring = warningDisc(0xff3020);
   finish(rig);
+  ring.position.y = 0.05; root.add(ring);
   // the weapons are all built pointing ahead (+z) in bind pose: remember that direction in the hand's own frame
   const bladeLocal = new V(0, 0, 1).applyQuaternion(B.RightHand.getWorldQuaternion(new Q()).invert());
   const bladeCur = new V(), bladeWant = new V(), handQ = new Q();

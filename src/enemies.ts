@@ -1,5 +1,6 @@
 // Oni: the kinds there are, the live list and spawning (mocap-rigged or procedural) at a camp.
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
+import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { createOniWarrior, oniDrum, oniScythe, type OniLook } from './rig';
@@ -386,7 +387,7 @@ export const isBoss = (k: EnemyKind) => !!KINDS[k].boss;
 const oniGeo = {
   robe: new THREE.CylinderGeometry(0.247, 0.221, 0.59, 14), neck: new THREE.CylinderGeometry(0.063, 0.086, 0.16, 10),
   arm: new THREE.CapsuleGeometry(0.075, 0.47, 4, 9), leg: new THREE.CylinderGeometry(0.105, 0.075, 0.79, 10),
-  sandal: new THREE.SphereGeometry(1, 10, 7), ring: new THREE.RingGeometry(0.85, 1.05, 28),
+  sandal: new THREE.SphereGeometry(1, 10, 7),
   shield: new THREE.CylinderGeometry(0.39, 0.37, 0.078, 10).rotateX(Math.PI / 2),
   staff: new THREE.CylinderGeometry(0.04, 0.04, 1.95, 6), crystal: new THREE.OctahedronGeometry(0.19),
   blade: bladeGeometry(), hilt: new THREE.CylinderGeometry(0.024, 0.021, 0.27, 10).rotateX(Math.PI / 2),
@@ -474,8 +475,8 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020), !!def.boss), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }, !!def.boss), camp, kind, x, z);
   const { g, robeMat, maskMat } = proceduralOni(def);
-  const ring = new THREE.Mesh(oniGeo.ring, new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);
+  const ring = warningDisc(0xff3020);
+  ring.position.y = 0.05; g.add(ring);
   const k = def.scale * rnd(0.95, 1.05); g.scale.setScalar(k);
   place(g, x, z, ring);
   enemies.push({ g, robeMat, maskMat, ring, scale: k, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });

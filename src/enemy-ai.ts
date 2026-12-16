@@ -1,4 +1,5 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
+import { warningDisc } from './ground-warning';
 import { HORDE_LORDS, hordeSpirit, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { scene } from './renderer';
@@ -223,17 +224,16 @@ export function clearEnemyHazards() {
 }
 
 // ------------------------------------------------------------ the thunder oni's lightning
-// each strike is marked on the ground (a blue ring closing in) a moment before the bolt falls
-const MARK = new THREE.RingGeometry(0.15, 1.8, 32).rotateX(-Math.PI / 2);
-const marks: { m: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t: number; max: number; dmg: number }[] = [];
+// A blue wash closes in on each spot before the bolt falls.
+const marks: { m: ReturnType<typeof warningDisc>; t: number; max: number; dmg: number }[] = [];
 function callThunder(en: Enemy) {
   const n = (en.camp.tier > 0.6 ? 5 : 3) + (level() >= 55 ? 1 : 0);
   for (let i = 0; i < n; i++) {
     // the first one right where you are, the others around it
     const a = Math.random() * Math.PI * 2, r = i === 0 ? 0 : rnd(2.2, 4.5);
     const x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r;
-    const mat = tagMat(new THREE.MeshBasicMaterial({ color: 0x9fc0ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), CLS.fx);
-    const m = new THREE.Mesh(MARK, mat); m.position.set(x, surfaceY(x, z) + 0.06, z); scene.add(markCombatFx(m));
+    const m = warningDisc(0x9fc0ff);
+    m.position.set(x, surfaceY(x, z) + .06, z); scene.add(m);
     const t = 0.95 + i * 0.18;
     marks.push({ m, t, max: t, dmg: en.dmg });
   }
@@ -243,8 +243,8 @@ function updateMarks(dt: number) {
   for (let i = marks.length - 1; i >= 0; i--) {
     const k = marks[i]; k.t -= dt;
     const p = 1 - Math.max(0, k.t) / k.max;
-    k.m.material.opacity = 0.25 + 0.55 * p * (0.7 + 0.3 * Math.sin(state.time * 40));
-    k.m.scale.setScalar(1.25 - p * 0.25);
+    k.m.material.opacity = .06 + .11 * THREE.MathUtils.smoothstep(p, 0, 1);
+    k.m.scale.setScalar(2.25 - p * .35);
     if (k.t <= 0) {
       const pos = k.m.position;
       bolt(pos.clone()); skyFlash(0.2); state.shake = Math.max(state.shake, 0.35);
@@ -865,8 +865,14 @@ export function updateEnemies(dt: number) {
     // the ground mark: shown only for the last second before the blow
     if (en.attack && wind) updateEnemyWarning(en.attack, dt);
     else if (en.attack) setWarning(en.attack.warning, 0);
-    en.ring.material.opacity = wind && !en.attack ? (ranged || thunder ? 0.3 : 0.5 + 0.5 * Math.sin(state.time * 30)) : 0;
-    en.ring.scale.setScalar(wind ? (slamming ? 2.9 / 1.05 : 1 + (1 - Math.max(0, en.t) / en.windup) * 0.3) : 1);
+    const simpleWarning = wind && !en.attack;
+    en.ring.visible = simpleWarning;
+    if (simpleWarning) {
+      const duration = en.windup * (slamming ? 1.25 : combo ? .55 : 1);
+      const progress = 1 - THREE.MathUtils.smoothstep(en.t, 0, duration);
+      en.ring.material.opacity = (ranged || thunder ? .12 : .18) * (.4 + .6 * progress);
+      en.ring.scale.setScalar(slamming ? 2.9 : 1.05 + .32 * progress);
+    }
     en.flash = Math.max(0, en.flash - dt * 6);
     if (en.model) en.model.setFlash(en.flash); else { en.robeMat.emissive.setScalar(en.flash); en.maskMat.emissive.setScalar(en.flash); }
     if (en.aura) { en.aura.x = g.position.x; en.aura.y = gy + 2.2 * en.scale; en.aura.z = g.position.z; }

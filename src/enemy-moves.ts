@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLS, markCombatFx, tagMat } from './materials';
+import { warningMaterial } from './ground-warning';
 import { collide } from './physics';
 import { scene } from './renderer';
 import { surfaceY } from './structures';
@@ -111,108 +111,60 @@ type WarningMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 /** how long the ground mark is shown: it appears for the last second before the blow */
 export const WARN_T = 1;
 
-const WARN_VERT = /* glsl */`
-  attribute float aEdge;
-  attribute float aFar;
-  attribute float aSweep;
-  varying float vEdge;
-  varying float vFar;
-  varying float vSweep;
-  void main() {
-    vEdge = aEdge; vFar = aFar; vSweep = aSweep;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-// Thin feathered outline + faint glow inside it + a soft fill that sweeps out towards the far end,
-// where everything dissolves.
-const WARN_FRAG = /* glsl */`
-  uniform vec3 uFill;
-  uniform vec3 uEdge;
-  uniform float uAlpha;
-  uniform float uProgress;
-  varying float vEdge;
-  varying float vFar;
-  varying float vSweep;
-  void main() {
-    float line = 1.0 - smoothstep(0.0, 0.055, abs(vEdge - 0.075));
-    float glow = 1.0 - smoothstep(0.075, 0.55, vEdge);
-    float front = smoothstep(uProgress + 0.12, uProgress - 0.04, vSweep);
-    float farFade = 1.0 - smoothstep(0.35, 1.0, vFar);
-    float lineFade = 1.0 - 0.9 * smoothstep(0.45, 1.0, vFar);
-    float fill = (0.07 + 0.13 * front) * farFade;
-    float rim = (0.82 * line + 0.2 * glow) * lineFade;
-    float a = clamp(fill + rim, 0.0, 1.0) * uAlpha;
-    vec3 col = mix(uFill, uEdge, clamp(line * 0.85 + glow * 0.25, 0.0, 1.0));
-    gl_FragColor = vec4(col, a);
-  }
-`;
-
-function distToSegment(px: number, pz: number, a: XZ, b: XZ) {
-  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
-  const t = l2 > 1e-9 ? THREE.MathUtils.clamp(((px - a.x) * dx + (pz - a.z) * dz) / l2, 0, 1) : 0;
-  return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
-}
-
-// Project the soft warning onto the ground, including slopes and bridges.
-// `farOf` gives 0 near the attacker and 1 at the far end, where the mark fades out;
-// `sweepOf` is how far the timing fill has to travel to reach that point.
-function groundWarning(outlines: XZ[][], color: number, innerRadiusRatio: number,
-  farOf: (x: number, z: number) => number, sweepOf: (x: number, z: number, fraction: number) => number) {
-  const indices: number[] = [], positions: number[] = [], edges: number[] = [], fars: number[] = [], sweeps: number[] = [];
-  // dense rings close to the border so the outline stays thin and smooth
-  const bands = [0, 0.3, 0.55, 0.72, 0.84, 0.91, 0.95, 0.975, 0.99, 1];
-  for (const outline of outlines) {
-    const center = { x: 0, z: 0 };
-    for (const p of outline) { center.x += p.x / outline.length; center.z += p.z / outline.length; }
-    const inner = innerRadiusRatio > 0 ? outline.map(p => ({
-      x: THREE.MathUtils.lerp(center.x, p.x, innerRadiusRatio), z: THREE.MathUtils.lerp(center.z, p.z, innerRadiusRatio)
-    })) : null;
-    const edgeDist = (x: number, z: number) => {
-      let d = Infinity;
-      for (let i = 0; i < outline.length; i++) {
-        const j = (i + 1) % outline.length;
-        d = Math.min(d, distToSegment(x, z, outline[i], outline[j]));
-        if (inner) d = Math.min(d, distToSegment(x, z, inner[i], inner[j]));
-      }
-      return d;
-    };
-    const vertex = (point: XZ, fraction: number) => {
-      const radial = THREE.MathUtils.lerp(innerRadiusRatio, 1, fraction);
-      const x = THREE.MathUtils.lerp(center.x, point.x, radial), z = THREE.MathUtils.lerp(center.z, point.z, radial);
-      positions.push(x, surfaceY(x, z) + 0.09, z);
-      edges.push(edgeDist(x, z));
-      fars.push(THREE.MathUtils.clamp(farOf(x, z), 0, 1));
-      sweeps.push(THREE.MathUtils.clamp(sweepOf(x, z, fraction), 0, 1));
-    };
-    const ringBands = inner ? [0, 0.01, 0.025, 0.05, 0.09, 0.16, 0.3, 0.5, ...bands.slice(3)] : bands;
-    const start = edges.length, stride = ringBands.length;
-    for (let i = 0; i < outline.length; i++) {
-      for (const f of ringBands) vertex(outline[i], f);
-      const a = start + i * stride, b = start + ((i + 1) % outline.length) * stride;
-      for (let j = 1; j < stride; j++) {
-        indices.push(a+j-1, a+j, b+j, a+j-1, b+j, b+j-1);
+// Project a regular grid onto the terrain. UVs measure distance across the strike
+// (-1..1) and along it (0..1), so the feather scales with each individual lane.
+function groundWarning(move: Move, origin: XZ, yaw: number, lanes: EnemyAttack['lanes'], zones: XZ[]) {
+  const indices: number[] = [], positions: number[] = [], uv: number[] = [];
+  function grid(cols: number, rows: number, fullCircle: boolean, point: (side: number, t: number) => XZ) {
+    const start = positions.length / 3;
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const side = 2 * i / cols - 1, t = j / rows;
+        const { x, z } = point(side, t);
+        positions.push(x, surfaceY(x, z) + .09, z);
+        uv.push(fullCircle ? 0 : side, t);
+        if (i && j) {
+          const a = start + j * (cols + 1) + i, b = a - cols - 1;
+          indices.push(b - 1, a - 1, a, b - 1, a, b);
+        }
       }
     }
   }
+
+  let startFade: number, endFade: number;
+  if (move.shape === 'charge' || move.shape === 'wave') {
+    startFade = lanes.length > 1 ? .26 : .14;
+    endFade = .52;
+    for (const lane of lanes) {
+      if (!lane.length) continue;
+      const x = Math.sin(lane.yaw), z = Math.cos(lane.yaw);
+      grid(4, Math.ceil(lane.length * 1.5), false, (side, t) => ({
+        x: origin.x + x * lane.length * t + z * side * move.width,
+        z: origin.z + z * lane.length * t - x * side * move.width
+      }));
+    }
+  } else {
+    const angle = move.shape === 'zones' ? Math.PI : move.angle;
+    const outer = move.shape === 'volley' ? 4.5 : move.radius;
+    const inner = move.shape === 'arc' ? move.innerRadius ?? 0 : 0;
+    startFade = inner ? .44 : angle < Math.PI ? .12 : 0;
+    endFade = inner ? .45 : .18;
+    for (const center of move.shape === 'zones' ? zones : [origin]) {
+      grid(Math.ceil(angle * 12), Math.max(4, Math.ceil((outer - inner) * 1.5)), angle === Math.PI, (side, t) => {
+        const a = yaw + side * angle, r = THREE.MathUtils.lerp(inner, outer, t);
+        return { x: center.x + Math.sin(a) * r, z: center.z + Math.cos(a) * r };
+      });
+    }
+  }
+
   const geo = new THREE.BufferGeometry();
   geo.setIndex(indices);
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edges, 1));
-  geo.setAttribute('aFar', new THREE.Float32BufferAttribute(fars, 1));
-  geo.setAttribute('aSweep', new THREE.Float32BufferAttribute(sweeps, 1));
-  const fill = new THREE.Color(color), edge = fill.clone().lerp(new THREE.Color(0xfff4da), 0.5);
-  const mat = tagMat(new THREE.ShaderMaterial({
-    uniforms: {
-      uFill: { value: fill }, uEdge: { value: edge },
-      uAlpha: { value: 0 }, uProgress: { value: 0 }
-    },
-    vertexShader: WARN_VERT, fragmentShader: WARN_FRAG,
-    transparent: true, side: THREE.DoubleSide, toneMapped: false, depthWrite: false
-  }), CLS.fx);
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const mat = warningMaterial(move.color, startFade, endFade);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.visible = false;
-  scene.add(markCombatFx(mesh));
+  scene.add(mesh);
   return mesh;
 }
 
@@ -230,19 +182,8 @@ export function updateEnemyWarning(attack: EnemyAttack, dt: number) {
   const span = Math.min(WARN_T, attack.windup), t = attack.age - (attack.windup - span);
   if (t < 0) { setWarning(attack.warning, 0, 0); return; }
   const fadeIn = THREE.MathUtils.smoothstep(t, 0, 0.12);
-  const fadeOut = 1 - THREE.MathUtils.smoothstep(t, WARN_T - 0.12, WARN_T);
+  const fadeOut = 1 - THREE.MathUtils.smoothstep(t, span - Math.min(.12, span * .15), span);
   setWarning(attack.warning, fadeIn * fadeOut, Math.min(1, t / span));
-}
-
-function arcOutline(center: XZ, yaw: number, radius: number, angle: number) {
-  const steps = Math.ceil(angle * 10), outline: XZ[] = [];
-  const sector = angle < Math.PI;
-  if (sector) outline.push(center);
-  for (let i = 0; i < steps + Number(sector); i++) {
-    const a = yaw - angle + i / steps * angle * 2;
-    outline.push({ x: center.x + Math.sin(a) * radius, z: center.z + Math.cos(a) * radius });
-  }
-  return outline;
 }
 
 /** The first obstacle also stops the stripe, so a charge cannot cross a wall. */
@@ -268,19 +209,10 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
   const scaled = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindupAt(en.fixedLevel ?? level());
   const windup = Math.max(move.minWindup ?? 0, scaled);
   const zones: XZ[] = [];
-  let outlines: XZ[][], length = 0;
+  let length = 0;
   if (move.shape === 'charge' || move.shape === 'wave') {
     if (!lanes.length) lanes = attackLanes(move, yaw, blocked);
     length = Math.max(...lanes.map(lane => lane.length));
-    outlines = lanes.filter(lane => lane.length > 0).map(lane => {
-      const x = Math.sin(lane.yaw), z = Math.cos(lane.yaw);
-      const point = (d: number, s: number) => ({ x: origin.x + x * d + z * s, z: origin.z + z * d - x * s });
-      const outline: XZ[] = [];
-      const steps = Math.ceil(lane.length);
-      for (let i = 0; i <= steps; i++) outline.push(point(i / steps * lane.length, -move.width));
-      for (let i = steps; i >= 0; i--) outline.push(point(i / steps * lane.length, move.width));
-      return outline;
-    });
   } else if (move.shape === 'zones') {
     if (move.layout === 'silk') zones.push(...silkKnots(target, yaw, move.radius));
     else if (move.layout === 'pincers') zones.push(...pincerRows(target, yaw, move.radius));
@@ -293,29 +225,8 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     if (move.layout === 'cross') {
       zones.push({ x: target.x + fx * gap, z: target.z + fz * gap }, { x: target.x - fx * gap, z: target.z - fz * gap });
     }
-    outlines = zones.map(p => arcOutline(p, 0, move.radius, Math.PI));
-  } else {
-    outlines = [arcOutline(origin, yaw, move.shape === 'arc' ? move.radius : 4.5, move.angle)];
   }
-  const innerRadiusRatio = move.shape === 'arc' ? (move.innerRadius ?? 0) / move.radius : 0;
-  let farOf: (x: number, z: number) => number;
-  let sweepOf: (x: number, z: number, fraction: number) => number;
-  if (move.shape === 'zones') {
-    // strikes falling on a spot: no far end, the fill grows out from each centre
-    farOf = () => 0;
-    sweepOf = (_x, _z, fraction) => fraction;
-  } else if (move.shape === 'charge' || move.shape === 'wave') {
-    const reach = Math.max(0.5, length);
-    farOf = lanes.length > 1 ? (x, z) => Math.hypot(x - origin.x, z - origin.z) / reach
-      : (x, z) => ((x - origin.x) * fx + (z - origin.z) * fz) / reach;
-    sweepOf = farOf;
-  } else {
-    const inner = move.shape === 'arc' ? move.innerRadius ?? 0 : 0;
-    const outer = move.shape === 'arc' ? move.radius : 4.5;
-    farOf = (x, z) => (Math.hypot(x - origin.x, z - origin.z) - inner) / Math.max(0.5, outer - inner);
-    sweepOf = farOf;
-  }
-  const warning = groundWarning(outlines, move.color, innerRadiusRatio, move.minWindup ? (x, z) => farOf(x, z) * .54 : farOf, sweepOf);
+  const warning = groundWarning(move, origin, yaw, lanes, zones);
   // The edge of a raised paving stone can otherwise hide a lunar seal.
   if (isHordeBoss(en.kind)) warning.position.y = .075;
   return { move, origin, target: target.clone(), yaw, windup, zones, length, lanes, hit: false, age: 0, warning };

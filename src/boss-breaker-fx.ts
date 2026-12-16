@@ -5,6 +5,7 @@
 //  - the burst: an anamorphic flash, a dome of energy thrown out, two shock fronts at different speeds,
 //    a column of light, the ground fractured under it, sparks, dust and its element's own particles
 // Nothing here applies damage or moves anyone.
+import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
 import { markCombatFx, tagMat, CLS } from './materials';
 import { addVfxProp, anamorphicFlareTex, makeEnergyPillarMat, makeFresnelShellMat, makeShockRingMat, spawnGroundTendrils } from './vfx-art';
@@ -41,16 +42,14 @@ export function breakerCharge(en: Enemy, ink: ElementInk, radius: number, progre
     ring: Math.min(4.8, radius * 0.8), motes: low ? 50 : 150, glintAt: 1, glint: 0
   });
 
-  // the reach of the burst, drawn on the ground and beating faster as it fills
-  const warnMat = makeShockRingMat(ink.edge, ink.glow, 0.5);
-  const warn = markCombatFx(new THREE.Mesh(PLANE, warnMat));
-  warn.rotation.x = -Math.PI / 2;
-  warn.scale.setScalar(radius / 0.89);
-  addVfxProp(warn, [warnMat], 4, p => {
+  // The full reach gradually fills beneath the gathering light.
+  const warn = warningDisc(ink.glow);
+  warn.scale.setScalar(radius);
+  addVfxProp(warn, [warn.material], 4, p => {
     if (!alive()) { p.life = p.t; return; }
     const k = Math.min(1, progress()), at = en.g.position;
     warn.position.set(at.x, surfaceY(at.x, at.z) + 0.12, at.z);
-    warnMat.uniforms.uOpacity.value = (0.3 + 0.75 * k) * (0.75 + 0.25 * Math.sin(p.t * (14 + 26 * k)));
+    warn.material.opacity = .06 + .10 * THREE.MathUtils.smoothstep(k, 0, 1);
   });
 
   // a shell of its power collapsing onto its chest

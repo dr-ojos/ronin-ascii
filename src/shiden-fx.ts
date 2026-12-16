@@ -4,6 +4,7 @@
 //  - a crescent wave flies as a two-layer blade, its flow running backwards and shedding glyphs;
 //  - a dash leaves a crossed streak of energy along its path and a seam burnt into the ground.
 // Everything is additive light tagged as combat FX, so it reads in 3D, ASCII and hybrid modes alike.
+import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { spray, type ParticleKind } from './particles';
@@ -463,20 +464,18 @@ export interface WindupFx {
 }
 
 const _c = new THREE.Vector3();
-/** The wind-up of a Shiden move: a closing ring of light at his feet, motes of his colour drawn into him,
+/** The wind-up of a Shiden move: light gathering at his feet, motes of his colour drawn into him,
  *  and at the end the glint on the blade, the beat to dodge on. */
 export function shidenWindupFx(tone: Palette, o: WindupFx) {
-  const mat = makeShockRingMat(tone.core, tone.mid, 0.9);
-  const ring = new THREE.Mesh(SHOCK, mat);
-  ring.rotation.x = -Math.PI / 2;
+  const ring = warningDisc(tone.mid);
   ring.visible = o.ring > 0;
   let glinted = false;
-  addVfxProp(markCombatFx(ring), [mat], 6, (p, dt) => {
+  addVfxProp(ring, [ring.material], 6, (p, dt) => {
     if (!o.alive()) { p.life = p.t; return; }
     const k = Math.min(1, Math.max(0, o.progress())), at = o.at(), yaw = o.yaw(), sc = o.scale;
     ring.position.set(at.x, surfaceY(at.x, at.z) + 0.1, at.z);
     ring.scale.setScalar(Math.max(0.4, o.ring * (1 - 0.72 * k * k)));
-    mat.uniforms.uOpacity.value = (0.18 + 0.7 * k) * (0.85 + 0.15 * Math.sin(p.t * 30));
+    ring.material.opacity = .04 + .09 * k;
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     for (let n = o.motes * dt * (0.5 + k); n > 0; n--) {
       if (n < 1 && Math.random() > n) break;
