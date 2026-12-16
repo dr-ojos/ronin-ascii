@@ -454,7 +454,7 @@ export function createCrystalMaterial(opts: {
         float cF = pow(1.0 - abs(dot(normalize(normal), cView)), ${fPow.toFixed(2)});
         float cShimmer = 0.5 + 0.5 * sin(vCrysWorld.x * 9.0 + vCrysWorld.y * 13.0 - vCrysWorld.z * 7.0 + uCrysTime * 3.2);
         vec3 cPrism = mix(uRimC, uIridC, cShimmer * 0.48 + cF * 0.35);
-        totalEmissiveRadiance += cPrism * (cF * ${fGain.toFixed(2)} + cShimmer * 0.14);`
+        totalEmissiveRadiance += cPrism * (cF * ${fGain.toFixed(2)} + cShimmer * 0.034);`
       );
   };
   mat.customProgramCacheKey = () => `crystal-prism-${fPow}-${fGain}-${opts.transparent ? 't' : 'o'}`;

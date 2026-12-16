@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { createOniWarrior, oniDrum, oniScythe, type OniLook } from './rig';
-import { createHordeFoe } from './horde-art';
+import { createHordeFoe, createSpiderBrood, createYoungScorpion } from './horde-art';
 import { MINION_TINT } from './horde-minions';
 import { createLairFoe } from './lair-art';
 import { createBeast, type BeastLook } from './beasts';
@@ -449,14 +449,15 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
     return spawnAnimated(model, camp, kind, x, z);
   }
   if (def.beast) {
-    // The brood matches its lord. Elsewhere both lineages occur in the wild.
-    const alternate = Math.floor(x*3 + z*5) % 2 === 0;
-    if (def.beast.species === 'spider') {
-      const weaver = camp.boss === 'nayra' || (camp.boss !== 'morveth' && alternate);
-      return spawnAnimated(createBeast(def.beast, weaver), camp, kind, x, z);
+    // Only the lords' broods inherit their appearance, including waves before the boss arrives.
+    const lord = camp.massAttack?.boss ?? camp.boss;
+    if (kind === 'arana' && (lord === 'morveth' || lord === 'nayra')) {
+      return spawnAnimated(createSpiderBrood(lord === 'nayra', true), camp, kind, x, z);
     }
-    const twin = camp.boss === 'selyth' || (camp.boss !== 'karvax' && alternate);
-    return spawnAnimated(createBeast(def.beast, twin), camp, kind, x, z);
+    if (kind === 'escorpion' && (lord === 'karvax' || lord === 'selyth')) {
+      return spawnAnimated(createYoungScorpion(lord === 'selyth'), camp, kind, x, z);
+    }
+    return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
   }
   if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020)), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);

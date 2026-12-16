@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createYoungScorpion, createSpiderBrood } from './horde-art';
+import { createArachnid } from './arachnids';
 import { M } from './materials';
 import { mangaFinish } from './manga-art';
 import { quality } from './quality';
@@ -212,9 +212,8 @@ function addClovenHoof(parent: THREE.Object3D, mat: THREE.Material, y: number) {
 }
 
 /** Animated directly in the game so quadrupeds and spiders keep sculpted silhouettes in 3D and ASCII. */
-export function createBeast(look: BeastLook, alternate = true): EnemyModel {
-  if (look.species === 'scorpion') return createYoungScorpion(alternate);
-  if (look.species === 'spider') return createSpiderBrood(alternate, true);
+export function createBeast(look: BeastLook): EnemyModel {
+  if (look.species === 'scorpion' || look.species === 'spider') return createArachnid(look, RING);
   const root = new THREE.Group();
   const body = new THREE.Group();
   const head = new THREE.Group();

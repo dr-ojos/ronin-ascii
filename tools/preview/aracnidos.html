@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/"><link rel="icon" href="data:,">
+<title>Rōnin ASCII · Arácnidos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0c11;color:#eee2c9;text-align:center;font:16px Georgia,serif}
+body>canvas{display:none!important}section{width:min(100%,1440px);margin:auto;padding:3vh 2vw}header,button,small{font:600 12px/1.5 monospace;letter-spacing:.12em;text-transform:uppercase}
+header{color:#d7b182;margin:12px auto 24px}main{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+article{background:radial-gradient(ellipse at 50% 40%,var(--fog),transparent 73%),#101119;border:1px solid #39313a;overflow:hidden;padding-bottom:24px}
+h2{font-weight:400;font-size:clamp(22px,2.4vw,40px);margin:0 0 7px}canvas{display:block;width:100%;cursor:grab;touch-action:none}
+small{color:var(--ink)}nav{margin:24px auto 12px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+button{padding:10px 16px;border:1px solid #514537;color:#dbb980;background:#101119;cursor:pointer}button[aria-pressed=true]{background:#dbb980;color:#151421}
+p{color:#b1afbe;font:14px/1.6 system-ui;margin:0}@media(max-width:690px){main{grid-template-columns:1fr}nav{position:sticky;bottom:0;background:#0b0d17;padding:8px 0}button{font-size:11px;padding:7px 10px}}
+</style>
+<section>
+<header>Rōnin ASCII &nbsp; ✦ &nbsp; Bestiario</header>
+<main>
+<article style="--fog:#173344;--ink:#8cebf9"><canvas></canvas><h2>Escorpión de cristal</h2><small>Aguijón · Esquirlas</small></article>
+<article style="--fog:#402132;--ink:#ff9979"><canvas></canvas><h2>Araña de seda</h2><small>Mordida · Telaraña</small></article>
+</main>
+<nav><button aria-pressed="true">Reposo</button><button>Marcha</button><button>Cuerpo a cuerpo</button><button>A distancia</button><button>Pausa</button></nav>
+<p>Arrastra para girar la vista. Usa la rueda para acercarte.</p>
+</section>
+<script type="module">
+import * as T from 'three';
+import {shardVolley,silkWeb} from '../../src/arachnid-fx.ts';
+import {createBeast} from '../../src/beasts.ts';
+const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+renderer.setSize(1050,800);
+renderer.toneMapping=T.ACESFilmicToneMapping;
+const scene=new T.Scene(), cam=new T.OrthographicCamera(-2.16,2.16,1.646,-1.646,.1,30);
+cam.layers.enable(2);
+const ground=new T.Mesh(new T.PlaneGeometry(20,20).rotateX(-Math.PI/2),new T.ShadowMaterial({opacity:.44}));
+ground.receiveShadow=true;scene.add(ground);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+scene.add(new T.HemisphereLight(0xd2e1ff,0xeda89c,1.05));
+for(const [x,y,z,c,k] of [[-2,4,3,0xffe2bf,2.8],[3,2,-2,0x9cceff,3.9],[0,0,4,0xfffaff,.5]]){
+  const l=new T.DirectionalLight(c,k); l.position.set(x,y,z);scene.add(l);
+  if(x<0){
+    l.castShadow=true;l.shadow.mapSize.set(1024,1024);
+    Object.assign(l.shadow.camera,{left:-3,right:3,top:3,bottom:-3,near:.05,far:15});
+    l.shadow.normalBias=.012;l.shadow.camera.updateProjectionMatrix();
+  }
+}
+const looks=[{species:'scorpion',coat:0x4fd2f5,trim:0xc8f8ff,eye:0xffffff},{species:'spider',coat:0x382c43,trim:0x946d74,eye:0xffb05c}];
+let zoom=1,yaw=.66,pitch=.48,mode=0,time=0,paused=false;
+const views=looks.map((look,i)=>{
+  const model=createBeast(look), canvas=document.querySelectorAll('article canvas')[i], ctx=canvas.getContext('2d');
+  canvas.width=1050;canvas.height=800;
+  canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw-=e.movementX*.009;pitch=T.MathUtils.clamp(pitch+e.movementY*.009,.03,1.55)}};
+  canvas.onwheel=e=>{e.preventDefault();zoom=T.MathUtils.clamp(zoom*Math.exp(-e.deltaY*.001),.65,2.3);cam.updateProjectionMatrix()};
+  model.root.traverse(o=>{if(o.isMesh && !o.material.transparent)o.castShadow=true});
+  return {model,ctx};
+});
+document.querySelectorAll('button').forEach((b,i,all)=>b.onclick=()=>{
+  if(i===4){paused=!paused;b.textContent=paused?'Continuar':'Pausa';return}
+  time=0;mode=i;paused=false;all[4].textContent='Pausa';
+  all.forEach((a,n)=>a.setAttribute('aria-pressed',n===i));
+});
+const volley=shardVolley(1.05);
+let web,framing=0;
+function draw(dt){
+  time+=dt;
+  framing=T.MathUtils.damp(framing,mode===3?1:0,6,dt);
+  views.forEach(({model,ctx},i)=>{
+    const duration=mode===3?(i?.87:.78):(i?.49:.62), t=time%2.2-.35;
+    const state=mode<2||t<0||t>duration+.24?'idle':t<duration?'windup':'strike';
+    const progress=state==='windup'?t/duration:state==='strike'?(t-duration)/.24:0;
+    const moving=Number(mode===1);
+    model.update(dt,{state,moving,speed:moving?3.9:0,progress,style:mode===3?'cast':'overhead'});
+    const age=t-duration;
+    if(mode===3 && !i && age>=0 && age<.5){
+      volley.position.set(0,.55+.74*Math.exp(-21*age),age*13.5+.4*Math.exp(-21*age));
+      scene.add(volley);
+    }
+    if(i && mode===3 && age>=-.27 && age<1.04){
+      if(!web){
+        const from=model.root.getObjectByName('silk-fang').getWorldPosition(new T.Vector3());
+        web=silkWeb(from,new T.Vector3(0,0,3.55),2.05,()=>0);
+      }
+      web.update(age);scene.add(web.root);
+    } else if(i && web){web.dispose();web=null}
+    const y=(i?.59:.93)-framing*.24,z=(i?0:.15)+1.62*framing;
+    cam.zoom=zoom/(1+framing*1.12+.24*Math.max(0,pitch-.48));
+    cam.updateProjectionMatrix();
+    cam.position.set(6*Math.sin(yaw)*Math.cos(pitch),y+6*Math.sin(pitch),z+6*Math.cos(yaw)*Math.cos(pitch));cam.lookAt(0,y,z);
+    scene.add(model.root);renderer.render(scene,cam);scene.remove(model.root,volley);if(web)scene.remove(web.root);
+    ctx.clearRect(0,0,1050,800);ctx.drawImage(renderer.domElement,0,0);
+  });
+}
+let last=performance.now();
+function frame(now){draw(paused?0:Math.min(.05,(now-last)*.001));last=now;requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script>
+</html>
