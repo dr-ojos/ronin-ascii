@@ -336,7 +336,7 @@ function tryAmbush() {
   camps.push(c); activate(c);
   if (Math.random() < 0.5) {   // half of them have already seen you
     for (const e of enemies) if (e.camp === c) e.state = 'chase';
-    sfx.roar({}); showMsg('¡ EMBOSCADA !', 1.4);
+    sfx.foe(c.boss ?? c.roster[0], 'alert', panOf(x, z), !!c.boss); showMsg('¡ EMBOSCADA !', 1.4);
   }
   return true;
 }
@@ -366,7 +366,7 @@ function callPack(c: Camp, dt: number) {
   if (!pack) return;
   c.roster.push(...pack);
   spawnPack(c, pack, h.called * 3, .88);
-  sfx.roar({ big: true, pan: panOf(lord.g.position.x, lord.g.position.z) });
+  sfx.foe(lord.kind, 'alert', panOf(lord.g.position.x, lord.g.position.z), true);
   showMsg(`${KINDS[h.boss].name.split(',')[0].toUpperCase()} LLAMA A LA HORDA\n+${pack.length} enemigos`, 1.6);
 }
 
@@ -394,7 +394,7 @@ function spawnPack(c: Camp, kinds: HordeMember[], rotate: number, tempo: number)
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
       impactRing(enemy.g.position, tint, 5);
-      sfx.roar({big:true, pan:panOf(x,z)});
+      sfx.foe(kind, 'alert', panOf(x, z), true);
     }
   }
 }
@@ -523,7 +523,7 @@ function tryHunter() {
     burst(at, aura, 140, 9, 0.18); burst(at, 0x111111, 60, 5, 0.22);
     impactRing(at.setY(at.y - 1.1), aura, 7);
     skyFlash(0.3); state.shake = Math.max(state.shake, 0.45);
-    sfx.roar({ big: true, pan: panOf(x, z) }); sfx.waveStart(true);
+    sfx.foe(kind, 'alert', panOf(x, z), true); sfx.waveStart(true);
     showMsg(`¡ ${KINDS[kind].name.toUpperCase()} !\nun subjefe errante te ha encontrado`, 2.6);
     return true;
   }

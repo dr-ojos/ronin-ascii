@@ -28,6 +28,10 @@ dar crédito, pero se agradece. La música tiene su propia sección más abajo: 
 Los golpes, el daño y los tajos se montan en capas (por ejemplo, estocada + raspado de hoja + puñetazo grave),
 como en las librerías comerciales. La esquiva reutiliza el tajo con un tono más grave.
 
+Las 42 voces de `foes/` combinan fragmentos de las grabaciones CC0 de `oni/`, `wolf/`, `bear/`,
+`boar/`, `body/`, `sword/` y `drum/` acreditadas arriba. Las mezclas usan cambios de tono,
+filtrado y capas sintetizadas de respiración, resonancias y chasquidos. Se exportaron en mono a 32 kHz.
+
 ## Música
 
 | Archivo | Cuándo suena | Origen | Autor | Licencia |

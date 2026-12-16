@@ -1,3 +1,6 @@
+import { enemySlots, enemyVoice, type EnemyCue } from './enemy-voices';
+import type { EnemyKind } from './types';
+
 // Cinematic combat audio with WebAudio:
 // master bus with compressor + long hall reverb, layered katana swings, steel rings, body impacts,
 // taiko drums, oni roars, temple bells for loot, arrows, rain that only plays while it is raining,
@@ -47,6 +50,7 @@ const SLOTS = {
   bearGrowl:  { wet: 0.35, gain: 0.6 },
   bearDeath:  { wet: 0.45, gain: 0.65 },
   rain:       { wet: 0.15, gain: 0.14, loop: true, pitch: 0 },
+  ...enemySlots,
 } satisfies Record<string, SlotCfg>;
 type SlotName = keyof typeof SLOTS;
 const SOUND_DIR = new URL(import.meta.env.BASE_URL + 'sounds/', location.href);
@@ -76,9 +80,12 @@ const musicEls = Object.fromEntries((Object.keys(MUSIC) as MusicTrack[]).map(k =
 
 // Download the manifest and the raw file bytes straight away (no AudioContext needed yet),
 // so the samples are usually ready by the time the player clicks to start.
-function prefetchSamples(): Promise<[SlotName, SlotSettings & { raw: RawFile[] }][]> {
+// Decode each slot as soon as its own files arrive. A slow voice download
+// must not delay the first swing, or the rest of the sound bank.
+type RawSlot = [SlotName, SlotSettings & { raw: RawFile[] }];
+function prefetchSamples(): Promise<Promise<RawSlot>[]> {
   return fetch(new URL('manifest.json', SOUND_DIR)).then(r => (r.ok ? r.json() : {})).catch(() => ({}))
-    .then((manifest: Record<string, ManifestEntry>) => Promise.all((Object.keys(SLOTS) as SlotName[]).map(async (name): Promise<[SlotName, SlotSettings & { raw: RawFile[] }]> => {
+    .then((manifest: Record<string, ManifestEntry>) => (Object.keys(SLOTS) as SlotName[]).map(async (name): Promise<RawSlot> => {
       const entry = manifest[name] || [];
       const base: SlotCfg = SLOTS[name];
       const cfg = { ...base, pitch: base.pitch ?? 0.04, layer: base.layer ?? 0, ...(Array.isArray(entry) ? {} : entry) };
@@ -88,7 +95,7 @@ function prefetchSamples(): Promise<[SlotName, SlotSettings & { raw: RawFile[] }
         .then((data): RawFile => ({ f, data }))
         .catch(e => { console.warn(`[audio] no se pudo cargar sounds/${f} (${e.message})`); return null; })));
       return [name, { ...cfg, raw: raw.filter((r): r is RawFile => r !== null) }];
-    })));
+    }));
 }
 
 export function createAudio() {
@@ -132,7 +139,8 @@ export function createAudio() {
       tracks[k] = { g, pause: 0 };
     }
     if (musicMode !== 'none') { const m = musicMode; musicMode = 'none'; setMusic(m); }
-    ready = prefetch.then(entries => Promise.all(entries.map(async ([name, cfg]) => {
+    ready = prefetch.then(entries => Promise.all(entries.map(async entry => {
+      const [name, cfg] = await entry;
       const buffers = (await Promise.all(cfg.raw.map(({ f, data }) => ctx.decodeAudioData(data)
         .catch(() => { console.warn(`[audio] formato no soportado: sounds/${f}`); return null; })))).filter((b): b is AudioBuffer => b !== null);
       slots[name] = { ...cfg, raw: undefined, buffers, last: -1 };
@@ -251,9 +259,10 @@ export function createAudio() {
     const n = noiseSrc(t, 0.2), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
     const g2 = ctx.createGain(); env(g2, t, 0.002, 0.6, 0.18); n.connect(lp).connect(g2); out(g2, { wet: 0.6 });
   }
+  // The encounter calls out in its own voice. The drum roll only marks the wave.
   function waveStart(boss: boolean) {
     taiko(1, 0); taiko(0.9, 0.32); taiko(1.15, 0.64);
-    if (boss) { taiko(0.7, 1.0); taiko(0.7, 1.15); taiko(1.3, 1.4); roar({ big: true, delay: 1.5 }); }
+    if (boss) { taiko(0.7, 1.0); taiko(0.7, 1.15); taiko(1.3, 1.4); }
   }
   function roar({ big = false, pan = 0, delay = 0 }: { big?: boolean; pan?: number; delay?: number } = {}) {
     if (!ok()) return; const t = ctx.currentTime + delay;
@@ -266,9 +275,11 @@ export function createAudio() {
     const trem = ctx.createOscillator(); trem.frequency.value = big ? 23 : 31; const tg = ctx.createGain(); tg.gain.value = 0.35; trem.connect(tg);
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = big ? 700 : 1100; lp.Q.value = 4;
     const g = ctx.createGain(); env(g, t, 0.08, big ? 0.32 : 0.16, dur);
-    tg.connect(g.gain);
+    // Modulate the source, so the envelope can fade the fallback all the way out.
+    const pulse = ctx.createGain();
+    tg.connect(pulse.gain);
     const n = noiseSrc(t, dur, 0.5), nb = ctx.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 600; const ng = ctx.createGain(); env(ng, t, 0.06, big ? 0.2 : 0.1, dur);
-    o.connect(lp).connect(g); n.connect(nb).connect(ng);
+    o.connect(lp).connect(pulse).connect(g); n.connect(nb).connect(ng);
     out(g, { wet: 0.4, pan }); out(ng, { wet: 0.4, pan });
     o.start(t); o.stop(t + dur + 0.1); trem.start(t); trem.stop(t + dur + 0.1);
   }
@@ -300,6 +311,28 @@ export function createAudio() {
     bear: { alert: 'bearGrowl', attack: 'bearGrowl', death: 'bearDeath' },
   };
   const lastCry: Record<string, number> = {};
+  function foe(kind: EnemyKind, cue: EnemyCue, pan = 0, leader = false) {
+    if (!ok()) return;
+    const { slot, rate, gain } = enemyVoice(kind, cue, leader);
+    const t = ctx.currentTime;
+    // A simultaneous pack gets one voice per family. A leader's warning
+    // always cuts through its escorts, even during a multi-kill.
+    const key = leader ? kind + ':' + cue : slot;
+    const gap = cue === 'alert' ? 1.35 : leader ? .06 : cue === 'attack' ? .14 : .19;
+    if (t - (lastCry[key] ?? -Infinity) < gap) return;
+    lastCry[key] = t;
+    if (playSample(slot, { pan, rate, gain })) {
+      // Preserve the distinct silk and crystal tells above the carapace sound.
+      if (cue === 'attack') {
+        if (kind === 'arana' || kind === 'morveth' || kind === 'nayra') spiderHiss(pan);
+        if (kind === 'escorpion' || kind === 'karvax' || kind === 'selyth') scorpionChitter(pan);
+      }
+      return;
+    }
+    if (cue === 'attack') warn(pan);
+    else if (cue === 'fall') death({ big: leader, pan });
+    else roar({ big: leader, pan });
+  }
   function beastCry(species: string, act: BeastCry, pan = 0, big = false) {
     const slot = CRIES[species]?.[act]; if (!ok() || !slot) return;
     // a pack winding up together would stack the same cry: one every quarter second is enough
@@ -674,7 +707,7 @@ export function createAudio() {
   function setMuted(m: boolean) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05); }
 
   return {
-    init, swing, hit, taiko, waveStart, roar, howl, growl, beastCry, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
+    init, swing, hit, taiko, waveStart, roar, howl, growl, foe, beastCry, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
     get muted() { return muted; },
     /** what the music is doing (for the dev console) */
     get music() { return { mode: musicMode, playing: (Object.keys(MUSIC) as MusicTrack[]).filter(k => !musicEls[k].paused), ctx: ctx?.state ?? 'sin iniciar' }; },

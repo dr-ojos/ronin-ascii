@@ -59,8 +59,8 @@ export function alertCamp(camp: Camp) {
   }
   if (!alert) return;
   if (camp.town) startTownMission(camp.town, false);
-  const pan = panOf(alert.g.position.x, alert.g.position.z);
   if (camp.wildlife) {
+    const pan = panOf(alert.g.position.x, alert.g.position.z);
     if (camp.wildlife === 'lobos') sfx.howl(pan);
     else if (camp.wildlife === 'aranas') sfx.spiderHiss(pan);
     else if (camp.wildlife === 'escorpiones') sfx.scorpionChitter(pan);
@@ -68,8 +68,9 @@ export function alertCamp(camp: Camp) {
     showMsg(`¡ ${WILDLIFE_NAMES[camp.wildlife]} !`, 1.5);
     return;
   }
-  sfx.roar({ big: !!(camp.boss || camp.elite), pan });
   const leader = enemies.find(e => e.camp === camp && (e.kind === camp.boss || e.kind === camp.elite));
+  const caller = leader ?? alert;
+  sfx.foe(caller.kind, 'alert', panOf(caller.g.position.x, caller.g.position.z), !!leader);
   const traits = leader ? affixLabel(leader) : '';
   if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); if (!camp.worldEvent) showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
   else if (camp.elite && camp.roster.includes(camp.elite)) {
@@ -236,7 +237,7 @@ function callThunder(en: Enemy) {
     const t = 0.95 + i * 0.18;
     marks.push({ m, t, max: t, dmg: en.dmg });
   }
-  sfx.warn(panOf(en.g.position.x, en.g.position.z));
+  voiceAttack(en);
 }
 function updateMarks(dt: number) {
   for (let i = marks.length - 1; i >= 0; i--) {
@@ -261,7 +262,16 @@ function updateMarks(dt: number) {
 export function counterStrike(en: Enemy, id: EnemyMove) {
   clearEnemyAttack(en);
   beginMove(en, moveDef(id), player.pos);
-  sfx.warn(panOf(en.g.position.x, en.g.position.z));
+}
+
+function voiceAttack(en: Enemy) {
+  const def = KINDS[en.kind], pan = panOf(en.g.position.x, en.g.position.z);
+  const beast = def.beast;
+  if (beast && beast.species !== 'spider' && beast.species !== 'scorpion') {
+    sfx.beastCry(beast.species, 'attack', pan, !!beast.alpha);
+    return;
+  }
+  sfx.foe(en.kind, 'attack', pan, !!(def.boss || def.elite));
 }
 
 function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
@@ -272,6 +282,7 @@ function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
   roninWindup(en, en.attack);
   const ink = bossInk(en.kind, en.phase);
   if (ink) bossWindup(en, en.attack, ink);
+  voiceAttack(en);
   return en.attack;
 }
 
@@ -291,7 +302,7 @@ export function blink(en: Enemy, flank = false) {
     g.position.set(p.x, surfaceY(p.x, p.z), p.z);
     burst(from.setY(from.y + 1.2), color, 50, 6, 0.16);
     burst(new THREE.Vector3(p.x, g.position.y + 1.2, p.z), color, 40, 5, 0.14);
-    sfx.warn(panOf(p.x, p.z));
+    voiceAttack(en);
     en.cd = flank ? rnd(5, 7) : rnd(3.5, 5);
     en.state = 'recover'; en.t = flank ? 0.48 : 0.35;
     return;
@@ -371,7 +382,6 @@ function finishMove(en: Enemy, attack: EnemyAttack) {
     const target = chooseTargetPos(en, false), p = en.g.position;
     if (next.shape === 'arc' || Math.hypot(p.x - target.x, p.z - target.z) <= next.range) {
       beginMove(en, next, target).followUp = true;
-      sfx.warn(panOf(p.x, p.z));
       return;
     }
   }
@@ -624,7 +634,7 @@ export function updateEnemies(dt: number) {
           en.phase = 2; en.enraged = true;
           burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), def.boss.aura, 90, 7, 0.16);
           if (en.aura) en.aura.intensity = 7.2;
-          sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
+          sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
           // a calamity titan staggers only once its new ward is broken (world-events.ts)
           if (camp.worldEvent) onWorldEventBossPhase(en, 2);
           else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE II !`, 2); phaseBreak(en); }
@@ -632,7 +642,7 @@ export function updateEnemies(dt: number) {
           en.phase = 3; en.enraged = true;
           burst(g.position.clone().add(new THREE.Vector3(0, 1.35 * en.scale, 0)), def.boss.aura, 130, 9, 0.2);
           if (en.aura) en.aura.intensity = 9.5;
-          sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
+          sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
           if (camp.worldEvent) onWorldEventBossPhase(en, 3);
           else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); phaseBreak(en); }
         }
@@ -640,7 +650,7 @@ export function updateEnemies(dt: number) {
         en.phase = 2; en.enraged = true;
         burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), def.boss.aura, 90, 7, 0.16);
         if (en.aura) en.aura.intensity = def.look?.colossal ? 7.2 : 4;
-        sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
+        sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
         onEnrage(en);
         phaseBreak(en);
         showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !\nllama a sus refuerzos`, 2);
@@ -650,7 +660,7 @@ export function updateEnemies(dt: number) {
       en.phase = 2; en.enraged = true;
       burst(g.position.clone().add(new THREE.Vector3(0, 1.2 * en.scale, 0)), def.elite.aura, 80, 7, 0.15);
       if (en.aura) en.aura.intensity = 4.2;
-      sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
+      sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
       showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !`, 1.8);
       conjureReflections(en, 2);   // only Shiden answers: a fire and an ice reflection (shiden-boss.ts)
     }
@@ -716,18 +726,6 @@ export function updateEnemies(dt: number) {
         const turn = !blockedSilk && takeTurn(en);
         if (d <= move.range && en.t <= 0 && !waiting && turn) {
           beginMove(en, move, goal);
-          if (en.kind === 'morveth' || en.kind === 'nayra') sfx.spiderHiss(panOf(g.position.x,g.position.z));
-          else if (en.kind === 'karvax' || en.kind === 'selyth') sfx.scorpionChitter(panOf(g.position.x,g.position.z));
-          else if (en.kind === 'desollado' || (isHordeBoss(en.kind) && !hordeSpirit(en.kind))) sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
-          else if (hordeSpirit(en.kind)) sfx.orbCharge(en.kind === 'hielmora' ? 'agua' : 'viento');
-          else if (en.kind === 'kabuto' || en.kind === 'arieteBasalto') sfx.growl(panOf(g.position.x, g.position.z), true);
-          else if (en.kind === 'chamanGoblin') sfx.orbCharge('viento');
-          else if (def.beast) {
-            const p = panOf(g.position.x, g.position.z);
-            if (def.beast.species === 'spider') sfx.spiderHiss(p);
-            else if (def.beast.species === 'scorpion') sfx.scorpionChitter(p);
-            else sfx.beastCry(def.beast.species, 'attack', p, !!def.beast.alpha);
-          } else sfx.warn(panOf(g.position.x, g.position.z));
         } else if (!turn && d < move.range + 4) {
           walk = circle(en, tmp.x, tmp.z, d, speed, dt);   // not its turn: circle and wait (battle.ts)
         } else if (pack && d < 11 && fromHome < camp.leash - 3) {
@@ -750,7 +748,7 @@ export function updateEnemies(dt: number) {
         if (d < reach + 1 && en.t <= 0) { en.state = 'windup'; en.t = en.windup; }
       } else if (!takeTurn(en) && d < reach + 4) walk = circle(en, tmp.x, tmp.z, d, speed, dt);   // not its turn (battle.ts)
       else if (d > reach && !(thunder && d < 13)) { walk = speed; g.position.addScaledVector(step.copy(tmp).normalize(), speed * dt); }
-      else if (en.t <= 0) { en.state = 'windup'; en.t = en.windup * (slamming ? 1.25 : combo ? 0.55 : 1); sfx.warn(panOf(g.position.x, g.position.z)); }
+      else if (en.t <= 0) { en.state = 'windup'; en.t = en.windup * (slamming ? 1.25 : combo ? 0.55 : 1); voiceAttack(en); }
     } else if (en.state === 'windup') {
       if (en.t <= 0 && en.attack) executeMove(en, en.attack);
       else if (en.t <= 0) {
@@ -902,7 +900,7 @@ function kill(en: Enemy, i: number, gy: number) {
   if (def.clone) { /* shatterReflection has already rung */ } else if (def.beast?.species === 'scorpion') sfx.crystalShatter(pan);
   else if (def.beast?.species === 'spider') { sfx.spiderHiss(pan); sfx.hit({ heavy: false, pan }); }
   else if (def.beast) { sfx.hit({ heavy: en.big, pan }); sfx.beastCry(def.beast.species, 'death', pan, !!def.beast.alpha); }
-  else sfx.death({ big: en.big, pan });
+  else sfx.foe(en.kind, 'fall', pan, !!(def.boss || def.elite));
   // as in Diablo 4, a common oni's experience grows with your level (the points and the mon do not)
   addPoints(Math.round(def.points * (1 + camp.tier * 0.5) * (1 + (camp.threat?.rank ?? 0) * 0.08) / 10) * 10, def.name, true, MON_RATE, isCommonFoe(en) ? foeXp() : 1);
   gainWeaponXp(def.boss ? 120 : def.elite ? 55 : 22, weapon(), () => applyWeapon());

@@ -45,6 +45,16 @@ en Safari antiguos. Para golpes cortos, recorta el silencio del principio: cualq
 | `bearDeath` | Muere un oso | Rugido largo y grave |
 | `rain` | Solo mientras llueve (tecla R) | Loop de lluvia de 30 s o más, sin cortes |
 
+## Voces de enemigos
+
+Cada familia de `foes/` tiene tres grupos en el manifiesto. El sufijo `-alert` se usa al detectar
+al jugador o cambiar de fase, `-attack` al preparar el ataque y `-fall` al caer. Hay dos variantes
+de alerta, tres de ataque y dos de caída. El aviso debe empezar sin silencio y dejar espacio al impacto.
+
+La asignación por enemigo y los ajustes de tono están en `src/enemy-voices.ts`. Las familias son
+`oni`, `goblin`, `feral` (desollados), `chitin` (caparazones), `spirit` (espectros) y `titan`
+(jefes pesados). Si falta una voz se recurre a los grupos originales de aviso, rugido y muerte.
+
 ## Música
 
 La música no usa `manifest.json`: las pistas están en `music/` y se eligen en `MUSIC`, al principio de `src/audio.ts`

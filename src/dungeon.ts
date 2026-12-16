@@ -15,7 +15,7 @@ import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, isElite } from '.
 import { clearEnemyHazards } from './enemy-ai';
 import { makeChest, removeChest, unseal } from './loot';
 import { burst, impactRing } from './fx';
-import { sfx } from './sfx';
+import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { addPoints } from './score';
 import { skyFlash } from './special';
@@ -1278,7 +1278,7 @@ export function updateDungeon(dt: number, elapsed = dt) {
       if (d < camp.r + 18) {
         spawnDungeonRoom(camp);
         if (camp.dungeonRoom === 'trono') {
-          sfx.roar({});
+          sfx.foe(currentInterior().boss.kind, 'alert', panOf(camp.x, camp.z), true);
           sfx.taiko(1.3);
           const bossName = KINDS[currentInterior().boss.kind].name.toUpperCase();
           showMsg(
@@ -1288,7 +1288,7 @@ export function updateDungeon(dt: number, elapsed = dt) {
             3.6
           );
         } else if (camp.boss) {
-          sfx.roar({});
+          sfx.foe(camp.boss, 'alert', panOf(camp.x, camp.z), true);
           sfx.taiko(1.15);
           showMsg(`— ${KINDS[camp.boss].name.toUpperCase()} —\n¡Guardián de ${camp.name ?? 'esta ala'}!`, 3.0);
         }
