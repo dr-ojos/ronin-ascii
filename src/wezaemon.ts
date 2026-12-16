@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import type { EnemyModel } from './types';
-import { wezaemonRig } from './wezaemon-art';
+import { wezaemonRig, type wetzermonArmorRig } from './wezaemon-art';
 
 const { sin, cos, PI } = Math,
   { smoothstep: smooth, lerp } = T.MathUtils;
@@ -47,11 +47,8 @@ function ribbon(parent: T.Group, segments: number, color: number, glow = false) 
   };
 }
 
-function regalia(r: Rig) {
-  const silk = r.strips.map((st) => ({ ...st, strip: ribbon(st.base, 24, st.cloth ? 0xa63b2d : 0x6edade) }));
-  const sparks = ribbon(r.body, 13 * 3 * 8, 0xffffff, true),
-    trail = ribbon(r.body, 20, 0x83faff, true);
-  markCombatFx(sparks.mesh);
+function bladeTrail(body: T.Group) {
+  const trail = ribbon(body, 20, 0x83faff, true);
   markCombatFx(trail.mesh);
   // The fine white line follows the actual tip, with a translucent wake behind it.
   const trailUv = [];
@@ -76,50 +73,10 @@ function regalia(r: Rig) {
       #include <opaque_fragment>`
       );
   };
-  // Leave a degenerate triangle pair between independent 13-point filaments.
-  const index = sparks.mesh.geometry.index!;
-  for (let i = 12; i < index.count / 6; i += 13) index.array.fill(0, i * 6, (i + 1) * 6);
-  const inverse = new T.Matrix4(),
-    a = new V(),
-    b = new V(),
-    p = new V(),
-    normal = new V();
-  const origin = new V(),
-    end = new V(),
-    fork = new V(),
-    color = new T.Color();
+  const p = new V();
   const past = Array.from({ length: 21 }, () => ({ a: new V(), b: new V(), t: 0 }));
-  let last = -1,
-    write = 0;
-  return (t: number, surge: number, swing: boolean, phase: number, moving: number) => {
-    const hot = phase === 3,
-      tint = hot ? 0xff3519 : 0x41ebff,
-      blue = hot ? 0xff7849 : 0x35dfff;
-    r.eyes.color.setHex(hot ? 0xff5138 : 0xabffff).multiplyScalar(1 + surge * 2);
-    r.bladeLight.color.setHex(hot ? 0xff632a : 0x68fbff);
-    r.blade.update(t, surge, hot);
-    r.body.updateWorldMatrix(true, false);
-    inverse.copy(r.body.matrixWorld).invert();
-    for (const { strip, side, cloth } of silk) {
-      const k = cloth ? 1 : side,
-        len = (cloth ? 375 : 620) * (1 + surge * 0.23);
-      for (let i = 0; i <= 24; i++) {
-        const u = i / 24,
-          f = t * (6 + 2 * moving) - u * 8 + side * 1.4;
-        const x = (cloth ? -1 : k) * u * (len * (cloth ? 1 : 0.68) + sin(f) * 59),
-          y = u * (side * 69 + sin(f) * 66 + surge * 85),
-          z = -len * u * ((cloth ? 0.32 : 0.8) + moving * 0.38);
-        const w = (cloth ? 18 : 23) * (1 - u ** 7),
-          v = 0.74 + 0.23 * cos(f);
-        strip.pos.setXYZ(i * 2, x, y - w, z + w * sin(f));
-        strip.pos.setXYZ(i * 2 + 1, x, y + w, z - w * sin(f));
-        strip.rgb.setXYZ(i * 2, v * 0.57, v * 0.57, v * 0.57);
-        strip.rgb.setXYZ(i * 2 + 1, v, v, v);
-      }
-      strip.finish();
-    }
-    const base = r.blade.guard.getWorldPosition(a),
-      tip = r.blade.tip.getWorldPosition(b);
+  let last = -1;
+  return (t: number, swing: boolean, tint: number, base: T.Vector3, tip: T.Vector3, inverse: T.Matrix4) => {
     if (swing && t > last) {
       if (last >= 0 && t - last > 0.09) for (const sample of past) sample.t = 0;
       const old = past.pop()!;
@@ -146,8 +103,61 @@ function regalia(r: Rig) {
     trail.mat.color.setHex(tint);
     trail.mat.opacity = 0.8;
     trail.finish(Math.max(0, count - 1));
-    base.applyMatrix4(inverse);
-    tip.applyMatrix4(inverse);
+  };
+}
+
+export function regalia(r: Rig | ReturnType<typeof wetzermonArmorRig>) {
+  const silk = r.strips.map((st) => ({ ...st, strip: ribbon(st.base, 24, st.cloth ? 0xa63b2d : 0x6edade) }));
+  const sparks = ribbon(r.body, 13 * 3 * 8, 0xffffff, true);
+  const trail = 'blade' in r ? bladeTrail(r.body) : undefined;
+  markCombatFx(sparks.mesh);
+  // Leave a degenerate triangle pair between independent 13-point filaments.
+  const index = sparks.mesh.geometry.index!;
+  for (let i = 12; i < index.count / 6; i += 13) index.array.fill(0, i * 6, (i + 1) * 6);
+  const inverse = new T.Matrix4(),
+    base = new V(),
+    tip = new V(),
+    p = new V(),
+    normal = new V();
+  const origin = new V(),
+    end = new V(),
+    fork = new V(),
+    color = new T.Color();
+  let write = 0;
+  return (t: number, surge: number, swing: boolean, phase: number, moving: number) => {
+    const hot = phase === 3,
+      tint = hot ? 0xff3519 : 0x41ebff,
+      blue = hot ? 0xff7849 : 0x35dfff;
+    r.eyes.color.setHex(hot ? 0xff5138 : 0xabffff).multiplyScalar(1 + surge * 2);
+    r.body.updateWorldMatrix(true, false);
+    inverse.copy(r.body.matrixWorld).invert();
+    for (const { strip, side, cloth } of silk) {
+      const k = cloth ? 1 : side,
+        len = (cloth ? 375 : 620) * (1 + surge * 0.23);
+      for (let i = 0; i <= 24; i++) {
+        const u = i / 24,
+          f = t * (6 + 2 * moving) - u * 8 + side * 1.4;
+        const x = (cloth ? -1 : k) * u * (len * (cloth ? 1 : 0.68) + sin(f) * 59),
+          y = u * (side * 69 + sin(f) * 66 + surge * 85),
+          z = -len * u * ((cloth ? 0.32 : 0.8) + moving * 0.38);
+        const w = (cloth ? 18 : 23) * (1 - u ** 7),
+          v = 0.74 + 0.23 * cos(f);
+        strip.pos.setXYZ(i * 2, x, y - w, z + w * sin(f));
+        strip.pos.setXYZ(i * 2 + 1, x, y + w, z - w * sin(f));
+        strip.rgb.setXYZ(i * 2, v * 0.57, v * 0.57, v * 0.57);
+        strip.rgb.setXYZ(i * 2 + 1, v, v, v);
+      }
+      strip.finish();
+    }
+    if ('blade' in r) {
+      r.bladeLight.color.setHex(hot ? 0xff632a : 0x68fbff);
+      r.blade.update(t, surge, hot);
+      r.blade.guard.getWorldPosition(base);
+      r.blade.tip.getWorldPosition(tip);
+      trail?.(t, swing, tint, base, tip, inverse);
+      base.applyMatrix4(inverse);
+      tip.applyMatrix4(inverse);
+    }
     write = 0;
     const flicker = Math.floor(t * 27);
     // Crossed tapered strips keep each discharge legible from above and from the front.
@@ -192,7 +202,7 @@ function regalia(r: Rig) {
         bolt(fork, end, s + 22, 3 + surge * 1.5, 24, tint);
       }
     }
-    if (surge > 0.06 || phase > 1) {
+    if (trail && (surge > 0.06 || phase > 1)) {
       bolt(base, tip, 4, 7 + surge * 8, 50 + surge * 91, blue);
       for (let i = 0; i < 3; i++) {
         origin.copy(base).lerp(tip, 0.2 + i * 0.27);

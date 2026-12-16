@@ -88,7 +88,7 @@ function enamel() {
   return tex;
 }
 
-export function wezaemonRig() {
+function workshop() {
   const surface = enamel();
   const armor = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -100,9 +100,7 @@ export function wezaemonRig() {
     metalness: 0.27,
   });
   const lamp = tagMat(new T.MeshBasicMaterial({ color: 0x89ffff, toneMapped: false }), CLS.fx);
-  const eyes = lamp.clone();
   const bladeLight = lamp.clone();
-  const root = new T.Group();
   const pivot = (parent: T.Group, x = 0, y = 0, z = 0) => {
     const g = new T.Group();
     g.position.set(x, y, z);
@@ -110,8 +108,6 @@ export function wezaemonRig() {
     return g;
   };
   // Sculpt in millimetres. Bake the rigid pieces together per joint and material.
-  const body = pivot(root);
-  body.scale.setScalar(0.001);
   const batches = new Map<T.Group, Map<T.Material, T.BufferGeometry[]>>();
   let tile = 0;
   function part(g: T.Group, geo: T.BufferGeometry, c: number | T.Material) {
@@ -157,7 +153,7 @@ export function wezaemonRig() {
     }
     const end = (sections.length - 1) * (n + 1);
     for (let i = 1; i < n - 1; i++) idx.push(0, i + 1, i, end, end + i, end + i + 1);
-    surfaceMesh(g, c, p, uv, idx);
+    return surfaceMesh(g, c, p, uv, idx);
   }
   function cord(g: T.Group, c: number | T.Material, r: number, ...points: Point[]) {
     part(
@@ -205,6 +201,26 @@ export function wezaemonRig() {
       part(g, new T.CylinderGeometry(a, a, 6, 12).rotateX(Math.PI / 2).translate(x, y, z + i * 5), c);
     }
   }
+  function finish() {
+    for (const [g, batch] of batches)
+      for (const [m, geos] of batch) {
+        g.add(new T.Mesh(mergeGeometries(geos)!, m));
+        for (const geo of geos) geo.dispose();
+      }
+  }
+  return { armor, surface, lamp, bladeLight, shell, plate, cord, pivot, stud, finish };
+}
+
+// The player has an articulated ankle and a 120 mm sole-to-ankle height.
+// Keep the guardian's original tapered legs and overall height unchanged.
+export const bootAnkle = 485;
+function sculptGuardian(wearable = false) {
+  const kit = workshop();
+  const { armor, surface, lamp, bladeLight, shell, plate, cord, pivot, stud } = kit;
+  const eyes = lamp.clone();
+  const root = new T.Group();
+  const body = pivot(root);
+  body.scale.setScalar(.001);
   const hips = pivot(body, 0, 1110),
     spine = pivot(hips, 0, 125),
     head = pivot(spine, 0, 676, 34);
@@ -348,6 +364,377 @@ export function wezaemonRig() {
     ]
   );
   cord(spine, ink, 3, [-53, 566, 101], [0, 550, 128], [53, 566, 101]);
+  forgeKabuto(kit, head, eyes);
+  // Articulated lamellar back and the central lightning channel, visible after the pass.
+  const back = pivot(spine);
+  back.rotation.y = Math.PI;
+  for (let j = 0; j < 4; j++) {
+    const y = 21 + j * 96,
+      w = 141 + j * 20,
+      z = 141 + j * 14;
+    plate(
+      back,
+      j % 2 ? pearl : steel,
+      [0, y + 35, z + 14],
+      [
+        [-w, y + 6, z - 47],
+        [-w + 13, y + 95, z - 39],
+        [0, y + 122, z + 5],
+        [w - 13, y + 95, z - 39],
+        [w, y + 6, z - 47],
+        [0, y - 18, z],
+      ]
+    );
+    cord(back, ink, 8, [0, y + 5, z + 15], [0, y + 51, z + 13], [0, y + 78, z + 11]);
+    cord(back, lamp, 3, [0, y + 8, z + 22], [0, y + 46, z + 21], [0, y + 69, z + 18]);
+  }
+  const strips: { base: T.Group; side: number; cloth: boolean }[] = [];
+  const hipGuard = pivot(hips);
+  hipGuard.rotation.y = Math.PI;
+  const limbs = [-1, 1].map((s) => {
+    const mirror = (list: Point[]): Point[] => list.map(([x, y, z]) => [s * x, y, z]);
+    strips.push({ base: pivot(head, s * 49, 51, -125), side: s, cloth: false });
+    cord(
+      spine,
+      ink,
+      10,
+      ...mirror([
+        [83, 477, 120],
+        [156, 447, 141],
+        [202, 379, 120],
+        [248, 303, 86],
+      ])
+    );
+    plate(
+      spine,
+      pearl,
+      [s * 200, 485, 120],
+      mirror([
+        [96, 493, 99],
+        [139, 549, 66],
+        [237, 508, 61],
+        [264, 445, 55],
+        [197, 432, 109],
+      ])
+    );
+    stud(spine, s * 185, 493, 113, 17);
+    for (let i = 0; i < 3; i++)
+      cord(
+        hips,
+        i === 1 ? lamp : steel,
+        3,
+        ...mirror([
+          [66 + i * 4, 59, 164],
+          [93 + i * 4, 112, 138],
+        ])
+      );
+    const skirt = pivot(hips, s * 180, 116);
+    shell(skirt, ink, [
+      [-218, 40, 113],
+      [-185, 58, 134],
+      [0, 52, 113],
+      [34, 27, 76],
+    ]);
+    shell(skirt, bone, [
+      [-204, 45, 119],
+      [-178, 62, 140],
+      [-17, 65, 126],
+      [20, 50, 107],
+      [37, 22, 82],
+    ]);
+    stud(skirt, 0, -142, 139, 20);
+    plate(
+      hipGuard,
+      pearl,
+      [s * 93, 7, 164],
+      mirror([
+        [9, 114, 141],
+        [154, 104, 99],
+        [184, -68, 84],
+        [69, -162, 111],
+        [11, -119, 144],
+      ])
+    );
+    const thigh = pivot(hips, s * 135, 0),
+      shin = pivot(thigh, 0, -505);
+    shell(thigh, ink, [
+      [-494, 80, 82],
+      [-290, 101, 99],
+      [-90, 119, 115],
+      [54, 86, 91],
+    ]);
+    for (let i = 0; i < 5; i++) {
+      const y = -130 - i * 68,
+        r = 117 - i * 5;
+      shell(thigh, joint, [
+        [y - 55, r - 5, r - 5],
+        [y - 50, r, r],
+        [y + 11, r + 2, r + 2],
+      ]);
+    }
+    shell(thigh, bone, [
+      [-446, 83, 97, -3, s * 25],
+      [-342, 83, 122, 8, s * 37],
+      [-166, 64, 130, 0, s * 62],
+      [-71, 47, 83, 0, s * 68],
+    ]);
+    shell(shin, ink, [
+      [-206, 74, 76],
+      [7, 99, 95],
+      [85, 67, 63],
+    ]);
+    shell(shin, pearl, [
+      [-200, 71, 75],
+      [-184, 97, 99],
+      [-106, 117, 107],
+      [-61, 108, 112],
+    ]);
+    shell(shin, bone, [
+      [-129, 95, 108],
+      [-97, 119, 119],
+      [-56, 116, 119],
+      [-49, 106, 109],
+    ]);
+    plate(
+      shin,
+      bone,
+      [0, 17, 161],
+      [
+        [-108, -18, 81],
+        [-64, 124, 99],
+        [21, 157, 97],
+        [89, 101, 79],
+        [114, -27, 81],
+        [54, -84, 126],
+        [-49, -74, 129],
+      ]
+    );
+    const end = wearable ? -bootAnkle : -582;
+    const shift = wearable ? 0 : 27;
+    const wrap = (v: number) => Math.sign(v) * Math.abs(v) ** .76;
+    shell(shin, steel, [
+      [end - 23, 29, 43, shift + 1],
+      [end + 4, 40, 51, shift - 2],
+      [-215, 68, 72],
+      [-172, 82, 80],
+    ]);
+    const helix: Point[] = [];
+    for (let i = 0; i <= 96; i++) {
+      const u = i / 96,
+        a = u * Math.PI * (wearable ? 8 : 10),
+        r = 40 + 31 * u;
+      if (wearable) {
+        helix.push([(r + 2) * wrap(Math.cos(a)), end + (-190 - end) * u, (52 + 23 * u) * wrap(Math.sin(a))]);
+      } else {
+        helix.push([r * Math.cos(a), -582 + 392 * u, 27 * (1 - u) + (r + 9) * Math.sin(a)]);
+      }
+    }
+    cord(shin, pearl, 4, ...helix);
+    const arm = pivot(spine, s * 285, 438),
+      fore = pivot(arm, 0, -315),
+      hand = pivot(fore, 0, -292);
+    shell(arm, ink, [
+      [-339, 54, 60],
+      [-180, 77, 81],
+      [-89, 95, 99],
+      [46, 83, 84],
+    ]);
+    shell(arm, pearl, [
+      [-280, 60, 64],
+      [-219, 78, 79],
+      [-92, 95, 100],
+      [-69, 91, 89],
+    ]);
+    for (let i = 0; i < 3; i++) {
+      const y = -198 + i * 34,
+        r = 89 + i * 5;
+      shell(arm, i === 1 ? 0x90382e : red, [
+        [y, r - 6, r - 4],
+        [y + 5, r, r + 1],
+        [y + 32, r + 5, r + 6],
+        [y + 36, r, r],
+      ]);
+    }
+    shell(arm, ink, [
+      [-113, 97, 109],
+      [-65, 123, 122],
+      [52, 100, 98],
+    ]);
+    shell(
+      arm,
+      bone,
+      [
+        [-92, 102, 111],
+        [-56, 127, 130],
+        [32, 121, 120],
+        [86, 84, 87],
+        [98, 30, 45],
+      ],
+      0.94
+    );
+    if (s === 1) {
+      const pad = pivot(arm, 103, 10);
+      pad.rotation.z = 0.14;
+      shell(pad, pearl, [
+        [-217, 41, 102],
+        [-193, 47, 117],
+        [19, 53, 120],
+        [72, 26, 81],
+      ]);
+      for (let i = 0; i < 3; i++) {
+        const y = -114 + i * 32;
+        shell(pad, i === 1 ? 0x973d32 : red, [
+          [y, 51, 120],
+          [y + 4, 58, 127],
+          [y + 30, 58, 128],
+          [y + 32, 53, 121],
+        ]);
+      }
+      stud(pad, 0, -162, 116, 19);
+    } else {
+      for (const i of [-1, 1]) strips.push({ base: pivot(arm, -89, -143 + i * 17, -1), side: i, cloth: true });
+    }
+    shell(fore, ink, [
+      [-305, 45, 49],
+      [-100, 64, 68],
+      [-36, 67, 78],
+      [42, 56, 62],
+    ]);
+    shell(fore, bone, [
+      [-273, 71, 74],
+      [-248, 65, 69],
+      [-101, 86, 92],
+      [-46, 75, 81],
+      [-9, 58, 58],
+    ]);
+    plate(
+      fore,
+      pearl,
+      [s * 26, -124, 109],
+      mirror([
+        [-32, -57, 76],
+        [8, 8, 63],
+        [65, -55, 57],
+        [71, -113, 68],
+        [45, -262, 68],
+        [-6, -259, 75],
+      ])
+    );
+    shell(fore, pearl, [
+      [-293, 61, 64],
+      [-281, 82, 84],
+      [-257, 71, 74],
+    ]);
+    shell(hand, ink, [
+      [-109, 39, 53],
+      [-60, 52, 62],
+      [6, 39, 43],
+    ]);
+    shell(hand, bone, [
+      [-86, 48, 60],
+      [-52, 59, 66],
+      [-12, 47, 51],
+    ]);
+    for (let i = 0; i < 4; i++) {
+      if (s < 0) {
+        const z = 38 - i * 25;
+        cord(hand, pearl, 13, [-16, -69, z], [-12, -112, z], [27, -134, z], [62, -108, z]);
+        cord(hand, bone, 11, [45, -124, z], [58, -111, z], [61, -95, z]);
+        continue;
+      }
+      const finger = pivot(hand, 0, -82, 38 - i * 25);
+      finger.rotation.x = (i - 1.5) * 0.07;
+      for (let j = 0; j < 3; j++) {
+        const y = -39 * j,
+          x = -j * j * 3;
+        shell(
+          finger,
+          j === 1 ? pearl : bone,
+          [
+            [y - 38, 11, 9, 0, x - s * 6],
+            [y - 13, 16, 12, 0, x],
+            [y, 14, 11, 0, x],
+          ],
+          0.68,
+          8
+        );
+      }
+    }
+    cord(hand, pearl, 16, [-s * 26, -33, 45], [-s * 52, -65, 57], [-s * 56, -94, 34]);
+    return { skirt, thigh, shin, arm, fore, hand, s };
+  });
+  const hair = pivot(head, 0, 108, -94);
+  shell(
+    hair,
+    ink,
+    [
+      [-252, 30, 44, -91],
+      [-147, 89, 108, -104],
+      [-10, 96, 93, -78],
+      [68, 42, 65, -61],
+      [87, 22, 30, -52],
+    ],
+    1
+  );
+  return { kit, rig: { root, body, hips, spine, head, hair, limbs, strips, armor, eyes, bladeLight, surface } };
+}
+
+function forgeBoot(kit: ReturnType<typeof workshop>, shin: T.Group, side: number) {
+  const { pivot, shell, cord } = kit;
+  const boot = pivot(shin, 0, -bootAnkle);
+  boot.name = side < 0 ? 'wetzermon-boot-right' : 'wetzermon-boot-left';
+  // A rounded heel and a bevelled toe follow the ankle roll. Longitudinal
+  // sections run from heel to toe, with their fourth coordinate measured down.
+  const last = (color: number, sections: Section[], power = .64) =>
+    shell(boot, color, sections, power, 16).rotateX(Math.PI / 2);
+  last(ink, [
+    [-84, 42, 8, 100], [-64, 61, 15, 105], [9, 65, 15, 105],
+    [65, 60, 10, 99], [122, 72, 16, 104], [190, 75, 16, 104],
+    [232, 55, 13, 95], [244, 34, 6, 88],
+  ], .46);
+  last(joint, [
+    [-72, 29, 29, 49], [-48, 52, 55, 39], [8, 56, 59, 37],
+    [68, 58, 44, 53], [135, 66, 30, 67], [211, 62, 23, 69], [237, 32, 16, 68],
+  ]);
+  // Heel cup and silver binding continue the spiral of the greave.
+  shell(boot, steel, [[-100, 57, 64, -19], [-88, 66, 70, -18], [-49, 65, 65, -18], [-14, 57, 55, -23]]);
+  cord(boot, pearl, 4, [-64,-55,-36], [-43,-60,-74], [0,-64,-86], [43,-60,-74], [64,-55,-36]);
+  shell(boot, ink, [[-24, 64, 70], [2, 65, 68], [42, 53, 58]]);
+  shell(boot, pearl, [[-21, 65, 71], [-12, 70, 76], [19, 65, 70], [28, 55, 59]]);
+  shell(boot, steel, [[-14, 70, 76], [7, 68, 74], [20, 65, 70]]);
+  shell(boot, ink, [[-6, 28, 28], [2, 28, 28], [6, 21, 21]]).rotateZ(-side * Math.PI / 2).translate(side * 68, 0, 0);
+  shell(boot, pearl, [[5, 19, 19], [9, 16, 16]]).rotateZ(-side * Math.PI / 2).translate(side * 68, 0, 0);
+  // Three overlapping lames narrow into a raised toe cap.
+  for (let i = 0; i < 3; i++) {
+    const z = 35 + i * 36, y = 34 + i * 10, w = 65 + i * 3;
+    last(ink, [[z, w, 91-y, y], [z+46, w+2, 83-y, y+12]]);
+    last(i === 0 ? pearl : steel, [
+      [z, w-3, 93-y, y], [z+7, w+1, 96-y, y], [z+34, w+4, 89-y, y+7], [z+40, w, 82-y, y+10],
+    ]);
+    cord(boot, pearl, 3, [-w, -y-4, z+31], [-w*.77, 75-2*y, z+31], [0, 82-2*y, z+31], [w*.77, 75-2*y, z+31], [w,-y-4,z+31]);
+  }
+  last(pearl, [[148, 69, 40, 56], [160, 76, 43, 55], [204, 78, 37, 60], [235, 60, 30, 61], [247, 33, 19, 65]]);
+  cord(boot, bone, 3, [0, -12, 158], [0, -19, 190], [0, -31, 231], [0, -48, 247]);
+  return boot;
+}
+
+export function wetzermonArmorRig() {
+  const { kit, rig } = sculptGuardian(true);
+  const limbs = rig.limbs.map(limb => ({ ...limb, boot: forgeBoot(kit, limb.shin, limb.s) }));
+  kit.finish();
+  return { ...rig, limbs };
+}
+
+export function wezaemonRig() {
+  const { kit, rig } = sculptGuardian();
+  const hilt = kit.pivot(rig.limbs[0].hand, 24, -95, 0);
+  const blade = forgeSword(kit, hilt);
+  kit.finish();
+  return { ...rig, hilt, blade };
+}
+
+function forgeKabuto(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Material) {
+  const { plate, shell, cord, stud, lamp } = kit;
   // Compact kabuto. The lacquered bowl fits inside the former crest silhouette.
   const brass = 0xd4a464,
     lacquer = 0x212638;
@@ -502,33 +889,7 @@ export function wezaemonRig() {
       [-24, -63, 141],
     ]
   );
-  // Articulated lamellar back and the central lightning channel, visible after the pass.
-  const back = pivot(spine);
-  back.rotation.y = Math.PI;
-  for (let j = 0; j < 4; j++) {
-    const y = 21 + j * 96,
-      w = 141 + j * 20,
-      z = 141 + j * 14;
-    plate(
-      back,
-      j % 2 ? pearl : steel,
-      [0, y + 35, z + 14],
-      [
-        [-w, y + 6, z - 47],
-        [-w + 13, y + 95, z - 39],
-        [0, y + 122, z + 5],
-        [w - 13, y + 95, z - 39],
-        [w, y + 6, z - 47],
-        [0, y - 18, z],
-      ]
-    );
-    cord(back, ink, 8, [0, y + 5, z + 15], [0, y + 51, z + 13], [0, y + 78, z + 11]);
-    cord(back, lamp, 3, [0, y + 8, z + 22], [0, y + 46, z + 21], [0, y + 69, z + 18]);
-  }
-  const strips: { base: T.Group; side: number; cloth: boolean }[] = [];
-  const hipGuard = pivot(hips);
-  hipGuard.rotation.y = Math.PI;
-  const limbs = [-1, 1].map((s) => {
+  for (const s of [-1, 1]) {
     const mirror = (list: Point[]): Point[] => list.map(([x, y, z]) => [s * x, y, z]);
     const face = (c: number | T.Material, x: number, y: number, z: number, q: Point[], d = 6) =>
       plate(head, c, [s * x, y, z], mirror(q), d);
@@ -642,283 +1003,25 @@ export function wezaemonRig() {
           [18 + j * 7, -28, 163 - j * 3],
         ])
       );
-    strips.push({ base: pivot(head, s * 49, 51, -125), side: s, cloth: false });
-    cord(
-      spine,
-      ink,
-      10,
-      ...mirror([
-        [83, 477, 120],
-        [156, 447, 141],
-        [202, 379, 120],
-        [248, 303, 86],
-      ])
-    );
-    plate(
-      spine,
-      pearl,
-      [s * 200, 485, 120],
-      mirror([
-        [96, 493, 99],
-        [139, 549, 66],
-        [237, 508, 61],
-        [264, 445, 55],
-        [197, 432, 109],
-      ])
-    );
-    stud(spine, s * 185, 493, 113, 17);
-    for (let i = 0; i < 3; i++)
-      cord(
-        hips,
-        i === 1 ? lamp : steel,
-        3,
-        ...mirror([
-          [66 + i * 4, 59, 164],
-          [93 + i * 4, 112, 138],
-        ])
-      );
-    const skirt = pivot(hips, s * 180, 116);
-    shell(skirt, ink, [
-      [-218, 40, 113],
-      [-185, 58, 134],
-      [0, 52, 113],
-      [34, 27, 76],
-    ]);
-    shell(skirt, bone, [
-      [-204, 45, 119],
-      [-178, 62, 140],
-      [-17, 65, 126],
-      [20, 50, 107],
-      [37, 22, 82],
-    ]);
-    stud(skirt, 0, -142, 139, 20);
-    plate(
-      hipGuard,
-      pearl,
-      [s * 93, 7, 164],
-      mirror([
-        [9, 114, 141],
-        [154, 104, 99],
-        [184, -68, 84],
-        [69, -162, 111],
-        [11, -119, 144],
-      ])
-    );
-    const thigh = pivot(hips, s * 135, 0),
-      shin = pivot(thigh, 0, -505);
-    shell(thigh, ink, [
-      [-494, 80, 82],
-      [-290, 101, 99],
-      [-90, 119, 115],
-      [54, 86, 91],
-    ]);
-    for (let i = 0; i < 5; i++) {
-      const y = -130 - i * 68,
-        r = 117 - i * 5;
-      shell(thigh, joint, [
-        [y - 55, r - 5, r - 5],
-        [y - 50, r, r],
-        [y + 11, r + 2, r + 2],
-      ]);
+  }
+}
+
+let armorPickup: T.Group | undefined;
+export function wetzermonArmorPickup() {
+  if (!armorPickup) {
+    const { root, limbs } = wetzermonArmorRig();
+    for (const { arm, s, fore } of limbs) {
+      arm.rotation.z = s * .13;
+      fore.rotation.x = -.35;
     }
-    shell(thigh, bone, [
-      [-446, 83, 97, -3, s * 25],
-      [-342, 83, 122, 8, s * 37],
-      [-166, 64, 130, 0, s * 62],
-      [-71, 47, 83, 0, s * 68],
-    ]);
-    shell(shin, ink, [
-      [-206, 74, 76],
-      [7, 99, 95],
-      [85, 67, 63],
-    ]);
-    shell(shin, pearl, [
-      [-200, 71, 75],
-      [-184, 97, 99],
-      [-106, 117, 107],
-      [-61, 108, 112],
-    ]);
-    shell(shin, bone, [
-      [-129, 95, 108],
-      [-97, 119, 119],
-      [-56, 116, 119],
-      [-49, 106, 109],
-    ]);
-    plate(
-      shin,
-      bone,
-      [0, 17, 161],
-      [
-        [-108, -18, 81],
-        [-64, 124, 99],
-        [21, 157, 97],
-        [89, 101, 79],
-        [114, -27, 81],
-        [54, -84, 126],
-        [-49, -74, 129],
-      ]
-    );
-    shell(shin, steel, [
-      [-605, 29, 43, 28],
-      [-578, 40, 51, 25],
-      [-215, 68, 72],
-      [-172, 82, 80],
-    ]);
-    const helix: Point[] = [];
-    for (let i = 0; i <= 96; i++) {
-      const u = i / 96,
-        a = u * Math.PI * 10,
-        r = 40 + 31 * u;
-      helix.push([r * Math.cos(a), -582 + 392 * u, 27 * (1 - u) + (r + 9) * Math.sin(a)]);
-    }
-    cord(shin, pearl, 4, ...helix);
-    const arm = pivot(spine, s * 285, 438),
-      fore = pivot(arm, 0, -315),
-      hand = pivot(fore, 0, -292);
-    shell(arm, ink, [
-      [-339, 54, 60],
-      [-180, 77, 81],
-      [-89, 95, 99],
-      [46, 83, 84],
-    ]);
-    shell(arm, pearl, [
-      [-280, 60, 64],
-      [-219, 78, 79],
-      [-92, 95, 100],
-      [-69, 91, 89],
-    ]);
-    for (let i = 0; i < 3; i++) {
-      const y = -198 + i * 34,
-        r = 89 + i * 5;
-      shell(arm, i === 1 ? 0x90382e : red, [
-        [y, r - 6, r - 4],
-        [y + 5, r, r + 1],
-        [y + 32, r + 5, r + 6],
-        [y + 36, r, r],
-      ]);
-    }
-    shell(arm, ink, [
-      [-113, 97, 109],
-      [-65, 123, 122],
-      [52, 100, 98],
-    ]);
-    shell(
-      arm,
-      bone,
-      [
-        [-92, 102, 111],
-        [-56, 127, 130],
-        [32, 121, 120],
-        [86, 84, 87],
-        [98, 30, 45],
-      ],
-      0.94
-    );
-    if (s === 1) {
-      const pad = pivot(arm, 103, 10);
-      pad.rotation.z = 0.14;
-      shell(pad, pearl, [
-        [-217, 41, 102],
-        [-193, 47, 117],
-        [19, 53, 120],
-        [72, 26, 81],
-      ]);
-      for (let i = 0; i < 3; i++) {
-        const y = -114 + i * 32;
-        shell(pad, i === 1 ? 0x973d32 : red, [
-          [y, 51, 120],
-          [y + 4, 58, 127],
-          [y + 30, 58, 128],
-          [y + 32, 53, 121],
-        ]);
-      }
-      stud(pad, 0, -162, 116, 19);
-    } else {
-      for (const i of [-1, 1]) strips.push({ base: pivot(arm, -89, -143 + i * 17, -1), side: i, cloth: true });
-    }
-    shell(fore, ink, [
-      [-305, 45, 49],
-      [-100, 64, 68],
-      [-36, 67, 78],
-      [42, 56, 62],
-    ]);
-    shell(fore, bone, [
-      [-273, 71, 74],
-      [-248, 65, 69],
-      [-101, 86, 92],
-      [-46, 75, 81],
-      [-9, 58, 58],
-    ]);
-    plate(
-      fore,
-      pearl,
-      [s * 26, -124, 109],
-      mirror([
-        [-32, -57, 76],
-        [8, 8, 63],
-        [65, -55, 57],
-        [71, -113, 68],
-        [45, -262, 68],
-        [-6, -259, 75],
-      ])
-    );
-    shell(fore, pearl, [
-      [-293, 61, 64],
-      [-281, 82, 84],
-      [-257, 71, 74],
-    ]);
-    shell(hand, ink, [
-      [-109, 39, 53],
-      [-60, 52, 62],
-      [6, 39, 43],
-    ]);
-    shell(hand, bone, [
-      [-86, 48, 60],
-      [-52, 59, 66],
-      [-12, 47, 51],
-    ]);
-    for (let i = 0; i < 4; i++) {
-      if (s < 0) {
-        const z = 38 - i * 25;
-        cord(hand, pearl, 13, [-16, -69, z], [-12, -112, z], [27, -134, z], [62, -108, z]);
-        cord(hand, bone, 11, [45, -124, z], [58, -111, z], [61, -95, z]);
-        continue;
-      }
-      const finger = pivot(hand, 0, -82, 38 - i * 25);
-      finger.rotation.x = (i - 1.5) * 0.07;
-      for (let j = 0; j < 3; j++) {
-        const y = -39 * j,
-          x = -j * j * 3;
-        shell(
-          finger,
-          j === 1 ? pearl : bone,
-          [
-            [y - 38, 11, 9, 0, x - s * 6],
-            [y - 13, 16, 12, 0, x],
-            [y, 14, 11, 0, x],
-          ],
-          0.68,
-          8
-        );
-      }
-    }
-    cord(hand, pearl, 16, [-s * 26, -33, 45], [-s * 52, -65, 57], [-s * 56, -94, 34]);
-    return { skirt, thigh, shin, arm, fore, hand, s };
-  });
-  const hair = pivot(head, 0, 108, -94);
-  shell(
-    hair,
-    ink,
-    [
-      [-252, 30, 44, -91],
-      [-147, 89, 108, -104],
-      [-10, 96, 93, -78],
-      [68, 42, 65, -61],
-      [87, 22, 30, -52],
-    ],
-    1
-  );
-  const hilt = pivot(limbs[0].hand, 24, -95, 0);
+    armorPickup = root;
+  }
+  return armorPickup.clone();
+}
+
+// Shared geometry recipe, separate materials from the boss's flash and dissolution.
+function forgeSword(kit: ReturnType<typeof workshop>, hilt: T.Group) {
+  const { shell, plate, cord, pivot, bladeLight } = kit;
   const gold = 0xc69658;
   // Lacquer, crossed vermilion silk and small patches of exposed ray skin.
   shell(
@@ -1088,11 +1191,25 @@ export function wezaemonRig() {
       2
     );
   }
-  const blade = thunderBlade(hilt);
-  for (const [g, batch] of batches)
-    for (const [m, geos] of batch) {
-      g.add(new T.Mesh(mergeGeometries(geos)!, m));
-      for (const geo of geos) geo.dispose();
-    }
-  return { root, body, hips, spine, head, hair, limbs, strips, hilt, blade, armor, eyes, bladeLight, surface };
+  return thunderBlade(hilt);
+}
+
+function relicModel() {
+  const kit = workshop();
+  const model = new T.Group(), hilt = kit.pivot(model);
+  model.name = 'katana-wetzermon';
+  // Local +Y along the boss blade becomes the avatar's +Z, with curvature in +Y.
+  hilt.quaternion.set(.5, .5, .5, .5);
+  hilt.scale.setScalar(.0008);
+  const blade = forgeSword(kit, hilt);
+  kit.finish();
+  return { model, blade };
+}
+
+let relic: ReturnType<typeof relicModel> | undefined;
+export function wetzermonSword() {
+  const { model, blade } = relic ??= relicModel();
+  const copy = model.clone();
+  copy.getObjectByName('wezaemon-katana')!.onBeforeRender = () => blade.update(performance.now() * .001, .48, false);
+  return copy;
 }

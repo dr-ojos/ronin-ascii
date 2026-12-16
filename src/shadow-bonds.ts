@@ -46,7 +46,7 @@ type Candidate = {
 };
 
 export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undefined {
-  if (!def.boss || def.clone || !def.look || def.look.colossal) return;
+  if (kind === 'wezaemon' || !def.boss || def.clone || !def.look || def.look.colossal) return;
   const w = def.look.weapon;
   const short = def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
   const title = /^(Señor|Oni|Tengu|Capitán|Maestro|Daimyō|Shōgun) /.test(short);

@@ -396,6 +396,7 @@ export const SHADOW_PRICE_TEXT = `${monText(SHADOW_PRICE_MON)} mon y ${SHADOW_PR
 
 /** why this shadow cannot be raised right now, or nothing if it can (a shadow already held is swapped) */
 export function shadowRecruitBlock(kind: EnemyKind): string | undefined {
+  if (!COMPANIONS[shadowId(kind)]) return 'Este jefe no deja sombra.';
   const held = ownedShadow();
   const mon = Math.max(0, SHADOW_PRICE_MON - state.mon), jade = Math.max(0, SHADOW_PRICE_JADE - state.jade);
   if (!mon && !jade) return;

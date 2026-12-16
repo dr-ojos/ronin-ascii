@@ -1,3 +1,4 @@
+import { wetzermonSword } from './wezaemon-art';
 import { dawnModel, disposeDawn } from './dawn-art';
 import type { Design } from './dawn-catalogue';
 import * as THREE from 'three';
@@ -232,12 +233,19 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
       sam.offhand.add(twin);
     }
   }
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design) => {
+  let thunder: THREE.Group | undefined;
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon = false) => {
+    if (wetzermon && !thunder) {
+      thunder = wetzermonSword();
+      thunder.traverse(o => o.layers.enable(ACTOR_LAYER));
+      sam.katana.add(thunder);
+    }
+    if (thunder) thunder.visible = wetzermon;
     showCrafted(design);
     showSpecial(legend, sigil, form === 'dual');
     shortL.blade.material = aurora ? rose : steel;
     for (const key of Object.keys(models) as WeaponForm[]) {
-      models[key].visible = !design && key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
+      models[key].visible = !wetzermon && !design && key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
     }
     showLook(form === 'katana' && !manga ? look : undefined, length);
     showManga(manga, length, widthMult);
@@ -246,7 +254,7 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     if (form === 'staff') staff.scale.set(1, 1, length / 0.9);
     sam.offhand.visible = form === 'dual';
     shortL.group.visible = !design && form === 'dual' && !jinBlade && !legend && !sigil;
-    if (design || manga || jinBlade || legend || sigil) return;
+    if (wetzermon || design || manga || jinBlade || legend || sigil) return;
     const layout = BLADE_LAYOUT[form];
     const tx = thickness[form] ?? 1;
     for (const blade of blades[form]) {

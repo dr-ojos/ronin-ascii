@@ -454,7 +454,7 @@ function tryWezaemon(px: number, pz: number) {
     if (Math.hypot(x, z) > WORLD_R - 15 || inLake(x, z, 5) || lineDist(x, z, RIVER) < RIVER.width / 2 + 5) continue;
     if (!isFree(x, z, 2) || Math.abs(surfaceY(x, z) - surfaceY(px, pz)) > 3) continue;
     const c = makeCamp(x, z, ['wezaemon'], 12, {
-      active: true, temp: true, leash: 58, name: 'Duelo de Wezaemon',
+      active: true, temp: true, leash: 58, name: 'Duelo de Wetzermon',
       wezaemonVisit: planVisit(Math.random(), Math.random())
     });
     prepareRoster(c);
@@ -465,7 +465,7 @@ function tryWezaemon(px: number, pz: number) {
     boss.state = 'chase';
     boss.t = 2.6;
     announceWezaemon(boss.g.position);
-    showMsg('⚡ WEZAEMON  ·  RANGO S\nEl Guardián del Trueno te desafía', 2.6);
+    showMsg('⚡ WETZERMON  ·  RANGO S\nEl Guardián del Trueno te desafía', 2.6);
     return true;
   }
   return false;
@@ -483,7 +483,7 @@ function updateDuel(camp: Camp, dt: number) {
   if (!fled && action !== 'depart') {
     if (action === 'warn') {
       warnDeparture(boss.g.position);
-      showMsg('⚡ Wezaemon prepara su retirada', 3);
+      showMsg('⚡ Wetzermon prepara su retirada', 3);
     }
     return false;
   }
@@ -491,7 +491,7 @@ function updateDuel(camp: Camp, dt: number) {
   despawn(boss, true);
   enemies.splice(index, 1);
   vanishWezaemon(boss);
-  showMsg('Wezaemon se ha desvanecido en la tormenta', 2.4);
+  showMsg('Wetzermon se ha desvanecido en la tormenta', 2.4);
   return true;
 }
 

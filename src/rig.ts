@@ -1327,7 +1327,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (restoreSample) for (const { bone, rotation } of sampled) bone.quaternion.copy(rotation);
     mixer.update(dt);
     if (fittedHands && (!restoreSample || previousForm !== form)) rightRotation.copy(katana.quaternion);
-    restoreSample = fittedHands;
+    restoreSample = fittedHands || root.userData.wearingGuardian === true;
     if (restoreSample) for (const { bone, rotation } of sampled) rotation.copy(bone.quaternion);
     const handScale = tailoredOutfit?.armorFit ? ARMORED_HAND_SCALE : fittedHands ? GLOVE_HAND_SCALE : 1;
     B.RightHand.scale.setScalar(handScale);

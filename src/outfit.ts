@@ -8,6 +8,8 @@
 //     ashigaru, a jingasa. The best sets also carry an aura (the fox's blue fire, Hachiman's golden halo).
 // Every set is built once on the skeleton when the game loads and only the one you wear is shown.
 import * as THREE from 'three';
+import { createWetzermonSuit } from './wetzermon-suit';
+import { displayedWeapon } from './weapons';
 import { brocade } from './warrior-materials';
 import { buildHero, heroBodies, heroes, isEpic } from './epic-heroes';
 import { buildHeroArmor, profileBody, setHeroArmorGlow } from './hero-armor';
@@ -989,7 +991,11 @@ const jinStreams = [0, 1].map(i => {
   root.add(fx.mesh);
   return fx;
 });
+let guardianSuit: ReturnType<typeof createWetzermonSuit> | undefined;
 export function dressUp(cur = armor(), capePreview?: string) {
+  guardianSuit?.remove();
+  const guardian = cur.fullSuit === 'wetzermon';
+  if (guardian) cur = ARMORS[0];
   const aura = state.cls === 'jinwoo' ? cur.hero?.aura : undefined;
   for (const fx of jinStreams) fx.mesh.visible = !!aura;
   if (aura) {
@@ -1088,6 +1094,10 @@ export function dressUp(cur = armor(), capePreview?: string) {
     if (part === 'hood' || part === 'douli' || part === 'gat') o.visible = part === headwear;
     if (o.userData.helmet) o.visible = !own && o.visible;
   });
+  if (guardian) {
+    guardianSuit ??= createWetzermonSuit(sam, bones, restWorldInv, restRootWorld);
+    guardianSuit.wear();
+  }
 }
 dressUp();
 
@@ -1097,6 +1107,7 @@ export function updateOutfit(dt = 0) {
   armorElemFX.uElemTime.value = state.time;
   for (const fx of jinStreams) if (fx.mesh.visible) fx.clock.value = state.time;
   updateRoninArt(dt);
+  guardianSuit?.update(state.time, player.moving, player.attackT >= 0, displayedWeapon().form === 'dual');
   heroUpdates.get(state.cls)?.(state.time, dt, !state.playing || state.menu ? 0 : player.dashT > 0 ? 1.35 : player.moving);
   // Dynamically hinge each kusazuri tasset outward when either leg swings toward it so legs never clip the skirt
   if (activeSkirt && bones.Hips && bones.LeftLeg && bones.RightLeg) {

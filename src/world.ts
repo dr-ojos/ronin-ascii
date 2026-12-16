@@ -416,6 +416,15 @@ function wornFlagstone(width: number, depth: number, index: number) {
 }
 
 // stone path + gravel courtyard
+// The raised stones are decorative. Expose their visual height for foot poses
+// without adding steps to the player's movement or to enemy navigation.
+const shrinePaving = new THREE.Box3();
+export function shrinePavingLift(point: THREE.Vector3) {
+  if (state.inDungeon) return 0;
+  const { min, max } = shrinePaving;
+  const edge = Math.min(point.x - min.x, max.x - point.x, point.z - min.z, max.z - point.z);
+  return max.y * THREE.MathUtils.smoothstep(edge, -.1, .12);
+}
 {
   const slab = tagMat(surfaceMaterial(M(0x5c5e66, { roughness: 0.62, metalness: 0.03 }), 'flagstone'), CLS.ground);
   for (let z = 4.65, i = 0; z > -15.5; z -= rnd(0.85, 1.0), i++) {
@@ -423,6 +432,7 @@ function wornFlagstone(width: number, depth: number, index: number) {
     const b = box(w, 0.08, d, slab);
     addRoundedSurface(b, wornFlagstone(w, d, i));
     b.position.set(rnd(-0.12, 0.12), 0.04, z); b.rotation.y = rnd(-0.08, 0.08); b.receiveShadow = true; scene.add(b);
+    shrinePaving.expandByObject(b);
   }
   const gravel = new THREE.Mesh(new THREE.PlaneGeometry(30, 16), MT.gravel);
   gravel.rotation.x = -Math.PI / 2; gravel.position.set(3, 0.02, -23); gravel.receiveShadow = true; scene.add(gravel);

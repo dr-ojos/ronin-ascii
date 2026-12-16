@@ -238,7 +238,7 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                   look: { tint: 0x3b1520, mask: 0xd9a036, eye: 0xff5a36, weapon: 'drum', crest: 'halo', plated: true, spikes: true }, robe: 0x5c1a24, maskC: 0xd9a036,
                   moves: ['rally', 'shockwave', 'slam'], boss: { aura: 0xffb840, enraged: ['rally', 'quake', 'storm', 'shockwave'] } },
   wezaemon: {
-    name: 'Wezaemon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 132, speed: [4.6, 5], dmg: 42,
+    name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 132, speed: [4.6, 5], dmg: 42,
     reach: 4.8, windup: .85, heavy: true, points: 5800, glyph: 'W',
     look: { tint: 0x171a21, mask: 0xe8f1ff, eye: 0x75faff, weapon: 'sword', plated: true, colossal: true },
     robe: 0xf4f4f4, maskC: 0xe8f1ff,

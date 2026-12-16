@@ -18,8 +18,9 @@ import { addPotions } from './potion';
 import { LEGENDS, legendChance, GUARANTEED_WIN } from './legendary';
 import { legendModel } from './legendary-art';
 import { grantWeapon, owns, weaponById } from './weapons';
-import { armorById, grantArmor, ownsArmor } from './armor';
-import { hasFixedArmor } from './classes';
+import { armorById, canWear, grantArmor, ownsArmor } from './armor';
+import { duelPrize, thunderArmor, thunderKatana } from './wetzermon-relics';
+import { wetzermonArmorPickup, wetzermonSword } from './wezaemon-art';
 import { dressUp } from './outfit';
 import { saveVault } from './vault';
 import { PARTS, addPart, partCount, partsDropped, type PartId } from './forge-parts';
@@ -230,7 +231,16 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
   const beam = new THREE.Mesh(RELIC_BEAM, beamMat); beam.position.y = 1.65; m.add(beam);
   const halo = new THREE.Mesh(RELIC_RING, trimMat); halo.position.y = 0.42; halo.rotation.x = Math.PI / 3; m.add(halo);
   const legend = relic.kind === 'weapon' && weaponById(relic.id)?.legend;
-  if (legend) {
+  if (relic.id === thunderKatana.id) {
+    const model = wetzermonSword();
+    model.rotation.set(0, Math.PI / 2, 1.21, 'ZYX');
+    model.position.y = .28;
+    m.add(model);
+  } else if (relic.id === thunderArmor.id) {
+    const suit = wetzermonArmorPickup();
+    suit.scale.setScalar(.5);
+    m.add(suit);
+  } else if (legend) {
     for (const s of legend === 'serpent' ? [-1,1] : [1]) {
       const model = legendModel(legend);
       model.rotation.set(0, Math.PI / 2, Math.PI / 2 - s * (legend === 'serpent' ? .58 : .32), 'ZYX');
@@ -265,15 +275,19 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
 
 /** a major boss fell: drop its signature special weapon or armor if not yet owned */
 export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | null {
-  const relic = BOSS_RELICS[kind];
-  if (!relic) return null;
-  if (relic.kind === 'armor' && hasFixedArmor()) {
-    addPickup('mon', 450, x + rnd(-0.7, 0.7), z + rnd(-0.7, 0.7));
-    return null;
+  const unavailable = (r: BossRelic) => (r.kind === 'weapon' ? owns(r.id) : ownsArmor(r.id))
+    || pickups.some(p => p.itemId === r.id);
+  const duel = kind === 'wezaemon';
+  const relic = duel ? duelPrize(unavailable, Math.random()) : BOSS_RELICS[kind];
+  if (!duel && !relic) return null;
+  if (relic?.kind === 'armor') {
+    const armor = armorById(relic.id);
+    if (!armor || !canWear(armor)) {
+      addPickup('mon', 450, x + rnd(-.7, .7), z + rnd(-.7, .7));
+      return null;
+    }
   }
-  const owned = relic.kind === 'weapon' ? owns(relic.id) : ownsArmor(relic.id);
-  const alreadyDropped = pickups.some(p => p.itemId === relic.id);
-  if (owned || alreadyDropped) {
+  if (!relic || (!duel && unavailable(relic))) {
     addPickup('mon', 250, x + rnd(-0.7, 0.7), z + rnd(-0.7, 0.7));
     return null;
   }
