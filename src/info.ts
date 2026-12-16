@@ -23,6 +23,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Usar la técnica secundaria', 'P'],
     ['Cambiar técnica principal / secundaria', '⇧O / ⇧P'],
     ['Orbe elemental a distancia (3 cargas)', 'Ñ'],
+    ['Doble salto y explosión en el suelo', 'ESPACIO → Ñ rápido'],
     ['Cambiar orbe (fuego/rayo/agua/viento)', '⇧Ñ'],
     ['Beber poción de curación', 'X'],
     ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],

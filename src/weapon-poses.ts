@@ -474,3 +474,25 @@ export function plungeMove(s: AvatarInput, left = false) {
   if (!s.attack?.plunge) return undefined;
   return s.weaponForm === 'dual' ? (left ? plungeLeft : plungeRight) : plungeGrip;
 }
+
+// The weapon conducts the spell. At the apex both wrists turn down, while
+// the ground cast extends straight toward the target.
+function castGrip(side: number, drop: boolean): Attack {
+  const x = side*.27;
+  const ready = key([x-.08,1,.3],[side*.44,.18,.91],[0,-1,0]);
+  const draw = key([x-.16,1.42,.18],[side*.38-.2,.9,.26],[0,-.26,.9]);
+  const high = key([x,1.83,.28],[side*.28,.95,.15],[0,-.15,.95]);
+  const aim = drop ? key([x,1.04,.62],[side*.13,-.819,.574],[0,-.574,-.819])
+                   : key([x,1.28,.61],[side*.13,.05,1],[0,-1,0]);
+  return {
+    keys:[[0,ready],[.2,draw],[.43,drop ? high : draw],
+      [.54,key([x,1.58,.51],[side*.18,.42,.9],[0,-.9,.42])],[.62,aim],[.74,aim],[1,ready]],
+    twist:[[0,0],[.34,-.44],[.62,.17],[1,0]],
+    lean:[[0,0],[.39,-.25],[.62,drop ? .52 : .23],[.76,.21],[1,0]]
+  };
+}
+const castGrips = { drop: [-1,0,1].map(s=>castGrip(s,true)), forward: [-1,0,1].map(s=>castGrip(s,false)) };
+export function orbMove(s: AvatarInput, left = false) {
+  if (!s.attack?.orb) return undefined;
+  return castGrips[s.attack.orb][s.weaponForm==='dual' ? (left ? 2 : 0) : 1];
+}

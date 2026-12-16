@@ -1,7 +1,7 @@
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
-import { key, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
+import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
 import { JumpAnimation } from './jump-animation';
 import { forgeBlade } from './weapon-forge';
@@ -565,7 +565,7 @@ export function createSamurai(): Avatar {
     const env = atk ? Math.sin(p * Math.PI) : 0;
 
     // the move's body choreography: spins, leaps and leaning into the blow
-    const override = plungeMove(s) ?? sweepMove(s);
+    const override = orbMove(s) ?? plungeMove(s) ?? sweepMove(s);
     const move = override ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
@@ -653,7 +653,7 @@ export function createSamurai(): Avatar {
     if (form === 'dual') {
       if (jin && !override) jinAnimation.sample(s, ph, m, m, true, tPos, tQ, 1, hipY - 0.865);
       else {
-        const leftOverride = plungeMove(s, true) ?? sweepMove(s, true);
+        const leftOverride = orbMove(s, true) ?? plungeMove(s, true) ?? sweepMove(s, true);
         if (leftOverride) sampleKeys(leftOverride.keys, p, tPos, tQ);
         else sampleGrip(offhandGrip, s, -sw, tPos, tQ);
         tPos.y += hipY - 0.865;

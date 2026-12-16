@@ -15,6 +15,7 @@ export type ViewMode = '3d' | 'hybrid' | 'ascii';
 export const player = {
   pos: new THREE.Vector3(0, 0, 4), face: Math.PI, hp: 100, maxHp: 100, attackT: -1, attackDur: 0.3, combo: 0, lastAttackEnd: -9,
   attackKind: 'light' as AttackKind, melee: false, rushing: false, hitDone: false, dashT: 0, dashCd: 0, dashDir: new THREE.Vector3(), invuln: 0, snareT: 0, stunT: 0, walk: 0, moving: 0,
+  orbCast: null as { drop: boolean; release: number } | null,
   jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false,
   // the Danza de los Mil Tajos carries you from oni to oni (blade-dance.ts): no walking or attacking meanwhile
   dancing: false

@@ -1,5 +1,6 @@
 // Ranged elemental orb attack on Ñ:
 //   - Press Ñ to gather elemental energy in front of the warrior (cinematic charge-up) and hurl an orb.
+//   - Space then Ñ spends the second jump and drops the orb from the apex.
 //   - Press SHIFT+Ñ to switch between Fuego (炎), Rayo (雷), Agua (水), and Viento (風).
 //   - Holds up to 3 charges with a dedicated special recharge (passive + boosted by melee hits and kills).
 //   - Each element has bespoke 3D art (core, orbiting rings/blades/arcs, summoning seal, trails, dynamic light)
@@ -14,7 +15,9 @@ import { burst, impactRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { collidersAt } from './physics';
+import { blastFront, blastSpray, comet } from './orb-art';
+import { BLAST_RADIUS, blastContains, ORB_PITCH, orbLanding } from './orb-motion';
+import { collidersAt, roofBelow } from './physics';
 import { panOf, sfx } from './sfx';
 import { player, state } from './state';
 import { surfaceY } from './structures';
@@ -28,7 +31,7 @@ import { rnd } from './utils';
 import type { Enemy } from './types';
 import {
   makeCrescentSlashMat, makeEnergyPillarMat, makeFireBladeMat, makeFresnelShellMat,
-  makeLiquidOrbMat, makePlasmaOrbMat, makeShockRingMat, makeSolarOrbMat,
+  makeLiquidOrbMat, makePlasmaOrbMat, makeShockRingMat, makeSolarOrbMat, makeVortexFunnelMat,
   makeWaterWaveBodyMat, makeWindGaleMat, mandalaTex, spawnCinematicBolt,
   spawnFireOrbDetonation, spawnMiniArc, spawnWaterSplashCrown, spawnWindGaleBurst,
 } from './vfx-art';
@@ -69,7 +72,9 @@ const TORUS_THIN = new THREE.TorusGeometry(1, 0.045, 5, 28);
 const ARC = new THREE.RingGeometry(0.68, 1, 24, 1, 0, Math.PI * 0.88);
 const CONE = new THREE.ConeGeometry(0.28, 1, 5);
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+const FUNNEL = new THREE.CylinderGeometry(1,.23,1,40,10,true);
 const COLUMN = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true);
+const UP = new THREE.Vector3(0,1,0), FORWARD = new THREE.Vector3(0,0,1);
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
 
@@ -370,6 +375,7 @@ interface ChargingOrb {
   t: number;
   dur: number;
   target: Enemy | null;
+  drop: boolean;
 }
 
 interface FlyingOrb {
@@ -383,6 +389,8 @@ interface FlyingOrb {
   t: number;
   trailT: number;
   hitSet: Set<Enemy>;
+  trail: ReturnType<typeof comet>;
+  landing: THREE.Vector3 | null;
 }
 
 let charging: ChargingOrb | null = null;
@@ -458,10 +466,61 @@ function dealOrbDamage(e: Enemy, baseDmg: number, knockDir: THREE.Vector3, knock
 }
 
 // ------------------------------------------------------------ elemental impacts
+// A direct ground hit has one radial damage event. The air cast never
+// runs the horizontal piercing and chain-hit logic on top of that event.
+function erupt(at: THREE.Vector3, el: OrbElement) {
+  const info = ORB_INFO[el];
+  const radius = BLAST_RADIUS;
+  state.shake = Math.max(state.shake,.63);
+  sfx.taiko(.87);
+  spawnRing(at,info.core,radius*1.21,.56,.95);
+  spawnPillar(at,info.color,4.2,.86,.32,.68);
+  const raised = at.y-surfaceY(at.x,at.z) > .55;
+  if (el==='fuego' && !raised) spawnFireOrbDetonation(at,radius*.83);
+  if (el==='agua' && !raised) spawnWaterSplashCrown(at,radius);
+  if (el==='rayo') {
+    spawnCinematicBolt(at, { coreColor: info.core, glowColor: info.color, outerColor: info.rim,
+      skyHeight: 12, life: .49, radius: .102, branches: 3, groundImpact: false, skyPortal: false });
+    for (let i=0; i<7; i++) {
+      const a=i*2*Math.PI/7;
+      const end=at.clone().add(new THREE.Vector3(Math.sin(a)*radius,.15,Math.cos(a)*radius));
+      spawnMiniArc(at,end,info.core,info.rim,{steps:11,spread:.55,radius:.055,life:.5,fork:true});
+    }
+  }
+  if (el==='viento') {
+    const mat=makeVortexFunnelMat(info.core,info.rim,.8);
+    const vortex=new THREE.Mesh(FUNNEL,mat);
+    vortex.position.copy(at);
+    addProp(vortex,[mat],.88,p=>{
+      const u=p.t/p.life, height=4.8*Math.sin(Math.PI*Math.sqrt(u)), width=1.35+2.5*u;
+      vortex.scale.set(width,height,width);
+      vortex.position.y=at.y+height*.5;
+      vortex.rotation.y=-u*4.3;
+      mat.uniforms.uOpacity.value=.85*(1-u*u);
+    });
+    for (let i=0; i<4; i++) spawnCrescent(at.clone().setY(at.y+.65+i*.29),info.color,radius*.85,i*1.57,(i%2 ? 1 : -1)*.23,.52);
+  }
+  let healed=0;
+  for (const e of enemies) {
+    const p=e.g.position;
+    if (e.hp<=0 || !blastContains(p.x-at.x,p.y-at.y,p.z-at.z,e.scale)) continue;
+    const away=new THREE.Vector3(p.x-at.x,0,p.z-at.z);
+    if (away.lengthSq()<.001) away.set(Math.sin(player.face),0,Math.cos(player.face));
+    dealOrbDamage(e,info.dmg,away,el==='viento' || el==='agua' ? 16 : 10,el==='rayo' ? 1.25 : .8,info.color);
+    if (el==='fuego') burns.set(e,{ticks:3,t:.6,dmg:.42});
+    if (el==='rayo') spawnArc(at,p.clone().setY(p.y+e.scale),info.color,info.core,6,.28,.3);
+    if (el==='agua') healed=Math.min(15,healed+5);
+  }
+  if (healed) {
+    player.hp=Math.min(player.maxHp,player.hp+healed);
+    burst(player.pos.clone().setY(player.pos.y+1.1),info.core,16,3.5,.12);
+  }
+}
+
 function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
   const info = ORB_INFO[orb.el];
   const at = orb.pos.clone();
-  const groundAt = new THREE.Vector3(at.x, surfaceY(at.x, at.z) + 0.12, at.z);
+  const groundAt = orb.landing ?? new THREE.Vector3(at.x, surfaceY(at.x, at.z) + 0.12, at.z);
   const pan = panOf(at.x, at.z);
 
   sfx.orbHit(orb.el, pan);
@@ -469,6 +528,19 @@ function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
   flare(at, info.color, { size: 1.05, life: 0.5 });
   state.shake = Math.max(state.shake, orb.el === 'viento' ? 0.25 : 0.45);
   impactFlash(info.color, 0.2);
+  const aerial = !!orb.landing;
+  const front = blastFront(orb.el,info);
+  front.position.copy(groundAt);
+  front.scale.setScalar(aerial ? BLAST_RADIUS : info.radius);
+  addProp(front,[front.material],aerial ? .85 : .52,p => {
+    front.material.uniforms.time.value=p.t/p.life;
+    front.rotation.y=p.t*(orb.el==='viento' ? 3.5 : .48);
+  });
+  blastSpray(groundAt,orb.el,info,aerial);
+  if (aerial) {
+    erupt(groundAt,orb.el);
+    return;
+  }
 
   if (orb.el === 'fuego') {
     // Roaring 3D fire crown detonation + magma dome + scorched crater + rising ember pillar + burn DoT
@@ -594,7 +666,7 @@ export function cycleRangedElement() {
 }
 
 /** Ñ pressed: gather elemental energy and hurl an orb */
-export function tryElementalOrb() {
+export function tryElementalOrb(ascent = 0) {
   if (!state.playing || state.dead || state.photo || state.menu || player.dancing) return;
   if (charging) return;
   const el = state.rangedElement;
@@ -610,15 +682,19 @@ export function tryElementalOrb() {
   }
 
   const info = ORB_INFO[el];
-  const target = pickTarget();
+  const drop = ascent > 0;
+  const dur = drop ? ascent : CHARGE_DUR;
+  const target = drop ? null : pickTarget();
   if (target) {
     player.face = Math.atan2(target.g.position.x - player.pos.x, target.g.position.z - player.pos.z);
   }
 
   state.rangedCharges--;
-  Object.assign(player, { combo: 1, attackT: 0, attackDur: 0.5, hitDone: true });
+  Object.assign(player, { combo: 1, attackT: 0, attackDur: dur + (drop ? .36 : .19), hitDone: true,
+    attackKind: 'light', melee: false, rushing: false, orbCast: { drop, release: dur } });
 
   const visual = buildOrbVisual(el);
+  visual.root.name = drop ? 'orb-gather-above' : 'orb-gather';
   visual.root.scale.setScalar(0.16);
   scene.add(markCombatFx(visual.root));
 
@@ -633,26 +709,27 @@ export function tryElementalOrb() {
     const sMat = glowMat(i % 2 ? info.color : info.core, 0.9);
     const m = new THREE.Mesh(BOX, sMat);
     m.scale.setScalar(0.001);
-    const delay = rnd(0, CHARGE_DUR * 0.35);
-    addProp(m, [sMat], CHARGE_DUR + 0.04, p => {
-      const k = Math.min(1, Math.max(0, (p.t - delay) / (CHARGE_DUR - delay)));
+    const delay = rnd(0, dur * 0.35);
+    addProp(m, [sMat], dur, p => {
+      const k = Math.min(1, Math.max(0, (p.t - delay) / (dur - delay)));
       const e = k * k;
-      const fx = Math.sin(player.face), fz = Math.cos(player.face);
-      const center = tmpA.set(player.pos.x + fx * 1.15, player.pos.y + 1.32, player.pos.z + fz * 1.15);
-      const from = tmpB.copy(player.pos).add(offset);
+      const center = tmpA.copy(visual.root.position);
+      const from = tmpB.copy(offset).applyAxisAngle(UP,k*1.6).add(player.pos);
       const head = from.clone().lerp(center, e);
       const tail = from.clone().lerp(center, Math.max(0, e - 0.38));
       if (head.distanceTo(tail) < 0.02) tail.y -= 0.02;
-      orient(m, tail, head, 0.048);
+      orient(m, tail, head, .022+.019*k);
       sMat.opacity = 0.9 * Math.min(1, k * 4) * (1 - k * 0.25);
     });
   }
 
-  // ground ring beneath the warrior
-  spawnRing(new THREE.Vector3(player.pos.x, surfaceY(player.pos.x, player.pos.z) + 0.09, player.pos.z), info.color, 2.1, CHARGE_DUR + 0.22, 0.75);
+  // Ground pulse under the launch, including on traversable roofs.
+  const floor = Math.max(surfaceY(player.pos.x,player.pos.z),roofBelow(player.pos,player.pos.y));
+  spawnRing(new THREE.Vector3(player.pos.x, floor+.09, player.pos.z), info.color, 2.1, dur+.22, .75);
   sfx.orbCharge(el);
 
-  charging = { el, visual, seal, t: 0, dur: CHARGE_DUR, target };
+  charging = { el, visual, seal, t: 0, dur, target, drop };
+  return true;
 }
 
 function releaseChargedOrb(c: ChargingOrb) {
@@ -662,7 +739,12 @@ function releaseChargedOrb(c: ChargingOrb) {
     player.face = Math.atan2(c.target.g.position.x - player.pos.x, c.target.g.position.z - player.pos.z);
   }
   const dir = new THREE.Vector3(Math.sin(player.face), 0, Math.cos(player.face)).normalize();
-  const start = new THREE.Vector3(player.pos.x + dir.x * 1.2, player.pos.y + 1.32, player.pos.z + dir.z * 1.2);
+  const start = c.visual.root.position.clone();
+  let landing: THREE.Vector3 | null = null;
+  if (c.drop) {
+    landing = orbLanding(start, player.face, p => Math.max(surfaceY(p.x,p.z), roofBelow(p,player.pos.y)));
+    dir.subVectors(landing,start).normalize();
+  }
 
   // remove the summoning seal with a quick expanding muzzle ring
   scene.remove(c.seal.outer);
@@ -674,20 +756,24 @@ function releaseChargedOrb(c: ChargingOrb) {
   sfx.orbCast(c.el);
 
   c.visual.root.position.copy(start);
-  c.visual.root.scale.setScalar(1.05);
-  c.visual.root.lookAt(tmpA.copy(start).add(dir));
+  c.visual.root.name = landing ? 'orb-falling' : 'orb-flying';
+  c.visual.root.scale.setScalar(landing ? 1.22 : 1.05);
+  c.visual.root.quaternion.setFromUnitVectors(FORWARD,dir);
+  const trail = comet(c.el,info);
+  c.visual.root.add(markCombatFx(trail));
+  c.visual.mats.push(trail.material);
 
   orbs.push({
     el: c.el,
     visual: c.visual,
     pos: start,
     dir,
-    speed: info.speed,
+    speed: landing ? start.distanceTo(landing)/.23 : info.speed,
     traveled: 0,
-    maxRange: info.range,
+    maxRange: landing ? start.distanceTo(landing) : info.range,
     t: 0,
     trailT: 0,
-    hitSet: new Set(),
+    hitSet: new Set(), trail, landing,
   });
 }
 
@@ -697,6 +783,9 @@ export function updateElementalOrbs(dt: number) {
     chargeRanged(dt / RECHARGE_TIME);
   }
 
+  // Give a newly released projectile only the remaining fraction of this frame.
+  let launchDt = dt;
+  const inFlight = orbs.length;
   // 2. Charging orb in front of the warrior
   if (charging) {
     const c = charging;
@@ -707,18 +796,28 @@ export function updateElementalOrbs(dt: number) {
       player.face = Math.atan2(c.target.g.position.x - player.pos.x, c.target.g.position.z - player.pos.z);
     }
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
-    const ox = player.pos.x + fx * 1.18, oy = player.pos.y + 1.32, oz = player.pos.z + fz * 1.18;
+    const reach = c.drop ? .46+.51*k : 1.18;
+    const ox = player.pos.x + fx*reach, oz = player.pos.z + fz*reach;
+    const oy = player.pos.y + (c.drop ? 1.84+.63*Math.sin(k*Math.PI)-.84*k**5 : 1.32);
     c.visual.root.position.set(ox, oy, oz);
-    c.visual.root.scale.setScalar(0.16 + 0.94 * ease);
+    c.visual.root.scale.setScalar(.16 + (c.drop ? 1.14 : .94)*ease);
+    c.visual.root.rotation.set(c.drop ? ORB_PITCH : 0,player.face,0,'YXZ');
     c.visual.animate(dt * (1 + k * 1.8), c.t);
 
-    c.seal.outer.position.set(player.pos.x + fx * 0.95, player.pos.y + 1.32, player.pos.z + fz * 0.95);
-    c.seal.outer.lookAt(ox + fx, oy, oz + fz);
+    if (c.drop) {
+      c.seal.outer.quaternion.copy(c.visual.root.quaternion);
+      c.seal.outer.position.copy(c.visual.root.position);
+      c.seal.outer.translateZ(.78);
+    } else {
+      c.seal.outer.position.set(player.pos.x+fx*.95,oy,player.pos.z+fz*.95);
+      c.seal.outer.lookAt(ox+fx,oy,oz+fz);
+    }
     c.seal.outer.scale.setScalar(0.25 + 0.85 * ease);
     c.seal.spin.rotation.z += dt * (4 + k * 7);
 
     if (c.t >= c.dur) {
       charging = null;
+      launchDt = c.t - c.dur;
       releaseChargedOrb(c);
     }
   }
@@ -727,19 +826,26 @@ export function updateElementalOrbs(dt: number) {
   for (let i = orbs.length - 1; i >= 0; i--) {
     const o = orbs[i];
     const info = ORB_INFO[o.el];
-    const step = o.speed * dt;
-    o.t += dt;
+    const flightDt = i < inFlight ? dt : launchDt;
+    const step = Math.min(o.maxRange-o.traveled,o.speed*flightDt);
+    o.t += flightDt;
     o.traveled += step;
     o.pos.addScaledVector(o.dir, step);
-    // hug terrain gently while keeping chest elevation
-    const wantY = surfaceY(o.pos.x, o.pos.z) + 1.32 + (o.el === 'agua' ? Math.sin(o.t * 14) * 0.16 : 0);
-    o.pos.y += (wantY - o.pos.y) * Math.min(1, dt * 10);
+    // Only level shots hug the terrain. The downward shot cannot collide
+    // with an enemy's horizontal radius while still several metres above it.
+    if (!o.landing) {
+      const wantY = surfaceY(o.pos.x, o.pos.z) + 1.32 + (o.el === 'agua' ? Math.sin(o.t * 14) * 0.16 : 0);
+      o.pos.y += (wantY - o.pos.y) * Math.min(1, flightDt * 10);
+    } else if (o.traveled >= o.maxRange) o.pos.copy(o.landing);
+    o.trail.visible = o.traveled > .02;
+    o.trail.scale.z = Math.min(4.8,o.traveled)/o.visual.root.scale.z;
+    o.trail.material.uniforms.time.value = o.t;
 
     o.visual.root.position.copy(o.pos);
-    o.visual.animate(dt, o.t);
+    o.visual.animate(flightDt, o.t);
 
     // cinematic flight trail
-    o.trailT -= dt;
+    o.trailT -= flightDt;
     if (o.trailT <= 0) {
       o.trailT = o.el === 'rayo' ? 0.028 : 0.04;
       spawnRing(o.pos, o.el === 'rayo' ? info.core : info.color, o.el === 'viento' ? 1.15 : 0.72, 0.22, 0.55, o.dir);
@@ -752,7 +858,7 @@ export function updateElementalOrbs(dt: number) {
         burst(o.pos.clone(), 0x45d8ff, 5, 2.8, 0.12);
         burst(o.pos.clone(), 0xf0fcff, 3, 2.1, 0.09);
         const wakeAt = new THREE.Vector3(o.pos.x, surfaceY(o.pos.x, o.pos.z) + 0.09, o.pos.z);
-        spawnRing(wakeAt, info.color, 1.35, 0.34, 0.55);
+        if (!o.landing) spawnRing(wakeAt, info.color, 1.35, 0.34, 0.55);
       } else if (o.el === 'fuego') {
         // Blazing embers & glowing heat streaks trailing the solar fireball
         burst(o.pos.clone(), 0xff7a1e, 5, 3.2, 0.14);
@@ -770,7 +876,7 @@ export function updateElementalOrbs(dt: number) {
 
     // collision with enemies
     let exploded = false;
-    for (const e of enemies) {
+    if (!o.landing) for (const e of enemies) {
       if (e.hp <= 0 || o.hitSet.has(e)) continue;
       const d = flatDist(e.g.position.x, e.g.position.z, o.pos.x, o.pos.z);
       if (d > (o.el === 'viento' ? 1.5 : 1.15) + 0.55 * e.scale) continue;
@@ -792,7 +898,7 @@ export function updateElementalOrbs(dt: number) {
       }
     }
 
-    if (!exploded && (o.traveled >= o.maxRange || hitStaticObstacle(o.pos.x, o.pos.z))) {
+    if (!exploded && (o.traveled >= o.maxRange || (!o.landing && hitStaticObstacle(o.pos.x, o.pos.z)))) {
       detonateOrb(o, null);
       exploded = true;
     }
@@ -848,6 +954,7 @@ export function updateElementalOrbs(dt: number) {
 }
 
 export function clearElementalOrbs() {
+  player.orbCast = null;
   if (charging) {
     scene.remove(charging.visual.root);
     for (const m of charging.visual.mats) m.dispose();

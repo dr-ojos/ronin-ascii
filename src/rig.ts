@@ -6,7 +6,7 @@ import {
   softBlobTex, MAT, laceMat, curvedPanel, openCyl, bladeGeometry, hornGeometry, mesh, grp,
   DASH, ATTACKS, SHOW_WEAPON, sampleScalar, smooth, clamp
 } from './samurai';
-import { key, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
+import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
 import { bossKit, oniCostume, oniEye, oniMask, oniYumi, titanPlated, type OniLook } from './oni-costume';
@@ -1261,7 +1261,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       wasShowingWeapon = showingWeapon;
     }
     // the move's body choreography: spins, leaps and leaning into the blow
-    const override = plungeMove(s) ?? sweepMove(s);
+    const override = orbMove(s) ?? plungeMove(s) ?? sweepMove(s);
     const move = override ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
@@ -1408,7 +1408,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (form === 'dual') {
       if (jin && !override) jinAnimation.sample(s, phase, L.move, L.runW, true, tPos, tQ, ky);
       else {
-        const leftOverride = plungeMove(s, true) ?? sweepMove(s, true);
+        const leftOverride = orbMove(s, true) ?? plungeMove(s, true) ?? sweepMove(s, true);
         if (leftOverride) sampleKeys(leftOverride.keys, p, tPos, tQ);
         else sampleGrip(offhandGrip, s, -gait, tPos, tQ);
         if (!atk && !s.dash && !showingWeapon) { sinkWithGuard(tPos); if (twinStride) strideCarry(tPos, tQ, 1, phase, L.move, L.runW); }

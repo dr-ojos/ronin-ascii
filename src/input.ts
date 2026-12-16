@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { canvas } from './renderer';
 import { changeDensity } from './ascii';
 import { toggleSurfaceGlyphs } from './surface-glyphs';
-import { clearAttackQueue, tryAttack, tryDash, tryJump } from './player';
+import { clearAttackQueue, tryAttack, tryDash, tryJump, tryOrbAttack } from './player';
 import { reset } from './encounters';
 import { tryOpen } from './loot';
 import { tryUseDungeonPortal } from './dungeon';
 import { trySpecial } from './special';
 import { pressKi, releaseKi } from './ki';
 import { tryDrinkPotion } from './potion';
-import { cycleRangedElement, tryElementalOrb } from './elemental-orb';
+import { cycleRangedElement } from './elemental-orb';
 import { cycleCompanion, shadowKey, trySummonCompanion } from './companions';
 import { cycleTechnique } from './techniques';
 import { tryTalkTemple } from './temples';
@@ -128,7 +128,7 @@ addEventListener('keydown', e => {
   if (!e.repeat && (e.code === 'Semicolon' || e.key === 'ñ' || e.key === 'Ñ')) {
     e.preventDefault();
     if (e.shiftKey) { if (state.playing && !state.dead && !state.photo) cycleRangedElement(); }
-    else tryElementalOrb();
+    else tryOrbAttack(e.timeStamp);
   }
   if (!e.repeat && (e.code === 'KeyO' || e.code === 'KeyP') && canUseAttackKeys()) {
     const slot = e.code === 'KeyO' ? 1 : 2;

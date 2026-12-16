@@ -18,7 +18,8 @@ import { dmgMult, dashCdMult, runMult } from './upgrades';
 import { applyWeapon, weapon, type Weapon } from './weapons';
 import { gainWeaponXp, weaponCharge, weaponDaze, weaponDmg, weaponHeal, weaponReach, weaponSpeed } from './weapon-upgrades';
 import { charge } from './special';
-import { chargeRanged } from './elemental-orb';
+import { orbAscent } from './orb-motion';
+import { chargeRanged, tryElementalOrb } from './elemental-orb';
 import { critMult, rollCrit } from './progression';
 import { kiFromHit } from './ki';
 import { hitChests, chestInReach } from './loot';
@@ -63,18 +64,34 @@ function doJump(groundBase: number, now = performance.now()) {
   }
 }
 
+function secondJump(speed: number) {
+  boosted = true;
+  secondUntil = -Infinity;
+  player.vy = speed;
+  player.jumpBuf = 0;
+  sfx.jump();
+  burst(player.pos.clone(), 0x96e7ff, 16, 3.2, 0.12);
+}
+
+export function tryOrbAttack(now = performance.now()) {
+  if (player.stunT > 0 || player.orbCast?.drop || (plunging() && !player.hitDone)) return;
+  const ascent = orbAscent(now, secondUntil, player.vy, player.pos.y, doublePeak, GRAVITY);
+  // Validate the element and spend one charge before consuming the double jump.
+  if (!tryElementalOrb(ascent)) return;
+  clearAttackQueue();
+  if (ascent > 0) {
+    player.dashT = 0;
+    secondJump(ascent * GRAVITY);
+  }
+}
+
 export function tryJump(now = performance.now()) {
-  if (!state.playing || state.dead || player.stunT > 0 || player.dancing || (plunging() && !player.hitDone)) return;
+  if (!state.playing || state.dead || player.stunT > 0 || player.dancing || player.orbCast?.drop || (plunging() && !player.hitDone)) return;
   if (player.jumpY === 0 && player.vy <= 0) {
     doJump(player.pos.y, now);
   } else if (now <= secondUntil && player.vy > 0) {
     // Aim for twice the original apex, independent of how fast the second tap was.
-    secondUntil = -Infinity;
-    boosted = true;
-    player.vy = Math.sqrt(2 * GRAVITY * Math.max(0, doublePeak - player.pos.y));
-    player.jumpBuf = 0;
-    sfx.jump();
-    burst(player.pos.clone(), 0x96e7ff, 16, 3.2, 0.12);
+    secondJump(Math.sqrt(2 * GRAVITY * Math.max(0, doublePeak - player.pos.y)));
   } else {
     player.jumpBuf = 0.14;
   }
@@ -102,7 +119,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   const combined = kind === 'combined';
   const heavy = combined || kind === 'heavy';
   const sweep = kind === 'sweep';
-  if (player.dancing || player.stunT > 0) return;
+  if (player.dancing || player.stunT > 0 || player.orbCast?.drop) return;
   const w = weapon();
   if (player.attackT >= 0) {
     const current = currentMove(w);
@@ -118,6 +135,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   else if (sweep) player.combo = 2;
   else player.combo = chained && player.combo < 2 ? player.combo + 1 : 0;
   beginElementalCut();
+  player.orbCast = null;
   player.melee = true;
   player.attackKind = kind;
   player.rushing = false;
@@ -178,7 +196,7 @@ function dashColor() {
 }
 
 export function tryDash() {
-  if (!state.playing || state.dead || player.stunT > 0 || player.dashCd > 0 || player.dancing || (plunging() && !player.hitDone)) return;
+  if (!state.playing || state.dead || player.stunT > 0 || player.dashCd > 0 || player.dancing || player.orbCast?.drop || (plunging() && !player.hitDone)) return;
   const airborne = player.jumpY > 0.05;
   if (airborne && player.airDashUsed) return;
   const mv = moveInput();
@@ -210,6 +228,7 @@ export function updatePlayer(dt: number) {
   player.stunT = Math.max(0, player.stunT - dt);
   player.jumpBuf = Math.max(0, player.jumpBuf - dt);
   player.landT = Math.max(0, player.landT - dt);
+  if (player.attackT < 0 || player.dancing) player.orbCast = null;
   // Techniques borrow the attack timer with hitDone already set.
   if (player.attackT < 0 || (player.attackT === 0 && player.hitDone) || player.dancing) {
     player.melee = false;
@@ -221,7 +240,8 @@ export function updatePlayer(dt: number) {
     player.rushing = false;
     wake = undefined;
   }
-  const mv = state.kiCharging || leap || player.rushing || player.stunT > 0 ? new THREE.Vector3() : moveInput();   // a calamity's shockwave stuns you (calamity-ward.ts)   // focusing Ki (ki.ts) roots you
+  const dropping = player.orbCast?.drop;
+  const mv = state.kiCharging || dropping || leap || player.rushing || player.stunT > 0 ? new THREE.Vector3() : moveInput();   // a calamity's shockwave stuns you (calamity-ward.ts)   // focusing Ki (ki.ts) roots you
   const airborne = player.jumpY > 0.02 || player.vy > 0;
   // Shift: run (to cross the open world); attacking slows you down
   let speed = (keys.ShiftLeft || keys.ShiftRight ? 10 : 5.6) * runMult();
@@ -292,7 +312,7 @@ export function updatePlayer(dt: number) {
     if (player.dashT > 0) {
       player.vy = 0;
     } else {
-      const g = player.attackT >= 0 ? GRAVITY * 0.55 : player.vy < 0 ? GRAVITY * 1.15 : GRAVITY;
+      const g = player.attackT >= 0 && !dropping ? GRAVITY * 0.55 : player.vy < 0 ? GRAVITY * 1.15 : GRAVITY;
       y += (player.vy - 0.5 * g * dt) * dt;
       player.vy -= g * dt;
     }
@@ -348,7 +368,7 @@ export function updatePlayer(dt: number) {
     const sweep = player.attackKind === 'sweep';
     const [from, to] = move.lungeAt ?? [0.2, 0.55];
     const travel = move.lunge * player.attackDur * (stepTravel(p, from, to) - stepTravel(previous, from, to));
-    if (travel > 0 && !combined && !player.dancing && !sweep) {
+    if (travel > 0 && !player.orbCast && !combined && !player.dancing && !sweep) {
       player.pos.x += Math.sin(player.face) * travel;
       player.pos.z += Math.cos(player.face) * travel;
       collide(player.pos, 0.45, player.pos.y);
@@ -405,7 +425,7 @@ export function updatePlayer(dt: number) {
       }
     }
     if (queued && player.attackT >= chainTime(queued, move)) tryAttack(queued);
-    else if (p >= 1) { player.attackT = -1; player.melee = false; player.lastAttackEnd = state.time; player.attackKind = 'light'; }
+    else if (p >= 1) { player.orbCast = null; player.attackT = -1; player.melee = false; player.lastAttackEnd = state.time; player.attackKind = 'light'; }
   }
   // blink while invulnerable
   sam.root.visible = !(player.invuln > 0 && player.dashT <= 0 && player.attackT < 0 && Math.floor(state.time * 20) % 2 === 0);

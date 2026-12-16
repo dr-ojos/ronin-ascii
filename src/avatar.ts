@@ -17,6 +17,7 @@ import { mangaFinish } from './manga-art';
 import { createWeaponModels } from './weapon-models';
 import { forgeSteel } from './weapon-forge';
 import { attackForm, attackMove } from './combat-moves';
+import { castPose } from './orb-motion';
 import { attackPose } from './attack-timing';
 import type { WeaponForm } from './types';
 
@@ -86,7 +87,9 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     look: !idlePreview && Math.abs(look) < 1.6 ? look : 0,
     attack: !idlePreview && player.attackT >= 0 ? {
       combo: player.combo, sweep: player.attackKind === 'sweep', plunge: player.attackKind === 'combined',
-      p: player.attackKind === 'combined' ? player.attackT / player.attackDur
+      orb: player.orbCast ? (player.orbCast.drop ? 'drop' : 'forward') : undefined,
+      p: player.orbCast ? castPose(player.attackT, player.orbCast.release, player.attackDur)
+        : player.attackKind === 'combined' ? player.attackT / player.attackDur
         : attackPose(player.attackT / player.attackDur, attackMove(weaponForm, player.attackKind, player.combo))
     } : null
   });

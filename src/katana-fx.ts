@@ -1016,7 +1016,7 @@ export function updateSparks(dt: number, emit: boolean) {
   // follows the blade's real speed: flares instantly with the cut, settles more slowly
   swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   // on at once with the cut, off a moment after it (so the last arc of the cut still finishes its trail)
-  const cutting = !staged && player.attackT >= 0;
+  const cutting = !staged && !player.orbCast && player.attackT >= 0;
   cuttingTint.setHex(cutElement.glow);
   bladeLight.color.copy(cutting && player.melee ? cuttingTint : CG);
   const slam = cutting && player.melee && player.attackKind === 'combined';
