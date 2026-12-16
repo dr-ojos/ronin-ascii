@@ -66,8 +66,8 @@ function bake(g: THREE.Group) {
 }
 
 // A shared dye and crest for each trade. The circular mon is drawn as petals
-// so the hanging curtains remain legible even without Japanese system fonts.
-const insignia = ['茶屋', '米屋', '旅籠', '染物'].map((name, i) => {
+// so the hanging curtains stay plain; the signboards name the trade in Spanish.
+const insignia = ['CASA DE TÉ', 'ARROZ', 'POSADA', 'TINTES'].map((name, i) => {
   function paint(sign: boolean) {
     const c = document.createElement('canvas');
     c.width = 128; c.height = sign ? 320 : 128;
@@ -79,8 +79,9 @@ const insignia = ['茶屋', '米屋', '旅籠', '染物'].map((name, i) => {
     ctx.lineWidth = 5;
     if (sign) {
       ctx.strokeRect(8, 8, 112, 304);
-      ctx.font = 'bold 88px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(name[0], 64, 102); ctx.fillText(name[1], 64, 212);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 30px serif';
+      ctx.save(); ctx.translate(64, 150); ctx.rotate(Math.PI / 2); ctx.fillText(name, 0, 0, 270); ctx.restore();
       ctx.fillStyle = '#dd5835'; ctx.fillRect(75, 265, 28, 28);
     } else {
       ctx.translate(64, 64);

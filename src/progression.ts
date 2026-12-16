@@ -53,17 +53,17 @@ const LEVEL_HP = 1, MILESTONE_HP = 3;
 /** max life the climb to `level` has given by itself (without vigour): +129 at level 100 */
 export const levelHp = (level: number) => LEVEL_HP * (level - 1) + MILESTONE_HP * Math.floor(level / 10);
 export const STATS: Record<StatId, { name: string; kanji: string; per: string; effect(n: number): string }> = {
-  vigor:    { name: 'Vigor',    kanji: '体', per: '+2 vida máxima',
+  vigor:    { name: 'Vigor',    kanji: 'V', per: '+2 vida máxima',
     effect: n => `vida máxima +${n * VIGOR_HP}` },
-  fuerza:   { name: 'Fuerza',   kanji: '力', per: '+2 % de daño',
+  fuerza:   { name: 'Fuerza',   kanji: 'F', per: '+2 % de daño',
     effect: n => `daño +${n * 2} %` },
-  agilidad: { name: 'Agilidad', kanji: '速', per: '+0,4 % velocidad · esquiva 0,8 % antes',
+  agilidad: { name: 'Agilidad', kanji: 'A', per: '+0,4 % velocidad · esquiva 0,8 % antes',
     effect: n => `velocidad +${pct(n * 0.4)} % · esquiva ${pct(n * 0.8)} % antes` },
-  temple:   { name: 'Temple',   kanji: '鋼', per: '−0,6 % de daño recibido',
+  temple:   { name: 'Temple',   kanji: 'T', per: '−0,6 % de daño recibido',
     effect: n => `daño recibido −${pct(n * 0.6)} %` },
-  espiritu: { name: 'Espíritu', kanji: '気', per: '+2 % de carga · +1,5 % daño de técnica',
+  espiritu: { name: 'Espíritu', kanji: 'E', per: '+2 % de carga · +1,5 % daño de técnica',
     effect: n => `técnica: carga +${n * 2} % · daño +${pct(n * 1.5)} %` },
-  fortuna:  { name: 'Fortuna',  kanji: '運', per: '+2 % mon · +1 % XP · +0,3 % crítico',
+  fortuna:  { name: 'Fortuna',  kanji: 'F', per: '+2 % mon · +1 % XP · +0,3 % crítico',
     effect: n => `mon +${n * 2} % · XP +${n} % · crítico +${pct(n * 0.3)} %` }
 };
 export const STAT_IDS = Object.keys(STATS) as StatId[];

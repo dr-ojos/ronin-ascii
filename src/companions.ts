@@ -88,14 +88,14 @@ export interface CompanionDef {
 
 export const COMPANIONS: Record<CompanionId, CompanionDef> = {
   lobo: {
-    id: 'lobo', name: 'Lobo Guardián', short: 'Lobo', kanji: '狼', role: 'Cazador ágil',
+    id: 'lobo', name: 'Lobo Guardián', short: 'Lobo', kanji: 'L', role: 'Cazador ágil',
     desc: 'Una manada de 3 lobos rápidos y feroces que rodean y muerden a los enemigos.',
     price: 2500, minLevel: 3, get color() { return selectedElement.glow; },
     hpRatio: 0.48, dmg: 1.35, speed: 9.8, reach: 2.1, windup: 0.22, attackCd: 0.95, rechargeTime: 20,
     scale: 0.73, radius: 0.40, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
   },
   esqueleto: {
-    id: 'esqueleto', name: 'Guerrero Esqueleto', short: 'Esqueleto', kanji: '骸', role: 'Espadachín',
+    id: 'esqueleto', name: 'Guerrero Esqueleto', short: 'Esqueleto', kanji: 'E', role: 'Espadachín',
     get desc() {
       const next = nextSkeletonTier(state.skeletonCount);
       const hint = next ? `Masa ofrece el siguiente refuerzo desde el nivel ${next.minLevel}.` : 'Escuadrón completo.';
@@ -106,21 +106,21 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
     scale: 1.0, radius: 0.55, stagger: 0.45, get packSize() { return state.skeletonCount; }, packDmg: 0.65, packHp: 0.75,
   },
   aguila: {
-    id: 'aguila', name: 'Águila Imperial', short: 'Águila', kanji: '鷲', role: 'Ataque aéreo',
+    id: 'aguila', name: 'Águila Imperial', short: 'Águila', kanji: 'Á', role: 'Ataque aéreo',
     desc: 'Vuela sobre el campo de batalla y se lanza en picada para desgarrar enemigos.',
     price: 7500, minLevel: 14, get color() { return selectedElement.glow; },
     hpRatio: 0.38, dmg: 1.6, speed: 12.6, reach: 2.3, windup: 0.2, attackCd: 1.35, rechargeTime: 24,
     scale: 1.08, radius: 0.6, flying: true, flyHeight: 3.4, stagger: 0.4,
   },
   leon: {
-    id: 'leon', name: 'León Dorado', short: 'León', kanji: '獅', role: 'Depredador',
+    id: 'leon', name: 'León Dorado', short: 'León', kanji: 'L', role: 'Depredador',
     desc: 'Fuerte y valiente. Sus zarpazos y embestidas infligen gran daño en área y aturden.',
     price: 11000, minLevel: 22, get color() { return selectedElement.glow; },
     hpRatio: 0.68, dmg: 2.2, speed: 8.8, reach: 2.55, windup: 0.30, attackCd: 1.15, rechargeTime: 28,
     scale: 1.08, radius: 0.68, aoeRadius: 2.35, stagger: 0.65,
   },
   golem: {
-    id: 'golem', name: 'Gólem de Piedra', short: 'Gólem', kanji: '岩', role: 'Tanque colosal',
+    id: 'golem', name: 'Gólem de Piedra', short: 'Gólem', kanji: 'G', role: 'Tanque colosal',
     desc: 'Misma resistencia que tú. Atrae la atención de los onis y golpea el suelo en área.',
     price: 15500, minLevel: 30, get color() { return selectedElement.glow; },
     hpRatio: 1.0, dmg: 2.55, speed: 5.8, reach: 3.1, windup: 0.42, attackCd: 1.55, rechargeTime: 36,
@@ -319,7 +319,7 @@ export function cycleCompanion() {
   equipCompanion(next, 1);
   const d = COMPANIONS[next];
   sfx.chime(false);
-  showMsg(`R · COMPAÑERO${dual ? ' 1' : ''}: ${d.kanji} ${d.name.toUpperCase()}\n${d.role}`, 1.6);
+  showMsg(`R · COMPAÑERO${dual ? ' 1' : ''}: ${d.name.toUpperCase()}\n${d.role}`, 1.6);
 }
 
 function removeMember(c: ActiveCompanion) {
@@ -585,7 +585,7 @@ function fallMember(c: ActiveCompanion) {
   impactRing(c.pos, 0xff4c40, 2.4);
   sfx.death({ big: false, pan: panOf(c.pos.x, c.pos.z) });
   removeMember(c);
-  showMsg(`${c.def.kanji} ${c.def.short} caído · quedan ${packs[c.slot].length}`, 1.4);
+  showMsg(`${c.def.short} caído · quedan ${packs[c.slot].length}`, 1.4);
 }
 
 function dismissSlot(slot: PackSlot, killed: boolean) {
@@ -674,8 +674,8 @@ export function chargeCompanionKill() {
 function notifyReady(id: CompanionId) {
   const d = COMPANIONS[id];
   sfx.chime(false);
-  showMsg(d.shadow ? `— ${d.kanji} ${d.name.toUpperCase()} LISTA —\nPulsa C para llamarla`
-    : `— ${d.kanji} ${d.name.toUpperCase()} LISTO —\nPulsa R para invocar`, 1.7);
+  showMsg(d.shadow ? `— ${d.name.toUpperCase()} LISTA —\nPulsa C para llamarla`
+    : `— ${d.name.toUpperCase()} LISTO —\nPulsa R para invocar`, 1.7);
 }
 
 // ------------------------------------------------------------ Summoning (Key R)
@@ -770,13 +770,13 @@ export function trySummonCompanion() {
 
   if (summoned.length > 0) {
     if (summoned.length === 2) {
-      showMsg(`— ${summoned[0].kanji} ${summoned[0].short.toUpperCase()} Y ${summoned[1].kanji} ${summoned[1].short.toUpperCase()} INVOCADOS —`, 1.9);
+      showMsg(`— ${summoned[0].short.toUpperCase()} Y ${summoned[1].short.toUpperCase()} INVOCADOS —`, 1.9);
     } else {
       const d = summoned[0];
       const n = packSize(d);
       showMsg(n > 1
-        ? `— ${d.kanji} ${n} ${d.short.toUpperCase()}S INVOCADOS —\n${d.role} · ${memberMaxHp(d)} vida cada uno`
-        : `— ${d.kanji} ${d.name.toUpperCase()} INVOCADO —\n${d.role} · ${scaledMaxHp(d)} vida`, 1.7);
+        ? `— ${n} ${d.short.toUpperCase()}S INVOCADOS —\n${d.role} · ${memberMaxHp(d)} vida cada uno`
+        : `— ${d.name.toUpperCase()} INVOCADO —\n${d.role} · ${scaledMaxHp(d)} vida`, 1.7);
     }
     return;
   }
@@ -796,7 +796,7 @@ export function trySummonCompanion() {
     const summary = ([0, 1] as const).filter(s => packs[s].length).map(s => {
       const pk = packs[s], d = pk[0].def;
       const hp = Math.ceil(pk.reduce((a, c) => a + c.hp, 0));
-      return `${d.kanji} ${pk.length > 1 ? pk.length + ' ' : ''}${d.short} ${hp}/${memberMaxHp(d) * packSize(d)} HP`;
+      return `${pk.length > 1 ? pk.length + ' ' : ''}${d.short} ${hp}/${memberMaxHp(d) * packSize(d)} HP`;
     }).join('  ·  ');
     showMsg(rallied ? `Compañeros a tu lado · ${summary}` : summary, 1.4);
     return;
@@ -826,12 +826,12 @@ export function trySummonShadow() {
       c.state = 'follow';
       sfx.chime(false);
     }
-    return showMsg(`${d.kanji} ${d.short} ${Math.ceil(c.hp)}/${c.maxHp} HP · ${falls}`, 1.4);
+    return showMsg(`${d.short} ${Math.ceil(c.hp)}/${c.maxHp} HP · ${falls}`, 1.4);
   }
-  if (state.shadowCharge < 1) return showMsg(`${d.kanji} ${d.short} recargando · ${Math.floor(state.shadowCharge * 100)} % · ${falls}`, 1.2);
+  if (state.shadowCharge < 1) return showMsg(`${d.short} recargando · ${Math.floor(state.shadowCharge * 100)} % · ${falls}`, 1.2);
   spawnSlot(SHADOW_SLOT, d);
   sfx.taiko(.8);
-  showMsg(`— ${d.kanji} ${d.name.toUpperCase()} —\n${d.role} · ${scaledMaxHp(d)} vida · ${falls}`, 1.7);
+  showMsg(`— ${d.name.toUpperCase()} —\n${d.role} · ${scaledMaxHp(d)} vida · ${falls}`, 1.7);
 }
 
 // ------------------------------------------------------------ Combat helpers
@@ -1218,7 +1218,7 @@ export function updateCompanions(dt: number) {
       state.companion2 = spare;
       state.companionCharge2 = 1;
       saveVault();
-      showMsg(`¡ NIVEL ${DUAL_COMPANION_LEVEL} · 2 COMPAÑEROS DESBLOQUEADO !\n${COMPANIONS[spare].kanji} ${COMPANIONS[spare].name} listo en ranura 2 (R)`, 2.8);
+      showMsg(`¡ NIVEL ${DUAL_COMPANION_LEVEL} · 2 COMPAÑEROS DESBLOQUEADO !\n${COMPANIONS[spare].name} listo en ranura 2 (R)`, 2.8);
     }
   }
 

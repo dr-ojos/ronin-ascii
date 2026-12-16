@@ -51,7 +51,7 @@ export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undef
   const short = def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
   const title = /^(Señor|Oni|Tengu|Capitán|Maestro|Daimyō|Shōgun) /.test(short);
   const common = {
-    id: shadowId(kind), shadow: kind, name: (title ? 'Sombra del ' : 'Sombra de ') + short, short, kanji: '影', color: SHADOW_CYAN,
+    id: shadowId(kind), shadow: kind, name: (title ? 'Sombra del ' : 'Sombra de ') + short, short, kanji: 'S', color: SHADOW_CYAN,
     price: SHADOW_PRICE_MON, minLevel: 1, scale: Math.min(1.27, def.scale * .74), radius: .55
   };
   if (w === 'staff' || w === 'bow') return {

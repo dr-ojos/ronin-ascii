@@ -115,8 +115,9 @@ stand(3.25, -24.3, -Math.PI / 2, 0x22336e, 0xffd060, true);       // the general
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const x = c.getContext('2d')!;
   x.fillStyle = '#e8e0cc'; x.fillRect(0, 0, 128, 256); x.fillStyle = '#16141a';
-  x.font = 'bold 84px serif'; x.textAlign = 'center'; x.fillText('武', 64, 96); x.fillText('具', 64, 190);
-  x.font = 'bold 15px monospace'; x.fillText('ARMAS', 64, 220); x.fillText('Y ARMADURAS', 64, 240);
+  x.textAlign = 'center';
+  x.font = 'bold 34px serif'; x.fillText('ARMAS', 64, 96);
+  x.font = 'bold 22px serif'; x.fillText('Y', 64, 140); x.fillText('ARMADURAS', 64, 184, 116);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Group(); sign.position.set(2.3, 0, -18.7); sign.rotation.y = -0.25; room.add(sign);
   for (const s of [-1, 1]) C(sign, 0.04, 1.7, W.dark, s * 0.32, 0, 0);
@@ -215,7 +216,7 @@ function shopRows(): MenuRow[] {
   if (commissions.length) rows.push({ label: cls().name, kanji: cls().kanji, head: true, sub: weaponDisplayName(eqW) });
   const general = stock.filter(w => !w.sigil);
   for (const w of [...commissions, ...general]) {
-    if (w === general[0]) rows.push({ label: 'Armas', kanji: '刀', head: true, sub: weaponDisplayName(eqW) });
+    if (w === general[0]) rows.push({ label: 'Armas', kanji: 'A', head: true, sub: weaponDisplayName(eqW) });
     const mine = owns(w.id), on = state.weapon === w.id;
     rows.push({
       label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
@@ -237,7 +238,7 @@ function shopRows(): MenuRow[] {
   }
   {
     const hero = hasFixedArmor();
-    rows.push({ label: hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: '鎧', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
+    rows.push({ label: hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: 'A', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
     // a hero's own garb is always there to go back to
     if (hero) {
       const on = state.armor === 'kimono';
@@ -269,7 +270,7 @@ function shopRows(): MenuRow[] {
   }
   const ownedBlades = WEAPONS.filter(w => owns(w.id));
   if (ownedBlades.length) {
-    rows.push({ label: 'Forja', kanji: '鍛', head: true });
+    rows.push({ label: 'Forja', kanji: 'F', head: true });
     for (const w of ownedBlades) {
       const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL, awaken = !maxed && isAwakening(lv);
       const recipe = awaken ? awakenRecipe(lv - MASTERY_MAX) : null;
@@ -284,7 +285,7 @@ function shopRows(): MenuRow[] {
         desc: maxed ? 'Has alcanzado el despertar máximo.' : awaken
           ? `Despertar con piezas · ${weaponNextBonusText(w)}`
           : `Bonos ${weaponNextBonusText(w)}`,
-        chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${PARTS[id].kanji} ${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
+        chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
         stats: weaponStatBars(w, w, true),
         note: maxed ? undefined : recipe
           ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `Masa fundirá ${recipeText(recipe)}.`)
@@ -309,7 +310,7 @@ function shopRows(): MenuRow[] {
   {
     // refinements for the blade in hand: dear, rank by rank (weapon-mods.ts)
     const w = eqW;
-    rows.push({ label: 'Refinamientos', kanji: '研', head: true });
+    rows.push({ label: 'Refinamientos', kanji: 'R', head: true });
     for (const id of MOD_IDS) {
       const m = MODS[id], rank = modRank(w.id, id), maxed = rank >= m.max;
       const now = weaponStatBars(w, w, true);
@@ -337,7 +338,7 @@ function shopRows(): MenuRow[] {
   }
   const ownedArmors = ARMORS.filter(a => a.hp > 0 && ownsArmor(a.id) && canWear(a));
   if (ownedArmors.length) {
-    rows.push({ label: 'Temple de armaduras', kanji: '錬', head: true });
+    rows.push({ label: 'Temple de armaduras', kanji: 'T', head: true });
     for (const a of ownedArmors) {
       const lv = armorLevel(a.id), maxed = lv >= MAX_ARMOR_LEVEL;
       rows.push({
@@ -360,7 +361,7 @@ function shopRows(): MenuRow[] {
     }
   }
   const dual = maxCompanionSlots() >= 2;
-  rows.push({ label: 'Compañeros', kanji: '獣', head: true });
+  rows.push({ label: 'Compañeros', kanji: 'C', head: true });
   for (const id of COMPANION_IDS) {
     const c = COMPANIONS[id];
     const image = itemImage('companeros', id);
@@ -410,7 +411,7 @@ function shopRows(): MenuRow[] {
       });
     }
   }
-  rows.push({ label: 'Aspecto', kanji: '衣', head: true });
+  rows.push({ label: 'Aspecto', kanji: 'A', head: true });
   rows.push({
     label: hasFixedArmor() ? 'Cambiar nombre' : 'Cambiar de aspecto',
     kanji: cls().kanji, sub: cls().name, value: 'Gratis', cta: 'Personalizar',
@@ -423,7 +424,7 @@ function shopRows(): MenuRow[] {
 }
 /** the forge parts carried, each in its own colour (forge-parts.ts) */
 const partsStock = () => PART_IDS.filter(id => partCount(id) > 0)
-  .map(id => `<span title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].kanji} ${partCount(id)}</span>`).join('');
+  .map(id => `<span title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].short} ${partCount(id)}</span>`).join('');
 export function openShop(at = 1) {
   showMsg('', 0.01);
   openMenu({

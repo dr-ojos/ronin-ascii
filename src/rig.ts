@@ -28,6 +28,7 @@ import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 import { WeaponFlame } from './weapon-flame';
 import { rewear, weather } from './weathering';
 import { copyOniPose, emptyPose, mixOniPose, sampleOniAttack } from './oni-motion';
+import { drawEmblem } from './emblem';
 
 export type { OniLook } from './oni-costume';
 
@@ -576,8 +577,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       const x = c.getContext('2d')!;
       x.filter = blur ? `blur(${blur}px)` : 'none';
       x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = 'bold 92px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
-      x.fillText('浪', 64, 68);
+      drawEmblem(x, 64, 64, 44);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     };
     const markCore = new THREE.MeshBasicMaterial({ map: draw(0), color: 0xeef7ff, alphaTest: 0.45, side: THREE.DoubleSide });

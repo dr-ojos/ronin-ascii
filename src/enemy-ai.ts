@@ -38,6 +38,7 @@ import { player, state } from './state';
 import { angDiff, rnd } from './utils';
 import { beginOniFall, clearOniFalls, oniHitPose, updateOniFalls } from './enemy-reactions';
 import { shakeEnemy, unshakeEnemy } from './hit-feel';
+import { roninOpening, roninWindup } from './ronin-maldito';
 import type { Camp, Enemy, EnemyAnimStyle, Wildlife } from './types';
 
 const nav = { x: 0, z: 0 };
@@ -67,7 +68,7 @@ export function alertCamp(camp: Camp) {
   sfx.roar({ big: !!(camp.boss || camp.elite), pan });
   const leader = enemies.find(e => e.camp === camp && (e.kind === camp.boss || e.kind === camp.elite));
   const traits = leader ? affixLabel(leader) : '';
-  if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
+  if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); if (!camp.worldEvent) showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
   else if (camp.elite && camp.roster.includes(camp.elite)) {
     const role = camp.dungeonRoom ? 'subjefe de la mazmorra' : camp.hunter ? 'subjefe errante' : camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre';
     sfx.waveStart(true);
@@ -233,6 +234,7 @@ function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
   en.attack = prepareEnemyAttack(en, move, target, Math.atan2(target.x - p.x, target.z - p.z));
   en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
   shidenWindup(en, en.attack);
+  roninWindup(en, en.attack);
   const ink = bossInk(en.kind);
   if (ink) bossWindup(en, en.attack, ink);
   return en.attack;
@@ -328,6 +330,7 @@ function pullPlayer(dx: number, dz: number, distance: number, strength: number) 
 
 function finishMove(en: Enemy, attack: EnemyAttack) {
   clearEnemyAttack(en);
+  roninOpening(en, attack);
   const next = attack.move.next;
   if (next && !state.dead && en.hp > 0 && (en.dazedT ?? 0) <= 0) {
     const target = chooseTargetPos(en, false), p = en.g.position;
@@ -639,7 +642,8 @@ export function updateEnemies(dt: number) {
       walk = speed;
       if (left > 0.3) { g.position.addScaledVector(step.multiplyScalar(1 / left), Math.min(left, speed * dt)); heading = Math.atan2(step.x, step.z); }
     } else if (en.state === 'chase') {
-      const cycle = en.phase === 3 && def.boss?.phase3 ? def.boss.phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
+      const phase3 = def.boss?.phase3 ?? def.elite?.phase3;
+      const cycle = en.phase === 3 && phase3 ? phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
       if (en.kind === 'sombra' && d > 5 && d < 12 && en.cd <= 0) blink(en, true);
       else if (cycle) {
         const planned = moveDef(cycle[en.swings % cycle.length]);

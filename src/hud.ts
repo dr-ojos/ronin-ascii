@@ -13,6 +13,7 @@ import { weapon } from './weapons';
 import { weaponDisplayName } from './weapon-upgrades';
 import { armor, armorDisplayName } from './armor';
 import { enemies, KINDS } from './enemies';
+import { foeLevelBonus } from './ronin-maldito';
 import { sfx } from './sfx';
 import { TECHNIQUES } from './techniques';
 import { MAX_RANGED_CHARGES, ORB_INFO } from './elemental-orb';
@@ -108,7 +109,7 @@ type THudRefs = {
   eventCard: HTMLElement; evKanji: HTMLElement; evTitle: HTMLElement; evBoss: HTMLElement; evWhere: HTMLElement; evPrize: HTMLElement;
   battleCard: HTMLElement; bCombo: HTMLElement; bSpirit: HTMLElement; bInfo: HTMLElement;
   bossCard: HTMLElement; bossName: HTMLElement; bossPhase: HTMLElement; bossAffix: HTMLElement;
-  bossHp: HTMLProgressElement; bossStgRow: HTMLElement; bossStg: HTMLProgressElement; bossDazed: HTMLElement;
+  bossHp: HTMLProgressElement; bossRank: HTMLElement; bossRankL: HTMLElement; bossLv: HTMLElement; bossStgRow: HTMLElement; bossStg: HTMLProgressElement; bossDazed: HTMLElement;
   bossWardRow: HTMLElement; bossWard: HTMLProgressElement; bossWardName: HTMLElement;
 };
 
@@ -168,7 +169,10 @@ function mountTHud(): THudRefs {
     `</section>` +
     `<section class="th-boss" data-r="bossCard" hidden>` +
       `<div class="th-boss-head"><span class="th-boss-name" data-r="bossName"></span><span class="th-boss-phase" data-r="bossPhase"></span></div>` +
-      `<progress class="th-bar th-bhp" data-r="bossHp" max="100" value="100" aria-label="Vida del jefe"></progress>` +
+      `<div class="th-bhp-row">` +
+        `<span class="th-boss-rank" data-r="bossRank" role="img"><b data-r="bossRankL"></b><i data-r="bossLv"></i></span>` +
+        `<progress class="th-bar th-bhp" data-r="bossHp" max="100" value="100" aria-label="Vida del jefe"></progress>` +
+      `</div>` +
       `<div class="th-ward-row" data-r="bossWardRow" hidden><span class="th-ward-name" data-r="bossWardName"></span><progress class="th-bar th-bward" data-r="bossWard" max="1" value="1" aria-label="Escudo del titán"></progress></div>` +
       `<div class="th-stagger-row" data-r="bossStgRow"><progress class="th-bar th-bstg" data-r="bossStg" max="100" value="0" aria-label="Aturdimiento"></progress></div>` +
       `<div class="th-boss-affix" data-r="bossAffix"></div>` +
@@ -210,7 +214,7 @@ function mountTHud(): THudRefs {
     eventCard: q('eventCard'), evKanji: q('evKanji'), evTitle: q('evTitle'), evBoss: q('evBoss'), evWhere: q('evWhere'), evPrize: q('evPrize'),
     battleCard: q('battleCard'), bCombo: q('bCombo'), bSpirit: q('bSpirit'), bInfo: q('bInfo'),
     bossCard: q('bossCard'), bossName: q('bossName'), bossPhase: q('bossPhase'), bossAffix: q('bossAffix'),
-    bossHp: q('bossHp'), bossStgRow: q('bossStgRow'), bossStg: q('bossStg'), bossDazed: q('bossDazed'),
+    bossHp: q('bossHp'), bossRank: q('bossRank'), bossRankL: q('bossRankL'), bossLv: q('bossLv'), bossStgRow: q('bossStgRow'), bossStg: q('bossStg'), bossDazed: q('bossDazed'),
     bossWardRow: q('bossWardRow'), bossWard: q('bossWard'), bossWardName: q('bossWardName')
   };
 }
@@ -442,13 +446,24 @@ function updateTHud() {
     r.bossName.textContent = def.name.toUpperCase();
     r.bossPhase.hidden = !def.boss;
     if (def.boss) r.bossPhase.textContent = `FASE ${foe.phase === 3 ? 'III' : foe.enraged ? 'II' : 'I'}`;
+    // its level classification, on the hunter scale (E … S++): the oni grow with your level (foe-scaling.ts);
+    // the Rōnin Maldito may come above it (ronin-maldito.ts)
+    const flv = lv + foeLevelBonus(foe), frk = rankAt(flv);
+    if (r.bossRank.dataset.rank !== frk) {
+      const [c, hi, dk] = RANK_COLORS[frk];
+      r.bossRank.style.setProperty('--rk', c); r.bossRank.style.setProperty('--rk-hi', hi); r.bossRank.style.setProperty('--rk-dk', dk);
+      r.bossRank.dataset.rank = frk;
+      r.bossRankL.textContent = frk;
+    }
+    r.bossLv.textContent = `NV ${flv}`;
+    r.bossRank.setAttribute('aria-label', `Rango ${frk} · nivel ${flv}`);
     const affix = affixLabel(foe);
     const technique = def.creature && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';
-    r.bossHp.max = Math.max(1, foe.maxHp);
     const ward = wardInfo(foe);
+    r.bossHp.max = Math.max(1, foe.maxHp);
     r.bossHp.value = Math.max(0, ward ? ward.lock : foe.hp);
     r.bossWardRow.hidden = !ward;
     if (ward) {
@@ -479,7 +494,7 @@ export function updateHud(dt: number) {
 
 export function showDeathScreen() {
   document.exitPointerLock?.();
-  overlay.querySelector('.k')!.textContent = '散';
+  overlay.querySelector('.k')!.textContent = 'CAÍDO';
   const record = state.score > 0 && state.score >= state.best ? ' · ¡ nuevo récord !' : ` · récord ${state.best}`;
   dispatchEvent(new Event('ronin:overlay'));   // class-select.ts refreshes the level under the class
   const lib = liberatedCount();

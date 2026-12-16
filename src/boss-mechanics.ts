@@ -18,6 +18,7 @@ import { dropHealing } from './loot';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { shidenStruck, updateShidenBoss } from './shiden-boss';
+import { isRonin, roninStruck, RONIN_DAZE, RONIN_STAGGER, updateRoninMaldito } from './ronin-maldito';
 import { isWarded } from './calamity-ward';
 import type { Affix, Enemy, EnemyKind } from './types';
 
@@ -61,7 +62,7 @@ export function affixesOf(en: Enemy): Affix[] {
   const pool = ALL.slice(), out: Affix[] = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
-  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : 1); en.dazedT = 0;
+  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
   en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecovery();
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
   return out;
@@ -85,7 +86,7 @@ export function addStagger(en: Enemy, amount: number) {
   if (en.stagger < en.staggerNeed!) return;
   en.stagger = 0; en.staggerNeed! *= NEED_GROWTH;
   // Shiden shakes a stun off sooner than any other
-  en.dazedT = isShiden(en) ? 1.7 : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
+  en.dazedT = isShiden(en) ? 1.7 : isRonin(en) ? RONIN_DAZE : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
   staggerEnemy(en, en.dazedT);
   en.knock.set(0, 0, 0);
   const p = en.g.position, at = new THREE.Vector3(p.x, p.y + 2 * en.scale, p.z);
@@ -115,6 +116,7 @@ export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
   if (!strong(en)) return;
   addStagger(en, dealt * (heavy ? 2 : 1));
   shidenStruck(en);
+  roninStruck(en);
   if (affixesOf(en).includes('espinoso') && (en.dazedT ?? 0) <= 0 && state.time > (reflectT.get(en) ?? 0)) {
     reflectT.set(en, state.time + 1.0);
     burst(player.pos.clone().setY(player.pos.y + 1.2), 0x9cff5a, 20, 4, 0.12);
@@ -147,6 +149,7 @@ export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
 /** what the stunned ones and the affixes do, every frame */
 export function updateBossMechanics(dt: number) {
   updateShidenBoss();
+  updateRoninMaldito();
   for (let i = frost.length - 1; i >= 0; i--) {
     const f = frost[i];
     if ((f.t -= dt) > 0) continue;

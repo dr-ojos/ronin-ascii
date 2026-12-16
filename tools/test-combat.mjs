@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
-import { moves, plunge, plungeDistance, plungeMotion } from '../src/combat-moves.ts';
+import { DASH_TIME, DASH_SPEED, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, moves, plunge, plungeDistance, plungeMotion } from '../src/combat-moves.ts';
 import { attackPose, cutWindow, stepTravel } from '../src/attack-timing.ts';
 import { sampleKeys, sampleScalar, plungeMove, sweepMove, weaponGrips, offhandGrip } from '../src/weapon-poses.ts';
 
@@ -101,5 +101,96 @@ test('the descending strike brings both grips down from overhead to the ground a
     const direction = new Vector3(0,0,1).applyQuaternion(q);
     assert.ok(direction.z>.76 && direction.y<-.35);
     if (weaponForm==='dual') assert.equal(pos.x>0,left);
+  }
+});
+
+
+test('J has its own timing, poses and attack radius on every weapon', () => {
+  const silhouettes = new Set(), timings = new Set();
+  for (const form of Object.keys(moves)) {
+    const j = attackMove(form, 'sweep', 2);
+    assert.equal(j, sweeps[form]);
+    assert.notEqual(j, moves[form][2]);
+    assert.equal(j.strikes[0].arc, Math.PI);
+    assert.ok(j.reach > 0 && j.lunge === 0);
+    assert.ok(j.strikes.reduce((sum,s) => sum+s.power,0) < plunge.strikes[0].power);
+    timings.add(j.strikes.map(s => s.at).join(','));
+    const pose = sweepMove({ weaponForm: form, attack: { sweep: true } });
+    silhouettes.add(JSON.stringify(pose.keys));
+    for (const strike of j.strikes) {
+      const p = attackPose(strike.at,j);
+      assert.equal(p,strike.at);
+      assert.equal(cutWindow(p,j),1);
+      const pos = new Vector3(), q = new Quaternion();
+      sampleKeys(pose.keys,p,pos,q);
+      assert.ok(Number.isFinite(pos.length()) && Math.abs(q.length()-1)<1e-6);
+    }
+    for (let i=0; i<3; i++) assert.equal(attackMove(form,'light',i),moves[form][i]);
+    assert.equal(attackMove(form,'heavy',3),moves[form][3]);
+    assert.equal(attackMove(form,'combined',3),plunge);
+  }
+  assert.equal(silhouettes.size,8);
+  assert.equal(timings.size,8);
+});
+
+test('J finishes in front with a rapier, crosses duals, and dazes with a staff', () => {
+  const thrust = sweeps.rapier.strikes[1];
+  assert.ok(thrust.arc < Math.PI/4);
+  const get = (weaponForm, t, left=false) => {
+    const pose = sweepMove({weaponForm,attack:{sweep:true}},left);
+    const pos = new Vector3();
+    sampleKeys(pose.keys,t,pos,new Quaternion());
+    return pos;
+  };
+  assert.ok(get('rapier',thrust.at).z>.65);
+  const [a,b] = sweeps.dual.strikes;
+  assert.ok(get('dual',a.at).y < get('dual',a.at,true).y);
+  assert.ok(get('dual',b.at).y > get('dual',b.at,true).y);
+  assert.ok(sweeps.staff.strikes[1].daze > sweeps.staff.strikes[0].daze);
+  assert.ok(sweeps.cleaver.strikes[0].quake);
+});
+
+test('single blades sharing the katana model can use different J, K and L attacks', () => {
+  const styles = ['katana','sakura','nodachi','susanoo','dao-tigre'].map(id => attackForm(id));
+  assert.deepEqual(styles,['katana','rapier','odachi','cleaver','broad']);
+  assert.equal(attackForm('sakura','dual'),'dual');
+  assert.equal(attackForm('eclipse-jinwoo','katana'),'katana');
+  for (const [key,i] of [['sweep',2],['light',0],['heavy',3]]) {
+    assert.equal(new Set(styles.map(form => attackMove(form,key,i))).size,styles.length);
+  }
+});
+
+
+test('L covers one dash before first contact regardless of weapon speed and frame rate', () => {
+  for (const chain of Object.values(moves)) {
+    const heavy = chain[3];
+    assert.equal(heavy.lunge,0,'the old attack step must not stack with the dash');
+    for (const speed of [.45,.8,1,1.38]) {
+      const contact = heavy.duration*speed*heavy.strikes[0].at;
+      const duration = Math.min(DASH_TIME,contact);
+      for (const fps of [20,30,60,144]) {
+        let distance = 0;
+        for (let frame=0; frame<Math.ceil(contact*fps); frame++) {
+          distance += rushStep(frame/fps,1/fps,duration);
+        }
+        assert.ok(Math.abs(distance-3.6)<1e-8);
+        assert.ok(Math.abs(distance-DASH_TIME*DASH_SPEED)<1e-8);
+        assert.equal(rushStep(contact,.05,duration),0);
+      }
+    }
+  }
+});
+
+test('L brakes before a target in its lane and ignores enemies behind or to the side', () => {
+  assert.equal(stopBeforeTarget(.9,-1,0,1),.9);
+  assert.equal(stopBeforeTarget(.9,.5,2,1),.9);
+  assert.equal(stopBeforeTarget(.9,.65,0,1),0);
+  for (const fps of [20,60,144]) {
+    let distance=0;
+    for (let frame=0; frame<Math.ceil(DASH_TIME*fps); frame++) {
+      const step=rushStep(frame/fps,1/fps,DASH_TIME);
+      distance+=stopBeforeTarget(step,2.8-distance,.1,1);
+    }
+    assert.ok(Math.abs(distance-1.76)<1e-8);
   }
 });

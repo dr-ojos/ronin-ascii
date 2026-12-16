@@ -11,6 +11,7 @@ import { counterStrike } from './enemy-ai';
 import { burst, dashGhost, impactRing } from './fx';
 import { spray } from './particles';
 import { showMsg } from './hud';
+import { announce } from './announce';
 import { answerPower } from './shiden-power';
 import { collide, isFree } from './physics';
 import { pullOntoDungeonFloor } from './dungeon';
@@ -271,7 +272,8 @@ export function shidenWindup(en: Enemy, attack: EnemyAttack) {
     ring: w.ring * en.scale, motes: w.motes * (en.cloneOf ? 0.5 : 1), glintAt: w.glintAt, glint: w.glint * (en.cloneOf ? 0.8 : 1),
     lane: flavor === 'dash' ? attack.length : undefined
   });
-  if (attack.move.title) showMsg('SHIDEN · ' + attack.move.title.toUpperCase(), attack.windup + .25);
+  if (attack.move.title && !en.cloneOf)
+    announce({ kind: 'foe', eyebrow: 'Shiden', title: attack.move.title, color: tone.mid, hold: attack.windup + .25 });
 }
 
 /** the weight of a blow: a shake, and for the finishers a sliver of hit-stop */

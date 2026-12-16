@@ -16,17 +16,17 @@ export interface ModDef {
 }
 export const MODS: Record<ModId, ModDef> = {
   filo: {
-    name: 'Filo de diamante', stat: 'Daño', kanji: '刃', max: 10, base: 6000,
+    name: 'Filo de diamante', stat: 'Daño', kanji: 'D', max: 10, base: 6000,
     bonus: n => `daño +${n * 5}%`,
     desc: 'Masa repasa el filo en la piedra más dura que tiene: cada rango corta un 5 % más.'
   },
   ritmo: {
-    name: 'Equilibrio del maestro', stat: 'Velocidad', kanji: '速', max: 5, base: 5000,
+    name: 'Equilibrio del maestro', stat: 'Velocidad', kanji: 'V', max: 5, base: 5000,
     bonus: n => `golpes ${Math.round(n * 2.5 * 10) / 10}% más rápidos`,
     desc: 'Rehace la tsuka y el contrapeso para que la hoja vuelva antes a la guardia.'
   },
   alcance: {
-    name: 'Hoja alargada', stat: 'Alcance', kanji: '距', max: 5, base: 4000,
+    name: 'Hoja alargada', stat: 'Alcance', kanji: 'A', max: 5, base: 4000,
     bonus: n => `alcance +${(n * 0.06).toFixed(2)} m`,
     desc: 'Forja y suelda unos centímetros más de acero en la punta.'
   }

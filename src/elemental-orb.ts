@@ -23,7 +23,7 @@ import { weapon } from './weapons';
 import { weaponDmg } from './weapon-upgrades';
 import { critMult, rollCrit } from './progression';
 import { showMsg } from './hud';
-import { impactFlash, rangedPulse, screenSlash } from './cinematic';
+import { impactFlash, screenSlash } from './cinematic';
 import { rnd } from './utils';
 import type { Enemy } from './types';
 import {
@@ -46,16 +46,16 @@ export const ORB_INFO: Record<OrbElement, {
   color: number; core: number; rim: number;
   speed: number; range: number; dmg: number; radius: number;
 }> = {
-  fuego:  { name: 'Bola de Fuego',    short: 'Fuego',  kanji: '炎', cost: 2,
+  fuego:  { name: 'Bola de Fuego',    short: 'Fuego',  kanji: 'F', cost: 2,
     desc: 'Ataque a distancia (Ñ · 3 cargas). Arroja una esfera solar que estalla en 4 m y quema a los onis.',
     color: 0xff6b2b, core: 0xfff5cc, rim: 0xff2200, speed: 24, range: 26, dmg: 2.3, radius: 4.2 },
-  rayo:   { name: 'Orbe de Rayo',     short: 'Rayo',   kanji: '雷', cost: 3,
+  rayo:   { name: 'Orbe de Rayo',     short: 'Rayo',   kanji: 'R', cost: 3,
     desc: 'Ataque a distancia (Ñ · 3 cargas). Lanza plasma veloz que aturde y encadena rayos hasta a 2 onis cercanos.',
     color: 0x7ec8ff, core: 0xffffff, rim: 0x3b68ff, speed: 34, range: 28, dmg: 2.1, radius: 2.2 },
-  agua:   { name: 'Esfera de Agua',   short: 'Agua',   kanji: '水', cost: 3,
+  agua:   { name: 'Esfera de Agua',   short: 'Agua',   kanji: 'A', cost: 3,
     desc: 'Ataque a distancia (Ñ · 3 cargas). Una ola expansiva empuja a los onis y te cura al impactar.',
     color: 0x38c6ff, core: 0xe6faff, rim: 0x0b5eff, speed: 22, range: 25, dmg: 2.0, radius: 4.5 },
-  viento: { name: 'Ciclón de Viento', short: 'Viento', kanji: '風', cost: 2,
+  viento: { name: 'Ciclón de Viento', short: 'Viento', kanji: 'V', cost: 2,
     desc: 'Ataque a distancia (Ñ · 3 cargas). Un ciclón de cuchillas atraviesa a todos los onis en línea recta.',
     color: 0x7effc4, core: 0xf2fff8, rim: 0x1aa874, speed: 29, range: 29, dmg: 1.9, radius: 2.1 },
 };
@@ -589,7 +589,7 @@ export function cycleRangedElement() {
   sfx.chime(false);
   burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.15, player.pos.z), info.color, 20, 4.2, 0.13);
   impactRing(player.pos, info.color, 2.6);
-  showMsg(`Ñ · ${info.kanji} ${info.name.toUpperCase()}`, 1.3);
+  showMsg(`Ñ · ${info.name.toUpperCase()}`, 1.3);
   return info;
 }
 
@@ -650,7 +650,6 @@ export function tryElementalOrb() {
 
   // ground ring beneath the warrior
   spawnRing(new THREE.Vector3(player.pos.x, surfaceY(player.pos.x, player.pos.z) + 0.09, player.pos.z), info.color, 2.1, CHARGE_DUR + 0.22, 0.75);
-  rangedPulse(info.color, 0.44);
   sfx.orbCharge(el);
 
   charging = { el, visual, seal, t: 0, dur: CHARGE_DUR, target };

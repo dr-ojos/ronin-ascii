@@ -30,7 +30,7 @@ type KindDef = {
   tint?: number;
   /** a sub-boss: guards a chest, glows with its own colour, its name shows over the life bar;
    *  with `enraged` it switches to a deadlier attack cycle at half health */
-  elite?: { aura: number; enraged?: readonly EnemyMove[] };
+  elite?: { aura: number; enraged?: readonly EnemyMove[]; phase3?: readonly EnemyMove[] };
   /** a major boss changes its attack cycle at half health (or across 3 phases when phase3 is set) */
   boss?: { aura: number; enraged: readonly EnemyMove[]; phase3?: readonly EnemyMove[] };
   moves?: readonly EnemyMove[];
@@ -83,7 +83,7 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   verdugo: { name: 'Verdugo de las Ánimas', scale: 1.27, hp: 9, speed: [2.85, 3.4], dmg: 19, reach: 3.6, windup: 0.76, heavy: true, points: 420, glyph: '†',
     look: { tint: 0x1a1927, mask: 0x935c32, eye: 0xd8abff, weapon: 'scythe', crest: 'antlers', spikes: true,
       plated: true, cape: true, thirdEye: true, neonTrim: 0x9840ed }, robe: 0x382344, maskC: 0xb47e46, moves: ['hook','shadowCut','curse'] },
-  raiju: { name: 'Raijū, lobo del trueno', scale: 1.09, hp: 10, speed: [5.2, 5.9], dmg: 16, reach: 5.5, windup: 0.69, heavy: false, points: 410, glyph: '雷',
+  raiju: { name: 'Raijū, lobo del trueno', scale: 1.09, hp: 10, speed: [5.2, 5.9], dmg: 16, reach: 5.5, windup: 0.69, heavy: false, points: 410, glyph: 'R',
     beast: { species: 'wolf', coat: 0x273755, trim: 0x9bdeef, eye: 0x7dffff, saddle: 0x141735, alpha: true, thunder: true },
     moves: ['thunder','alphaPounce','bite'] },
   lobo: { name: 'lobo gris', scale: 0.69, hp: 3, speed: [5.6, 6.2], dmg: 10, reach: 4, windup: 0.56, heavy: false, points: 130, glyph: 'w',
@@ -245,20 +245,20 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                   robe: 0x123420, maskC: 0x38b86a,
                   moves: ['hook', 'web', 'bladeRush', 'slam'],
                   boss: { aura: 0x4eff8a, enraged: ['cataclysm', 'web', 'bladeRush', 'whirlwind'], phase3: ['cataclysm', 'bladeRush', 'eclipseSlash', 'web', 'quake'] } },
-  bishamontenOro: { name: 'Bishamonten, Dios de la Guerra', scale: 2.52, hp: 68, speed: [3.1, 3.4], dmg: 39, reach: 4.6, windup: 0.75, heavy: true, points: 3700, glyph: '覇',
+  bishamontenOro: { name: 'Bishamonten, Dios de la Guerra', scale: 2.52, hp: 68, speed: [3.1, 3.4], dmg: 39, reach: 4.6, windup: 0.75, heavy: true, points: 3700, glyph: 'B',
                     look: { tint: 0x3a0f12, mask: 0xe6b84c, eye: 0xfff099, weapon: 'spear', shield: true, plated: true, spikes: true, thirdEye: true, colossal: true, crown: 'warlord', cape: true },
                     robe: 0x54161a, maskC: 0xe6b84c,
                     moves: ['bladeRush', 'riposte', 'quake', 'rally'],
                     boss: { aura: 0xffd24a, enraged: ['cataclysm', 'bladeRush', 'shockwave', 'riposte'], phase3: ['cataclysm', 'bladeRush', 'eclipseSlash', 'quake', 'shockwave'] } },
   // --- EXTRA APEX BOSS: pitch-black obsidian armor with electric neon-cyan glowing parts ---
-  kuroganeVacio: { name: 'Kurogane Zero, Soberano del Vacío', scale: 2.68, hp: 82, speed: [3.6, 3.9], dmg: 46, reach: 5.0, windup: 0.68, heavy: true, points: 5000, glyph: '零',
+  kuroganeVacio: { name: 'Kurogane Zero, Soberano del Vacío', scale: 2.68, hp: 82, speed: [3.6, 3.9], dmg: 46, reach: 5.0, windup: 0.68, heavy: true, points: 5000, glyph: 'K',
                    look: { tint: 0x05060a, mask: 0x0b0e14, eye: 0x00f5ff, weapon: 'sword', plated: true, spikes: true, thirdEye: true, colossal: true, crown: 'voidNeon', drums: true, cape: true, neonTrim: 0x00f5ff },
                    robe: 0x05060a, maskC: 0x0b0e14,
                    moves: ['bladeRush', 'eclipseSlash', 'storm', 'crescent'],
                    boss: { aura: 0x00f5ff, enraged: ['cataclysm', 'bladeRush', 'eclipseSlash', 'whirlwind', 'storm'], phase3: ['cataclysm', 'eclipseSlash', 'bladeRush', 'whirlwind', 'storm', 'crescent'] } },
   // --- the violet monarch: black plate veined with violet light, muscle of light through the chest, a mane of violet
   // fire between crescent horns and a great crescent axe; hooks you in, cuts in arcs and splits the ground ---
-  monarcaAbismo: { name: 'Azrakh, Monarca de la Llama Violeta', scale: 2.64, hp: 78, speed: [3.4, 3.7], dmg: 44, reach: 4.9, windup: 0.72, heavy: true, points: 4700, glyph: '魔',
+  monarcaAbismo: { name: 'Azrakh, Monarca de la Llama Violeta', scale: 2.64, hp: 78, speed: [3.4, 3.7], dmg: 44, reach: 4.9, windup: 0.72, heavy: true, points: 4700, glyph: 'A',
                    look: { tint: 0x0a0710, mask: 0x100b17, eye: 0xd9a6ff, weapon: 'scythe', plated: true, spikes: true, colossal: true, crown: 'monarch' },
                    robe: 0x0b0810, maskC: 0x100b17,
                    moves: ['hook', 'eclipseSlash', 'bladeRush', 'quake'],
@@ -283,12 +283,14 @@ export const KINDS: Record<EnemyKind, KindDef> = {
               look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub', plated: true, spikes: true, crest: 'halo' }, robe: 0x1a2a5a, maskC: 0x4a6ad8,
               moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } },
   // --- the wandering sub-bosses (encounters.ts HUNTERS): they come looking for you on their own ---
-  // a cursed masterless swordsman: lightning-fast dashes and dark cuts, chained with little rest; at
-  // half health, eclipse slashes and whirlwinds between ever quicker rushes
+  // a cursed masterless swordsman who duels (ronin-maldito.ts): measures your power, reads and turns aside
+  // your cuts, answers when struck; his own chained techniques (ronin-techniques.ts) in three phases
   roninMaldito: { name: 'Rōnin Maldito', scale: 1.3, hp: 55, speed: [5.4, 5.8], dmg: 30, reach: 3.2, windup: 0.42, heavy: true, points: 1500, glyph: 'X', tempo: 0.84,
                   look: { tint: 0x14101a, mask: 0x2b1c24, eye: 0xff2a3c, weapon: 'sword', crest: 'crescent', plated: true, cape: true }, robe: 0x241620, maskC: 0x3a222c,
-                  moves: ['bladeRush', 'shadowCut', 'blade', 'riposte', 'shadowCut'],
-                  elite: { aura: 0xff2a3c, enraged: ['eclipseSlash', 'bladeRush', 'shadowCut', 'whirlwind', 'riposte', 'bladeRush'] },
+                  moves: ['iaiMaldito', 'shadowCut', 'blade', 'riposte', 'lunaSangrienta', 'bladeRush', 'shadowCut'],
+                  elite: { aura: 0xff2a3c,
+                           enraged: ['lunaSangrienta', 'iaiMaldito', 'eclipseSlash', 'shadowCut', 'riposte', 'whirlwind', 'iaiMaldito'],
+                           phase3: ['juicioMaldito', 'iaiMaldito', 'lunaSangrienta', 'eclipseSlash', 'iaiMaldito', 'whirlwind'] },
                   human: { form: 'odachi', len: 1.6, width: 1.05, cloth: 0x2a1a22, trim: 0x8a1020, armor: 0x1c1418, hakama: 0x120e12, mask: 0x1a1416, steel: 0x2a2228, skin: 0x3a1a20 } },
   // the jealous demoness: a hooked scythe drags you in, curses burn the ground under you
   hannya: { name: 'Hannya, la de los celos', scale: 1.34, hp: 32, speed: [4.3, 4.7], dmg: 24, reach: 3.5, windup: 0.56, heavy: true, points: 1000, glyph: 'H',

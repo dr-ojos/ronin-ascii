@@ -6,6 +6,7 @@ import { KatanaAnimation } from './katana-animation';
 import { JumpAnimation } from './jump-animation';
 import { forgeBlade } from './weapon-forge';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
+import { drawEmblem } from './emblem';
 
 // soft contact shadow: dark in the centre, fading to nothing at the rim (no hard circle edge)
 let _blobTex: THREE.CanvasTexture | null = null;
@@ -110,8 +111,8 @@ const itoC = canvasTex(64, 128, (x, w, h) => {
 const flagC = canvasTex(128, 256, (x, w, h) => {
   x.fillStyle = '#ebe5d4'; x.fillRect(0, 0, w, h);
   x.fillStyle = '#b8211b'; x.beginPath(); x.arc(64, 64, 34, 0, TAU); x.fill();
-  x.fillStyle = '#16141a'; x.font = 'bold 84px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText('侍', 64, 176);
+  x.fillStyle = '#16141a';
+  drawEmblem(x, 64, 176, 40);
   x.strokeStyle = '#16141a'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6);
   noise(x, w, h, 10);
 });

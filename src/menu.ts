@@ -213,7 +213,7 @@ function statHtml(s: StatBar) {
 
 function detailHtml(r: MenuRow | undefined, sec: Section) {
   if (!r || r.head) {
-    return `<aside class="inv-detail inv-empty-detail" aria-label="Detalle"><span class="inv-glyph big" aria-hidden="true">${esc(sec.kanji || '空')}</span>` +
+    return `<aside class="inv-detail inv-empty-detail" aria-label="Detalle"><span class="inv-glyph big" aria-hidden="true">${esc(sec.kanji || sec.label.charAt(0))}</span>` +
       `<p>Aún no tienes nada en <b>${esc(sec.label.toLowerCase())}</b>.</p><p class="inv-note">Explora, vence a los guardianes o visita a Masa.</p></aside>`;
   }
   const name = r.label.replace(/^✦\s*/, '');
@@ -304,7 +304,7 @@ function renderCatalogue(def: MenuDef, revealSelection: boolean) {
 
   if (shop) {
     el.innerHTML =
-      `<header class="shop-head"><div class="shop-brand"><span aria-hidden="true">市</span><h2 id="shop-title">${esc(def.title)}</h2></div>` +
+      `<header class="shop-head"><div class="shop-brand"><span aria-hidden="true">T</span><h2 id="shop-title">${esc(def.title)}</h2></div>` +
         `<nav class="inv-tabs" role="tablist" aria-label="Categorías de la tienda">${tabs}</nav>` +
         `<div class="shop-purse">${def.sub?.() ?? ''}</div>` +
         `<button type="button" class="mclose" data-f="close" aria-label="Salir de la tienda"><kbd>Esc</kbd> Salir</button></header>` +
@@ -318,7 +318,7 @@ function renderCatalogue(def: MenuDef, revealSelection: boolean) {
     el.querySelector('.inv-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   } else el.innerHTML =
     `<header class="inv-head">` +
-      `<div class="inv-brand"><span class="inv-seal" aria-hidden="true">持</span><div>` +
+      `<div class="inv-brand"><span class="inv-seal" aria-hidden="true">I</span><div>` +
         `<h2 class="mt" id="inventory-title">${esc(def.title)}</h2><p class="inv-kicker">Equipo y saber del ronin</p></div></div>` +
       (def.sub ? `<div class="inv-purse">${def.sub()}</div>` : '') +
       `<div class="inv-head-act">${pin}<button class="mclose" type="button" data-f="close" aria-label="Cerrar inventario"><span aria-hidden="true">✕</span></button></div>` +

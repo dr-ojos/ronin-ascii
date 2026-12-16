@@ -9,6 +9,7 @@ import { hordeMoves, lunarRing, specialLane } from './horde-moves';
 import { minionMoves } from './horde-minions';
 import { isHordeBoss } from './hordes';
 import { attackLanes, shidenTechniques } from './shiden-techniques';
+import { roninTechniques } from './ronin-techniques';
 
 export type Move = {
   motion?: 'vault' | 'flank' | 'crush';
@@ -31,6 +32,7 @@ export type Move = {
 
 const MOVES = {
   ...shidenTechniques,
+  ...roninTechniques,
   ...hordeMoves,
   ...minionMoves,
   thornLeap:  { shape: 'charge', range: 4.2, length: 4.9, width: 0.68, duration: 0.32, windup: 0.61, recovery: 1.05, power: 1, color: 0xffac48 },

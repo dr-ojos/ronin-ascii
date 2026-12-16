@@ -14,7 +14,7 @@ import { WORLD_R, PLACES, RIVER, inLake, lineDist } from './map';
 import { surfaceY } from './structures';
 import { burst, impactRing } from './fx';
 import { bolt, skyFlash } from './special';
-import { bossEventBanner, impactFlash } from './cinematic';
+import { announce } from './announce';
 import { showMsg } from './hud';
 import { addPoints } from './score';
 import { calamityPrize, legendChance, GUARANTEED_WIN } from './legendary';
@@ -56,7 +56,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['oni', 'ashigaru', 'arquero', 'acechador'],
     phase2Wave: ['oni', 'escudero', 'acechador', 'guadanero', 'arquero'],
     phase3Wave: ['oni', 'oni', 'ashigaru', 'escudero', 'acechador', 'guadanero', 'arquero'],
-    kanji: '蝕',
+    kanji: '◆',
     subtitle: 'El cielo se tiñe de sangre · un soberano colosal despierta',
     phase2Sub: 'La luna sangrienta invoca una nueva oleada de guerreros',
     phase3Sub: 'Eclipse total · la horda final surge de las sombras',
@@ -73,7 +73,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['ashigaru', 'arquero', 'oni', 'escudero'],
     phase2Wave: ['ashigaru', 'arquero', 'guadanero', 'oni', 'hechicero'],
     phase3Wave: ['ashigaru', 'ashigaru', 'arquero', 'escudero', 'guadanero', 'oni', 'hechicero'],
-    kanji: '嵐',
+    kanji: '◆',
     subtitle: 'Los cielos se desgarran · el titán desciende entre relámpagos',
     phase2Sub: 'Sus tambores convocan refuerzos bajo la tormenta',
     phase3Sub: 'Furia del cielo · la tempestad desata su legión final',
@@ -91,7 +91,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['oni', 'escudero', 'bruto', 'arquero'],
     phase2Wave: ['oni', 'escudero', 'piromante', 'bruto', 'ashigaru'],
     phase3Wave: ['oni', 'oni', 'escudero', 'bruto', 'piromante', 'ashigaru', 'arquero'],
-    kanji: '劫',
+    kanji: '◆',
     subtitle: 'La tierra ruge bajo ceniza ardiente · el coloso solar emerge',
     phase2Sub: 'La forja ardiente despierta más sirvientes de ceniza',
     phase3Sub: 'Cataclismo solar · el ejército de brasas rodea la arena',
@@ -108,7 +108,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['arquero', 'hechicero', 'oni', 'ashigaru'],
     phase2Wave: ['arquero', 'hechicero', 'espectro', 'oni', 'acechador'],
     phase3Wave: ['arquero', 'hechicero', 'espectro', 'sombra', 'oni', 'ashigaru', 'escudero'],
-    kanji: '氷',
+    kanji: '◆',
     subtitle: 'La escarcha congela el viento · la emperatriz glacial desciende',
     phase2Sub: 'La ventisca despierta espectros de hielo',
     phase3Sub: 'Cero absoluto · la legión invernal envuelve la arena',
@@ -126,7 +126,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['acechador', 'guadanero', 'oni', 'arana'],
     phase2Wave: ['acechador', 'guadanero', 'arana', 'oni', 'arquero'],
     phase3Wave: ['acechador', 'guadanero', 'arana', 'arana', 'oni', 'ashigaru', 'escudero'],
-    kanji: '毒',
+    kanji: '◆',
     subtitle: 'Niebla esmeralda brota del suelo · el señor serpentino emerge',
     phase2Sub: 'El pantano maldito escupe nuevos cazadores',
     phase3Sub: 'Veneno ancestral · el enjambre completo rodea la arena',
@@ -143,7 +143,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['escudero', 'ashigaru', 'arquero', 'duelista'],
     phase2Wave: ['escudero', 'ashigaru', 'duelista', 'tambor', 'arquero'],
     phase3Wave: ['escudero', 'escudero', 'ashigaru', 'duelista', 'tambor', 'bruto', 'arquero'],
-    kanji: '覇',
+    kanji: '◆',
     subtitle: 'Resuenan los tambores dorados · el dios de la guerra marcha',
     phase2Sub: 'Su estandarte dorado convoca a la vanguardia imperial',
     phase3Sub: 'Conquista total · el ejército dorado carga al unísono',
@@ -160,7 +160,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['sombra', 'espectro', 'duelista', 'ashigaru'],
     phase2Wave: ['sombra', 'espectro', 'duelista', 'escudero', 'hechicero'],
     phase3Wave: ['sombra', 'sombra', 'espectro', 'duelista', 'coloso', 'acechador', 'arquero'],
-    kanji: '零',
+    kanji: '◆',
     subtitle: 'Una grieta negra y cian rasga la realidad · el soberano supremo aparece',
     phase2Sub: 'Energía cian neón sobrecarga la armadura de obsidiana',
     phase3Sub: 'Singularidad total · Kurogane Zero desata su poder absoluto',
@@ -178,7 +178,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     escort: ['sombra', 'espectro', 'guadanero', 'oni'],
     phase2Wave: ['sombra', 'espectro', 'guadanero', 'duelista', 'acechador'],
     phase3Wave: ['sombra', 'sombra', 'espectro', 'guadanero', 'duelista', 'coloso', 'acechador'],
-    kanji: '魔',
+    kanji: '◆',
     subtitle: 'El cielo arde en violeta · el monarca de cuernos negros alza su hacha',
     phase2Sub: 'Su melena de fuego violeta despierta a la guardia de sombras',
     phase3Sub: 'Llama del abismo · el monarca arde por completo',
@@ -218,7 +218,7 @@ function compassDir(dx: number, dz: number): string {
 }
 
 function buildArenaFx(x: number, z: number, def: WorldEventDef) {
-  const arena = buildCalamityArena(x, z, def.color, def.kanji);
+  const arena = buildCalamityArena(x, z, def.color);
   return { arena, light: arena.light };
 }
 
@@ -326,7 +326,6 @@ export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): b
     state.rainT = Math.max(state.rainT, 65);
   }
   skyFlash(0.5);
-  impactFlash(def.color, 0.32);
   state.shake = Math.max(state.shake, 0.55);
   sfx.waveStart(true);
   sfx.taiko(1.15);
@@ -341,7 +340,7 @@ export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): b
   return true;
 }
 
-function revealBossCinematic(ev: ActiveEvent, boss: Enemy) {
+function revealBoss(ev: ActiveEvent, boss: Enemy) {
   ev.revealed = true;
   const { def } = ev;
   const p = boss.g.position;
@@ -349,23 +348,10 @@ function revealBossCinematic(ev: ActiveEvent, boss: Enemy) {
   impactRing(new THREE.Vector3(p.x, p.y + 0.12, p.z), def.color, 7.5);
   if (def.storm) bolt(p.clone());
   skyFlash(0.45);
-  impactFlash(def.color, 0.42);
   state.shake = Math.max(state.shake, 0.65);
   sfx.roar({ big: true, pan: panOf(p.x, p.z) });
   sfx.taiko(1.3);
-  bossEventBanner({
-    eyebrow: `EVENTO DE CALAMIDAD · ${def.name.toUpperCase()}`,
-    kanji: def.kanji,
-    title: def.bossTitle,
-    subtitle: def.subtitle,
-    color: def.color,
-    hold: 2.9,
-    slow: 0.34,
-    slowDur: 1.55,
-    focus: p,
-    slashes: 1,
-    gather: true
-  });
+  announce({ kind: 'boss', eyebrow: `Calamidad · ${def.name}`, title: def.bossTitle, sub: def.subtitle, color: def.color, hold: 2.8 });
 }
 
 /** Called from enemy-ai.ts when a colossal 3-phase world-event boss enters Phase II (66% HP) or Phase III (33% HP). */
@@ -383,22 +369,12 @@ export function onWorldEventBossPhase(boss: Enemy, phase: 2 | 3) {
   burst(new THREE.Vector3(p.x, p.y + 2.6, p.z), def.color, phase === 3 ? 160 : 110, phase === 3 ? 11 : 8.5, 0.2);
   if (def.storm || phase === 3) bolt(p.clone());
   skyFlash(phase === 3 ? 0.72 : 0.55);
-  impactFlash(def.color, phase === 3 ? 0.62 : 0.5);
   state.shake = Math.max(state.shake, phase === 3 ? 0.9 : 0.75);
   sfx.waveStart(true);
   sfx.taiko(phase === 3 ? 1.45 : 1.35);
-  bossEventBanner({
-    eyebrow: phase === 3 ? `FASE III · IRA FINAL (+${wave.length} ENEMIGOS) · ROMPE SU ESCUDO` : `FASE II · DESPERTAR COLOSAL (+${wave.length} ENEMIGOS) · ROMPE SU ESCUDO`,
-    kanji: def.kanji,
-    title: def.bossTitle,
-    subtitle: phase === 3 ? def.phase3Sub : def.phase2Sub,
-    color: def.color,
-    hold: phase === 3 ? 2.2 : 1.9,
-    slow: phase === 3 ? 0.28 : 0.32,
-    slowDur: phase === 3 ? 1.05 : 0.9,
-    focus: p,
-    slashes: phase === 3 ? 3 : 2,
-    gather: true
+  announce({
+    kind: 'boss', eyebrow: phase === 3 ? 'Fase III · Ira final' : 'Fase II · Despertar colosal', title: def.bossTitle,
+    sub: `${phase === 3 ? def.phase3Sub : def.phase2Sub} · +${wave.length} enemigos · rompe su escudo`, color: def.color, hold: 2.4
   });
 }
 
@@ -411,7 +387,7 @@ export function onWorldEventBossDefeat(boss: Enemy, relicName: string | null): b
   active = null;
   nextEventT = rnd(85, 135);
 
-  // Grand victory cinematic + generous rewards
+  // generous rewards
   addPoints(def.rewardPoints, def.name.toLowerCase());
   state.jade += def.rewardJade;
   player.hp = player.maxHp;
@@ -429,21 +405,13 @@ export function onWorldEventBossDefeat(boss: Enemy, relicName: string | null): b
   burst(new THREE.Vector3(p.x, p.y + 2.0, p.z), 0xffd27a, 140, 10, 0.18);
   impactRing(new THREE.Vector3(p.x, p.y + 0.14, p.z), 0xffd27a, 10);
   skyFlash(0.75);
-  impactFlash(0xffd27a, 0.55);
   state.shake = Math.max(state.shake, 0.85);
   sfx.chime(true);
   sfx.taiko(1.4);
 
-  bossEventBanner({
-    eyebrow: relicName ? `LEGENDARIA · ${relicName.toUpperCase()}` : `CALAMIDAD ABATIDA · ${def.name.toUpperCase()}`,
-    kanji: '討',
-    title: `${def.bossTitle} Caído`,
-    subtitle: `+${def.rewardPoints} pts · +${def.rewardJade} sellos de jade · vida al máximo${upNote}`,
-    color: 0xffd27a,
-    hold: 2.8,
-    slow: 0.24,
-    slowDur: 1.25,
-    slashes: 3
+  announce({
+    kind: 'boss', eyebrow: 'Calamidad abatida', title: `${def.bossTitle} caído`, color: 0xffd27a, hold: 3.4,
+    sub: `+${def.rewardPoints} pts · +${def.rewardJade} sellos de jade · vida al máximo${upNote}${relicName ? ` · legendaria: ${relicName}` : ''}`
   });
   return true;
 }
@@ -500,7 +468,7 @@ export function updateWorldEvents(dt: number) {
 
   // Trigger the cinematic reveal when approaching the titan
   if (!active.revealed && (d < REVEAL_DIST || boss.state !== 'idle')) {
-    revealBossCinematic(active, boss);
+    revealBoss(active, boss);
   }
 
   // Left unfought for EVENT_DURATION seconds the calamity fades; fighting the titan keeps it here
@@ -566,7 +534,7 @@ export function showcaseWorldEvent(id: WorldEventId) {
   state.pitch = 0.24;
   state.camDistUser = 13.5;
   player.invuln = Math.max(player.invuln, 15);
-  revealBossCinematic(active, boss);
+  revealBoss(active, boss);
   return true;
 }
 
@@ -604,6 +572,6 @@ export function worldEventHud(): string {
   const where = ev.dist > 28
     ? `  <span class="y">${ev.compass} · ${ev.dist} m</span> <span class="d">· sigue el pilar de luz</span>\n`
     : `  <span class="r">¡ EN COMBATE COLOSAL !</span>\n`;
-  return `<span style="color:${ev.colorHex}">✦ EVENTO · ${ev.kanji} ${ev.name.toUpperCase()}</span>\n` +
+  return `<span style="color:${ev.colorHex}">✦ EVENTO · ${ev.name.toUpperCase()}</span>\n` +
     `  <span class="y">${ev.bossName}</span>\n` + where;
 }

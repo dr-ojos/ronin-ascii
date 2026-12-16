@@ -8,12 +8,12 @@
 //  - lluvia de filos: spirit blades over up to three foes, plunging together;
 //  - eclipse hueco: a ring of light that drags the crowd in, and the hollow collapsing on it;
 //  - contra: struck between its attacks, it draws straight back.
+import { announce } from './announce';
 import * as THREE from 'three';
 import { enemies } from './enemies';
 import { burst, dashGhost, impactRing } from './fx';
 import { spray } from './particles';
 import { isFree } from './physics';
-import { showMsg } from './hud';
 import { panOf, sfx } from './sfx';
 import { state } from './state';
 import { surfaceY } from './structures';
@@ -133,7 +133,7 @@ export function beginShadowArt(c: ArtBody, art: ShadowArt, going: () => boolean,
   if (def.special) {
     s.specialAt = state.time + SPECIAL_CD;
     s.last = art;
-    showMsg(`影 SOMBRA · ${def.title!.toUpperCase()}`, def.windup + .35);
+    announce({ kind: 'ally', eyebrow: 'Sombra', title: def.title!, color: tone.mid, hold: def.windup + .35 });
     sfx.warn(panOf(c.pos.x, c.pos.z));
   }
   return def.windup;

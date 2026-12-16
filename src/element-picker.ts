@@ -6,7 +6,7 @@ const buttons = elements.map(element => {
   const b = document.createElement('button');
   b.type = 'button';
   b.style.setProperty('--ink', element.ink);
-  b.innerHTML = `<span aria-hidden="true">${element.glyph}</span>${element.label}`;
+  b.textContent = element.label;
   b.onclick = () => {
     previewStartingElement(element);
     refreshElementPicker();

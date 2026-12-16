@@ -2,6 +2,8 @@
 // title screen (title.ts). It is a menu, so the fight pauses while it is open (game.ts).
 import { closeMenu, openMenu, type MenuRow } from './menu';
 import { state } from './state';
+import { attackForm, sweeps } from './combat-moves';
+import { weapon } from './weapons';
 import { ELEMENT_PRICE } from './melee-elements';
 import { preset, quality, QUALITIES } from './quality';
 import { setQuality } from './apply-quality';
@@ -16,10 +18,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Acercar o alejar la cámara', 'rueda']
   ]],
   ['COMBATE', [
-    ['Combo de tajos', 'clic / K'],
-    ['Barrido circular', 'J'],
     ['Salto y golpe descendente con grietas elementales', 'K + L'],
-    ['Golpe fuerte', 'L'],
     ['Usar la técnica principal', 'O'],
     ['Usar la técnica secundaria', 'P'],
     ['Cambiar técnica principal / secundaria', '⇧O / ⇧P'],
@@ -77,6 +76,12 @@ function rows(): MenuRow[] {
   ];
   for (const [head, keys] of SECTIONS) {
     r.push({ label: head, head: true });
+    if (head === 'COMBATE') {
+      const w = weapon(), style = sweeps[attackForm(w.id, w.form)];
+      r.push({ label: 'Barrido · ' + style.name, value: 'J', cls: 'y' },
+        { label: style.comboName, value: 'clic / K', cls: 'y' },
+        { label: 'Avance y golpe · ' + style.heavyName, value: 'L', cls: 'y' });
+    }
     for (const [what, key] of keys) r.push({ label: what, value: key, cls: 'y' });
   }
   r.push({ label: 'CONSEJOS', head: true });

@@ -83,7 +83,7 @@ function inventoryRows(): MenuRow[] {
   const eqW = weapon();
   const ownedW = ownedWeapons();
   const rows: MenuRow[] = [{
-    label: 'Armas', kanji: '刀', head: true,
+    label: 'Armas', kanji: 'A', head: true,
     sub: `Equipada: ${weaponDisplayName(eqW)} · ${ownedW.length} ${ownedW.length === 1 ? 'arma' : 'armas'}`
   }];
   for (const w of ownedW) {
@@ -122,7 +122,7 @@ function inventoryRows(): MenuRow[] {
     const eqA = armor();
     const ownedA = ARMORS.filter(a => ownsArmor(a.id));
     rows.push({
-      label: 'Armaduras', kanji: '鎧', head: true,
+      label: 'Armaduras', kanji: 'A', head: true,
       sub: `Puesta: ${nameOf(eqA)} · ${ownedA.length} ${ownedA.length === 1 ? 'prenda' : 'prendas'}`
     });
     for (const a of ownedA) {
@@ -154,7 +154,7 @@ function inventoryRows(): MenuRow[] {
   const t1 = state.technique ? TECHNIQUES[state.technique]?.short : '—';
   const t2 = state.technique2 ? TECHNIQUES[state.technique2]?.short : '—';
   rows.push({
-    label: 'Técnicas', kanji: '技', head: true,
+    label: 'Técnicas', kanji: 'T', head: true,
     sub: `P: ${t1} · J: ${t2} · ${free} ${free === 1 ? 'pto libre' : 'pts libres'}`
   });
   for (const id of state.learnedTechniques) {
@@ -232,7 +232,7 @@ function inventoryRows(): MenuRow[] {
   if (bought.length) {
     const dual = maxCompanionSlots() >= 2;
     rows.push({
-      label: 'Compañeros', kanji: '獣', head: true,
+      label: 'Compañeros', kanji: 'C', head: true,
       sub: dual
         ? '2 ranuras activas (Nv. 50+) · R invocar · ⇧R alternar'
         : `1 ranura activa (2 en Nv. ${DUAL_COMPANION_LEVEL}) · R invocar`
@@ -270,7 +270,7 @@ function inventoryRows(): MenuRow[] {
   const pending = state.defeatedBosses.slice().reverse().map(shadowId).filter(id => !ownsCompanion(id));
   if (held || pending.length) {
     rows.push({
-      label: 'Sombras de jefes', kanji: '影', head: true,
+      label: 'Sombras de jefes', kanji: 'S', head: true,
       sub: held ? `Te sigue la ${COMPANIONS[held].name} · C llamar · compra otra para cambiarla`
         : `Alza una con C · ${SHADOW_PRICE_TEXT} · solo una a la vez`
     });
@@ -321,7 +321,7 @@ function inventoryRows(): MenuRow[] {
 
   const upgrades = (Object.keys(UPGRADES) as UpgradeId[]).filter(id => lvl(id) > 0);
   rows.push({
-    label: 'Mejoras', kanji: '符', head: true,
+    label: 'Mejoras', kanji: 'M', head: true,
     sub: upgrades.length
       ? `${upgrades.length} ${upgrades.length === 1 ? 'mejora pasiva activa' : 'mejoras pasivas activas'}`
       : 'Bendiciones pasivas conseguidas en templos y combates'
@@ -418,7 +418,7 @@ export function toggleInventory(restoreFocus = false) {
         `<span class="inv-pill mon"><b>${state.mon.toLocaleString('es-ES')}</b> mon</span>` +
         `<span class="inv-pill jade"><b>${state.jade}</b> ${state.jade === 1 ? 'sello' : 'sellos'}</span>` +
         PART_IDS.filter(id => partCount(id) > 0).map(id =>
-          `<span class="inv-pill part" title="${PARTS[id].plural} · ${PARTS[id].from}" style="color:#${PARTS[id].color.toString(16).padStart(6, '0')}">${PARTS[id].kanji} <b>${partCount(id)}</b></span>`).join('');
+          `<span class="inv-pill part" title="${PARTS[id].plural} · ${PARTS[id].from}" style="color:#${PARTS[id].color.toString(16).padStart(6, '0')}">${PARTS[id].short} <b>${partCount(id)}</b></span>`).join('');
     },
     pinnedAction: {
       label: 'Atributos',
