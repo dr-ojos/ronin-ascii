@@ -18,18 +18,17 @@ import { mandalaTex, spawnGroundSeal } from './vfx-art';
 const _mote = new THREE.Vector3();
 
 const COUNT = 6, DURATION = 12, RADIUS = 1.25, BURST_R = 4;
-const GLYPHS = ['般', '若', '心', '経', '南', '無'];
 
 const ring = new THREE.Group();
 ring.visible = false;
 scene.add(ring);
 const color = new THREE.Color(TECHNIQUES.sutras.color);
-const slips = GLYPHS.map(ch => {
+const slips = Array.from({ length: COUNT }, (_, i) => {
   // an ornate glowing ofuda talisman with crisp calligraphy, border frame, seal stamp & soft golden aura
   const g = new THREE.Group();
   const fx = (o: THREE.MeshBasicMaterialParameters) => tagMat(new THREE.MeshBasicMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, ...o }), CLS.fx);
-  const tex = makeTalismanTex(ch);
+  const tex = makeTalismanTex(i);
   const aura = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.18), fx({ map: softGlowTex, color: 0xffc860, opacity: 0.42 }));
   const core = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.72), fx({ map: tex, color: color.clone().multiplyScalar(1.35) }));
   aura.position.z = -0.01;

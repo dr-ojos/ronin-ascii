@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="/">
+<link rel="icon" href="data:,">
+<title>Rōnin ASCII · Señores de las hordas</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0b0d17;color:#ffeed9;font:16px Georgia,serif;text-align:center;display:grid;align-content:center;min-height:100svh}
+  body>canvas{display:none!important}
+  header,small,button{font:600 12px/1.5 monospace;color:#d8b278;letter-spacing:.13em;text-transform:uppercase}
+  h1{font-weight:400;font-size:clamp(26px,4vw,48px);margin:.25em 0 .55em}
+  main{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1240px;width:94vw;margin:0 auto}
+  article{border:1px solid #39323a;background:radial-gradient(ellipse at 50% 40%,var(--fog),transparent 69%),#11131f;overflow:hidden;padding:0 0 21px}
+  h2{font-weight:400;font-size:clamp(18px,2vw,26px);margin:.2em auto .3em}
+  canvas{width:100%;display:block;cursor:grab;touch-action:pan-y}
+  small{color:var(--ink);font-size:11px;letter-spacing:.08em}
+  nav{margin:24px auto 12px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+  button{padding:9px 15px;border:1px solid #514537;background:none;cursor:pointer}
+  button[aria-pressed=true]{background:#dbb980;color:#151421}
+  p{margin:0;color:#b1afbe;font:14px/1.6 system-ui}
+  section{padding:25px 0}
+  @media(max-width:700px){main{grid-template-columns:1fr;max-width:390px}nav{position:sticky;bottom:0;background:#0b0d17;padding:8px 0}button{letter-spacing:0;padding:8px}}
+</style>
+<body>
+<section>
+<header>Rōnin ASCII &nbsp; ✦ &nbsp; Hordas demoníacas</header>
+<h1>Señores de las hordas</h1>
+<main></main>
+<nav>
+<button aria-pressed="true">Reposo</button><button>Marcha</button><button>Ataque</button><button aria-pressed="false">Fase 3</button>
+</nav>
+<p>Arrastra para girar cada señor.</p>
+</section>
+<script type="module">
+import * as T from 'three';
+import { createHordeFoe } from '../../src/horde-art.ts';
+import { HORDE_BOSSES, HORDE_LORDS } from '../../src/hordes.ts';
+// names and wind-ups as in enemies.ts KINDS (importing it would start the whole game)
+const KINDS={
+  vorag:{name:'Vórag, Señor de la Caldera',windup:.86}, noctiluma:{name:'Noctiluma, Oráculo del Velo',windup:1.1},
+  ulkra:{name:'Ulkra, Madre de la Jauría',windup:.8}, grathul:{name:'Grathul, Coloso de Basalto',windup:1.1},
+  hielmora:{name:'Hielmora, Reina de la Escarcha',windup:1.12}, azhrak:{name:'Azhrak, Heraldo de la Tormenta',windup:.9}
+};
+
+const scene=new T.Scene(), camera=new T.OrthographicCamera(-1.3,1.3,1.3,-1.3,.1,15);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.setSize(640,640);
+renderer.toneMapping=T.ACESFilmicToneMapping;
+scene.add(new T.HemisphereLight(0xd2e1ff,0xeda89c,.96));
+for(const [x,y,z,c,k] of [[-2,4,3,0xffe2b2,2.6],[3,2,-2,0x9cceff,3.5],[0,0,4,0xfffaff,.43]]){
+  const l=new T.DirectionalLight(c,k); l.position.set(x,y,z);scene.add(l);
+}
+const hex=n=>'#'+n.toString(16).padStart(6,'0');
+const foes=HORDE_BOSSES.map((id,i)=>{
+  const lord=HORDE_LORDS[id], [name,title]=KINDS[id].name.split(', ');
+  const article=document.createElement('article');
+  article.style.setProperty('--fog',hex(lord.aura)+'22');
+  article.style.setProperty('--ink',hex(lord.aura));
+  article.innerHTML='<canvas width="640" height="640"></canvas><h2>'+name+'</h2><small>'+title+' · '+lord.host.toLowerCase()+'</small>';
+  article.dataset.boss=id;
+  document.querySelector('main').appendChild(article);
+  const c=article.firstChild, ctx=c.getContext('2d'), model=createHordeFoe(id);
+  let last;
+  model.root.rotation.y=.35;
+  c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);last=e.clientX};
+  c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){model.root.rotation.y+=(e.clientX-last)*.012;last=e.clientX}};
+  return {model,ctx,cast:lord.form==='oracle',wind:KINDS[id].windup};
+});
+let mode=0, phase=1, t=0;
+const buttons=[...document.querySelectorAll('button')];
+buttons.forEach((b,i)=>b.onclick=()=>{
+  if(i===3){phase=phase===3?1:3;b.ariaPressed=String(phase===3)}
+  else {mode=i;t=0;buttons.slice(0,3).forEach((el,k)=>el.ariaPressed=String(i===k))}
+});
+window.previewHordes={setMode:i=>buttons[i].click(),setPhase:p=>{phase=p}};
+const clock=new T.Clock();
+function frame(){
+  const dt=Math.min(clock.getDelta(),.05);
+  t+=dt;
+  foes.forEach(({model,ctx,cast,wind})=>{
+    const age=t%3, hit=.28;
+    const state=mode!==2?'idle':age<wind?'windup':age<wind+hit?'strike':'idle';
+    const progress=state==='windup'?age/wind:state==='strike'?(age-wind)/hit:0;
+    model.update(dt,{moving:mode===1?1:0,speed:4,state,progress,style:cast?'cast':'charge',fighting:mode===2,phase});
+    camera.position.set(0,1.55,6);camera.lookAt(0,1.08,0);
+    camera.updateProjectionMatrix();
+    scene.add(model.root);renderer.render(scene,camera);scene.remove(model.root);
+    ctx.clearRect(0,0,640,640);
+    ctx.save();ctx.translate(320,598);ctx.scale(1,.19);
+    const shade=ctx.createRadialGradient(0,0,0,0,0,190);
+    shade.addColorStop(0,'#000b');shade.addColorStop(1,'#0000');
+    ctx.fillStyle=shade;ctx.fillRect(-260,-260,520,520);ctx.restore();
+    ctx.drawImage(renderer.domElement,0,0);
+  });
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body></html>

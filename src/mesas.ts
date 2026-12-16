@@ -21,7 +21,7 @@ function inRamp(m: Mesa, x: number, z: number, margin: number) {
 
 function buildMesa(m: Mesa, seed: number) {
   const R = seeded(seed), rnd = (a: number, b: number) => a + R() * (b - a);
-  const kit = createKit({ lite: false, addCollider: () => {}, onPath: () => false });
+  const kit = createKit({ lite: false, addCollider, onPath: () => false });
   const g = new THREE.Group();
   const circ = 2 * Math.PI * m.R * 1.1;
   // the cliff: tall rocks from the foot to above the rim, all round except where the ramp comes up
@@ -53,8 +53,7 @@ function buildMesa(m: Mesa, seed: number) {
     for (const side of [-1, 1]) for (let s = 0.5; s < m.L * 0.92; s += 2.6) {
       const ox = -uz * side * (m.W / 2 + 0.9), oz = ux * side * (m.W / 2 + 0.9);
       const x = x0 + ux * s + ox, z = z0 + uz * s + oz, k = rnd(0.9, 1.3);
-      kit.rock(x, z, k, false, { sx: rnd(0.8, 1.1), sy: rnd(0.8, 1.2), sz: rnd(1, 1.4), ry: ry + rnd(-0.3, 0.3), y: k * 0.35 });
-      addCollider({ x, z, r: k * 0.85 });
+      kit.rock(x, z, k, true, { sx: rnd(0.8, 1.1), sy: rnd(0.8, 1.2), sz: rnd(1, 1.4), ry: ry + rnd(-0.3, 0.3), y: k * 0.35 });
     }
   }
   for (const { mesh } of kit.build()) g.add(mesh);

@@ -179,15 +179,30 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   const colliders = [torsoCapsule];
   const vapor = shiden ? shidenVapor(root, B.Spine2, B.Hips, variant) : undefined;
   let t = Math.random() * 10, last: 'windup' | 'strike' | 'idle' = 'idle', combo = 0, chain = 0, p = 0, settle = 0;
-  /** the player's move that fits each enemy attack: lunges are the heavy (iai) cut, spins the full turn */
-  const pick = (style: EnemyAnimStyle | undefined) => {
+  type Flair = 'dash' | 'rain' | 'riposte' | 'heavy' | null;
+  let flair: Flair = null;
+  /** the body's own lean (x), turn (y) and lift on top of the cut, eased so a technique never pops in */
+  const lean = { x: 0, y: 0, lift: 0 };
+  /**
+   * The player's move that fits each enemy attack, and how the body carries it: dashes are the iai
+   * draw from a forward lean, the blade rain a rising cut that lifts him off his feet, the riposte a
+   * rising cut from a guard turned away, the heaviest cuts a coiled kesa-giri, full circles the full turn.
+   */
+  const pick = (style: EnemyAnimStyle | undefined, move: Parameters<EnemyModel['update']>[1]['move']) => {
+    flair = null;
+    if (move?.shape === 'charge') { flair = 'dash'; return 3; }
+    if (move?.shape === 'zones') { if (move.effect === 'blades') flair = 'rain'; return 1; }
+    if (move?.shape === 'wave') return (move.fan ?? 1) >= 6 ? 2 : chain++ % 2;
+    if (move?.shape === 'arc' && move.parry) { flair = 'riposte'; return 1; }
+    if (move?.shape === 'arc' && (move.angle ?? 0) < Math.PI * 0.95 && move.power >= 1.3) { flair = 'heavy'; return 0; }
     if (style === 'charge' || style === 'cast') return 3;
     if (style === 'spin') return 2;
     return chain++ % 2;
   };
+  const ease = (cur: number, to: number, rate: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
   function update(dt: number, o: Parameters<EnemyModel['update']>[1]) {
     t += dt;
-    if (o.state === 'windup' && last !== 'windup') { combo = pick(o.style); p = 0; }
+    if (o.state === 'windup' && last !== 'windup') { combo = pick(o.style, o.move); p = 0; }
     const prog = THREE.MathUtils.clamp(o.progress ?? 0, 0, 1);
     // Hunters use the same keyed poses as the player. Land the first
     // contact on the AI damage frame, even for the short dual-blade opener.
@@ -209,6 +224,18 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       look: o.look ?? 0,
       attack: attacking ? { combo, p } : null
     });
+    // the technique's own carriage of the body (pick), on top of the cut
+    const wind = o.state === 'windup' ? THREE.MathUtils.smoothstep(prog, 0, 1) : 0, strike = o.state === 'strike' ? prog : -1;
+    let wx = 0, wy = 0, wl = 0;
+    if (!o.dazed && (o.state !== 'idle' || settle > 0)) {
+      if (flair === 'dash') wx = strike >= 0 ? 0.3 : 0.24 * wind;
+      else if (flair === 'rain') { wx = -0.12 * wind; wl = strike >= 0 ? 0.28 + 0.22 * Math.sin(Math.PI * strike) : 0.28 * Math.max(0, wind - 0.65) / 0.35; }
+      else if (flair === 'riposte') { wx = strike >= 0 ? 0.08 : -0.12 * wind; wy = strike >= 0 ? 0.12 : -0.32 * wind; }
+      else if (flair === 'heavy') { wx = strike >= 0 ? 0.2 : 0.08 * wind; wy = strike >= 0 ? -0.18 : 0.38 * wind; }
+    }
+    const rate = o.state === 'strike' ? 30 : 12;
+    lean.x = ease(lean.x, wx, rate, dt); lean.y = ease(lean.y, wy, rate, dt); lean.lift = ease(lean.lift, wl, rate, dt);
+    body.rotation.x += lean.x; body.rotation.y += lean.y; body.position.y += lean.lift;   // body space: the root already carries his scale
     // Body recoil also moves the attachment points of the helmet's cloth plume.
     if (o.dazed) { body.rotation.x += 0.32; body.rotation.z += Math.sin(t * 3.4) * 0.1; }
     if (o.hit) { body.rotation.x += o.hit.z * o.hit.weight * 0.22; body.rotation.z -= o.hit.x * o.hit.weight * 0.2; }

@@ -584,7 +584,10 @@ export function createKit(o: KitOpts) {
     roundedNormals(g);
     g.translate(x, groundY(x, z) + (shape?.y ?? k * 0.2), z);
     rockGeos.push(g);
-    if (solid) o.addCollider({ x, z, r: k * 0.85 });
+    if (solid) {
+      g.computeBoundingBox();
+      o.addCollider({ x, z, r: k * 0.85, top: g.boundingBox!.max.y });
+    }
   }
   function bush(x: number, z: number) {
     const n = (rnd(16, 28) * (o.lite ? 0.7 : 1)) | 0, k = rnd(0.7, 1.3), flower = R() < 0.45 ? pick([0xff7aa8, 0xffffff, 0xd46cff]) : 0;

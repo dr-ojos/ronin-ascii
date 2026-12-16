@@ -57,10 +57,10 @@ function rows(): MenuRow[] {
       const res = spendPoint(id);
       if (res === 'none') { sfx.warn(); return menuStatus('Sin puntos libres: sube de nivel para ganar más.'); }
       if (res === 'max') { sfx.warn(); return menuStatus(`${s.name} ya está al máximo (${STAT_CAP}).`); }
-      sfx.coin(); menuStatus(`${s.kanji} ${s.name} ${stat(id)} · ${s.effect(stat(id))}`);
+      sfx.coin(); menuStatus(`${s.name} ${stat(id)} · ${s.effect(stat(id))}`);
     };
     r.push({
-      label: `${s.kanji}  ${s.name}`, value: `${meter(n)} ${String(n).padStart(2)}`, cls: full ? 'y' : free ? 'y' : 'b',
+      label: s.name, value: `${meter(n)} ${String(n).padStart(2)}`, cls: full ? 'y' : free ? 'y' : 'b',
       note: `${n ? s.effect(n) : 'sin entrenar'}${full ? ' · al máximo' : ` · siguiente punto: ${s.per}`}`,
       act: add, right: add
     });

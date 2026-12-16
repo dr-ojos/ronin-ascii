@@ -9,6 +9,7 @@ import { rnd } from './utils';
 import { combustion, impactScar } from './impact-art';
 import { spray } from './particles';
 import { addLight, removeLights } from './lights';
+import { drawEmblem, drawMark } from './emblem';
 
 // ------------------------------------------------------------ procedural textures (generated once)
 function makeCanvasTex(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
@@ -197,18 +198,14 @@ export const mandalaTex = makeCanvasTex(512, 512, (ctx, w, h) => {
   }
   ctx.restore();
 
-  // 8 arcane kanji glyphs between the outer rings
-  const glyphs = ['雷', '風', '炎', '水', '空', '剣', '道', '魂'];
-  ctx.font = 'bold 26px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  // 8 geometric marks between the outer rings
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
     ctx.save();
     ctx.translate(cx + Math.cos(a) * R * 0.85, cy + Math.sin(a) * R * 0.85);
     ctx.rotate(a + Math.PI / 2);
     ctx.globalAlpha = 0.92;
-    ctx.fillText(glyphs[i], 0, 0);
+    drawMark(ctx, i, 24);
     ctx.restore();
   }
 });
@@ -244,7 +241,7 @@ export const scorchTex = makeCanvasTex(256, 256, (ctx, w, h) => {
 });
 
 /** Ornate calligraphic ofuda talisman texture for Escudo de Sutras */
-export function makeTalismanTex(ch: string) {
+export function makeTalismanTex(variant = 0) {
   return makeCanvasTex(128, 256, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
     // Soft glowing parchment body
@@ -269,22 +266,15 @@ export function makeTalismanTex(ch: string) {
     ctx.fillRect(28, 30, w - 56, 3);
     ctx.fillRect(28, h - 33, w - 56, 3);
 
-    // Main brushed kanji
+    // Main emblem
     ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 74px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
-    ctx.fillText(ch, w / 2, 102);
+    drawEmblem(ctx, w / 2, 102, 38);
 
-    // Secondary sacred crest + seal box
-    ctx.font = 'bold 34px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
-    ctx.fillText('卍', w / 2, 174);
+    // a smaller mark + an empty seal box
+    ctx.save(); ctx.translate(w / 2, 174); drawMark(ctx, variant, 30); ctx.restore();
     ctx.strokeStyle = 'rgba(255,140,80,0.95)';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(w / 2 - 18, 202, 36, 22);
-    ctx.fillStyle = 'rgba(255,150,90,0.9)';
-    ctx.font = 'bold 14px serif';
-    ctx.fillText('印', w / 2, 214);
   });
 }
 
@@ -409,7 +399,7 @@ export const haloGlyphTex = particleGlyphAtlas(HALO_GLYPHS);
 export const HALO_GLYPH_COUNT = HALO_GLYPHS.length;
 
 /** Shared ring-and-glyph seal drawing for the elemental ground seals */
-function drawSeal(ctx: CanvasRenderingContext2D, w: number, h: number, kanji: string, petals: (r: number) => void) {
+function drawSeal(ctx: CanvasRenderingContext2D, w: number, h: number, petals: (r: number) => void) {
   const cx = w / 2, cy = h / 2, R = w * 0.46;
   ctx.strokeStyle = '#ffffff';
   ctx.fillStyle = '#ffffff';
@@ -431,14 +421,12 @@ function drawSeal(ctx: CanvasRenderingContext2D, w: number, h: number, kanji: st
   ctx.globalAlpha = 0.85;
   ctx.save(); ctx.translate(cx, cy); petals(R); ctx.restore();
   ctx.globalAlpha = 0.95;
-  ctx.font = `bold ${Math.round(R * 0.32)}px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(kanji, cx, cy + 2);
+  drawEmblem(ctx, cx, cy, R * 0.17);
   ctx.globalAlpha = 1;
 }
 
 /** Fire seal under Anillo de Brasas: eight flame tongues curling round a 炎 heart */
-export const fireSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '炎', R => {
+export const fireSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, R => {
   ctx.lineWidth = 3;
   for (let i = 0; i < 12; i++) {
     ctx.save();
@@ -453,7 +441,7 @@ export const fireSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, 
 }));
 
 /** Sakura crest under Tormenta de Pétalos: a five-petal blossom inside a ring of falling petals */
-export const sakuraSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '花', R => {
+export const sakuraSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, R => {
   ctx.lineWidth = 3;
   for (let i = 0; i < 5; i++) {
     ctx.save();
@@ -478,7 +466,7 @@ export const sakuraSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx
 }));
 
 /** Tide seal under Marea Lunar: curling Hokusai wave crests round a 潮 heart */
-export const tideSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '潮', R => {
+export const tideSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, R => {
   ctx.lineWidth = 3;
   for (let i = 0; i < 10; i++) {
     ctx.save();
@@ -493,7 +481,7 @@ export const tideSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, 
 }));
 
 /** Bell seal under Campana del Templo: rings of sound and eight bronze bells round a 鐘 heart */
-export const bellSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, '鐘', R => {
+export const bellSealTex = makeCanvasTex(512, 512, (ctx, w, h) => drawSeal(ctx, w, h, R => {
   ctx.lineWidth = 2;
   for (const r of [0.3, 0.38, 0.46]) { ctx.beginPath(); ctx.arc(0, 0, R * r, 0, Math.PI * 2); ctx.stroke(); }
   for (let i = 0; i < 8; i++) {

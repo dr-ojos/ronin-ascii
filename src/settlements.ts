@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { M, CLS, tagMat } from './materials';
 import { showSurfaceDetail, surfaceMaterial } from './surfaces';
-import { addCollider } from './physics';
+import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { groundY } from './terrain';
 import { place, seeded, FOOTPRINTS, type Line } from './map';
@@ -66,8 +66,8 @@ function bake(g: THREE.Group) {
 }
 
 // A shared dye and crest for each trade. The circular mon is drawn as petals
-// so the hanging curtains remain legible even without Japanese system fonts.
-const insignia = ['茶屋', '米屋', '旅籠', '染物'].map((name, i) => {
+// so the hanging curtains stay plain; the signboards name the trade in Spanish.
+const insignia = ['CASA DE TÉ', 'ARROZ', 'POSADA', 'TINTES'].map((name, i) => {
   function paint(sign: boolean) {
     const c = document.createElement('canvas');
     c.width = 128; c.height = sign ? 320 : 128;
@@ -79,8 +79,9 @@ const insignia = ['茶屋', '米屋', '旅籠', '染物'].map((name, i) => {
     ctx.lineWidth = 5;
     if (sign) {
       ctx.strokeRect(8, 8, 112, 304);
-      ctx.font = 'bold 88px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(name[0], 64, 102); ctx.fillText(name[1], 64, 212);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = 'bold 30px serif';
+      ctx.save(); ctx.translate(64, 150); ctx.rotate(Math.PI / 2); ctx.fillText(name, 0, 0, 270); ctx.restore();
       ctx.fillStyle = '#dd5835'; ctx.fillRect(75, 265, 28, 28);
     } else {
       ctx.translate(64, 64);
@@ -178,7 +179,13 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
     const [lx, lz] = toWorld(wx, wz, ry, door, d / 2 + 1.5);
     addLight({ x: lx, y: groundY(lx, lz) + 2.2, z: lz, color: 0xffa050, intensity: 4.5, distance: 11, decay: 1.4 });
   }
-  solidBox(wx, wz, w + 0.3, d + 0.3, ry);
+  const base = p.position.y + y;
+  solidBox(wx, wz, w + 0.3, d + 0.3, ry, true, base + 3.2);
+  solidBox(wx - .7 * Math.sin(ry), wz - .7 * Math.cos(ry), w - .2, d - 1.4, ry, false, base + 5.45);
+  const [ex, ez] = toWorld(wx, wz, ry, 0, d / 2 + .55);
+  addRoof(ex, ez, w + .6, 1.5, ry, (_, v) => base + 3.27 - v * Math.tan(.32));
+  const [rx, rz] = toWorld(wx, wz, ry, 0, -.7);
+  addRoof(rx, rz, w + 1.1, d + .4, ry, (_, v) => base + 7.35 - 3.8 * Math.abs(v) / (d + .4));
 }
 /** a thatched cottage for the back lanes */
 function cottage(p: Obj, x: number, y: number, z: number, ry: number, w: number, d: number, lit: boolean, wx: number, wz: number) {
@@ -189,7 +196,10 @@ function cottage(p: Obj, x: number, y: number, z: number, ry: number, w: number,
   pyr(g, w + 2.2, 3, d + 2.2, MT.thatch, 0, 2.55, 0);
   box(g, w * 0.45, 0.3, 0.45, MT.thatch, 0, 5.45, 0);
   if (R() < 0.4) { const b = add(g, G.cyl, MT.woodL, w / 2 + 0.8, 0.6, d / 2 - 0.4, 0.7, 0.8, 0.7); void b; }
-  solidBox(wx, wz, w + 0.6, d + 0.6, ry);
+  const base = p.position.y + y;
+  solidBox(wx, wz, w + 0.6, d + 0.6, ry, true, base + 2.55);
+  addRoof(wx, wz, w + 2.2, d + 2.2, ry, (u, v) =>
+    base + 5.55 - 6 * Math.max(Math.abs(u) / (w + 2.2), Math.abs(v) / (d + 2.2)));
 }
 export const marketStalls: {x: number; z: number; yaw: number}[] = [];
 function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number, cloth?: THREE.Material) {
@@ -242,7 +252,10 @@ function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: nu
   }
   for (const h of [0.1, 0.66]) add(g, G.cyl, MT.black, 1.8, h, 0.6, 0.63, 0.06, 0.63);
   add(g, G.cyl, MAT.crate, 1.8, 0.4, 0.6, 0.6, 0.8, 0.6);
-  addCollider({ x: wx, z: wz, r: 1.6 });
+  const base = p.position.y + y;
+  addCollider({ x: wx, z: wz, r: 1.6, top: base + 2.45 });
+  const [ax, az] = toWorld(wx, wz, ry, 0, -.1);
+  addRoof(ax, az, 3.28, 3.1, ry, (_, v) => base + 2.76 - v * Math.tan(.18));
 }
 function townGate(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
@@ -326,7 +339,7 @@ function buildTown() {
   townGate(g, -HALF_ST - 1, ly(-HALF_ST - 1, 0), 0, Math.PI / 2, cx - HALF_ST - 1, cz);
   townGate(g, 0, ly(0, HALF_ST + 1), HALF_ST + 1, 0, cx, cz + HALF_ST + 1);
   torii(g, 0, ly(0, -HALF_ST - 1), -HALF_ST - 1, 0, 1.1); for (const s of [-2.5, 2.5]) addCollider({ x: cx + s, z: cz - HALF_ST - 1, r: 0.4 });
-  miniShrine(g, 0, ly(0, -HALF_ST - 16), -HALF_ST - 16, 0, 1.05); solidBox(cx, cz - HALF_ST - 16, 10.5, 7.3, 0);
+  miniShrine(g, 0, ly(0, -HALF_ST - 16), -HALF_ST - 16, 0, 1.05);
   street(0, -HALF_ST - 8, 6, 12);
   for (const s of [-1, 1]) stoneLantern(g, s * 4, ly(s * 4, -HALF_ST - 7), -HALF_ST - 7, cx + s * 4, cz - HALF_ST - 7, 1.1);
   // hanging street lanterns on posts, both streets
@@ -363,10 +376,13 @@ function ruinedWall(p: Obj, cx: number, cz: number, L: number, a: [number, numbe
     }
     const h = rnd(hMin, hMax), seg = len / n;
     box(p, th, h, seg * 1.02, MT.stoneD, x, y - 0.3, z, ang);
-    if (R() < 0.45) box(p, th * rnd(0.5, 0.9), rnd(0.4, 1.4), seg * rnd(0.3, 0.7), MT.stoneD, x, y - 0.3 + h, z + rnd(-1, 1), ang + rnd(-0.1, 0.1));
+    if (R() < 0.45) {
+      const cap = box(p, th * rnd(0.5, 0.9), rnd(0.4, 1.4), seg * rnd(0.3, 0.7), MT.stoneD, x, y - 0.3 + h, z + rnd(-1, 1), ang + rnd(-0.1, 0.1));
+      solidBox(cx + x, cz + cap.position.z, cap.scale.x, cap.scale.z, cap.rotation.y, false, L + y - .3 + h + cap.scale.y);
+    }
     if (R() < 0.3) box(p, th + 0.3, 0.15, seg * rnd(0.4, 0.9), MAT.moss, x, y - 0.3 + h, z, ang);
     const [ax, az] = [cx + x - Math.sin(ang) * seg / 2, cz + z - Math.cos(ang) * seg / 2], [bx, bz] = [cx + x + Math.sin(ang) * seg / 2, cz + z + Math.cos(ang) * seg / 2];
-    addCollider({ seg: [ax, az, bx, bz], r: th / 2 + 0.1 });
+    addCollider({ seg: [ax, az, bx, bz], r: th / 2 + 0.1, top: L + y + h - 0.3 });
   }
   FOOTPRINTS.rects.push([cx + (a[0] + b[0]) / 2, cz + (a[1] + b[1]) / 2, th + 1, len, ang]);
 }
@@ -415,7 +431,7 @@ function buildRuins() {
   for (const [x, z, w, d] of [[0, -MOAT, 2 * MOAT, 10], [MOAT, 0, 10, 2 * MOAT], [-MOAT, 0, 10, 2 * MOAT], [(MOAT + CAUSE) / 2, MOAT, MOAT - CAUSE, 10], [-(MOAT + CAUSE) / 2, MOAT, MOAT - CAUSE, 10]] as const)
     FOOTPRINTS.rects.push([cx + x, cz + z, w, d, 0]);
   // the causeway's stone edging, and a broken gate bridge post or two
-  for (const s of [-1, 1]) { box(g, 0.8, 0.7, 14, MT.stoneD, s * (CAUSE - 0.6), ly(s * CAUSE, MOAT) - 0.2, MOAT); addCollider({ seg: [cx + s * (CAUSE - 0.6), cz + MOAT - 7, cx + s * (CAUSE - 0.6), cz + MOAT + 7], r: 0.5 }); }
+  for (const s of [-1, 1]) { box(g, 0.8, 0.7, 14, MT.stoneD, s * (CAUSE - 0.6), ly(s * CAUSE, MOAT) - 0.2, MOAT); addCollider({ seg: [cx + s * (CAUSE - 0.6), cz + MOAT - 7, cx + s * (CAUSE - 0.6), cz + MOAT + 7], r: 0.5, top: L + ly(s * CAUSE, MOAT) + .5 }); }
   // outer and inner walls, broken, with their gates to the south
   ruinedWall(g, cx, cz, L, [-OUT, -OUT], [OUT, -OUT], 3, 1.5, 6.5, 0.18);
   ruinedWall(g, cx, cz, L, [OUT, -OUT], [OUT, OUT], 3, 1.5, 6.5, 0.18);
@@ -485,7 +501,7 @@ function buildRuins() {
     if ((Math.abs(x) < 30 && Math.abs(z - KZ) < 30) || (Math.abs(x) < 6 && z > 20)) continue;
     const y = ly(x, z), n = 2 + Math.floor(R() * 4);
     for (let k = 0; k < n; k++) { const s = rnd(0.6, 1.8), b = box(g, s * rnd(0.8, 1.6), s * rnd(0.5, 0.9), s, MT.stoneD, x + rnd(-1.5, 1.5), y - 0.2, z + rnd(-1.5, 1.5), rnd(0, TAU)); b.rotation.x = rnd(-0.4, 0.4); b.rotation.z = rnd(-0.4, 0.4); }
-    if (n > 3) addCollider({ x: cx + x, z: cz + z, r: 1.2 });
+    if (n > 3) addCollider({ x: cx + x, z: cz + z, r: 1.2, top: L + y + 1.1 });
   }
   // the oni's watch fires among the ruins
   for (const [fx, fz] of [[0, 30], [-78, 40], [80, -50]]) {

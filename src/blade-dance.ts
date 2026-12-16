@@ -10,7 +10,7 @@ import { burst, dashGhost, dashRing, impactRing } from './fx';
 import { spray } from './particles';
 const _side = new THREE.Vector3();
 import { sparkBurst } from './katana-fx';
-import { collide } from './physics';
+import { collide, roofBelow } from './physics';
 import { panOf, sfx } from './sfx';
 import { player, state } from './state';
 import { surfaceY } from './structures';
@@ -173,8 +173,8 @@ export function updateBladeDance(dt: number) {
   const k = Math.min(1, d.t / STEP), ease = 1 - (1 - k) ** 3;
   const before = player.pos.clone();
   player.pos.lerpVectors(d.from, d.to, ease);
-  collide(player.pos, 0.45);
-  player.pos.y = surfaceY(player.pos.x, player.pos.z);
+  const floor = collide(player.pos, 0.45, before.y);
+  player.pos.y = Math.max(floor, roofBelow(player.pos, before.y, before.x, before.z), surfaceY(player.pos.x, player.pos.z));
   // after-images every half metre of the flash
   d.ghost -= Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
   while (d.ghost <= 0) { d.ghost += 0.55; dashGhost(player.pos, player.face, 0.75); }

@@ -6,7 +6,7 @@ import { renderer, scene } from './renderer';
 import { M, CLS, tagMat, tagTree, shadowTree, box } from './materials';
 import { buildNature, fallingPetalMaterial } from './nature';
 import { preset } from './quality';
-import { addCollider, isFree } from './physics';
+import { addCollider, addRoof, isFree } from './physics';
 import { addLight, updateLights } from './lights';
 import { buildTerrainMesh, buildSkyline } from './terrain';
 import { addLanternBody, buildStructures, updateStructures, blockers, floors, MT } from './structures';
@@ -537,13 +537,18 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
   g.traverse(o => { if ((o as THREE.Mesh).material === shoji || (o as THREE.Mesh).material === chochin) o.castShadow = false; });
   addLight({ x: 0, y: 2.2, z: -19, color: 0xffa050, intensity: 9, distance: 16, decay: 1.3 });
   scene.add(g); camBlockers.push(g);
-  // you go in by the steps: edges of the platform, the walls, the door posts
-  const seg = (x0: number, z0: number, x1: number, z1: number, r = 0.1) => addCollider({ seg: [x0, z0, x1, z1], r });
+  addRoof(0, -24, 11, 8.5, 0, (x, z) => {
+    const run = Math.abs(z);
+    const curl = shrineEaveRise(x, (run - 2.06) / Math.cos(0.5));
+    return run < 0.22 ? 5.44 : 4.28 + (2.06 - run) * Math.tan(0.5) + curl;
+  });
+  // Low platform edges and full-height walls share the same footprint as before.
+  const seg = (x0: number, z0: number, x1: number, z1: number, top = 0.88) => addCollider({ seg: [x0, z0, x1, z1], r: 0.1, top });
   seg(-5, -27.5, 5, -27.5); seg(-5, -27.5, -5, -20.05); seg(5, -27.5, 5, -20.05);
   seg(-5, -20.05, -1.4, -20.05); seg(1.4, -20.05, 5, -20.05); seg(-1.4, -20.05, -1.4, -19.2); seg(1.4, -20.05, 1.4, -19.2);
-  seg(-3.95, -26.6, 3.95, -26.6); seg(-3.95, -26.6, -3.95, -21.6); seg(3.95, -26.6, 3.95, -21.6);
-  seg(-3.95, -21.6, -1.85, -21.6); seg(1.85, -21.6, 3.95, -21.6);
-  for (const x of [-4, -2, 2, 4]) addCollider({ x, z: -21.45, r: 0.18 });
+  seg(-3.95, -26.6, 3.95, -26.6, 3.45); seg(-3.95, -26.6, -3.95, -21.6, 3.45); seg(3.95, -26.6, 3.95, -21.6, 3.45);
+  seg(-3.95, -21.6, -1.85, -21.6, 3.45); seg(1.85, -21.6, 3.95, -21.6, 3.45);
+  for (const x of [-4, -2, 2, 4]) addCollider({ x, z: -21.45, r: 0.18, top: 3.65 });
   // the boards you walk on, and the stone steps up to them
   floors.push((x, z) => {
     if (Math.abs(x) < 5 && z > -27.5 && z < -20.05) return 0.88;
@@ -567,7 +572,7 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
     for (const y of [0.45, 0.95]) {
       const rail = box(0.07, 0.09, len, fenceM); rail.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); rail.rotation.y = ang; g.add(rail);
     }
-    addCollider({ rect: [Math.min(x0, x1) - 0.1, Math.max(x0, x1) + 0.1, Math.min(z0, z1) - 0.1, Math.max(z0, z1) + 0.1] });
+    addCollider({ top: 1.15, rect: [Math.min(x0, x1) - 0.1, Math.max(x0, x1) + 0.1, Math.min(z0, z1) - 0.1, Math.max(z0, z1) + 0.1] });
   };
   run(-12, -15.2, -2.2, -15.2); run(2.2, -15.2, 12, -15.2);
   run(-12, -15.2, -12, -31); run(12, -15.2, 12, -31); run(-12, -31, 12, -31);

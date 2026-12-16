@@ -34,10 +34,11 @@ export function powerRead() {
 
 const applied = new WeakMap<Enemy, { life: number; damage: number }>();
 
-/** Bring Shiden's life and damage in step with your power; returns the life multiplier now applied. */
-export function answerPower(en: Enemy) {
+/** Bring Shiden's life and damage in step with your power (the Rōnin Maldito too, with his own caps,
+ *  ronin-maldito.ts); returns the life multiplier now applied. */
+export function answerPower(en: Enemy, lifeCap = LIFE_CAP, damageCap = DAMAGE_CAP) {
   const read = powerRead();
-  const life = powerScale(read.offense, LIFE_CAP), damage = powerScale(read.endurance, DAMAGE_CAP);
+  const life = powerScale(read.offense, lifeCap), damage = powerScale(read.endurance, damageCap);
   const was = applied.get(en) ?? { life: 1, damage: 1 };
   if (Math.abs(life / was.life - 1) > 0.01) {
     const k = life / was.life;

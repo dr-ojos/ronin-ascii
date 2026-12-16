@@ -7,7 +7,7 @@ import { scene } from './renderer';
 import { M, CLS, tagMat, shadowTree } from './materials';
 import { POND, POND_SHORE_GLSL, pondDepth, wind } from './nature';
 import { addRoundedSurface, surfaceMaterial } from './surfaces';
-import { addCollider } from './physics';
+import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { campfire } from './campfire';
 import { tent } from './tents';
@@ -189,11 +189,11 @@ export function toWorld(gx: number, gz: number, ry: number, lx: number, lz: numb
   return [gx + lx * c + lz * s, gz - lx * s + lz * c];
 }
 /** a rotated rectangle as a capsule along its long side (+ its footprint in the masks) */
-export function solidBox(x: number, z: number, w: number, d: number, ry: number, footprint = true) {
+export function solidBox(x: number, z: number, w: number, d: number, ry: number, footprint = true, top?: number) {
   const long = Math.max(w, d), short = Math.min(w, d), along = w >= d;
   const [ax, az] = toWorld(x, z, ry, along ? -(long - short) / 2 : 0, along ? 0 : -(long - short) / 2);
   const [bx, bz] = toWorld(x, z, ry, along ? (long - short) / 2 : 0, along ? 0 : (long - short) / 2);
-  addCollider({ seg: [ax, az, bx, bz], r: short / 2 });
+  addCollider({ seg: [ax, az, bx, bz], r: short / 2, top });
   if (footprint) FOOTPRINTS.rects.push([x, z, w, d, ry]);
 }
 export function disc(x: number, z: number, r: number) { FOOTPRINTS.discs.push([x, z]); FOOTPRINTS.discR.push(r); }
@@ -247,7 +247,7 @@ export function addLanternBody(l: THREE.Group) {
 export function stoneLantern(p: Obj, x: number, y: number, z: number, wx: number, wz: number, k = 1, light = true) {
   const l = new THREE.Group(); l.position.set(x, y, z); l.scale.setScalar(k); p.add(l);
   addLanternBody(l);
-  addCollider({ x: wx, z: wz, r: 0.45 * k });
+  addCollider({ x: wx, z: wz, r: 0.45 * k, top: groundY(wx, wz) + 2.3 * k });
   if (light) addLight({ x: wx, y: groundY(wx, wz) + 1.4 * k, z: wz, color: 0xff8737, intensity: 10, distance: 13, decay: 1.4, flicker: .58 });
 }
 export function hangingLantern(p: Obj, x: number, y: number, z: number, s = 1) {
@@ -268,6 +268,9 @@ export function torii(p: Obj, x: number, y: number, z: number, ry: number, k = 1
 /** a small shrine hall (the main one, scaled down) */
 export function miniShrine(p: Obj, x: number, y: number, z: number, ry: number, k: number) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(k); p.add(g);
+  const wx = p.position.x + x, wz = p.position.z + z, base = p.position.y + y;
+  addRoof(wx, wz, 11 * k, 8.3 * k, ry, (_, v) => base + 5.3 * k - Math.abs(v) * Math.tan(.5));
+  solidBox(wx, wz, 10 * k, 7 * k, ry, true, base + 3 * k);
   box(g, 10, 0.7, 7, MT.foundation, 0, 0, 0);
   box(g, 7.9, 2.6, 5, MT.siding, 0, 0.85, -0.1);
   for (const sx of [-3, -1, 1, 3]) add(g, G.plane, MT.shoji, sx, 2.0, 2.42, 1.85, 2.2, 1);
@@ -395,6 +398,8 @@ function buildWater() {
     box(pav, 6.4, 0.45, 6.4, MT.stone, 0, 0, 0);
     for (const sx of [-2.6, 2.6]) for (const sz of [-2.6, 2.6]) post(pav, 0.16, 3, MT.red, sx, 0.45, sz);
     pav.add(pavilionRoof);
+    addRoof(px, pz, 8.2, 8.2, pav.rotation.y, (u, v) =>
+      pav.position.y + 6 - 2.6 * Math.max(Math.abs(u), Math.abs(v)) / 4.1);
     pyr(pavilionRoof, 8.2, 2.6, 8.2, MT.roof, 0, 3.4, 0);
     box(pavilionRoof, 7, 0.25, 7, MT.red, 0, 3.25, 0);
     for (const side of [-1, 1]) hangingLantern(pavilionRoof, side * 2.22, 2.94, -2.65, 0.8);
@@ -402,7 +407,7 @@ function buildWater() {
     FOOTPRINTS.rects.push([px, pz, 6.4, 6.4, pav.rotation.y]);
     for (const sx of [-2.6, 2.6]) for (const sz of [-2.6, 2.6]) {
       const [x, z] = toWorld(px, pz, pav.rotation.y, sx, sz);
-      addCollider({ x, z, r: 0.22 });
+      addCollider({ x, z, r: 0.22, top: pav.position.y + 3.45 });
       post(pav, 0.25, 0.32, MT.black, sx, 0.45, sz);
     }
     for (const side of [-1, 1]) {
@@ -411,7 +416,7 @@ function buildWater() {
       for (let k = -2; k <= 2; k++) post(pav, 0.055, 0.74, MT.red, side * 2.6, 0.45, k);
       const [ax, az] = toWorld(px, pz, pav.rotation.y, side * 2.6, -2.6);
       const [bx, bz] = toWorld(px, pz, pav.rotation.y, side * 2.6, 2.6);
-      addCollider({ seg: [ax, az, bx, bz], r: 0.10 });
+      addCollider({ seg: [ax, az, bx, bz], r: 0.10, top: pav.position.y + 1.3 });
     }
     const cs = Math.cos(pav.rotation.y), sn = Math.sin(pav.rotation.y);
     floors.push((x, z) => {
@@ -464,7 +469,8 @@ function buildWater() {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { post(g, 0.14, 1.4, MT.red, sx * b.width / 2, archY(b, sz * b.len / 2) - 0.1, sz * b.len / 2); add(g, G.sphere, MT.gold, sx * b.width / 2, archY(b, sz * b.len / 2) + 1.4, sz * b.len / 2, 0.3, 0.3, 0.3); }
     for (const sx of [-1, 1]) {
       const [ax, az] = toWorld(b.x, b.z, b.dir, sx * (b.width / 2 + 0.1), -b.len / 2), [bx, bz] = toWorld(b.x, b.z, b.dir, sx * (b.width / 2 + 0.1), b.len / 2);
-      addCollider({ seg: [ax, az, bx, bz], r: 0.2 });
+      addCollider({ seg: [ax, az, bx, bz], r: 0.2,
+        top: (x, z) => y0 + 1.01 + archY(b, (x - b.x) * Math.sin(b.dir) + (z - b.z) * Math.cos(b.dir)) });
     }
     site(g, b.x, b.z, 20, false);
   }
@@ -515,7 +521,14 @@ function house(p: Obj, x: number, z: number, ry: number, w: number, d: number, l
   addRoundedSurface(roof, thatchedHip);
   box(g, w * 0.5, 0.3, 0.5, MT.thatch, 0, 5.7, 0);
   if (lit) { post(g, 0.06, 2.2, MT.wood, w / 2 + 1.6, 0, d / 2 + 1.7); box(g, 0.08, 0.08, 0.9, MT.wood, w / 2 + 1.6, 2.1, d / 2 + 1.35); hangingLantern(g, w / 2 + 1.6, 1.75, d / 2 + 1.0, 0.6); const [lx, lz] = toWorld(x, z, ry, 0, d / 2 + 1.6); addLight({ x: lx, y: y + 2, z: lz, color: 0xffa050, intensity: 5, distance: 12, decay: 1.4 }); }
-  solidBox(x, z, w + 0.8, d + 0.8, ry);
+  solidBox(x, z, w + 0.8, d + 0.8, ry, true, y + 2.75);
+  addRoof(x, z, w + 2.4, d + 2.4, ry, (u, v) => {
+    const a = Math.abs(u) / (w + 2.4), b = Math.abs(v) / (d + 2.4);
+    // Interpolate the two rings of thatchedHip, including the raised ridge.
+    const t = Math.min((.5 - a) / .1, (.5 - b) / .15);
+    const rise = t < 1 ? .28 * t : .28 + .72 * Math.min((.4 - a) / .17, (.35 - b) / .35);
+    return y + 2.75 + rise * 3.1;
+  });
 }
 export function villageWell(g: Obj, x: number, y: number, z: number) {
   const well = new THREE.Group(); well.position.set(x, y, z); g.add(well);
@@ -560,7 +573,7 @@ function buildVillage() {
     house(g, x, z, ry, w, d, R() < 0.65); made++;
     // a few barrels and a rack by the door
     const [bx, bz] = toWorld(x, z, ry, w / 2 + 0.9, d / 2 - 0.5);
-    add(g, G.cyl, MT.woodL, bx, groundY(bx, bz) + 0.4, bz, 0.7, 0.8, 0.7); addCollider({ x: bx, z: bz, r: 0.4 });
+    add(g, G.cyl, MT.woodL, bx, groundY(bx, bz) + 0.4, bz, 0.7, 0.8, 0.7); addCollider({ x: bx, z: bz, r: 0.4, top: groundY(bx, bz) + .8 });
   }
   site(g, pl.x, pl.z, 60);
 }
@@ -590,7 +603,7 @@ function buildCastle() {
     box(g, th, wallH, len, MT.stoneD, (x0 + x1) / 2, 0, (z0 + z1) / 2, ang);
     box(g, th + 0.5, 0.5, len, MT.roof, (x0 + x1) / 2, wallH, (z0 + z1) / 2, ang);
     box(g, th - 0.6, 0.8, len, MT.plaster, (x0 + x1) / 2, wallH - 0.3, (z0 + z1) / 2, ang);
-    addCollider({ seg: [cx + x0, cz + z0, cx + x1, cz + z1], r: th / 2 });
+    addCollider({ seg: [cx + x0, cz + z0, cx + x1, cz + z1], r: th / 2, top: y + wallH + 0.5 });
   };
   wall(-H, -H, H, -H); wall(-H, -H, -H, H); wall(H, -H, H, H);
   wall(-H, H, -gate, H); wall(gate, H, H, H);
@@ -665,7 +678,9 @@ function buildCastle() {
     box(g, 11, 3.4, 8, MT.plaster, bx, 0, bz);
     box(g, 11.4, 0.5, 8.4, MT.black, bx, 0, bz);
     pyr(g, 13.8, 2.2, 10.6, MT.roof, bx, 3.3, bz);
-    solidBox(cx + bx, cz + bz, 11.4, 8.4, 0, true);
+    solidBox(cx + bx, cz + bz, 11.4, 8.4, 0, true, y + 3.3);
+    addRoof(cx + bx, cz + bz, 13.8, 10.6, 0, (u, v) =>
+      y + 5.5 - 2.2 * Math.max(Math.abs(u) / 6.9, Math.abs(v) / 5.3));
     hangingLantern(g, bx - s * 5.8, 2.7, bz, 0.65);
     addLight({ x: cx + bx - s * 6.0, y: y + 2.8, z: cz + bz, color: 0xff8a3a, intensity: 5.5, distance: 15, decay: 1.4 });
     // Inner courtyard war banners flanking the approach to the keep
@@ -721,6 +736,9 @@ function buildPagoda() {
     add(g, G.plane, i % 2 ? MT.shoji : MT.shojiDark, 0, ty + h * 0.5, s / 2 + 0.02, s * 0.4, h * 0.6, 1);
     const rw = s + 4.4 - i * 0.2;
     pyr(g, rw, 1.25, rw, MT.roof, 0, ty + h - 0.1, 0);
+    const eave = y + ty + h - .1;
+    solidBox(pl.x, pl.z, s, s, 0, false, eave);
+    addRoof(pl.x, pl.z, rw, rw, 0, (x,z) => eave + 1.25 * (1 - 2 * Math.max(Math.abs(x), Math.abs(z)) / rw));
     box(g, rw * 0.98, 0.22, rw * 0.98, MT.roofL, 0, ty + h - 0.2, 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) hangingLantern(g, sx * rw * 0.47, ty + h - 0.75, sz * rw * 0.47, 0.42);
     ty += h + 0.9;
@@ -728,7 +746,7 @@ function buildPagoda() {
   post(g, 0.14, 6.5, MT.black, 0, ty, 0);
   for (let i = 0; i < 9; i++) add(g, G.cyl, MT.gold, 0, ty + 0.9 + i * 0.5, 0, 0.75 - i * 0.04, 0.09, 0.75 - i * 0.04);
   add(g, G.sphere, MT.gold, 0, ty + 6.6, 0, 0.5, 0.6, 0.5);
-  solidBox(pl.x, pl.z, 14, 14, 0);
+  solidBox(pl.x, pl.z, 14, 14, 0, true, y + 1.2);
   addLight({ x: pl.x, y: y + 3, z: pl.z + 9, color: 0xffa050, intensity: 8, distance: 18, decay: 1.3 });
   // gravel court, stone lanterns and a torii at the entrance
   const court = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), MT.gravel); court.rotation.x = -Math.PI / 2; court.position.set(0, 0.03, 4); g.add(court);
@@ -770,7 +788,6 @@ function buildToriiPath() {
   g.position.set(pl.x, y, pl.z);
   const ry = Math.atan2(pts[0][0] - pl.x, pts[0][1] - pl.z);
   miniShrine(g, 0, 0, 0, ry, 0.75);
-  solidBox(pl.x, pl.z, 7.5, 5.3, ry);
   for (const s2 of [-1, 1]) {
     const [fx, fz] = toWorld(0, 0, ry, s2 * 3.2, 7);
     const fox = new THREE.Group(); fox.position.set(fx, 0, fz); fox.rotation.y = ry; g.add(fox);
@@ -834,7 +851,7 @@ function buildCemetery() {
   graves.count = caps.count = n; g.add(graves, caps);
   // a lantern at the end of every other row + a little hall at the back
   for (let row = -4; row <= 4; row += 2) for (const sx of [-1.5, 1.5]) stoneLantern(g, sx, 0, row * 3.2, pl.x + sx, pl.z + row * 3.2, 0.8, row % 4 === 0);
-  miniShrine(g, 0, 0, -22, 0, 0.6); solidBox(pl.x, pl.z - 22, 6, 4.2, 0);
+  miniShrine(g, 0, 0, -22, 0, 0.6);
   // Leave the central aisle open between the two groups of jizo.
   for (const x of [-10, -7, -4, 4, 7, 10]) {
     const z = 17;

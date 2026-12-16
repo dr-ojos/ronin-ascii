@@ -18,7 +18,8 @@ import { shopStageActive } from './shop-stage';
 import { kuroOpeningCombat } from './kuro-castle';
 import { bladeFilm, colorFilm, bladeFlecks } from './melee-fx';
 import { cutElement, type MeleeElement } from './melee-elements';
-import { moves, plunge } from './combat-moves';
+import { edgeFlourish } from './weapon-flourish';
+import { attackForm, attackMove } from './combat-moves';
 import { attackPose, cutWindow } from './attack-timing';
 import { forgeUniforms } from './weapon-forge';
 import { MASTERY_MAX, MAX_WEAPON_LEVEL, weaponLevel } from './weapon-upgrades';
@@ -48,6 +49,8 @@ const bladeSheen = {
   const cacheKey = bladeMat.customProgramCacheKey.bind(bladeMat);
   bladeMat.onBeforeCompile = (shader, renderer) => {
     compile.call(bladeMat, shader, renderer);
+    // A dev reload can reuse the forged material with its previous hook.
+    if ('uBladeStrength' in shader.uniforms) return;
     Object.assign(shader.uniforms, bladeSheen);
     shader.vertexShader = 'varying vec2 vBlade;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvBlade = position.yz;'
@@ -856,6 +859,10 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     track.film ??= bladeFilm();
     track.clock += dt;
     colorFilm(track.film, element, track.clock);
+    if (active) {
+      track.film.uniforms.etch.value = (player.combo >= 2 ? 1.38 : 1.05)*(compact ? .65 : 1);
+      track.film.uniforms.metal.value.setHex(displayedWeapon().fx.glow);
+    }
     streak.mesh.material = track.film;
     if (active && swing > .12 && dist > .002 && dist < 6) {
       const spacing = compact ? .56 : .32;
@@ -867,7 +874,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
       track.distance = (track.distance+dist)%spacing;
     }
   } else streak.mesh.material = streak.mat;
-  const sLife = (element ? .265 : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
+  const sLife = (element ? (player.combo >= 2 ? .34 : .29) : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
   const vapourBrightness = compact ? 0.56 : 1;
   for (const s of keys) s.age += dt;
   while (keys.length && keys[keys.length - 1].age > vLife) keys.pop();
@@ -893,7 +900,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     const kk = Math.min(1, k * 1.4) * end;
     // streak: from 62% (3D) / 74% (ASCII) of the blade to just past the tip; thins outward as it ages
     const as = Math.min(1, age / sLife), inner = element ? .09 + .76*as + .18*(1-end) : (hiRes ? 0.62 + 0.32 * as : 0.74 + 0.24 * as);
-    const outer = element ? 1.04 : 1.03;
+    const outer = element ? 1.12-.07*as : 1.03;
     streak.pos[j] = b.x + dx * inner; streak.pos[j + 1] = b.y + dy * inner; streak.pos[j + 2] = b.z + dz * inner;
     streak.pos[j + 3] = b.x + dx * outer; streak.pos[j + 4] = b.y + dy * outer; streak.pos[j + 5] = b.z + dz * outer;
     streak.uv[uj] = as; streak.uv[uj + 1] = 0; streak.uv[uj + 2] = as; streak.uv[uj + 3] = 1;
@@ -967,6 +974,10 @@ export function sparkBurst(p: THREE.Vector3, n: number, speed = 6) {
     spawnSpark(p, spTmp.x, spTmp.y + 1.2, spTmp.z, rnd(0.25, 0.55));
   }
 }
+// Collision runs before the rig update. Read the two world-space tips only
+// after this frame's poses have been applied, even during hit-stop.
+let flashIndex = -1;
+export function cueBladeFlash(index: number) { flashIndex = index; }
 export function updateSparks(dt: number, emit: boolean) {
   if (dt <= 0) return;
   const displaying = shopStageActive();
@@ -1009,7 +1020,8 @@ export function updateSparks(dt: number, emit: boolean) {
   cuttingTint.setHex(cutElement.glow);
   bladeLight.color.copy(cutting && player.melee ? cuttingTint : CG);
   const slam = cutting && player.melee && player.attackKind === 'combined';
-  const move = slam ? plunge : moves[w.form ?? 'katana'][player.combo];
+  const form = player.melee ? attackForm(w.id, w.form) : w.form ?? 'katana';
+  const move = attackMove(form, player.attackKind, player.combo);
   const progress = slam ? player.attackT/player.attackDur : cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
   const edge = cutting ? cutWindow(progress, move) : 0;
   const sweep = cutting && (slam || player.attackKind === 'sweep');
@@ -1040,7 +1052,6 @@ export function updateSparks(dt: number, emit: boolean) {
   trailU.uT.value += dt;
   const compactTrail = kuroOpeningCombat();
   updateTrail(rightTrail, dt, emit && !changed, swingS * rightCut, bladeBase, bladeTip, prevBase, prevTip, compactTrail);
-  prevTip.copy(bladeTip); prevBase.copy(bladeBase);
   if (displaying || changed || !dual) leftTrail.points.length = 0;
   if (dual) {
     const span = w.id === 'aurora-lumen' ? 0.56 : 1;
@@ -1049,6 +1060,16 @@ export function updateSparks(dt: number, emit: boolean) {
   }
   const leftSwing = dual && !staged && !changed ? Math.min(1, leftTip.distanceTo(leftPrevTip) / (12 * dt)) : 0;
   updateTrail(leftTrail, dt, emit && dual && !changed, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip, compactTrail);
+  if (flashIndex >= 0 && emit && cutting && player.melee && !changed) {
+    const strong = player.combo >= 2 && flashIndex === move.strikes.length-1;
+    const both = dual && player.combo >= 2;
+    if (!dual || both || flashIndex%2 === player.combo%2)
+      edgeFlourish(bladeBase,bladeTip,prevTip,form,w.fx.glow,strong,compactTrail);
+    if (dual && (both || flashIndex%2 !== player.combo%2))
+      edgeFlourish(leftBase,leftTip,leftPrevTip,form,w.fx.glow,strong,compactTrail);
+  }
+  flashIndex = -1;
+  prevTip.copy(bladeTip); prevBase.copy(bladeBase);
   leftPrevBase.copy(leftBase); leftPrevTip.copy(leftTip);
   // running (and not fighting) the blade is carried low and behind: its glow would read as a white
   // trail, so it goes quiet — plain steel, no halo — and the ronin sheds a few motes of light instead

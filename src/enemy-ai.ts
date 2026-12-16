@@ -1,11 +1,12 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
+import { HORDE_LORDS, hordeSpirit, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies, KINDS, despawn, isCommonFoe } from './enemies';
 import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
 import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail, shidenWindup } from './shiden-boss';
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
-import { bossInk, bossStrike, bossWave, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
+import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
 import { spray } from './particles';
 import { dashStrokes, lairStrokes } from './combat-strokes';
@@ -25,6 +26,7 @@ import { foeRecovery, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
 import { affixLabel, phaseBreak } from './boss-mechanics';
+import { guardWard } from './calamity-ward';
 import { onTownCampCleared, startTownMission } from './liberation';
 import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
@@ -36,6 +38,7 @@ import { player, state } from './state';
 import { angDiff, rnd } from './utils';
 import { beginOniFall, clearOniFalls, oniHitPose, updateOniFalls } from './enemy-reactions';
 import { shakeEnemy, unshakeEnemy } from './hit-feel';
+import { roninOpening, roninWindup } from './ronin-maldito';
 import type { Camp, Enemy, EnemyAnimStyle, Wildlife } from './types';
 
 const nav = { x: 0, z: 0 };
@@ -65,7 +68,7 @@ export function alertCamp(camp: Camp) {
   sfx.roar({ big: !!(camp.boss || camp.elite), pan });
   const leader = enemies.find(e => e.camp === camp && (e.kind === camp.boss || e.kind === camp.elite));
   const traits = leader ? affixLabel(leader) : '';
-  if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
+  if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); if (!camp.worldEvent) showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
   else if (camp.elite && camp.roster.includes(camp.elite)) {
     const role = camp.dungeonRoom ? 'subjefe de la mazmorra' : camp.hunter ? 'subjefe errante' : camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre';
     sfx.waveStart(true);
@@ -231,6 +234,9 @@ function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
   en.attack = prepareEnemyAttack(en, move, target, Math.atan2(target.x - p.x, target.z - p.z));
   en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
   shidenWindup(en, en.attack);
+  roninWindup(en, en.attack);
+  const ink = bossInk(en.kind);
+  if (ink) bossWindup(en, en.attack, ink);
   return en.attack;
 }
 
@@ -318,12 +324,13 @@ function pullPlayer(dx: number, dz: number, distance: number, strength: number) 
   for (let i = 0; i < steps; i++) {
     player.pos.x -= dx / distance * shift / steps;
     player.pos.z -= dz / distance * shift / steps;
-    collide(player.pos, 0.45);
+    collide(player.pos, 0.45, player.pos.y);
   }
 }
 
 function finishMove(en: Enemy, attack: EnemyAttack) {
   clearEnemyAttack(en);
+  roninOpening(en, attack);
   const next = attack.move.next;
   if (next && !state.dead && en.hp > 0 && (en.dazedT ?? 0) <= 0) {
     const target = chooseTargetPos(en, false), p = en.g.position;
@@ -415,8 +422,8 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   } else {
     const centers = zones.map(({ x, z }) => new THREE.Vector3(x, surfaceY(x, z) + 0.12, z));
     for (const p of centers) {
-      if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') {
-        spray('petal', p, move.color, 18, 3.8, .18, { lift: 1, flutter: 2, gravity: 3, life: .92, color2: 0xbb78ff });
+      if (hordeSpirit(en.kind)) {
+        spray('petal', p, move.color, 18, 3.8, .18, { lift: 1, flutter: 2, gravity: 3, life: .92, color2: isHordeBoss(en.kind) ? HORDE_LORDS[en.kind].accent : 0xbb78ff });
         if (!ink) impactRing(p, move.color, move.radius);
       }
       if (ink) bossZone(p, move, ink, p === centers[0]);
@@ -436,7 +443,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       en.attack = undefined;   // the fire keeps its own ground marker until it expires
     }
     if (move.effect === 'thunder') { skyFlash(0.35); sfx.thunder(panOf(target.x, target.z), en.enraged); }
-    else if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') sfx.orbHit('viento', panOf(target.x,target.z));
+    else if (hordeSpirit(en.kind)) sfx.orbHit(en.kind === 'hielmora' ? 'agua' : 'viento', panOf(target.x,target.z));
     else if (en.kind === 'chamanGoblin') {
       for (const p of centers) lairStrokes(p, yaw, move.color, en.kind);
       sfx.orbHit('viento', panOf(target.x, target.z));
@@ -501,6 +508,8 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
       burst(p, move.color, 24, 3.5, 0.1);
       if (en.kind === 'kabuto') sfx.taiko(0.55);
     }
+    const ink = bossInk(en.kind);
+    if (ink && !shidenElement(en.kind)) bossRushEnd(en, attack, ink);
     finishMove(en, attack);
   }
 }
@@ -541,6 +550,7 @@ export function updateEnemies(dt: number) {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const en = enemies[i], g = en.g, camp = en.camp, def = KINDS[en.kind];
     unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
+    guardWard(en);      // a calamity titan's elemental ward takes the blows meant for it (calamity-ward.ts)
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
     const ranged = !!def.ranged;
     const goal = chooseTargetPos(en, ranged);
@@ -559,17 +569,16 @@ export function updateEnemies(dt: number) {
           burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), def.boss.aura, 90, 7, 0.16);
           if (en.aura) en.aura.intensity = 7.2;
           sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
+          // a calamity titan staggers only once its new ward is broken (world-events.ts)
           if (camp.worldEvent) onWorldEventBossPhase(en, 2);
-          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE II !`, 2); }
-          phaseBreak(en);
+          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE II !`, 2); phaseBreak(en); }
         } else if (curPhase < 3 && en.hp <= en.maxHp * 0.33) {
           en.phase = 3; en.enraged = true;
           burst(g.position.clone().add(new THREE.Vector3(0, 1.35 * en.scale, 0)), def.boss.aura, 130, 9, 0.2);
           if (en.aura) en.aura.intensity = 9.5;
           sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
           if (camp.worldEvent) onWorldEventBossPhase(en, 3);
-          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); }
-          phaseBreak(en);
+          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); phaseBreak(en); }
         }
       } else if (!en.enraged && en.hp <= en.maxHp * 0.5) {
         en.phase = 2; en.enraged = true;
@@ -633,7 +642,8 @@ export function updateEnemies(dt: number) {
       walk = speed;
       if (left > 0.3) { g.position.addScaledVector(step.multiplyScalar(1 / left), Math.min(left, speed * dt)); heading = Math.atan2(step.x, step.z); }
     } else if (en.state === 'chase') {
-      const cycle = en.phase === 3 && def.boss?.phase3 ? def.boss.phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
+      const phase3 = def.boss?.phase3 ?? def.elite?.phase3;
+      const cycle = en.phase === 3 && phase3 ? phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
       if (en.kind === 'sombra' && d > 5 && d < 12 && en.cd <= 0) blink(en, true);
       else if (cycle) {
         const planned = moveDef(cycle[en.swings % cycle.length]);
@@ -644,8 +654,8 @@ export function updateEnemies(dt: number) {
         const turn = takeTurn(en);
         if (d <= move.range && en.t <= 0 && !waiting && turn) {
           beginMove(en, move, goal);
-          if (en.kind === 'desollado' || en.kind === 'vorag') sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
-          else if (en.kind === 'acolitoVelo' || en.kind === 'noctiluma') sfx.orbCharge('viento');
+          if (en.kind === 'desollado' || (isHordeBoss(en.kind) && !hordeSpirit(en.kind))) sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
+          else if (hordeSpirit(en.kind)) sfx.orbCharge(en.kind === 'hielmora' ? 'agua' : 'viento');
           else if (en.kind === 'kabuto' || en.kind === 'arieteBasalto') sfx.growl(panOf(g.position.x, g.position.z), true);
           else if (en.kind === 'chamanGoblin') sfx.orbCharge('viento');
           else if (def.beast) {
@@ -766,6 +776,7 @@ export function updateEnemies(dt: number) {
         progress,
         style,
         motion: en.attack?.move.motion,
+        move: en.attack?.move,
         phase: en.phase ?? (en.enraged ? 2 : 1),
         dazed: (en.dazedT ?? 0) > 0,
         look: lookYaw,
@@ -801,9 +812,9 @@ function kill(en: Enemy, i: number, gy: number) {
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
   else {
-    const lunar = en.kind === 'noctiluma' || en.kind === 'acolitoVelo';
-    if (lunar) spray('petal', c, 0x66ffee, 26, 4, .18, {life:1.3, color2:0xbf81ff, flutter:2.3, gravity:4});
-    burst(c, lunar || en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a, en.big ? 160 : 70, en.big ? 10 : 7);
+    const lunar = hordeSpirit(en.kind), lord = isHordeBoss(en.kind) && en.kind !== 'vorag' && en.kind !== 'noctiluma' ? HORDE_LORDS[en.kind] : undefined;
+    if (lunar || lord) spray('petal', c, lord?.aura ?? 0x66ffee, 26, 4, .18, {life:1.3, color2:lord?.accent ?? 0xbf81ff, flutter:2.3, gravity:4});
+    burst(c, lord?.aura ?? (lunar || en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a), en.big ? 160 : 70, en.big ? 10 : 7);
     burst(c, 0xffe0c0, 30, 4, 0.1);
   }
   shatterReflections(en);
@@ -868,7 +879,7 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
     showMsg(`¡ ${KINDS[last].name.toUpperCase()} ABATIDO !\n+${bonus}  ·  +35 vida${relicName ? `\n✦ Ha soltado: ${relicName}` : ''}`, 2.6);
     return;
   }
-  const title = camp.massAttack ? '— HORDA DERROTADA · 3/3 —' : (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : `— ${label.toUpperCase()} —`;
+  const title = camp.massAttack ? `— HORDA DERROTADA · ${camp.massAttack.waves.length}/${camp.massAttack.waves.length} —` : (camp.boss === last || (eliteLast && camp.elite === last)) ? `¡ ${KINDS[last].name.toUpperCase()} ABATIDO !` : `— ${label.toUpperCase()} —`;
   const chest = camp.chest && camp.chest.state === 'sealed' ? '\nel cofre se ha abierto' : '';
   const drop = relicName ? `\n✦ Ha soltado: ${relicName}` : '';
   if (camp.chest) unseal(camp.chest);

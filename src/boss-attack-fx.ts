@@ -13,10 +13,12 @@ import { quality } from './quality';
 import { addVfxProp, bellSealTex, fireSealTex, mandalaTex, sakuraSealTex, tideSealTex,
   makeCrescentSlashMat, makeEnergyPillarMat, makeShockRingMat, spawnCinematicBolt, spawnGroundSeal } from './vfx-art';
 import type { EnemyAttack } from './enemy-moves';
+import { shidenGlint, shidenWindupFx, type Palette } from './shiden-fx';
+import { state } from './state';
 import type { Enemy, EnemyKind } from './types';
 
 const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
-  noctiluma: 'viento', vorag: 'fuego',
+  noctiluma: 'viento', vorag: 'fuego', ulkra: 'viento', grathul: 'fuego', hielmora: 'hielo', azhrak: 'rayo',
   guardianViento: 'viento', tenguMayor: 'viento', tengu: 'viento', senorBosque: 'viento',
   orochiVeneno: 'viento', yamauba: 'viento', daimyoHueso: 'viento', hannya: 'viento',
   guardianAgua: 'agua', kuroOnmyoji: 'agua', kuroSombra: 'agua', taikoDemonio: 'agua',
@@ -137,11 +139,66 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
       impactStroke(hit, yaw, sign * .47, ink.edge, heavy ? 1.46 : 1, false, false);
     }
     if (!innerRadius) elementalImpact(hit, heavy, ink);
+    // the heaviest blows hang for an instant where they land
+    if (move.power >= 1.3) {
+      state.hitStop = Math.max(state.hitStop, .045);
+      state.shake = Math.max(state.shake, .5);
+      if (!blunt && !full) shidenGlint(point.copy(hit).setY(hit.y + .2), toneOf(ink), 2.2);
+    }
     scatter(blunt ? origin : chest, radius, yaw, angle, ink);
   } else if (move.shape === 'wave' || move.shape === 'volley') {
     spawnGroundSeal(origin, seals[ink.id], ink.glow, { size: 4.4, life: .78, spin: -1.8 });
     if (move.shape === 'volley') sweep(chest, yaw, 2.5, move.angle * 1.5, ink, 1, false);
   }
+}
+
+const tones = new Map<ElementInk, Palette>();
+/** a boss's ink as the palette of the wind-up art shared with Shiden (shiden-fx.ts) */
+function toneOf(ink: ElementInk): Palette {
+  let tone = tones.get(ink);
+  if (!tone) {
+    const deep = new THREE.Color(ink.glow).multiplyScalar(0.55).getHex();
+    tone = { core: ink.edge, mid: ink.glow, edge: deep, spark: 'glow' };
+    tones.set(ink, tone);
+  }
+  return tone;
+}
+
+/**
+ * The wind-up of a boss's move (enemy-ai.ts beginMove), so every blow is read before the ground mark
+ * fills: its colour drawn into it, a ring closing on its feet for the heavy blows, a stream along the
+ * line of a rush, and the glint on a blade at the beat to dodge on. Shiden has his own (shiden-boss.ts).
+ */
+export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
+  const def = KINDS[en.kind];
+  if (def.human?.shiden) return;
+  const { move } = attack;
+  if (move.shape === 'arc' && move.heal) return;
+  const weapon = def.look?.weapon;
+  const bladed = weapon === 'sword' || weapon === 'scythe' || weapon === 'spear' || !!def.human;
+  const heavy = move.shape === 'arc' && (move.angle >= Math.PI * 0.95 || move.power >= 1.15);
+  const sc = Math.min(en.scale, 2.6);
+  shidenWindupFx(toneOf(ink), {
+    at: () => en.g.position, yaw: () => attack.yaw, scale: sc,
+    progress: () => attack.age / Math.max(0.01, attack.windup),
+    alive: () => en.attack === attack && en.state === 'windup' && en.hp > 0 && !!en.g.parent,
+    ring: heavy ? Math.min(4.5, (move.shape === 'arc' ? move.radius : 3) * 0.55) : move.shape === 'charge' ? 1.3 * sc : 0,
+    motes: quality === 'baja' ? 24 : heavy ? 80 : 50,
+    lane: move.shape === 'charge' ? attack.length : undefined,
+    glintAt: 0.8,
+    glint: bladed && move.shape !== 'zones' ? 1.5 + 0.4 * sc : 0
+  });
+}
+
+/** A rush ends: it digs in where it stops, in its element. */
+export function bossRushEnd(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
+  const at = en.g.position, yaw = attack.yaw, sc = Math.min(en.scale, 2.6);
+  shock(at, 1.6 * sc, ink);
+  point.set(at.x + Math.sin(yaw) * 0.6 * sc, at.y + Math.min(1.85, en.scale * .94) * .7, at.z + Math.cos(yaw) * 0.6 * sc);
+  impactStroke(point, yaw, (en.swings % 2 ? 1 : -1) * .47, ink.edge, 1.1, false, false);
+  point.y = surfaceY(point.x, point.z) + .14;
+  elementalImpact(point, false, ink);
+  state.shake = Math.max(state.shake, 0.28);
 }
 
 export function bossZone(at: THREE.Vector3, move: Extract<EnemyAttack['move'], {shape:'zones'}>, ink: ElementInk, primary: boolean) {
@@ -167,6 +224,7 @@ export function bossZone(at: THREE.Vector3, move: Extract<EnemyAttack['move'], {
     scatter(at, radius, 0, Math.PI, ink);
   }
   elementalImpact(at, true, ink);
+  if (primary) state.shake = Math.max(state.shake, effect === 'curse' || effect === 'web' ? .14 : .26);
 }
 
 // The leading edge, not the centre of the texture, travels on the hit line.

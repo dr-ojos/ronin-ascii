@@ -40,43 +40,43 @@ const bladeForms: readonly WeaponForm[] = ['katana', 'spear', 'broad', 'dual', '
 
 export const CLASSES: Record<ClassId, CharacterClass> = {
   lumen: {
-    id: 'lumen', name: 'Lumen', kanji: '翠風', address: 'Lumen', wanderer: 'un guardián del bosque',
+    id: 'lumen', name: 'Lumen', kanji: 'L', address: 'Lumen', wanderer: 'un guardián del bosque',
     desc: 'Explorador élfico · Combina espada y daga con esquivas veloces y ráfagas de viento.',
     hp: 116, guard: 0.12, run: 1.17, dash: 0.65, fixedArmor: true, garbName: 'Manto de Jade',
     forms: bladeForms, weapon: 'aurora-lumen', technique: 'viento', technique2: 'feijian'
   },
   jinwoo: {
-    id: 'jinwoo', name: 'Jin-Woo', kanji: '夜王', address: 'Jin-Woo', wanderer: 'un cazador del umbral',
+    id: 'jinwoo', name: 'Jin-Woo', kanji: 'J', address: 'Jin-Woo', wanderer: 'un cazador del umbral',
     desc: 'Cazador del umbral · Atraviesa las líneas enemigas con su hoja curva y convoca tres sombras.',
     hp: 132, guard: 0.19, run: 1.13, dash: 0.72, fixedArmor: true, garbName: 'Gabán del Umbral',
     forms: bladeForms, weapon: 'eclipse-jinwoo', technique: 'espectros', technique2: 'iai'
   },
   igris: {
-    id: 'igris', name: 'Igris', kanji: '紅騎', address: 'Igris', wanderer: 'un caballero de la guardia escarlata',
+    id: 'igris', name: 'Igris', kanji: 'I', address: 'Igris', wanderer: 'un caballero de la guardia escarlata',
     desc: 'Caballero escarlata · Resiste en primera línea y rompe el cerco con su espadón y oleadas de fuego.',
     hp: 168, guard: 0.28, run: 0.94, dash: 1.08, fixedArmor: true, garbName: 'Coraza del Juramento',
     forms: bladeForms, weapon: 'juramento-igris', technique: 'fuego', technique2: 'tierra'
   },
   ronin: {
-    id: 'ronin', name: 'Ronin', kanji: '浪人', address: 'ronin', wanderer: 'un ronin cualquiera de los caminos',
+    id: 'ronin', name: 'Ronin', kanji: 'R', address: 'ronin', wanderer: 'un ronin cualquiera de los caminos',
     desc: 'samurái sin señor · katanas, lanzas y espadas',
     hp: 100, guard: 0, run: 1,
     forms: bladeForms, weapon: 'katana', technique: 'tajos', technique2: 'iai'
   },
   sohei: {
-    id: 'sohei', name: 'Sōhei', kanji: '僧兵', address: 'monje', wanderer: 'un monje cualquiera de las montañas',
+    id: 'sohei', name: 'Sōhei', kanji: 'S', address: 'monje', wanderer: 'un monje cualquiera de las montañas',
     desc: 'monje guerrero · más vida y aguante, algo más lento · su bastón aturde',
     hp: 130, guard: 0.1, run: 0.93,
     forms: ['staff'], weapon: 'bo', technique: 'campana', technique2: 'rueda'
   },
   xia: {
-    id: 'xia', name: 'Xiákè', kanji: '侠客', address: 'viajero', wanderer: 'un espadachín errante de los ríos y los lagos',
+    id: 'xia', name: 'Xiákè', kanji: 'X', address: 'viajero', wanderer: 'un espadachín errante de los ríos y los lagos',
     desc: 'espadachín errante chino · rápido y esquivo, pero frágil · jian, dao y guandao',
     hp: 90, guard: 0, run: 1.1, dash: 0.8,
     forms: ['katana', 'dual', 'spear'], own: true, weapon: 'jian', technique: 'feijian', technique2: 'palma'
   },
   hwarang: {
-    id: 'hwarang', name: 'Hwarang', kanji: '花郎', address: 'caballero', wanderer: 'un caballero flor cualquiera de Silla',
+    id: 'hwarang', name: 'Hwarang', kanji: 'H', address: 'caballero', wanderer: 'un caballero flor cualquiera de Silla',
     desc: 'caballero flor coreano · equilibrado y firme · espada de anilla, woldo y espadas gemelas',
     hp: 110, guard: 0.05, run: 1.02, dash: 0.92,
     forms: ['katana', 'dual', 'spear'], own: true, weapon: 'hwandu', technique: 'petalos', technique2: 'flechas'

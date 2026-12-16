@@ -62,6 +62,7 @@ export function tryTeleportToShop(): boolean {
   player.attackT = -1;
   player.dashT = 0;
   player.snareT = 0;
+  player.stunT = 0;
   player.jumpY = 0;
   player.vy = 0;
   player.airDashUsed = false;

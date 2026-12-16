@@ -32,6 +32,8 @@ import { setQuality } from './apply-quality';
 import { snapCamera } from './camera';
 import type { Quality } from './quality';
 import type { Camp, Enemy, EnemyKind } from './types';
+import { counterStrike } from './enemy-ai';
+import type { EnemyMove } from './enemy-moves';
 
 type View = 'game' | 'portrait' | 'front' | 'profile' | 'back' | 'top' | 'pair' | 'pairWide' | 'boss';
 type Mode = '3d' | 'hybrid' | 'ascii';
@@ -305,6 +307,25 @@ async function bossAttack(label: string, kind: EnemyKind, every = 3, max = 240, 
   return { frames: n, state: en.state };
 }
 
+/** one chosen move of a boss (`id`, enemy-moves.ts) thrown at the hidden ronin: a PNG at each of the
+ *  steps in `at` (counted from the start of the wind-up), so before and after shots line up frame for frame */
+async function bossMove(label: string, kind: EnemyKind, id: EnemyMove, at: number[] = [], o: { face?: number; zoom?: number; lift?: number; mode?: Mode; game?: number } = {}) {
+  // `game`: the player's own camera, the boss that many metres in front of the ronin
+  if (o.game) await scene({ view: 'game', oni: kind, oniDist: o.game, mode: o.mode });
+  else await scene({ view: 'boss', boss: kind, bossFace: o.face ?? 1.1, bossZoom: o.zoom ?? 2.2, bossLift: o.lift ?? 0.35, mode: o.mode });
+  const en = o.game ? enemies.find(e => e.kind === kind)! : bossCam!.en;
+  en.camp.leash = 40; en.state = 'chase'; en.t = 0;
+  counterStrike(en, id);
+  const last = Math.max(90, ...at), log: [number, string][] = [];
+  for (let f = 0; f <= last; f++) {
+    if (at.includes(f)) await shot(`${label}/${kind}-${id}-${String(f).padStart(3, '0')}.png`);
+    if (log[log.length - 1]?.[1] !== en.state) log.push([f, en.state]);
+    player.hp = player.maxHp;
+    await step(1);
+  }
+  return log;   // the frames where its state changed: wind-up, charge, recover...
+}
+
 /** how smoothly a boss moves in a fight: `seconds` of fixed 60 Hz steps against the (hidden, unkillable) ronin,
  *  recording the chest's orientation and the weapon hand's position. Lower acceleration peaks and jerk = smoother. */
 async function bossMotion(kind: EnemyKind, seconds = 20, label = 'mov') {
@@ -444,5 +465,5 @@ async function suite(label: string, armor = 'kimono', parts: readonly string[] =
 }
 
 Object.assign((window as unknown as { __ronin: object }).__ronin, {
-  cap: { keys, postureFX, debug, scene, shot, step, freeze, press, attack, strike, suite, bosses, bossAttack, bossMotion, BOSSES, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
+  cap: { keys, postureFX, debug, scene, shot, step, freeze, press, attack, strike, suite, bosses, bossAttack, bossMove, bossMotion, BOSSES, silhouette, unsilhouette, hud, perf, quality, placeOni, clearEnemies, VIEWS, sam }
 });

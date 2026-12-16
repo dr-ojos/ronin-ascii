@@ -1,19 +1,20 @@
 import { Sculpt, type Section } from './horde-skin';
 import type { HordeKind } from './types';
 import { MathUtils } from 'three';
+import { hordeForm, isHordeBoss } from './hordes';
 
 const sides=[-1,1];
 const mix = (a:number,b:number,y:number,at:number,r:number):[number,number,number] => [a,b,MathUtils.smoothstep(y,at-r,at+r)];
 const bell = (x:number,w:number) => Math.exp(-x*x/(w*w));
 
 export function demonSculpt(kind:HordeKind) {
-  const m=new Sculpt(), lord=kind==='vorag', oracle=kind==='noctiluma', brute=kind==='arieteBasalto';
-  const spirit=oracle||kind==='acolitoVelo', feral=kind==='desollado';
+  const form=hordeForm(kind), m=new Sculpt(), lord=form==='lord', oracle=form==='oracle', brute=form==='brute';
+  const spirit=oracle||form==='acolyte', feral=form==='feral';
   const pelvis=m.joint('pelvis',-1,0,672,0), spine=m.joint('spine',pelvis,0,548,0);
   const chest=m.joint('chest',spine,0,426,0), neck=m.joint('neck',chest,0,235,0);
   const head=m.joint('head',neck,0,158,40), jaw=m.joint('jaw',head,0,159,76);
   const cloth=m.joint('cloth',pelvis,0,613,109);
-  const high=oracle||lord, acolyte=spirit&&!oracle;
+  const high=isHordeBoss(kind), acolyte=spirit&&!oracle;
   const torso=(y:number)=>y<305?mix(neck,chest,y,231,48):y<498?mix(chest,spine,y,436,54):mix(spine,pelvis,y,563,48);
   const back=!spirit;
   m.loft(torso,[
@@ -66,13 +67,20 @@ export function demonSculpt(kind:HordeKind) {
         const [x,y,z,w]=row;
         row[5]=w*.91;row[6]=x;row[7]=y;
         row[0]=x*.74;row[1]=124+(100-y)*.69;row[2]=40+z+x*.43;
+        if(kind==='grathul') {row[0]*=1.18;row[3]=w*1.22;row[4]=row[4]!*1.22;}
       }
+      // Azhrak's rise straight up and fork at the tip, like a bolt held still.
+      if(kind==='azhrak') profile.splice(0,profile.length,
+        [35,104,46,30,36],[52,70,38,30,32,27,58,76],[70,24,28,26,27,23,97,57],[84,-38,18,22,22,19,131,67],
+        [94,-104,12,17,17,15,158,100],[98,-168,14,12,12,10,186,137],[92,-222,22,7,7,6,224,158],[78,-262,36,.3,.3,.2,256,151]);
+      if(kind==='azhrak') m.loft(head,[[90,-120,12,10,10],[124,-150,8,7,7],[150,-196,4,.3,.3]],s,{bend:true,sides:10});
       m.loft(head,profile,s,{bend:true,sides:high?18:12,relief:(x,y,t)=>t*2.7*Math.sin((x+y*.31)*.34)});
     } else if (feral) {
-      m.loft(head,[[46,79,12,19,19],[83,60,-15,13,15],[96,38,-51,9,9],[72,18,-94,.3,.3]],s,{bend:true,sides:9});
+      const k=kind==='ulkra'?1.45:1;
+      m.loft(head,[[46,79,12,19*k,19*k],[46+37*k,79-19*k,12-27*k,13*k,15*k],[46+50*k,79-41*k,12-63*k,9*k,9*k],[46+26*k,79-61*k,12-106*k,.3,.3]],s,{bend:true,sides:9});
     } else {
       if(oracle) for(const x of [25,49,78]){
-        const y=x===78?45:19;
+        const y=(x===78?45:19)-(kind==='hielmora'?(x===25?92:x===49?64:30):0);
         m.loft(head,[[x,y,40,.3,.3],[x,80,46,6,10],[x,109,56,13,17],[x*.87,153,73,.3,.3]],s,{sides:9});
       }
       for(let k=0;k<5;k++){
@@ -113,7 +121,7 @@ export function demonSculpt(kind:HordeKind) {
     if(!acolyte) for(let i=0;i<3;i++){
       const x=196+i*33;
       m.loft(chest,[[x,306,-13,24,33],[x+6,272,-22,19,22,13,x,278],
-        [x+17,235+27*i,-25,10,12,7,192,259],[x+4,spirit?128+i*42:202+i*39,-55,.3,.3,1,194,244]],s,{sides:10});
+        [x+17,235+27*i,-25,10,12,7,192,259],[x+4,kind==='hielmora'?60+i*38:spirit?128+i*42:202+i*39,-55,.3,.3,1,194,244]],s,{sides:10});
     }
     m.loft(chest,[[246,329,-7,23,29],[281,320,-22,15,17,10,272,323],[317,296,-35,.3,.3,1,289,323]],s,{bend:true,sides:9});
 
@@ -143,6 +151,14 @@ export function demonSculpt(kind:HordeKind) {
         [x,1516,100,w,96,w*.78,x,1502],[x,1518,117,.2,.3,1,x,1505]],s,{sides:10});
     }
   }
+  // The later lords carry a silhouette of their own on the same body plan:
+  // basalt fins down Grathul's back, Ulkra's quill mane, Azhrak's storm crest.
+  const spike=(y:number,x:number,z:number,w:number,rise:number,reach:number,s:number)=>
+    m.loft(torso,[[x,y,z,w,w*.9],[x+6,y-rise*.45,z-reach*.45,w*.62,w*.58],[x+12,y-rise,z-reach,.3,.3]],s,{sides:9});
+  if(kind==='grathul') for(const s of sides) for(let k=0;k<5;k++) spike(292+k*52,34+k*4,-82+k*6,26-k*2.5,96-k*9,92-k*7,s);
+  if(kind==='ulkra') for(const s of sides) for(let k=0;k<7;k++) spike(214+k*40,16+k*7,-66-k*2,15-k,78-k*4,96-k*5,s);
+  if(kind==='azhrak') for(let k=0;k<3;k++)
+    m.loft(head,[[0,70+k*24,6-k*20,10,15],[0,40+k*22,-18-k*24,6,9],[0,-12+k*30,-44-k*30,.3,.3]],1,{sides:8});
   // Separate front and rear panels with fluted folds and ragged hems.
   for(const f of sides) {
     const hem=feral?1012:spirit?1442:1287;

@@ -29,17 +29,17 @@ const chestWidth = FRAME.shoulderX / 0.253;
 
 type V = [number, number, number];
 const { sin, cos, PI } = Math;
-const bone = 0xffebc6,
-  aged = 0xc9a87a,
-  recess = 0x130f13,
-  iron = 0x424954,
-  edge = 0x92918c;
-const bronze = 0xd69a50,
-  gold = 0xffcf76,
-  silk = 0x921e27,
-  leather = 0x462521;
-const tooth = 0xfff1d4,
-  steel = 0xc0d9df;
+const bone = 0x7393af,
+  aged = 0x455e78,
+  recess = 0x020613,
+  iron = 0x26364e,
+  edge = 0x527694;
+const bronze = 0x3e6682,
+  gold = 0x87cfe2,
+  silk = 0x152843,
+  leather = 0x0e1629;
+const tooth = 0x91bbcb,
+  steel = 0x648fa9;
 const grain = (n: number) => THREE.MathUtils.euclideanModulo(sin(n * 42.318) * 13758, 1);
 
 function makeAtlas() {
@@ -254,76 +254,17 @@ function skull(head: THREE.Group, material: THREE.Material, twin: boolean) {
     face.oval(tooth, [0.066 * sin(a), -0.005, z], [0.008, 0.015 + (Math.abs(i) === 3 ? 0.005 : 0), 0.008], 0, a, 7);
     mandible.oval(aged, [0.061 * sin(a), -0.04, z - 0.03], [0.007, 0.012, 0.007], 0, a, 7);
   }
-  // Fluted iron bowl and neck lames, cut away at the temples.
-  face.oval(iron, [0, 0.148, -0.02], [0.159, 0.116, 0.173], 0, 0, 24);
-  for (let i = 0; i < 14; i++) {
-    const a = (i * PI) / 7;
-    face.cord(
-      i % 2 ? edge : bronze,
-      [
-        [0, 0.267, -0.02],
-        [0.105 * sin(a), 0.237, 0.114 * cos(a) - 0.02],
-        [0.147 * sin(a), 0.196, 0.16 * cos(a) - 0.02],
-        [0.161 * sin(a), 0.15, 0.174 * cos(a) - 0.02],
-      ],
-      0.005,
-      0.003
-    );
+  // Broken diadem: one veteran has sweeping temple spurs, the other a fractured crown.
+  // Leave the vault, eye sockets and entire mandible visible from the gameplay camera.
+  face.plate(iron, .178, .037, .133, .144, .006, PI, PI*2, edge, .005, -.012);
+  for (const s of [-1,1]) {
+    face.cord(aged, [[s*.027,.116,.139],[s*.102,.144,.094],[s*.132,.11,.023]],.014,.005);
+    face.cord(iron, [[s*.123,.106,.012],[s*.15,.163,-.028],[s*.17,.197,-.095],
+      [s*(twin ? .20 : .152),twin ? .302 : .19,-.181]],.029,.001);
+    face.cord(recess,[[s*.012,.242,-.006],[s*.034,.229,.046],[s*.022,.217,.065],[s*.053,.192,.084]],.003,.001);
+    if (twin) face.cord(edge, [[s*.064,.163,.117],[s*.073,.206,.109],[s*.079,.27,.065]],.016,.001);
   }
-  for (let i = 0; i < 3; i++)
-    face.plate(
-      iron,
-      0.164 - 0.046 * i,
-      0.054,
-      0.148 + i * 0.011,
-      0.158 + i * 0.012,
-      0.019,
-      PI,
-      3.64,
-      i === 2 ? bronze : edge,
-      0.04,
-      -0.02
-    );
-  face.plate(iron, 0.184, 0.039, 0.156, 0.173, 0.015, 0, 2.92, gold, 0, -0.018);
-  face.oval(bronze, [0, 0.261, -0.02], [0.046, 0.016, 0.046]);
-  face.oval(gold, [0, 0.172, 0.177], [0.033, 0.042, 0.013]);
-  face.oval(silk, [0, 0.173, 0.19], [0.017, 0.024, 0.007]);
-  for (const s of [-1, 1]) {
-    // Two different maedate: a broad crescent and tall divided antlers.
-    const path: V[] = twin
-      ? [
-          [0, 0.163, 0.179],
-          [s * 0.096, 0.19, 0.172],
-          [s * 0.135, 0.266, 0.127],
-          [s * 0.14, 0.343, 0.078],
-          [s * 0.18, 0.41, 0.018],
-        ]
-      : [
-          [0, 0.171, 0.177],
-          [s * 0.097, 0.174, 0.171],
-          [s * 0.188, 0.21, 0.143],
-          [s * 0.257, 0.274, 0.106],
-          [s * 0.288, 0.353, 0.067],
-        ];
-    const crest = taperTube(path, 0.032, 0.0005, 8, 18, (t) => 0.001 + 0.031 * (1 - t * t));
-    const p = crest.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = Math.abs(p.getX(i));
-      p.setZ(i, p.getZ(i) * 0.42 + 0.58 * (0.18 - x * x * (twin ? 4 : 1.32)));
-    }
-    face.add(crest, bronze);
-    if (twin)
-      face.cord(
-        gold,
-        [
-          [s * 0.116, 0.223, 0.146],
-          [s * 0.188, 0.266, 0.1],
-          [s * 0.23, 0.325, 0.048],
-        ],
-        0.019,
-        0.0005
-      );
-  }
+  face.oval(gold, [0,.157,.14],[.017,.029,.009]);
   face.mesh(head, material);
   mandible.mesh(jaw, material);
   return jaw;
@@ -513,51 +454,24 @@ function armRig(torso: THREE.Group, s: number, material: THREE.Material, large: 
     0.01
   );
   guard.oval(iron, [s * 0.022, 0.021, -0.012], [0.148, 0.098, 0.153]);
-  const rows = large ? 4 : 3;
-  for (let i = 0; i < rows; i++) {
-    const r = 0.132 + i * 0.018,
-      y = 0.078 - i * 0.061;
-    guard.plate(iron, y, 0.07, r, 0.139, 0.028, (s * PI) / 2, 3.15, i === rows - 1 ? gold : edge, 0.035);
-    for (let j = -2; j <= 2; j++) {
-      const a = (s * PI) / 2 + j * 0.565;
-      guard.oval(
-        i === 0 || i === rows - 1 ? gold : silk,
-        [(r + 0.023) * sin(a), y - 0.037 - 0.035 * cos(j * 0.565), 0.162 * cos(a)],
-        [0.009, 0.012, 0.009],
-        0,
-        0,
-        6
-      );
-    }
+  // Pauldrons cast from the vertebrae of a much larger creature.
+  const rows = large ? 3 : 2;
+  for (let i=0;i<rows;++i) {
+    const r = .134+i*.021;
+    guard.plate(iron,.063-i*.054,.062,r,.138,.021,s*PI/2,3.45,edge,.072);
   }
-  for (const side of [-1, 1]) {
-    guard.cord(
-      bronze,
-      [
-        [0, 0.072, side * 0.13],
-        [s * 0.11, 0.086, side * 0.105],
-        [s * 0.175, 0.097, side * 0.067],
-        [s * 0.226, 0.143, side * 0.044],
-      ],
-      0.019,
-      0.001
-    );
+  for (let i=-1;i<=1;i++) {
+    const h = (large ? .24 : .135) - Math.abs(i)*.055;
+    guard.cord(aged,[[s*.071,.032,i*.082],[s*.144,.091,i*.097],
+      [s*.191,h*.78,i*.113-.036],[s*(large ? .242 : .206),h+.054,i*.132-.091]],large ? .047 : .032,.001);
+    guard.cord(edge,[[s*.022,.062,i*.104],[s*.127,.07,i*.114],[s*.158,.015,i*.121]],.009,.003);
   }
-  if (large)
-    guard.cord(
-      iron,
-      [
-        [s * 0.09, 0.078, 0],
-        [s * 0.167, 0.117, 0],
-        [s * 0.211, 0.192, -0.02],
-      ],
-      0.041,
-      0.001
-    );
+  guard.oval(iron,[s*.079,.002,.129],[.071,.079,.031]);
+  guard.oval(gold,[s*.079,.005,.158],[.014,.045,.006],-s*.25);
   upper.mesh(arm, material, [0.78, FRAME.upperArm / 0.34, 0.78]);
   fore.mesh(elbow, material, [0.81, FRAME.forearm / 0.316, 0.81]);
   palm.mesh(wrist, material, [0.94, 1, 1]);
-  guard.mesh(shoulder, material, [0.74, 0.72, 0.76]);
+  guard.mesh(shoulder, material, [0.88, 0.86, 0.84]);
   return { arm, elbow, wrist, shoulder };
 }
 
@@ -573,7 +487,9 @@ function weapon(wrist: THREE.Group, material: THREE.Material) {
     0.019
   );
   for (let i = 0; i < 10; i++) blade.oval(i === 0 ? gold : iron, [0, 0, -0.225 + i * 0.032], [0.023, 0.024, 0.011], 0, 0.4, 8);
-  blade.oval(bronze, [0, 0, 0.106], [0.078, 0.078, 0.012], 0, 0, 16);
+  for (const side of [-1,1]) {
+    blade.cord(edge, [[0,0,.107],[0,side*.082,.114],[0,side*.153,.166]],.023,.002);
+  }
   blade.oval(iron, [0, 0, 0.114], [0.064, 0.064, 0.012], 0, 0, 16);
   blade.oval(gold, [0, 0, 0.136], [0.02, 0.037, 0.052]);
   // Faceted blade faces and a separate luminous cutting edge.
@@ -687,7 +603,7 @@ function sculptWarrior(root: THREE.Group, twin: boolean) {
   const hips = joint(root, 0, FRAME.hipsY),
     torso = joint(hips, 0, chestY),
     head = joint(torso, 0, FRAME.headRise - chestY, 0.033);
-  head.scale.set(FRAME.head / 0.36, FRAME.head / 0.326, FRAME.head / 0.354);
+  head.scale.set(FRAME.head / 0.324, FRAME.head / 0.301, FRAME.head / 0.321);
   const waist = new Sculpt();
   waist.oval(aged, [0, 0.004, -0.036], [0.163, 0.097, 0.112]);
   waist.plate(leather, 0.113, 0.139, 0.176, 0.136, 0.038);
@@ -707,12 +623,12 @@ function sculptWarrior(root: THREE.Group, twin: boolean) {
     flag = joint(torso, twin ? 0.095 : -0.095, 0.559 * chestScale, -0.103);
   const tabard = joint(hips, 0, 0.029, 0.145);
   for (const [pivot, w, h, wrap, tint] of [
-    [skirt, 0.49, 0.65, 0.175, leather],
+    [skirt, 0.52, 0.76, 0.175, leather],
     [tabard, 0.135, 0.49, 0, silk],
-    [flag, 0.105, 0.72, 0, silk],
+    [flag, 0.21, 0.91, 0, silk],
   ] as const) {
     const fabric = new Sculpt();
-    const g = tatteredCloth(w, h, wrap, twin ? 13 : 6, 0.31);
+    const g = tatteredCloth(w, h, wrap, twin ? 13 : 6, 0.43);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const u = g.attributes.uv.getX(i),

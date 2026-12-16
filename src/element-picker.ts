@@ -1,36 +1,26 @@
-import { elements, selectedElement, selectElement, type MeleeElement } from './melee-elements';
-import { state } from './state';
+import { elements, selectedElement, previewStartingElement, equippedElementId, ELEMENT_PRICE } from './melee-elements';
 
 const picker = document.getElementById('element-pick')!;
-export const elementButton = document.querySelector<HTMLButtonElement>('#element-btn')!;
+const hint = document.getElementById('element-hint')!;
 const buttons = elements.map(element => {
   const b = document.createElement('button');
   b.type = 'button';
   b.style.setProperty('--ink', element.ink);
-  b.innerHTML = `<span aria-hidden="true">${element.glyph}</span>${element.label}`;
-  b.onclick = () => choose(element);
+  b.textContent = element.label;
+  b.onclick = () => {
+    previewStartingElement(element);
+    refreshElementPicker();
+  };
   picker.append(b);
   return b;
 });
 
-function refresh() {
-  const { label, glyph, ink } = selectedElement;
-  buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(elements[i] === selectedElement)));
-  elementButton.style.setProperty('--ink', ink);
-  elementButton.innerHTML = `<kbd aria-hidden="true">Y</kbd> <span aria-hidden="true">${glyph}</span> ${label}`;
-  elementButton.setAttribute('aria-label', `Ataques cuerpo a cuerpo · ${label}. Cambiar elemento`);
+export function refreshElementPicker() {
+  buttons.forEach((button, i) => {
+    button.disabled = !!equippedElementId;
+    button.setAttribute('aria-pressed', String(elements[i] === selectedElement));
+  });
+  hint.textContent = equippedElementId
+    ? `${selectedElement.label} equipado · Cambia en Inventario → Elementos por ${ELEMENT_PRICE}.`
+    : `Primera elección gratis. Cambiar después cuesta ${ELEMENT_PRICE} en el inventario.`;
 }
-function choose(element: MeleeElement) {
-  selectElement(element);
-  refresh();
-}
-export function cycleMeleeElement() {
-  if (!state.playing || state.dead || state.menu || state.photo || state.bigMap || state.showcase) return;
-  choose(elements[(elements.indexOf(selectedElement) + 1) % elements.length]);
-}
-export function updateElementButton() {
-  const hidden = !state.playing || state.dead || state.photo || state.bigMap || state.showcase;
-  if (elementButton.hidden !== hidden) elementButton.hidden = hidden;
-}
-elementButton.onclick = () => { cycleMeleeElement(); elementButton.blur(); };
-refresh();

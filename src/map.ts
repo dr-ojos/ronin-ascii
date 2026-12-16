@@ -15,7 +15,7 @@ export type P2 = [number, number];
 /** places with their own name (HUD + minimap). flat: radius of the levelled ground around it */
 export interface Place { id: string; name: string; x: number; z: number; r: number; flat: number; blend: number; level?: number; glyph: string }
 export interface TemplePlace extends Place {
-  technique: TempleTechniqueId; lessons?: JadeTechniqueId[]; master: string; facing: number; crest: string;
+  technique: TempleTechniqueId; lessons?: JadeTechniqueId[]; master: string; facing: number;
   /** elemental ranged orb (Ñ) sold at this temple */
   orb: OrbElement;
   /** a technique this master only teaches to the sōhei (classes.ts) */
@@ -26,13 +26,13 @@ export interface TemplePlace extends Place {
 export const TEMPLE_GLYPH = '◆';
 export const TEMPLES: TemplePlace[] = [
   { id: 'templo-viento', name: 'TEMPLO DEL VIENTO', x: -181, z: -72, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'viento', orb: 'viento', lessons: ['tornado'], monkLesson: 'sutras', master: 'Haru', facing: Math.PI / 2, crest: '風', guardian: 'guardianViento' },
+    technique: 'viento', orb: 'viento', lessons: ['tornado'], monkLesson: 'sutras', master: 'Haru', facing: Math.PI / 2, guardian: 'guardianViento' },
   { id: 'templo-brasas', name: 'TEMPLO DE LAS BRASAS', x: 238, z: -21, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'fuego', orb: 'fuego', lessons: ['cuatroLlamas', 'meteoro'], master: 'Enji', facing: -Math.PI / 2, crest: '火', guardian: 'guardianFuego' },
+    technique: 'fuego', orb: 'fuego', lessons: ['cuatroLlamas', 'meteoro'], master: 'Enji', facing: -Math.PI / 2, guardian: 'guardianFuego' },
   { id: 'templo-marea', name: 'TEMPLO DE LA MAREA', x: 97, z: 272, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'agua', orb: 'agua', lessons: ['hielo', 'espectros'], master: 'Nami', facing: Math.PI / 2, crest: '水', guardian: 'guardianAgua' },
+    technique: 'agua', orb: 'agua', lessons: ['hielo', 'espectros'], master: 'Nami', facing: Math.PI / 2, guardian: 'guardianAgua' },
   { id: 'templo-rayo', name: 'TEMPLO DEL RAYO', x: 345, z: -305, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'rayo', orb: 'rayo', lessons: ['tierra'], master: 'Shiden', facing: 0, crest: '雷', guardian: 'guardianRayo' },
+    technique: 'rayo', orb: 'rayo', lessons: ['tierra'], master: 'Shiden', facing: 0, guardian: 'guardianRayo' },
 ];
 export const PLACES: Place[] = [
   { id: 'claro', name: 'EL CLARO DEL SANTUARIO', x: 0, z: -8, r: 50, flat: 62, blend: 55, level: 0, glyph: 'H' },

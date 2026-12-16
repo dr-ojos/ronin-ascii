@@ -10,22 +10,30 @@
 export const foeGearAt = (lv: number) => Math.min(3, 0.1 * Math.max(0, lv - 1));
 /** how threatening the world is at `lv` (0..3): which reinforcements join a camp and how much a kill is worth */
 export const foeRankAt = (lv: number) => lv >= 70 ? 3 : lv >= 45 ? 2 : lv >= 20 ? 1 : 0;
+/** past level 100 the gear stops growing and the attributes fill up, so the oni only grow a little more:
+ *  their curves stay where level 100 left them, times these gentle slopes per level (×1.3 life, ×1.2 damage at 150) */
+const PAST_HP = 0.006, PAST_DMG = 0.004;
+const past = (lv: number) => Math.max(0, lv - 100);
 /** life of the oni of `lv`: the common ones follow the expected power of the ronin (×6 at level 50, ×12.8 at 100);
  *  elites, guardians and bosses keep their slower curve and the gear expected at that level (×3.7 and ×7.0) */
 export const foeHpAt = (lv: number, elite = false) => {
-  const n = Math.max(0, lv - 1);
-  return elite ? (1 + 0.024 * n + 0.00014 * n * n) * (1 + 0.16 * foeGearAt(lv)) : 1 + 0.085 * n + 0.00035 * n * n;
+  const n = Math.max(0, Math.min(lv, 100) - 1);
+  const base = elite ? (1 + 0.024 * n + 0.00014 * n * n) * (1 + 0.16 * foeGearAt(lv)) : 1 + 0.085 * n + 0.00035 * n * n;
+  return base * (1 + PAST_HP * past(lv));
 };
 /** damage of the oni of `lv` (common: ×4 at level 50, ×7.6 at 100; elites and bosses: ×2.6 and ×4.3) */
 export const foeDmgAt = (lv: number, elite = false) => {
-  const n = Math.max(0, lv - 1);
-  return elite ? (1 + 0.016 * n + 0.00007 * n * n) * (1 + 0.11 * foeGearAt(lv)) : 1 + 0.055 * n + 0.00012 * n * n;
+  const n = Math.max(0, Math.min(lv, 100) - 1);
+  const base = elite ? (1 + 0.016 * n + 0.00007 * n * n) * (1 + 0.11 * foeGearAt(lv)) : 1 + 0.055 * n + 0.00012 * n * n;
+  return base * (1 + PAST_DMG * past(lv));
 };
 /** experience a common kill gives at `lv`, as in Diablo 4 where the reward follows the monster's level:
  *  ×1.7 at level 50, ×2.5 at level 100. Against the longer fights of the steeper common curve, the experience
  *  per minute stays within about 10 % of what it was up to level 30 and grows a little beyond (×1.36 at 100),
- *  so the slow road to 100 stays slow; the points of the score and the mon stay as they were */
-export const foeXpAt = (lv: number) => 1 + 0.015 * Math.max(0, lv - 1);
+ *  so the slow road to 100 stays slow (and xpToNext, progression.ts, compounds every level on top); the points of the score and the mon stay as they were */
+/*  past level 100 it barely grows (×1.025 at 150) while the oni's life still does, so every level there costs
+ *  more minutes of fighting, on top of the steeper xpToNext */
+export const foeXpAt = (lv: number) => (1 + 0.015 * Math.max(0, Math.min(lv, 100) - 1)) * (1 + 0.0005 * past(lv));
 export const foeSpeedAt = (lv: number) => {
   const n = Math.max(0, lv - 1);
   return 1 + Math.min(0.24, 0.0024 * n);

@@ -8,18 +8,38 @@ import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { spray, type ParticleKind } from './particles';
 import { surfaceY } from './structures';
-import { addVfxProp, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, NOISE_GLSL, vfxTime } from './vfx-art';
+import { addVfxProp, anamorphicFlareTex, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, makeEnergyPillarMat, makeShockRingMat, NOISE_GLSL, vfxTime } from './vfx-art';
+import { impactRing } from './fx';
 import { spiritSword } from './spirit-sword';
 import type { EnemyAttack } from './enemy-moves';
 import { rnd } from './utils';
 
 export type ShidenElement = 'neon' | 'flame' | 'ice';
-interface Palette { core: number; mid: number; edge: number; spark: ParticleKind }
+/** `accent`: a second element that sparks through the cuts once he is pressed (phase 2 and 3) */
+export interface Palette { core: number; mid: number; edge: number; spark: ParticleKind; accent?: number; accentSpark?: ParticleKind }
 export const SHIDEN_PALETTES: Record<ShidenElement, Palette> = {
   neon: { core: 0xeaffff, mid: 0x2ef0ff, edge: 0x0a5cff, spark: 'jinGlyph' },
   flame: { core: 0xfff1c0, mid: 0xff7a24, edge: 0xd0181a, spark: 'flame' },
   ice: { core: 0xffffff, mid: 0xa8ecff, edge: 0x3c8fd8, spark: 'vapor' }
 };
+// How each form burns as the fight goes on: the neon blade turns to a violet storm with embers in it
+// (his fire reflection), the crimson one from orange to a white-hot crimson with frost at its edge
+// (his ice reflections). The reflections keep a single tone.
+const TONES: Record<ShidenElement, [Palette, Palette, Palette]> = {
+  neon: [
+    SHIDEN_PALETTES.neon,
+    { core: 0xffffff, mid: 0x5cf4ff, edge: 0x6a2cff, spark: 'jinGlyph', accent: 0xff9a3a, accentSpark: 'ember' },
+    { core: 0xffffff, mid: 0x8af8ff, edge: 0x9a1cff, spark: 'jinGlyph', accent: 0xff7a24, accentSpark: 'ember' }
+  ],
+  flame: [
+    SHIDEN_PALETTES.flame,
+    { core: 0xfff6dc, mid: 0xff5a1a, edge: 0xb8102a, spark: 'flame', accent: 0xffd27a, accentSpark: 'ember' },
+    { core: 0xffffff, mid: 0xff3a24, edge: 0x6a0a3a, spark: 'flame', accent: 0xbff0ff, accentSpark: 'vapor' }
+  ],
+  ice: [SHIDEN_PALETTES.ice, SHIDEN_PALETTES.ice, SHIDEN_PALETTES.ice]
+};
+/** the palette of a form at its phase of the fight (1..3) */
+export const shidenTone = (element: ShidenElement, phase: number) => TONES[element][Math.min(3, Math.max(1, phase)) - 1];
 
 const GLYPHS = JIN_AURA_GLYPH_COUNT.toFixed(1);
 const VERT = /* glsl */`
@@ -147,61 +167,127 @@ function arcSparks(palette: Palette, origin: THREE.Vector3, yaw: number, radius:
     const a = yaw + rnd(-span, span), r = radius * rnd(0.82, 1.02);
     _at.set(origin.x + Math.sin(a) * r, origin.y + height + rnd(-0.15, 0.2), origin.z + Math.cos(a) * r);
     _drift.set(Math.sin(a) * 2.4, rnd(0.4, 1.4), Math.cos(a) * 2.4);
-    spray(palette.spark, _at, i % 3 ? palette.mid : palette.core, 1, 1.2, rnd(0.07, 0.11),
+    // the glyph pool is small: neon throws one glyph in three, the rest are plain sparks
+    const kind = palette.spark === 'jinGlyph' && i % 3 ? 'streak' : palette.spark;
+    spray(kind, _at, i % 3 ? palette.mid : palette.core, 1, 1.2, kind === 'streak' ? rnd(0.04, 0.06) : rnd(0.07, 0.11),
       { gravity: palette.spark === 'flame' ? -2.2 : -0.3, life: rnd(0.45, 0.8), drag: 0.92, drift: _drift, noFloor: true, color2: palette.edge, jitter: 0.06 });
   }
+  if (palette.accent === undefined) return;
+  // the second element, thrown off the same arc
+  for (let i = 0; i < Math.ceil(n * 0.4); i++) {
+    const a = yaw + rnd(-span, span), r = radius * rnd(0.7, 1);
+    _at.set(origin.x + Math.sin(a) * r, origin.y + height + rnd(-0.2, 0.3), origin.z + Math.cos(a) * r);
+    _drift.set(Math.sin(a) * 1.4, rnd(0.6, 1.8), Math.cos(a) * 1.4);
+    spray(palette.accentSpark ?? 'ember', _at, palette.accent, 1, 0.9, rnd(0.06, 0.1),
+      { gravity: palette.accentSpark === 'vapor' ? -0.4 : -1.6, life: rnd(0.5, 0.9), drag: 0.93, drift: _drift, noFloor: true, jitter: 0.1 });
+  }
+}
+
+export interface SlashOpts {
+  /** the colours (shidenTone); default: the form's own */
+  tone?: Palette;
+  /** which way the edge runs across the arc (1 or -1); default random */
+  dir?: number;
+  /** tilt of the cut's plane (radians, signed): 0 level, ~0.35 a kesa diagonal, ~0.7 a steep rising cut */
+  roll?: number;
+  /** seconds the blade of light lasts (default 0.5): a counter-draw is shorter */
+  life?: number;
+  /** height of the edge above the feet, in metres before the scale (default 1.1) */
+  height?: number;
+  /** width of the band: 0.42 (default) is a broad wake, 0.7 a thin razor */
+  inner?: number;
+  /** sparks thrown off the arc (default 20, heavy 34) */
+  sparks?: number;
 }
 
 /**
  * The blade of light of a cut: `radius` and half-angle `span` of the move's reach, at blade height.
- * Heavy cuts (eclipse, whirlwind) get a second, higher echo a beat later.
+ * Heavy cuts (eclipse, whirlwind) get a second, higher echo a beat later, running back the other way.
  */
-export function shidenSlash(element: ShidenElement, origin: THREE.Vector3, yaw: number, radius: number, span: number, scale: number, heavy: boolean) {
-  const palette = SHIDEN_PALETTES[element], full = span >= Math.PI * 0.95;
-  const dir = Math.random() < 0.5 ? 1 : -1;
-  const layers = heavy ? [[1.05, 0, 1], [1.45, 0.07, 0.82]] : [[1.1, 0, 1]];
+export function shidenSlash(element: ShidenElement, origin: THREE.Vector3, yaw: number, radius: number, span: number, scale: number, heavy: boolean, o: SlashOpts = {}) {
+  const palette = o.tone ?? SHIDEN_PALETTES[element], full = span >= Math.PI * 0.95;
+  const dir = o.dir ?? (Math.random() < 0.5 ? 1 : -1), inner = o.inner ?? 0.42, life = o.life ?? 0.5;
+  const base = o.height ?? 1.1;
+  const layers = heavy ? [[base - 0.05, 0, 1], [base + 0.35, 0.07, 0.82]] : [[base, 0, 1]];
   for (const [height, delay, size] of layers) {
     const theta = full ? Math.PI : Math.min(Math.PI, span * 1.08);
-    const geo = new THREE.RingGeometry(0.42, 1, full ? 96 : 56, 3, -Math.PI / 2 - theta, theta * 2);
+    const geo = new THREE.RingGeometry(inner, 1, full ? 96 : 56, 3, -Math.PI / 2 - theta, theta * 2);
     const mat = material(SLASH_FRAG, palette, {
-      uAge: { value: 0 }, uSpan: { value: theta }, uInner: { value: 0.42 }, uDir: { value: dir * (delay ? -1 : 1) }, uFull: { value: full ? 1 : 0 }, uRadius: { value: radius * size }
+      uAge: { value: 0 }, uSpan: { value: theta }, uInner: { value: inner }, uDir: { value: dir * (delay ? -1 : 1) }, uFull: { value: full ? 1 : 0 }, uRadius: { value: radius * size }
     });
     const blade = new THREE.Mesh(geo, mat);
     blade.rotation.x = -Math.PI / 2 + rnd(-0.08, 0.08) + (delay ? 0.12 : 0);
     // a plain cut runs on a diagonal; the sweeping ones stay close to level
     const roll = new THREE.Group();
-    roll.rotation.z = (full ? rnd(-0.08, 0.08) : heavy ? rnd(0.08, 0.18) : rnd(0.26, 0.42)) * dir;
+    roll.rotation.z = o.roll !== undefined ? o.roll * (delay ? -0.6 : 1) : (full ? rnd(-0.08, 0.08) : heavy ? rnd(0.08, 0.18) : rnd(0.26, 0.42)) * dir;
     roll.add(blade);
     const g = new THREE.Group();
     g.position.set(origin.x, origin.y + height * scale, origin.z);
     g.rotation.y = yaw;
     g.scale.setScalar(radius * size);
     g.add(roll);
-    const life = 0.5;
     addVfxProp(markCombatFx(g), [mat], life + delay, p => {
       mat.uniforms.uAge.value = Math.max(0, p.t - delay) / life;
     }, [geo]);
   }
-  arcSparks(palette, origin, yaw, radius, full ? Math.PI : span, 1.1 * scale, heavy ? 34 : 20);
+  arcSparks(palette, origin, yaw, radius, full ? Math.PI : span, base * scale, o.sparks ?? (heavy ? 34 : 20));
+}
+
+const flareMats = new Map<number, THREE.SpriteMaterial>();
+/**
+ * The glint on the edge just before the blow: a four-pointed star that flashes and is gone.
+ * It is the beat to dodge on, so it comes a fixed fraction before every Shiden strike.
+ */
+export function shidenGlint(at: THREE.Vector3, palette: Palette, size = 1.6, life = 0.26) {
+  const g = new THREE.Group();
+  g.position.copy(at);
+  const mats: THREE.SpriteMaterial[] = [];
+  for (const [color, turn, stretch] of [[palette.core, 0, 1], [palette.core, Math.PI / 2, 0.62], [palette.mid, Math.PI / 4, 0.42]] as const) {
+    let proto = flareMats.get(color);
+    if (!proto) {
+      proto = tagMat(new THREE.SpriteMaterial({ map: anamorphicFlareTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), CLS.fx);
+      flareMats.set(color, proto);
+    }
+    const mat = proto.clone();
+    mat.rotation = turn;
+    mats.push(mat);
+    const sprite = new THREE.Sprite(mat);
+    sprite.userData.stretch = stretch;
+    g.add(sprite);
+  }
+  addVfxProp(markCombatFx(g), mats, life, p => {
+    const t = p.t / p.life, pop = t < 0.25 ? t / 0.25 : 1 - (t - 0.25) / 0.75;
+    for (const [i, sprite] of (g.children as THREE.Sprite[]).entries()) {
+      const s = size * (0.35 + 0.65 * Math.sqrt(pop)) * sprite.userData.stretch;
+      sprite.scale.set(s, s, 1);
+      mats[i].opacity = Math.min(1, pop * 1.4);
+      mats[i].rotation += 0.02 * (i ? -1 : 1);
+    }
+  });
 }
 
 const WAVE_SPAN = 1.05, WAVE_INNER = 0.42, WAVE_SHIFT = 0.92;
 const waveGeo = new THREE.RingGeometry(WAVE_INNER, 1, 48, 3, -Math.PI / 2 - WAVE_SPAN, WAVE_SPAN * 2).translate(0, WAVE_SHIFT, 0);
-const waveMats = new Map<ShidenElement, THREE.ShaderMaterial>();
+const waveMats = new Map<Palette, THREE.ShaderMaterial>();
+/** the palette the next waves are cast in (shiden-boss.ts sets it as the move is thrown) */
+let castTone: Palette | null = null;
+export const castShidenWavesIn = (tone: Palette | null) => { castTone = tone; };
 
 /**
  * A crescent wave mesh, already rotated to lie flat with its edge forward (`rotation.y` turns it to its yaw)
- * and sized so its half-width is `width`. Its material is shared and never freed.
+ * and sized so its half-width is `width`. Its material is shared per palette and never freed.
  */
 export function shidenWave(element: ShidenElement, width: number) {
-  let mat = waveMats.get(element);
+  const palette = castTone ?? SHIDEN_PALETTES[element];
+  let mat = waveMats.get(palette);
   if (!mat) {
-    mat = material(WAVE_FRAG, SHIDEN_PALETTES[element], {
+    mat = material(WAVE_FRAG, palette, {
       uTime: vfxTime, uSpan: { value: WAVE_SPAN }, uInner: { value: WAVE_INNER }, uShift: { value: WAVE_SHIFT }
     });
-    waveMats.set(element, mat);
+    waveMats.set(palette, mat);
   }
   const wave = new THREE.Mesh(waveGeo, mat);
+  wave.userData.tone = palette;
   wave.rotation.order = 'YXZ';
   wave.rotation.x = -Math.PI / 2 + 0.42;   // leaning back, so it reads from low and high cameras alike
   wave.scale.setScalar(width / Math.sin(WAVE_SPAN));
@@ -216,22 +302,23 @@ export function shidenWave(element: ShidenElement, width: number) {
 
 /** Every frame of a flying wave: glyphs shed from its edge, left drifting behind it. */
 export function shidenWaveTrail(element: ShidenElement, wave: THREE.Object3D, velocity: THREE.Vector3, dt: number) {
-  const palette = SHIDEN_PALETTES[element], half = wave.scale.x * Math.sin(WAVE_SPAN);
+  const palette: Palette = wave.userData.tone ?? SHIDEN_PALETTES[element], half = wave.scale.x * Math.sin(WAVE_SPAN);
   const fx = Math.sin(wave.rotation.y), fz = Math.cos(wave.rotation.y);
   const n = Math.min(6, Math.ceil(dt * 82));
   for (let i = 0; i < n; i++) {
     const s = rnd(-1, 1) * half, back = (1 - Math.cos(s / half * WAVE_SPAN)) * wave.scale.x;
     _at.set(wave.position.x + fz * s - fx * back, wave.position.y + rnd(-0.05, 0.3), wave.position.z - fx * s - fz * back);
     _drift.copy(velocity).multiplyScalar(-0.08).setY(rnd(0.2, 0.9));
-    spray(palette.spark, _at, i % 2 ? palette.mid : palette.core, 1, 0.5, rnd(0.06, 0.1),
-      { gravity: palette.spark === 'flame' ? -2 : -0.4, life: rnd(0.35, 0.6), drag: 0.9, drift: _drift, noFloor: true, color2: palette.edge });
+    const kind = palette.spark === 'jinGlyph' && i % 2 ? 'streak' : palette.accent !== undefined && i === 3 ? palette.accentSpark ?? 'ember' : palette.spark;
+    spray(kind, _at, i === 3 && palette.accent !== undefined ? palette.accent : i % 2 ? palette.mid : palette.core, 1, 0.5, kind === 'streak' ? rnd(0.04, 0.06) : rnd(0.06, 0.1),
+      { gravity: kind === 'flame' ? -2 : -0.4, life: rnd(0.35, 0.6), drag: 0.9, drift: _drift, noFloor: true, color2: palette.edge });
   }
 }
 
 /** A dash from `origin` along `yaw` for `length` metres in `duration` seconds: an energy streak and a burnt seam. */
-export function shidenDash(element: ShidenElement, origin: THREE.Vector3, yaw: number, length: number, duration: number, scale: number) {
+export function shidenDash(element: ShidenElement, origin: THREE.Vector3, yaw: number, length: number, duration: number, scale: number, tone?: Palette) {
   if (length <= 0.5) return;
-  const palette = SHIDEN_PALETTES[element];
+  const palette = tone ?? SHIDEN_PALETTES[element];
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   const endY = surfaceY(origin.x + fx * length, origin.z + fz * length);
   const g = new THREE.Group();
@@ -263,6 +350,157 @@ export function shidenDash(element: ShidenElement, origin: THREE.Vector3, yaw: n
     spray(palette.spark, _at, i % 3 ? palette.mid : palette.core, 1, 0.8, rnd(0.07, 0.11),
       { gravity: palette.spark === 'flame' ? -2 : -0.3, life: rnd(0.5, 0.9), drag: 0.92, drift: _drift, noFloor: true, color2: palette.edge });
   }
+}
+
+/**
+ * The cut made in passing: a beat after a dash it opens across his path as a crossed X of light, and
+ * `onCut` lands the weight of it (shake, hit-stop). `big`: the second step of the twin step, wider and hotter.
+ */
+export function shidenDashCut(tone: Palette, origin: THREE.Vector3, yaw: number, length: number, scale: number, delay: number, big: boolean, onCut?: () => void) {
+  if (length <= 1) return;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), d = length * 0.62;
+  const cx = origin.x + fx * d, cz = origin.z + fz * d, gy = surfaceY(cx, cz);
+  const g = new THREE.Group();
+  g.position.set(cx, gy + 1.05 * scale, cz);
+  g.rotation.y = yaw - Math.PI / 2;
+  g.visible = false;
+  const size = (big ? 3.6 : 2.8) * scale, parts: THREE.ShaderMaterial[] = [], geos: THREE.BufferGeometry[] = [];
+  // the X, flat at waist height so it reads from the game camera, and the line of the whole pass through it
+  for (const [turn, w, len] of [[0.62, 0.34, size], [-0.62, 0.34, size], [0, 0.22, length * 0.9]] as const) {
+    const mat = material(STREAK_FRAG, tone, { uAge: { value: 0 }, uReveal: { value: 0 }, uGround: { value: 0 } });
+    const geo = new THREE.PlaneGeometry(len, w * scale);
+    const strip = new THREE.Mesh(geo, mat);
+    strip.rotation.set(-Math.PI / 2, 0, turn);
+    if (!turn) strip.position.x = -(d - length * 0.45);
+    g.add(strip);
+    parts.push(mat); geos.push(geo);
+  }
+  let opened = false;
+  addVfxProp(markCombatFx(g), parts, delay + 0.5, p => {
+    const t = p.t - delay;
+    if (t < 0) return;
+    g.visible = true;
+    parts.forEach((mat, i) => {
+      mat.uniforms.uReveal.value = Math.min(1.2, (t - i * 0.03) / 0.07);
+      mat.uniforms.uAge.value = Math.min(1, t / 0.5);
+    });
+    if (opened) return;
+    opened = true;
+    _at.set(cx, gy + 1.05 * scale, cz);
+    shidenGlint(_at, tone, big ? 2.6 : 2);
+    for (let i = 0; i < (big ? 26 : 18); i++) {
+      const a = rnd(0, Math.PI * 2), v = rnd(2, big ? 6 : 4.5);
+      _drift.set(Math.sin(a) * v, rnd(-0.5, 2), Math.cos(a) * v);
+      spray('streak', _at, i % 3 ? tone.mid : tone.core, 1, 0.4, rnd(0.04, 0.07), { gravity: 4, life: rnd(0.25, 0.45), drag: 0.9, drift: _drift, noFloor: true, color2: tone.edge });
+    }
+    impactRing(_at.setY(gy), tone.mid, big ? 3.2 : 2.4);
+    onCut?.();
+  }, geos);
+}
+
+const SHOCK = new THREE.PlaneGeometry(2, 2);
+/** A ring of light closing in on `origin`, from 1.5 × `radius` to the centre, then a column of light: the
+ *  second beat of the hollow eclipse, the inner circle it leaves you, collapsing. */
+export function shidenImplode(tone: Palette, origin: THREE.Vector3, radius: number, scale: number) {
+  const mat = makeShockRingMat(tone.core, tone.mid, 0.95);
+  const ring = new THREE.Mesh(SHOCK, mat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(origin.x, surfaceY(origin.x, origin.z) + 0.1, origin.z);
+  let burst = false;
+  addVfxProp(markCombatFx(ring), [mat], 0.42, p => {
+    const t = p.t / p.life, e = t * t * (3 - 2 * t);
+    ring.scale.setScalar(Math.max(0.25, radius * 1.5 * (1 - e)));
+    mat.uniforms.uOpacity.value = 1.1 * Math.min(1, t * 4) * (1 - 0.6 * t);
+    if (burst || t < 0.8) return;
+    burst = true;
+    _at.set(origin.x, ring.position.y + 0.2, origin.z);
+    for (let i = 0; i < 24; i++) {
+      _drift.set(rnd(-0.6, 0.6), rnd(4, 9) * scale, rnd(-0.6, 0.6));
+      spray(i % 4 ? 'glow' : tone.spark === 'jinGlyph' ? 'streak' : tone.spark, _at, i % 2 ? tone.core : tone.mid, 1, 0.3, rnd(0.06, 0.1),
+        { gravity: 2, life: rnd(0.4, 0.7), drag: 0.95, drift: _drift, noFloor: true, jitter: 0.5, color2: tone.edge });
+    }
+  });
+}
+
+const PILLAR = new THREE.CylinderGeometry(0.3, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+/** A falling blade striking home: a shaft of light where it bit, a ring and sparks thrown low. */
+export function shidenBladeImpact(tone: Palette, at: THREE.Vector3, radius: number, final: boolean) {
+  const mat = makeEnergyPillarMat(tone.core, tone.mid, 0.85);
+  const shaft = new THREE.Mesh(PILLAR, mat);
+  shaft.position.copy(at);
+  addVfxProp(markCombatFx(shaft), [mat], final ? 0.55 : 0.4, p => {
+    const t = p.t / p.life;
+    shaft.scale.set(radius * (0.25 + 0.35 * t), (final ? 6 : 4.2) * (1 - t * t) + 0.3, radius * (0.25 + 0.35 * t));
+    mat.uniforms.uOpacity.value = 0.9 * (1 - t);
+  });
+  impactRing(at, tone.mid, radius * (final ? 1.6 : 1.15));
+  for (let i = 0; i < (final ? 30 : 16); i++) {
+    const a = rnd(0, Math.PI * 2), v = rnd(2.5, final ? 7 : 5);
+    _drift.set(Math.sin(a) * v, rnd(1, 3.5), Math.cos(a) * v);
+    _at.set(at.x + Math.sin(a) * 0.3, at.y + 0.2, at.z + Math.cos(a) * 0.3);
+    spray(i % 3 ? 'streak' : 'glow', _at, i % 2 ? tone.mid : tone.core, 1, 0.3, rnd(0.04, 0.08), { gravity: 9, life: rnd(0.3, 0.55), drag: 0.93, drift: _drift, color2: tone.edge });
+  }
+  if (tone.accent !== undefined) spray(tone.accentSpark ?? 'ember', _at.set(at.x, at.y + 0.4, at.z), tone.accent, final ? 14 : 8, 2.4, 0.08, { gravity: -1, life: 0.7, drag: 0.93, jitter: radius * 0.4, noFloor: true });
+}
+
+export interface WindupFx {
+  /** where his feet are, and which way he faces, read every frame */
+  at: () => THREE.Vector3;
+  yaw: () => number;
+  /** 0..1 through the wind-up; the effect ends as soon as `alive` turns false (blow thrown, stunned, gone) */
+  progress: () => number;
+  alive: () => boolean;
+  scale: number;
+  /** radius of the ring that closes in on his feet (0: none) */
+  ring: number;
+  /** motes drawn into him per second */
+  motes: number;
+  /** a dash: the motes stream forward along a lane this long instead */
+  lane?: number;
+  /** when the glint flashes on the blade (fraction of the wind-up), and its size */
+  glintAt: number;
+  glint: number;
+}
+
+const _c = new THREE.Vector3();
+/** The wind-up of a Shiden move: a closing ring of light at his feet, motes of his colour drawn into him,
+ *  and at the end the glint on the blade, the beat to dodge on. */
+export function shidenWindupFx(tone: Palette, o: WindupFx) {
+  const mat = makeShockRingMat(tone.core, tone.mid, 0.9);
+  const ring = new THREE.Mesh(SHOCK, mat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.visible = o.ring > 0;
+  let glinted = false;
+  addVfxProp(markCombatFx(ring), [mat], 6, (p, dt) => {
+    if (!o.alive()) { p.life = p.t; return; }
+    const k = Math.min(1, Math.max(0, o.progress())), at = o.at(), yaw = o.yaw(), sc = o.scale;
+    ring.position.set(at.x, surfaceY(at.x, at.z) + 0.1, at.z);
+    ring.scale.setScalar(Math.max(0.4, o.ring * (1 - 0.72 * k * k)));
+    mat.uniforms.uOpacity.value = (0.18 + 0.7 * k) * (0.85 + 0.15 * Math.sin(p.t * 30));
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (let n = o.motes * dt * (0.5 + k); n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      if (o.lane) {
+        // a stream along the line he is about to cut
+        const d = rnd(0.4, o.lane * 0.5), s = rnd(-0.5, 0.5);
+        _at.set(at.x + fx * d + fz * s, at.y + rnd(0.25, 1.2) * sc, at.z + fz * d - fx * s);
+        _drift.set(fx * 9, 0, fz * 9);
+        spray('streak', _at, Math.random() < 0.3 ? tone.core : tone.mid, 1, 0.2, rnd(0.035, 0.055), { gravity: 0, life: 0.22, drag: 1, drift: _drift, noFloor: true, color2: tone.edge });
+        continue;
+      }
+      // drawn in from round him to the blade at his chest
+      const a = rnd(0, Math.PI * 2), r = rnd(1.6, 2.6) * sc;
+      _c.set(at.x + fx * 0.4 * sc, at.y + 1.3 * sc, at.z + fz * 0.4 * sc);
+      _at.set(at.x + Math.sin(a) * r, at.y + rnd(0.2, 2.2) * sc, at.z + Math.cos(a) * r);
+      _drift.subVectors(_c, _at).multiplyScalar(1 / 0.3);
+      spray('glow', _at, Math.random() < 0.35 ? tone.core : tone.mid, 1, 0.1, rnd(0.05, 0.08), { gravity: 0, life: 0.3, drag: 1, drift: _drift, noFloor: true, color2: tone.edge });
+    }
+    if (glinted || o.glint <= 0 || k < o.glintAt) return;
+    glinted = true;
+    // the edge, held at his right side in front of the chest
+    _at.set(at.x + (fx * 0.55 - fz * 0.35) * sc, at.y + 1.45 * sc, at.z + (fz * 0.55 + fx * 0.35) * sc);
+    shidenGlint(_at, tone, o.glint);
+  });
 }
 
 const swords = new Map<ShidenElement, THREE.Group>();

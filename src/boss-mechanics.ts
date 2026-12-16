@@ -2,6 +2,7 @@
 //  - the stagger bar: heavy cuts and techniques fill it; full, the foe is stunned for a few seconds and
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
+import { isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
 import { blink, staggerEnemy } from './enemy-ai';
@@ -17,6 +18,8 @@ import { dropHealing } from './loot';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { shidenStruck, updateShidenBoss } from './shiden-boss';
+import { isRonin, roninStruck, RONIN_DAZE, RONIN_STAGGER, updateRoninMaldito } from './ronin-maldito';
+import { isWarded } from './calamity-ward';
 import type { Affix, Enemy, EnemyKind } from './types';
 
 const DAZE = { boss: 3.4, elite: 2.0 };   // seconds stunned when the bar fills
@@ -54,12 +57,12 @@ export function affixesOf(en: Enemy): Affix[] {
   const n = rank === 'elite'
     ? (lv >= 40 || en.camp.dungeonRoom ? 3 : 2)
     : colossal
-      ? 2 + (lv >= 60 ? 1 : 0)   // the titans already bring phases and waves: fewer extra tricks
+      ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   const pool = ALL.slice(), out: Affix[] = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
-  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : 1); en.dazedT = 0;
+  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
   en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecovery();
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
   return out;
@@ -77,13 +80,13 @@ export function addStagger(en: Enemy, amount: number) {
   const rank = strong(en);
   if (!rank || en.hp <= 0) return;
   affixesOf(en);
-  if ((en.dazedT ?? 0) > 0) return;
+  if ((en.dazedT ?? 0) > 0 || isWarded(en)) return;   // blows on a calamity ward do not shake the titan
   en.stagger = (en.stagger ?? 0) + amount;
   lastStagger.set(en, state.time);
   if (en.stagger < en.staggerNeed!) return;
   en.stagger = 0; en.staggerNeed! *= NEED_GROWTH;
   // Shiden shakes a stun off sooner than any other
-  en.dazedT = isShiden(en) ? 1.7 : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
+  en.dazedT = isShiden(en) ? 1.7 : isRonin(en) ? RONIN_DAZE : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
   staggerEnemy(en, en.dazedT);
   en.knock.set(0, 0, 0);
   const p = en.g.position, at = new THREE.Vector3(p.x, p.y + 2 * en.scale, p.z);
@@ -113,6 +116,7 @@ export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
   if (!strong(en)) return;
   addStagger(en, dealt * (heavy ? 2 : 1));
   shidenStruck(en);
+  roninStruck(en);
   if (affixesOf(en).includes('espinoso') && (en.dazedT ?? 0) <= 0 && state.time > (reflectT.get(en) ?? 0)) {
     reflectT.set(en, state.time + 1.0);
     burst(player.pos.clone().setY(player.pos.y + 1.2), 0x9cff5a, 20, 4, 0.12);
@@ -145,6 +149,7 @@ export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
 /** what the stunned ones and the affixes do, every frame */
 export function updateBossMechanics(dt: number) {
   updateShidenBoss();
+  updateRoninMaldito();
   for (let i = frost.length - 1; i >= 0; i--) {
     const f = frost[i];
     if ((f.t -= dt) > 0) continue;
@@ -180,7 +185,7 @@ export function updateBossMechanics(dt: number) {
       frost.push({ at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
     } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 3 : 4)) {
       summoned.set(en, (summoned.get(en) ?? 0) + 1);
-      const minion = en.kind === 'vorag' || en.kind === 'noctiluma' ? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
+      const minion = isHordeBoss(en.kind) ? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
       summon(en, [minion], 1);
       sfx.roar({ big: false, pan: panOf(p.x, p.z) });
     } else if (a === 'errante') blink(en, true);

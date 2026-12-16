@@ -10,7 +10,7 @@
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
-import { nextWave, planHorde, type HordeBoss } from './hordes';
+import { HORDE_LORDS, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
 import { burst, impactRing } from './fx';
@@ -37,7 +37,7 @@ import { activeWorldEvent, resetWorldEvents } from './world-events';
 import { resetDungeon } from './dungeon';
 import { player, state } from './state';
 import { rnd } from './utils';
-import type { Camp, EnemyKind } from './types';
+import type { Camp, EnemyKind, HordeKind } from './types';
 
 const SPAWN_R = 85;       // oni appear when you come this close to their group...
 const DESPAWN_R = 130;    // ...and vanish beyond this (if they are not fighting you)
@@ -301,7 +301,7 @@ export function reset() {
   for (let i = camps.length - 1; i >= 0; i--) if (camps[i].temp) camps.splice(i, 1);
   for (const c of camps) { c.active = false; c.roster = c.kinds.slice(); c.threat = undefined; c.clearedAt = -1; }
   resetChests(); resetUpgrades();
-  Object.assign(player, { hp: baseHp(), maxHp: baseHp(), attackT: -1, combo: 0, dashT: 0, dashCd: 0, invuln: 1, snareT: 0, jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false });
+  Object.assign(player, { hp: baseHp(), maxHp: baseHp(), attackT: -1, combo: 0, dashT: 0, dashCd: 0, invuln: 1, snareT: 0, stunT: 0, jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false });
   player.pos.set(0, 0, 4); state.yaw = 0; state.dead = false; state.lastHurt = -99; state.chests = 0;
   resetSpecial();
   resetKi(); resetPotions();
@@ -344,23 +344,49 @@ function releaseWave(c: Camp, dt: number) {
   const h = c.massAttack!;
   const wave = nextWave(h, c.roster.length, dt);
   if (!wave) return;
+  // Every wave fights a little better than the last: shorter wind-ups and rests.
+  spawnPack(c, wave, h.released * 5, 1 - .06 * (h.released - 1));
+  const final = h.released === h.waves.length;
+  const name = HORDE_LORDS[h.boss].host;
+  const lines = ['¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
+  sfx.waveStart(final);
+  showMsg(`${name} · ${h.released}/${h.waves.length}\n${final ? KINDS[c.boss!].name : lines[h.released - 1] ?? lines[2]}`, 2.35);
+}
+
+/** The boss howls for another pack while it lives (hordes.ts bossCall). */
+function callPack(c: Camp, dt: number) {
+  const h = c.massAttack!;
+  const lord = enemies.find(e => e.camp === c && e.kind === h.boss && e.hp > 0);
+  if (!lord || lord.state === 'idle' || lord.state === 'return') return;
+  const escorts = enemies.filter(e => e.camp === c && e !== lord && e.hp > 0).length;
+  const pack = bossCall(h, escorts, lord.phase ?? 1, dt);
+  if (!pack) return;
+  c.roster.push(...pack);
+  spawnPack(c, pack, h.called * 3, .88);
+  sfx.roar({ big: true, pan: panOf(lord.g.position.x, lord.g.position.z) });
+  showMsg(`${KINDS[h.boss].name.split(',')[0].toUpperCase()} LLAMA A LA HORDA\n+${pack.length} enemigos`, 1.6);
+}
+
+function spawnPack(c: Camp, kinds: HordeKind[], rotate: number, tempo: number) {
+  const h = c.massAttack!;
   const px = player.pos.x, pz = player.pos.z;
   // The ring was vetted before committing the encounter. Rotate the flanks
   // and prefer clear approaches if the player has since moved to one side.
-  const offset = h.released * 5 % h.spots.length;
+  const offset = rotate % h.spots.length;
   const spots = h.spots.slice(offset).concat(h.spots.slice(0, offset));
   const previous = enemies.filter(e => e.camp === c);
   const clearance = ([x,z]: P2) => Math.min(Math.hypot(px-x,pz-z)/12,
     ...previous.map(e => Math.hypot(e.g.position.x-x,e.g.position.z-z)/3));
   const available = spots.map(at => ({ at, score: Math.min(1,clearance(at)) })).sort((a,b) => b.score-a.score);
-  for (const [i, kind] of wave.entries()) {
-    const [x,z] = available[i].at;
+  for (const [i, kind] of kinds.entries()) {
+    const [x,z] = available[i % available.length].at;
     spawnEnemy(c, kind, x, z);
     const enemy = enemies[enemies.length - 1];
     enemy.g.rotation.y = Math.atan2(px-x, pz-z);
     enemy.state = 'chase';
     enemy.t = rnd(.65,1.35) + i*.1;
     const boss = KINDS[kind].boss;
+    if (!boss) enemy.tempo = (enemy.tempo ?? 1) * tempo;
     const tint = boss?.aura ?? (kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
@@ -368,10 +394,6 @@ function releaseWave(c: Camp, dt: number) {
       sfx.roar({big:true, pan:panOf(x,z)});
     }
   }
-  const final = h.released === h.waves.length;
-  const name = c.boss === 'vorag' ? 'HORDA DE LA CALDERA' : 'HORDA DEL VELO';
-  sfx.waveStart(final);
-  showMsg(`${name} · ${h.released}/${h.waves.length}\n${final ? KINDS[c.boss!].name : h.released === 1 ? '¡Te rodean los desollados!' : '¡Llegan los arietes!'}`, 2.35);
 }
 
 function tryMassAttack(px: number, pz: number) {
@@ -381,7 +403,7 @@ function tryMassAttack(px: number, pz: number) {
   if (nearbyPlaces.some(p => Math.hypot(p.x - px, p.z - pz) < p.r + 15)) return false;
 
   const tier = Math.min(1, Math.hypot(px, pz) / WORLD_R);
-  const boss = (lastHorde ? lastHorde === 'noctiluma' : Math.random() < .5) ? 'vorag' : 'noctiluma';
+  const boss = pickHordeBoss(tier, lastHorde, Math.random());
   const horde = planHorde(tier, foeRank(), boss);
   const count = Math.max(...horde.waves.map(w => w.length)) + 5;
   const spots: P2[] = [];
@@ -451,6 +473,9 @@ function tryHunter() {
 }
 
 let scan = SCAN_INTERVAL;
+/** dev console: start a horde around you now (`(await import('/src/encounters.ts')).forceHorde()`) */
+export const forceHorde = () => tryMassAttack(player.pos.x, player.pos.z);
+
 export function updateEncounters(dt: number) {
   updateScore(dt);
   updateLoot(dt);
@@ -475,6 +500,7 @@ export function updateEncounters(dt: number) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
       if (c.massAttack && (!c.active || d > c.leash + 4)) { deactivate(c); continue; }
       if (c.massAttack?.reserves && !state.dead) releaseWave(c, elapsed);
+      else if (c.massAttack && c.roster.length && !state.dead) callPack(c, elapsed);
       const busy = enemies.some(e => e.camp === c && e.state !== 'idle' && e.state !== 'return');
       if (!c.roster.length) {
         if (c.active) c.active = false;

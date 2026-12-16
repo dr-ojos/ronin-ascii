@@ -12,6 +12,7 @@ import type { TemplePlace } from './map';
 import { realHead, SCAN } from './real-head';
 import { TECHNIQUES } from './techniques';
 import { mandalaTex, softGlowTex } from './vfx-art';
+import { drawEmblem } from './emblem';
 
 const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -479,7 +480,7 @@ function wovenStrawTex() {
   return cachedStrawTex;
 }
 
-function kanjiEmblemTex(kanji: string, borderHex: string, glowHex: string) {
+function crestEmblemTex(borderHex: string, glowHex: string) {
   const { c, x } = makeCanvas(256, 256);
   x.clearRect(0, 0, 256, 256);
   x.strokeStyle = borderHex;
@@ -493,8 +494,7 @@ function kanjiEmblemTex(kanji: string, borderHex: string, glowHex: string) {
   x.fillStyle = borderHex;
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.font = 'bold 124px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
-  x.fillText(kanji, 128, 134);
+  drawEmblem(x, 128, 128, 70);
   return toTex(c, true, false);
 }
 
@@ -1159,7 +1159,7 @@ export function createTempleMonk(temple: TemplePlace): TempleMonkRig {
   swayParts.push(juzuTassel);
 
   // 7. Embroidered temple kanji emblem on the back of the robe
-  const emblemTex = kanjiEmblemTex(temple.crest, p.kesaBorder, `#${techColor.toString(16).padStart(6, '0')}`);
+  const emblemTex = crestEmblemTex(p.kesaBorder, `#${techColor.toString(16).padStart(6, '0')}`);
   const emblemMat = M(0xffffff, {
     map: emblemTex, transparent: true, alphaTest: 0.15, roughness: 0.45, metalness: 0.4,
     emissive: techColor, emissiveMap: emblemTex, emissiveIntensity: 0.45, side: THREE.DoubleSide,

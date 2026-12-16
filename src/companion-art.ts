@@ -35,8 +35,8 @@ export interface PlateOpts {
 /** A hewn stone slab: rounded box, tapered, with chipped jittered edges and flat-shaded facets. */
 export function stonePlate(w: number, h: number, d: number, o: PlateOpts = {}): THREE.BufferGeometry {
   const m = Math.min(w, h, d);
-  const g0 = new RoundedBoxGeometry(w, h, d, 2, m * (o.bevel ?? 0.22));
-  const p = g0.attributes.position;
+  const g = new RoundedBoxGeometry(w, h, d, 2, m * (o.bevel ?? 0.22));
+  const p = g.attributes.position;
   const seed = o.seed ?? 1;
   const chip = m * (o.chip ?? 0.12);
   for (let i = 0; i < p.count; i++) {
@@ -53,8 +53,7 @@ export function stonePlate(w: number, h: number, d: number, o: PlateOpts = {}): 
     z += (hash3(k[0], k[1], k[2] + seed) - 0.5) * j;
     p.setXYZ(i, x, y, z);
   }
-  const g = g0.toNonIndexed();
-  g0.dispose();
+
   g.computeVertexNormals();
   // light top, darker underside: a painted cel look
   const pos = g.attributes.position;

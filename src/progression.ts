@@ -1,4 +1,4 @@
-// Experience and levels, 1 to 100. Every point earned in battle or by exploring is also experience (score.ts);
+// Experience and levels, 1 to 150. Every point earned in battle or by exploring is also experience (score.ts);
 // each level costs more than the last (xpToNext). A level brings points to spend on attributes or on the rank
 // of a technique (the U menu, level-menu.ts, and the inventory), mon for the purse, a jade seal every ten levels, and at set levels a passive skill (PERKS) or
 // the right to buy a legendary blade or armour from Masa (LEVEL_REQ, shop.ts).
@@ -14,12 +14,31 @@ import type { ClassId } from './classes';
 import { TECHNIQUES, type TechniqueId } from './techniques';
 import { foeDmgAt, foeHpAt, foeRankAt, foeRecoveryAt, foeSpeedAt, foeWindupAt, foeXpAt } from './foe-scaling';
 
-export const MAX_LEVEL = 100;
-/** experience from `level` to the next: steep, so the last levels are a long road */
-export const xpToNext = (level: number) => level >= MAX_LEVEL ? Infinity : Math.round((300 + 220 * Math.pow(level, 1.7)) / 10) * 10;
+export const MAX_LEVEL = 150;
+/** how much more every level costs on top of the polynomial road, compounded level after level as in Diablo 4 */
+const XP_COMPOUND = 1.022;
+/** experience from `level` to the next: each level costs clearly more than the one before, and the step never
+ *  flattens out (about +20 % at 10, +8 % at 30, +5.7 % at 50, +4 % at 99, still +3.4 % at 149): 13.8k at 10,
+ *  495k at 50, 4.6M at 99, 27M at 149; about 105M from 1 to 100 and 770M to 150, so the last levels are a long road */
+export const xpToNext = (level: number) => level >= MAX_LEVEL ? Infinity
+  : Math.round((300 + 220 * Math.pow(level, 1.7)) * Math.pow(XP_COMPOUND, level - 1) / 10) * 10;
 /** experience from level 1 to `level` */
 export function xpForLevel(level: number) { let s = 0; for (let l = 1; l < level; l++) s += xpToNext(l); return s; }
 export const isMilestone = (level: number) => level % 10 === 0;
+
+// ------------------------------------------------------------ hunter rank (the manga badge, top left of the HUD)
+export type RankId = 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'S+' | 'S++';
+/** the rank a level belongs to, from the lowest level that reaches it: E 1–10, D 11–30, C 31–50, B 51–80,
+ *  A 81–99, S 100–109, S+ 110–129, S++ 130–150 */
+export const RANKS: { id: RankId; from: number }[] = [
+  { id: 'E', from: 1 }, { id: 'D', from: 11 }, { id: 'C', from: 31 }, { id: 'B', from: 51 },
+  { id: 'A', from: 81 }, { id: 'S', from: 100 }, { id: 'S+', from: 110 }, { id: 'S++', from: 130 }
+];
+export const rankAt = (level: number): RankId => {
+  let r: RankId = 'E';
+  for (const k of RANKS) if (level >= k.from) r = k.id;
+  return r;
+};
 /** points the climb to `level` has given (for attributes and technique ranks): 2 a level, 3 more every ten */
 export const pointsAt = (level: number) => 2 * (level - 1) + 3 * Math.floor(level / 10);
 
@@ -34,17 +53,17 @@ const LEVEL_HP = 1, MILESTONE_HP = 3;
 /** max life the climb to `level` has given by itself (without vigour): +129 at level 100 */
 export const levelHp = (level: number) => LEVEL_HP * (level - 1) + MILESTONE_HP * Math.floor(level / 10);
 export const STATS: Record<StatId, { name: string; kanji: string; per: string; effect(n: number): string }> = {
-  vigor:    { name: 'Vigor',    kanji: '体', per: '+2 vida máxima',
+  vigor:    { name: 'Vigor',    kanji: 'V', per: '+2 vida máxima',
     effect: n => `vida máxima +${n * VIGOR_HP}` },
-  fuerza:   { name: 'Fuerza',   kanji: '力', per: '+2 % de daño',
+  fuerza:   { name: 'Fuerza',   kanji: 'F', per: '+2 % de daño',
     effect: n => `daño +${n * 2} %` },
-  agilidad: { name: 'Agilidad', kanji: '速', per: '+0,4 % velocidad · esquiva 0,8 % antes',
+  agilidad: { name: 'Agilidad', kanji: 'A', per: '+0,4 % velocidad · esquiva 0,8 % antes',
     effect: n => `velocidad +${pct(n * 0.4)} % · esquiva ${pct(n * 0.8)} % antes` },
-  temple:   { name: 'Temple',   kanji: '鋼', per: '−0,6 % de daño recibido',
+  temple:   { name: 'Temple',   kanji: 'T', per: '−0,6 % de daño recibido',
     effect: n => `daño recibido −${pct(n * 0.6)} %` },
-  espiritu: { name: 'Espíritu', kanji: '気', per: '+2 % de carga · +1,5 % daño de técnica',
+  espiritu: { name: 'Espíritu', kanji: 'E', per: '+2 % de carga · +1,5 % daño de técnica',
     effect: n => `técnica: carga +${n * 2} % · daño +${pct(n * 1.5)} %` },
-  fortuna:  { name: 'Fortuna',  kanji: '運', per: '+2 % mon · +1 % XP · +0,3 % crítico',
+  fortuna:  { name: 'Fortuna',  kanji: 'F', per: '+2 % mon · +1 % XP · +0,3 % crítico',
     effect: n => `mon +${n * 2} % · XP +${n} % · crítico +${pct(n * 0.3)} %` }
 };
 export const STAT_IDS = Object.keys(STATS) as StatId[];

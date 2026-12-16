@@ -16,7 +16,8 @@ import { clearFourFlames, startFourFlames, updateFourFlames } from './four-flame
 import { clearTechniqueWaves, startTechniqueWave, updateTechniqueWaves } from './technique-waves';
 import { SLOT_KEY, slotTechnique, TECHNIQUES, type Slot, type TechniqueId } from './techniques';
 import { chargeAura, clearArts, isArt, startArt, updateArts } from './arts';
-import { beginCast, clearCinematic, impactFlash, release, slowMo } from './cinematic';
+import { clearCinematic, impactFlash } from './cinematic';
+import { announce, clearAnnouncements } from './announce';
 import { rnd } from './utils';
 import { clearFlares, flare, updateFlares } from './flare';
 import { clearSutras, startSutras, updateSutras } from './sutra-shield';
@@ -40,7 +41,7 @@ const STORM = 3.4;          // seconds the storm keeps rolling over you
 const AFTERSHOCK = 1.3;     // when the second volley starts falling
 const AFTER_BOLTS = 5;      // onis the second volley can strike
 const FINALE = 2.55;        // the last, heaviest bolt
-const GATHER = 0.24;        // game seconds the power gathers (slowed down: most of a real second)
+const GATHER = 0.24;        // game seconds the power gathers (at full speed: the game never slows)
 
 /** fill both charges (time passing, or a kill); each fills at the pace of its own technique's rank */
 export function charge(amount: number) {
@@ -108,9 +109,9 @@ export function trySpecial(slot: Slot = 1) {
   if (state[key] < 1) { showMsg(`Cargando ${TECHNIQUES[id].name} · ${Math.floor(state[key] * 100)} %`, 1.2); return; }
   if (player.dancing) return;
   state[key] = 0;
-  // the cinematic (cinematic.ts): a breath of slow motion while the power gathers round you, then the technique
+  // the power gathers round you for an instant (no slow motion, no camera change), then the technique
   const t = TECHNIQUES[id];
-  beginCast(t.name, t.kanji, t.color);
+  announce({ kind: 'skill', title: t.name, color: t.color, hold: 1.3 });
   showMsg('', 0.01);
   player.dancing = true;
   player.invuln = Math.max(player.invuln, GATHER + 0.7);
@@ -119,7 +120,6 @@ export function trySpecial(slot: Slot = 1) {
   sfx.taiko(0.7);
   pending.push({ t: GATHER, fn: () => {
     player.dancing = false;
-    release(t.color);
     state.casting = id;   // its rank sets the damage (progression.ts)
     cast(id);
   } });
@@ -167,8 +167,8 @@ function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; kn
     crackle(e, o.finale ? 6 : 4);
     sfx.thunder(panOf(p.x, p.z), !!(o.first || o.finale));
     flashT = Math.max(flashT, o.first || o.finale ? 0.55 : 0.3);
-    if (o.first) { impactFlash(TECHNIQUES.rayo.color, 0.58); slowMo(0.32, 0.18); }
-    else if (o.finale) { impactFlash(TECHNIQUES.rayo.color, 0.5); slowMo(0.22, 0.15); }
+    if (o.first) impactFlash(TECHNIQUES.rayo.color, 0.58);
+    else if (o.finale) impactFlash(TECHNIQUES.rayo.color, 0.5);
     else impactFlash(TECHNIQUES.rayo.color, 0.22);
   } });
 }
@@ -246,7 +246,7 @@ export function resetSpecial() {
   clearArts();
   clearVfxArt();
   clearElementalOrbs();
-  clearCinematic();
+  clearCinematic(); clearAnnouncements();
   clearSutras();
   clearFlyingSwords();
   clearSpectralClones();

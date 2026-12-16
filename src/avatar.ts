@@ -16,7 +16,7 @@ import { shopRoninPos, shopRoninFacing, shopStageActive } from './shop-stage';
 import { mangaFinish } from './manga-art';
 import { createWeaponModels } from './weapon-models';
 import { forgeSteel } from './weapon-forge';
-import { moves } from './combat-moves';
+import { attackForm, attackMove } from './combat-moves';
 import { attackPose } from './attack-timing';
 import type { WeaponForm } from './types';
 
@@ -75,10 +75,11 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     const dx = en.g.position.x - player.pos.x, dz = en.g.position.z - player.pos.z, d = Math.hypot(dx, dz);
     if (d < best) { best = d; look = angDiff(Math.atan2(dx, dz), player.face); }
   }
+  if (!idlePreview && player.attackT >= 0 && player.melee) weaponForm = attackForm(state.weapon, weaponForm);
   sam.update(dt, {
     time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
     showWeapon: trading, style: state.cls, weaponForm, jinBlade, portrait: showcase,
-    dash: !idlePreview && player.dashT > 0,
+    dash: !idlePreview && (player.dashT > 0 || player.rushing),
     jumpY: idlePreview ? 0 : player.jumpY,
     vy: idlePreview ? 0 : player.vy,
     land: idlePreview ? 0 : Math.min(1, player.landT / 0.16),
@@ -86,7 +87,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     attack: !idlePreview && player.attackT >= 0 ? {
       combo: player.combo, sweep: player.attackKind === 'sweep', plunge: player.attackKind === 'combined',
       p: player.attackKind === 'combined' ? player.attackT / player.attackDur
-        : attackPose(player.attackT / player.attackDur, moves[weaponForm][player.combo])
+        : attackPose(player.attackT / player.attackDur, attackMove(weaponForm, player.attackKind, player.combo))
     } : null
   });
   placeMoonShadow(sam.root.position);

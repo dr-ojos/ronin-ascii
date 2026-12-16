@@ -16,6 +16,7 @@ export function bladeFilm() {
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending, forceSinglePass: true,
     uniforms: {
+      etch: { value: 0 }, metal: { value: new THREE.Color() },
       gain: { value: 1 }, hue: { value: new THREE.Color() }, edge: { value: new THREE.Color() },
       age: { value: 0 }, style: { value: 0 }
     },
@@ -33,7 +34,8 @@ export function bladeFilm() {
       varying vec2 st;
       varying float strength;
       uniform vec3 hue, edge;
-      uniform float gain;
+      uniform float gain, etch;
+      uniform vec3 metal;
       uniform float age, style;
       ${NOISE_GLSL}
       float line(float d, float w){ return 1.-smoothstep(0.,max(fwidth(d),w),abs(d)); }
@@ -79,6 +81,18 @@ export function bladeFilm() {
         }
         float fade=strength*(1.-smoothstep(.04,1.,x))*smoothstep(.0,.22,y);
         vec3 col=hue*body + edge*bright + vec3(core);
+        // A second, serrated edge and broken strands on the inner bevel.
+        // All lines use the swept UVs, including on the off-hand blade.
+        if(etch>0.){
+          float curl = .09*sin(1.3*s-8.*age)+.09*(grain-.5);
+          float inner = line(y-.31-curl,.043)*smoothstep(.21,.56,n);
+          float thread = line(y-.50-.55*curl,.015)*(.3+.7*grain);
+          float broken = line(y-rim-.13,.021)*smoothstep(.29,.64,grain);
+          float veil = smoothstep(.04,.65,y)*(1.-smoothstep(.63,.96,y));
+          col += etch*(hue*veil*(.22+grain*.66)+mix(hue,metal,.46)*inner
+                     +edge*(thread+broken)*.88);
+          col *= 1.-.46*line(y-rim+.135,.044)*step(.25,grain);
+        }
         gl_FragColor=vec4(col,fade*gain);
       }`
   }), CLS.fx);

@@ -7,10 +7,12 @@ import { sigilBonus } from './hero-blades';
 import { impactStroke, signatureImpact } from './combat-strokes';
 import { beginElementalCut, cutElement } from './melee-elements';
 import { elementalImpact, markEnemy, plungeImpact } from './melee-fx';
-import { sparkBurst } from './katana-fx';
+import { rushTrail, sweepFlourish } from './weapon-flourish';
+import { sparkBurst, cueBladeFlash } from './katana-fx';
 import { enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { shidenReads } from './shiden-boss';
+import { roninReads } from './ronin-maldito';
 import { showMsg } from './hud';
 import { dmgMult, dashCdMult, runMult } from './upgrades';
 import { applyWeapon, weapon, type Weapon } from './weapons';
@@ -22,7 +24,7 @@ import { kiFromHit } from './ki';
 import { hitChests, chestInReach } from './loot';
 import { burst, dashGhost, dashRing, impactRing } from './fx';
 import { sfx, panOf } from './sfx';
-import { collide } from './physics';
+import { collide, meetsEave, roofBelow } from './physics';
 import { surfaceY, wadeDepth } from './structures';
 import { ripple, splash, wader, WADE_SINK } from './water';
 import { rimLight } from './world';
@@ -35,14 +37,20 @@ import { spray } from './particles';
 import { kuroOpeningCombat } from './kuro-castle';
 import { stepTravel } from './attack-timing';
 import type { AttackKind, Enemy } from './types';
-import { moves, plunge, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
+import { DASH_SPEED, DASH_TIME, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
 
-const JUMP_VEL = 9.4;
+const JUMP_VEL = 9.8;
 const GRAVITY = 26;
 
-function doJump(groundBase: number) {
+const DOUBLE_TAP_MS = 320;
+let secondUntil = -Infinity, doublePeak = 0, boosted = false;
+
+function doJump(groundBase: number, now = performance.now()) {
   player.vy = JUMP_VEL * (1 - 0.15 * depth);
-  player.jumpY = Math.max(player.jumpY, 0.01);
+  boosted = false;
+  secondUntil = now + DOUBLE_TAP_MS;
+  doublePeak = groundBase + player.vy ** 2 / GRAVITY;
+  player.jumpY = 0.01;
   player.jumpBuf = 0;
   player.landT = 0;
   player.airDashUsed = false;
@@ -55,11 +63,18 @@ function doJump(groundBase: number) {
   }
 }
 
-export function tryJump() {
-  if (!state.playing || state.dead || player.dancing || (plunging() && !player.hitDone)) return;
-  if (player.jumpY <= 0.02 && player.vy <= 0) {
-    const groundBase = surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK;
-    doJump(groundBase);
+export function tryJump(now = performance.now()) {
+  if (!state.playing || state.dead || player.stunT > 0 || player.dancing || (plunging() && !player.hitDone)) return;
+  if (player.jumpY === 0 && player.vy <= 0) {
+    doJump(player.pos.y, now);
+  } else if (now <= secondUntil && player.vy > 0) {
+    // Aim for twice the original apex, independent of how fast the second tap was.
+    secondUntil = -Infinity;
+    boosted = true;
+    player.vy = Math.sqrt(2 * GRAVITY * Math.max(0, doublePeak - player.pos.y));
+    player.jumpBuf = 0;
+    sfx.jump();
+    burst(player.pos.clone(), 0x96e7ff, 16, 3.2, 0.12);
   } else {
     player.jumpBuf = 0.14;
   }
@@ -68,8 +83,12 @@ export function tryJump() {
 // K / click chain the current weapon's three cuts; L is the weapon's own heavy attack.
 let queued: AttackKind | undefined;
 let launchHeight = 0, advance = 0;
+let rushDuration = 0, rushGap = 0;
+let wake: ReturnType<typeof rushTrail> | undefined;
+const rushOrigin = new THREE.Vector3();
 const plunging = () => player.attackT >= 0 && player.attackKind === 'combined' && player.melee;
-const currentMove = (w: Weapon) => plunging() ? plunge : moves[w.form ?? 'katana'][player.combo];
+const currentMove = (w: Weapon) =>
+  attackMove(player.melee ? attackForm(w.id, w.form) : w.form ?? 'katana', player.attackKind, player.combo);
 export function clearAttackQueue() { queued = undefined; }
 
 // Only the last deliberate input is stored. Never cut off the final strike
@@ -83,7 +102,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   const combined = kind === 'combined';
   const heavy = combined || kind === 'heavy';
   const sweep = kind === 'sweep';
-  if (player.dancing) return;
+  if (player.dancing || player.stunT > 0) return;
   const w = weapon();
   if (player.attackT >= 0) {
     const current = currentMove(w);
@@ -101,11 +120,13 @@ export function tryAttack(kind: AttackKind = 'light') {
   beginElementalCut();
   player.melee = true;
   player.attackKind = kind;
+  player.rushing = false;
   player.attackT = 0; player.hitDone = false;
   const move = currentMove(w);
   player.attackDur = move.duration * (combined ? THREE.MathUtils.clamp(weaponSpeed(w), .9, 1.12) : weaponSpeed(w));
   if (combined) {
     launchHeight = player.jumpY;
+    secondUntil = -Infinity;
     player.dashT = 0;
     player.jumpBuf = 0;
     player.vy = 0;
@@ -113,11 +134,37 @@ export function tryAttack(kind: AttackKind = 'light') {
   if (move.air) player.invuln = Math.max(player.invuln, player.attackDur * 0.6);
   // brief air hang when striking mid-jump
   if (!combined && player.jumpY > 0.05) player.vy = Math.max(player.vy, 2.2);
+  // Directional input takes priority, just like V. From rest allow a small
+  // correction toward a target ahead, never a turn toward an enemy behind us.
+  if (kind === 'heavy') {
+    const dir = moveInput();
+    if (dir.lengthSq() > .01) player.face = Math.atan2(dir.x,dir.z);
+    else {
+      let best = DASH_TIME*DASH_SPEED + move.reach + weaponReach(w);
+      const facing = player.face;
+      for (const en of enemies) {
+        const dx = en.g.position.x-player.pos.x, dz = en.g.position.z-player.pos.z;
+        const d = Math.hypot(dx,dz);
+        if (en.hp <= 0 || d >= best || d < .01) continue;
+        const angle = Math.atan2(dx,dz);
+        if (Math.abs(angDiff(angle,facing)) > .5) continue;
+        best = d;
+        player.face = angle;
+      }
+    }
+    player.dashT = 0;
+    player.rushing = true;
+    rushDuration = Math.min(DASH_TIME, player.attackDur * move.strikes[0].at);
+    rushGap = 0;
+    wake = undefined;
+    sfx.dash();
+    return;
+  }
   // auto-aim: turn towards the closest oni in reach, otherwise keep the current heading
   const rch = weaponReach(w);
   let best = 4.5 + rch, aim = null;
   for (const en of enemies) { const d = Math.hypot(en.g.position.x - player.pos.x, en.g.position.z - player.pos.z); if (d < best) { best = d; aim = en; } }
-  if (sweep) showMsg('¡ BARRIDO CIRCULAR !', 0.9);
+  if (sweep) showMsg(sweeps[attackForm(w.id, w.form)].name.toUpperCase(), .85);
   else if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
   if (combined) {
@@ -131,12 +178,13 @@ function dashColor() {
 }
 
 export function tryDash() {
-  if (!state.playing || state.dead || player.dashCd > 0 || player.dancing || (plunging() && !player.hitDone)) return;
+  if (!state.playing || state.dead || player.stunT > 0 || player.dashCd > 0 || player.dancing || (plunging() && !player.hitDone)) return;
   const airborne = player.jumpY > 0.05;
   if (airborne && player.airDashUsed) return;
   const mv = moveInput();
   if (mv.lengthSq() < 0.01) mv.set(Math.sin(player.face), 0, Math.cos(player.face));
-  player.dashDir.copy(mv.normalize()); player.dashT = 0.2; player.dashCd = 0.75 * dashCdMult(); player.invuln = 0.3;
+  player.rushing = false;
+  player.dashDir.copy(mv.normalize()); player.dashT = DASH_TIME; player.dashCd = 0.75 * dashCdMult(); player.invuln = 0.3;
   clearAttackQueue();
   player.snareT = 0;
   if (airborne) { player.airDashUsed = true; player.vy = Math.max(0, player.vy * 0.25); }
@@ -159,6 +207,7 @@ export function updatePlayer(dt: number) {
   player.invuln = Math.max(0, player.invuln - dt);
   player.dashCd = Math.max(0, player.dashCd - dt);
   player.snareT = Math.max(0, player.snareT - dt);
+  player.stunT = Math.max(0, player.stunT - dt);
   player.jumpBuf = Math.max(0, player.jumpBuf - dt);
   player.landT = Math.max(0, player.landT - dt);
   // Techniques borrow the attack timer with hitDone already set.
@@ -166,8 +215,13 @@ export function updatePlayer(dt: number) {
     player.melee = false;
     player.attackKind = 'light';
   }
+  const { x: fromX, z: fromZ, y: feet } = player.pos;
   const leap = plunging() && !player.hitDone;
-  const mv = state.kiCharging || leap ? new THREE.Vector3() : moveInput();   // focusing Ki (ki.ts) roots you
+  if (!player.melee || player.attackKind !== 'heavy' || player.attackT >= rushDuration || player.stunT > 0) {
+    player.rushing = false;
+    wake = undefined;
+  }
+  const mv = state.kiCharging || leap || player.rushing || player.stunT > 0 ? new THREE.Vector3() : moveInput();   // a calamity's shockwave stuns you (calamity-ward.ts)   // focusing Ki (ki.ts) roots you
   const airborne = player.jumpY > 0.02 || player.vy > 0;
   // Shift: run (to cross the open world); attacking slows you down
   let speed = (keys.ShiftLeft || keys.ShiftRight ? 10 : 5.6) * runMult();
@@ -190,30 +244,63 @@ export function updatePlayer(dt: number) {
       player.airDashUsed = false;
       player.landT = .17;
     }
+  } else if (player.rushing) {
+    rushOrigin.copy(player.pos);
+    const x = Math.sin(player.face), z = Math.cos(player.face);
+    let travel = rushStep(player.attackT,dt,rushDuration) * (airborne ? 1 : 1 - .3*depth);
+    for (const en of enemies) {
+      if (en.hp <= 0) continue;
+      const dx = en.g.position.x-fromX, dz = en.g.position.z-fromZ;
+      travel = stopBeforeTarget(travel,dx*x+dz*z,dx*z-dz*x,en.scale);
+    }
+    // Substeps keep thin fences solid on a slow frame.
+    while (travel > 0) {
+      const step = Math.min(.3,travel);
+      player.pos.x += x*step;
+      player.pos.z += z*step;
+      collide(player.pos,.45,feet);
+      travel -= step;
+    }
   } else if (player.dashT > 0) {
-    player.dashT -= dt;
-    player.pos.addScaledVector(player.dashDir, 18 * (airborne ? 1 : 1 - 0.3 * depth) * dt);
+    // Take just the remaining fraction on the last frame. V and L then
+    // cover the same distance even when frame time does not divide .2 s.
+    const travel = DASH_SPEED * Math.min(dt, player.dashT);
+    player.dashT = Math.max(0,player.dashT - dt);
+    player.pos.addScaledVector(player.dashDir, travel * (airborne ? 1 : 1 - 0.3 * depth));
     // the halo: an after-image every few centimetres, brighter at the start of the dodge
-    if ((ghostGap -= 18 * dt) <= 0) { ghostGap = 0.45; dashGhost(player.pos, player.face, 0.4 + player.dashT * 3, dashColor()); }
+    if ((ghostGap -= travel) <= 0) { ghostGap = 0.45; dashGhost(player.pos, player.face, 0.4 + player.dashT * 3, dashColor()); }
   } else if (mv.lengthSq() > 0) {
     player.pos.addScaledVector(mv, speed * dt);
     if (player.attackT < 0) player.face += angDiff(Math.atan2(mv.x, mv.z), player.face) * Math.min(1, dt * 12);
   }
-  collide(player.pos, 0.45);
+  if (boosted && player.vy > 0 && !leap && meetsEave(player.pos, fromX, fromZ, feet, doublePeak)) {
+    player.pos.x = fromX;
+    player.pos.z = fromZ;
+  }
+  const obstacle = collide(player.pos, 0.45, feet);
+  const roof = roofBelow(player.pos, feet, fromX, fromZ);
   // in the river the feet sink into the bed, so the water comes up to the knees
   const want = wadeDepth(player.pos.x, player.pos.z);
   depth += (want - depth) * Math.min(1, dt * 8);
-  const groundBase = surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK;
-  if (!leap && (player.jumpY > 0 || player.vy > 0)) {
+  const groundBase = Math.max(surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK, obstacle, roof);
+  // Keep the airborne trajectory in world space. Walking off an edge starts
+  // a fall, but walking down a sloped roof or an ordinary step stays grounded.
+  const stepDown = roof === groundBase ? Math.max(.4, 1.35 * Math.hypot(player.pos.x - fromX, player.pos.z - fromZ)) : .4;
+  const falling = feet - groundBase > stepDown;
+  if (dt > 0 && !leap && !player.dancing && (player.jumpY > 0 || player.vy > 0 || falling)) {
+    let y = feet;
     if (player.dashT > 0) {
       player.vy = 0;
     } else {
       const g = player.attackT >= 0 ? GRAVITY * 0.55 : player.vy < 0 ? GRAVITY * 1.15 : GRAVITY;
+      y += (player.vy - 0.5 * g * dt) * dt;
       player.vy -= g * dt;
     }
-    player.jumpY += player.vy * dt;
+    player.jumpY = y - groundBase;
     if (player.jumpY <= 0) {
-      const impact = Math.min(1, -player.vy / 12);
+      boosted = false;
+      secondUntil = -Infinity;
+      const impact = THREE.MathUtils.clamp(-player.vy / 12, 0, 1);
       player.jumpY = 0; player.vy = 0; player.airDashUsed = false; player.landT = 0.16;
       sfx.land(impact);
       if (depth > 0.1) {
@@ -226,13 +313,27 @@ export function updatePlayer(dt: number) {
     }
   }
   player.pos.y = groundBase + player.jumpY;
+  if (player.rushing && dt > 0) {
+    const distance = Math.hypot(player.pos.x-fromX,player.pos.z-fromZ);
+    if (distance > .001) {
+      wake ??= rushTrail(rushOrigin,player.face,kuroOpeningCombat());
+      wake(player.pos);
+      for (; rushGap < distance; rushGap += .46) {
+        tmp.lerpVectors(rushOrigin,player.pos,rushGap/distance);
+        dashGhost(tmp,player.face,.78,cutElement.glow);
+      }
+      rushGap -= distance;
+    } else player.rushing = false;
+  }
   player.moving += ((mv.lengthSq() > 0 ? 1 : 0) - player.moving) * Math.min(1, dt * 10);
   if (player.jumpY <= 0.05) {
-    wade(dt, player.pos.x + mv.x * 0.35, player.pos.y + depth * WADE_SINK, player.pos.z + mv.z * 0.35, want, player.dashT > 0 ? 1 : player.moving, keys.ShiftLeft || keys.ShiftRight || player.dashT > 0);
+    const dashing = player.dashT > 0 || player.rushing;
+    wade(dt, player.pos.x + mv.x * 0.35, player.pos.y + depth * WADE_SINK, player.pos.z + mv.z * 0.35, want, dashing ? 1 : player.moving, keys.ShiftLeft || keys.ShiftRight || dashing);
     player.walk += dt * 10 * player.moving;
   }
   sam.root.position.copy(player.pos);
   sam.root.rotation.y = player.face;
+  if (player.stunT > 0) sam.root.rotation.z = Math.sin(state.time * 7) * 0.07 * Math.min(1, player.stunT);   // reeling
   rimLight.position.set(player.pos.x - Math.sin(state.yaw) * 8, player.pos.y + 5, player.pos.z - Math.cos(state.yaw) * 8); rimLight.target.position.copy(player.pos);
 
   if (player.attackT <= 0 || player.dancing) {
@@ -250,7 +351,7 @@ export function updatePlayer(dt: number) {
     if (travel > 0 && !combined && !player.dancing && !sweep) {
       player.pos.x += Math.sin(player.face) * travel;
       player.pos.z += Math.cos(player.face) * travel;
-      collide(player.pos, 0.45);
+      collide(player.pos, 0.45, player.pos.y);
     }
     if (!player.hitDone) {
       for (const [i, strike] of move.strikes.entries()) {
@@ -266,9 +367,8 @@ export function updatePlayer(dt: number) {
         }
         if (previous >= strike.at || p < strike.at) continue;
         const reach = move.reach + weaponReach(w);
-        const hit = sweep ? { ...strike, arc: Math.PI, offset: 0 } : strike;
         const compactEffects = kuroOpeningCombat();
-        strikeWith(w, hit, reach, player.combo >= 2, sweep ? 0.8 : 1);
+        strikeWith(w, strike, reach, player.combo >= 2, i === move.strikes.length - 1);
         if (combined) {
           const at = player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 1.65);
           at.y = surfaceY(at.x, at.z);
@@ -280,23 +380,27 @@ export function updatePlayer(dt: number) {
         if (w.jinBlade && player.attackKind === 'light' && player.combo === 2 && i === move.strikes.length-1) {
           cameraKick(Math.sin(player.face), Math.cos(player.face), .8);
         }
-        if (sweep && i === 0) {
-          if (w.jinBlade) {
-            spawnJinCircularTrail(player.pos.clone(), player.face, reach, compactEffects ? 0.68 : 1);
-            const pulse = new THREE.Vector3();
-            const count = compactEffects ? 10 : 16;
-            for (let port = 0; port < count; port++) {
-              const a = player.face + port * 2 * Math.PI / count;
-              const x = Math.sin(a), z = Math.cos(a);
-              pulse.set(player.pos.x + x * reach * .79, player.pos.y + .83, player.pos.z + z * reach * .79);
-              spray('jinGlyph', pulse, 0x39faff, compactEffects ? 1 : 2, .66, .065, {
-                color2: 0x00adf6, life: compactEffects ? .42 : .78, gravity: .38, drag: .980, jitter: .15, noFloor: true,
-                drift: tmp.set(x * 1.65 + z * .54, .44, z * 1.65 - x * .54),
-              });
-            }
-          } else impactRing(player.pos, cutElement.glow, reach);
+        if (!combined && player.melee) {
+          const form = attackForm(w.id,w.form);
+          if (sweep && strike.arc === Math.PI) {
+            sweepFlourish(player.pos.clone(),player.face,reach,form,w.fx.glow,compactEffects || !!w.jinBlade,i>0);
+          } else cueBladeFlash(i);
         }
-        if (strike.quake && !sweep && !combined) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
+        if (sweep && i === 0 && w.jinBlade) {
+          spawnJinCircularTrail(player.pos.clone(), player.face, reach, compactEffects ? 0.68 : 1);
+          const pulse = new THREE.Vector3();
+          const count = compactEffects ? 10 : 16;
+          for (let port = 0; port < count; port++) {
+            const a = player.face + port * 2 * Math.PI / count;
+            const x = Math.sin(a), z = Math.cos(a);
+            pulse.set(player.pos.x + x * reach * .79, player.pos.y + .83, player.pos.z + z * reach * .79);
+            spray('jinGlyph', pulse, 0x39faff, compactEffects ? 1 : 2, .66, .065, {
+              color2: 0x00adf6, life: compactEffects ? .42 : .78, gravity: .38, drag: .980, jitter: .15, noFloor: true,
+              drift: tmp.set(x * 1.65 + z * .54, .44, z * 1.65 - x * .54),
+            });
+          }
+        }
+        if (strike.quake && !combined) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
         if (i === move.strikes.length - 1) player.hitDone = true;
       }
     }
@@ -309,7 +413,8 @@ export function updatePlayer(dt: number) {
 
 /** a heavy landing: a ring of dust and light runs along the ground and the camera shakes */
 function quake(at: THREE.Vector3, compactEffects: boolean) {
-  impactRing(at, 0xffd9a0, 4.2);
+  impactRing(at, cutElement.glow, 4.2);
+  elementalImpact(at, true);
   burst(at.clone().setY(at.y + 0.2), 0xc9b38a, compactEffects ? 18 : 46, compactEffects ? 4 : 6, 0.16);
   burst(at.clone().setY(at.y + 0.4), 0xffffff, 18, 4, 0.12);
   state.shake = Math.max(state.shake, 0.65);
@@ -330,7 +435,7 @@ function legendBonus(w: Weapon, en: Enemy, distance: number, strike: Strike) {
   }
 }
 
-function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, powerMultiplier: number) {
+function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, last: boolean) {
   if (depth > 0.1) ripple(player.pos.x + Math.sin(player.face) * 1.2, player.pos.z + Math.cos(player.face) * 1.2, heavy ? 1.3 : 0.9);
   const heading = player.face + (strike.offset ?? 0);
   let hits = 0, hitPan = 0, crits = 0;
@@ -346,8 +451,8 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     const attack = en.attack;
     const parrying = en.state === 'windup' && attack?.move.shape === 'arc' && attack.move.parry
       && Math.abs(angDiff(incoming, attack.yaw)) < attack.move.angle;
-    // Shiden reads the cut (shiden-boss.ts): out of it to your flank, or a light one turned aside
-    const read = guarding || parrying ? null : shidenReads(en, heavy);
+    // Shiden and the Rōnin Maldito read the cut (shiden-boss.ts, ronin-maldito.ts): out of it, or a light one turned aside
+    const read = guarding || parrying ? null : shidenReads(en, heavy) ?? roninReads(en, heavy);
     if (read === 'dodge') continue;
     const deflected = read === 'deflect';
     const blocked = (guarding || parrying || deflected) && !heavy && w.legend !== 'void';
@@ -361,12 +466,13 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     // a critical blow (progression.ts): more damage, a golden spray and a harder stop
     const crit = !blocked && rollCrit();
     if (crit) crits++;
-    const dealt = strike.power * powerMultiplier * bonus * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
+    const dealt = strike.power * bonus * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
     en.hp -= dealt;
     if (!blocked) { onPlayerHit(en); bossHit(en, dealt, heavy); kiFromHit(crit); }
     en.flash = blocked ? 0.35 : 1;
     provoke(en);
-    const push = heavy ? 12 : strike.power < 0.9 ? 4 : 8;
+    // Hold targets in range during a flurry. Only the last blow launches them.
+    const push = !last ? 3 : heavy ? 12 : strike.power < .9 ? 4 : 8;
     en.knock.copy(tmp.normalize()).multiplyScalar(push / (en.big || blocked ? 3 : 1));
     reactToOniHit(en, en.knock, blocked ? 0.35 : heavy ? 1.25 : crit ? 1.05 : 0.75);
     // the victim vibrates along the cut through the hitstop (bosses and big ones barely budge)
@@ -390,8 +496,8 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, po
     if (!blocked && hits <= 2) elementalImpact(contact, heavy);
     impactStroke(contact, heading, slope, cutElement.glow, (heavy ? 1.24 : 1) * (kuroOpeningCombat() ? 0.78 : 1), !!blocked, crit);
     if (blocked || crit || heavy) {
-      spray('streak', contact, 0xff7922, blocked ? 24 : 14, blocked ? 10 : 7, .026,
-        { color2: 0xffdf97, gravity: 17, life: .68, drag: .967 });
+      spray('streak', contact, blocked ? 0xff7922 : cutElement.glow, blocked ? 24 : 14, blocked ? 10 : 7, .026,
+        { color2: blocked ? 0xffdf97 : cutElement.edge, gravity: 17, life: .68, drag: .967 });
     }
     if (bonus > 1 || (w.legend === 'void' && !heavy && (guarding || parrying))) burst(contact, w.glow, 9, 2.8, 0.09);
     if (!blocked && hits <= 3) signatureImpact(contact, heading, state.cls, heavy);

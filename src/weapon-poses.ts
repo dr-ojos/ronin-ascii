@@ -55,26 +55,62 @@ interface Grip {
 
 const TAU = Math.PI * 2;
 
-// J is a dedicated level sweep, including on forms whose K3 is a stab,
-// crossed cut or overhead slam. Both hands stay in the same rotating frame.
-function circularCut(side: number, dual: boolean): Attack {
-  const ready = key([side * 0.24, 1.04, 0.19], [side * 0.65, 0.21, 0.74], [0, -1, 0]);
-  const wind = key([side * 0.32, 1.16, 0.13], [side * 0.98, 0.14, -0.16], [0, -1, 0]);
-  const open = key([side * (dual ? 0.48 : 0.21), 1.03, dual ? 0.16 : 0.42],
-    [side * (dual ? 0.98 : 0.72), -0.08, dual ? 0.19 : 0.69], [-side, 0, 1]);
-  const release = key([side * (dual ? 0.38 : 0.08), 1.18, 0.36], [side * 0.52, 0.13, 0.84], [-side, -0.3, 0]);
+// J keeps a full turn on every weapon. Heights are hand positions, not
+// blade tips. The long weapons trade lift for a wider, planted stance.
+function circularCut(form: WeaponForm, side = -1): Attack {
+  const dual = form === 'dual', thrust = form === 'rapier';
+  const ready = key([side*.24,1.04,.19], [side*.65,.21,.74], [0,-1,0]);
+  const wind = key([side*.32,1.16,.13], [side*.98,.14,-.16], [0,-1,0]);
+  const extend = (height: number, tilt: number, reach = .42) =>
+    key([side*(dual ? .48 : .21),height,dual ? .16 : reach],
+      [side*(dual ? .98 : .72),tilt,dual ? .19 : .69], [-side,0,1]);
+  const release = key([side*.08,1.18,.36], [side*.52,.13,.84], [-side,-.3,0]);
+  let swing: Attack['keys'];
+  let lift = .12, lean = .18, start = .16, finish = .82;
+  switch (form) {
+    case 'spear':
+      swing = [[.30,extend(.89,-.1)], [.45,extend(.78,-.05,.54)], [.69,extend(1.34,.21)]];
+      lift = .04; lean = .28; break;
+    case 'dual':
+      swing = [[.36,extend(1.14+.27*side,.21*side)], [.5,extend(1.1,0)], [.65,extend(1.14-.27*side,-.23*side)]];
+      lift = .34; break;
+    case 'staff':
+      swing = [[.35,extend(1.46,.18)], [.53,extend(1.21,.04)], [.69,extend(.77,-.2,.5)]];
+      lift = .06; lean = .33; break;
+    case 'broad':
+      swing = [[.34,extend(1.48,.37)], [.56,extend(1.03,-.06,.5)], [.72,extend(.79,-.19)]];
+      lift = 0; start = .24; lean = .32; break;
+    case 'cleaver':
+      swing = [[.35,extend(1.53,.58)], [.51,extend(1.34,.21)], [.61,extend(.81,-.32,.51)], [.72,extend(.72,-.24)]];
+      lift = .08; start = .27; lean = .42; break;
+    case 'odachi':
+      swing = [[.31,extend(.73,-.18)], [.51,extend(1.06,.02,.53)], [.72,extend(1.55,.44)]];
+      lift = .18; lean = .09; break;
+    case 'rapier':
+      swing = [[.28,extend(1.4,.13)], [.43,extend(1.17,.02)],
+        [.64,key([-.32,1.1,.15], [.16,.12,1], [0,-1,0])],
+        [.78,key([-.06,1.21,.71], [.04,0,1], [0,-1,0])]];
+      lift = .08; start = .14; finish = .64; break;
+    default:
+      swing = [[.34,extend(1.03,-.08)], [.64,extend(1.03,-.08)]];
+  }
   return {
-    keys: [[0, ready], [0.18, wind], [0.34, open], [0.64, open], [0.81, release], [1, ready]],
-    twist: [[0, 0], [0.18, -0.59], [0.41, -0.16], [0.71, 0.43], [1, 0]],
-    spin: [[0, 0], [0.16, 0], [0.82, TAU], [1, TAU]],
-    lean: [[0, 0], [0.19, 0.22], [0.47, 0.1], [0.74, 0.24], [1, 0]],
-    rise: [[0, 0], [0.2, 0], [0.45, 0.14], [0.65, 0.09], [0.78, 0], [1, 0]]
+    keys: [[0,ready], [.18,wind], ...swing, [thrust ? .9 : .83,release], [1,ready]],
+    twist: [[0,0], [.18,-.59], [.41,-.16], [.71,thrust ? -.18 : .43], [.8,.28], [1,0]],
+    spin: [[0,0], [start,0], [finish,TAU], [1,TAU]],
+    lean: [[0,0], [.19,.22], [.47,.08], [thrust ? .78 : .64,thrust ? .39 : lean], [1,0]],
+    rise: [[0,0], [.2,0], [.43,lift], [form === 'cleaver' ? .61 : .77,0], [1,0]]
   };
 }
-const sweep = circularCut(-1, false), sweepR = circularCut(-1, true), sweepL = circularCut(1, true);
+const rotations: Record<WeaponForm, Attack> = {
+  katana: circularCut('katana'), spear: circularCut('spear'), broad: circularCut('broad'),
+  dual: circularCut('dual'), staff: circularCut('staff'), odachi: circularCut('odachi'),
+  rapier: circularCut('rapier'), cleaver: circularCut('cleaver')
+};
+const leftRotation = circularCut('dual',1);
 export function sweepMove(s: AvatarInput, left = false) {
   if (!s.attack?.sweep) return undefined;
-  return s.weaponForm === 'dual' ? (left ? sweepL : sweepR) : sweep;
+  return s.weaponForm === 'dual' && left ? leftRotation : rotations[s.weaponForm];
 }
 
 // ------------------------------------------------------------ yari

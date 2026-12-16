@@ -62,7 +62,7 @@ function lessonRow(id: TempleTechniqueId, temple: TemplePlace) {
 function orbRow(el: OrbElement) {
   const orb = ORB_INFO[el], learned = state.learnedOrbs.includes(el), active = state.rangedElement === el;
   return {
-    label: `Ñ · ${orb.kanji} ${orb.name}`,
+    label: `Ñ · ${orb.name}`,
     value: active ? 'en Ñ · activa' : learned ? 'equipar en Ñ' : jadeLabel(orb.cost),
     cls: active ? 'y' : learned ? 'b' : state.jade < orb.cost ? 'r' : 'y',
     note: orb.desc,

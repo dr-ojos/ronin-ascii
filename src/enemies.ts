@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { createOniWarrior, oniDrum, oniScythe, type OniLook } from './rig';
 import { createHordeFoe } from './horde-art';
+import { MINION_TINT } from './horde-minions';
 import { createLairFoe } from './lair-art';
 import { createBeast, type BeastLook } from './beasts';
 import { createHunterModel, type HumanLook } from './hunter-model';
@@ -25,9 +26,11 @@ type KindDef = {
   heavy: boolean; points: number; glyph: string;
   /** shoots instead of striking (keeps its distance) */
   ranged?: boolean;
+  /** a horde caste that borrows another demon's body under its own colour (horde-minions.ts) */
+  tint?: number;
   /** a sub-boss: guards a chest, glows with its own colour, its name shows over the life bar;
    *  with `enraged` it switches to a deadlier attack cycle at half health */
-  elite?: { aura: number; enraged?: readonly EnemyMove[] };
+  elite?: { aura: number; enraged?: readonly EnemyMove[]; phase3?: readonly EnemyMove[] };
   /** a major boss changes its attack cycle at half health (or across 3 phases when phase3 is set) */
   boss?: { aura: number; enraged: readonly EnemyMove[]; phase3?: readonly EnemyMove[] };
   moves?: readonly EnemyMove[];
@@ -80,7 +83,7 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   verdugo: { name: 'Verdugo de las Ánimas', scale: 1.27, hp: 9, speed: [2.85, 3.4], dmg: 19, reach: 3.6, windup: 0.76, heavy: true, points: 420, glyph: '†',
     look: { tint: 0x1a1927, mask: 0x935c32, eye: 0xd8abff, weapon: 'scythe', crest: 'antlers', spikes: true,
       plated: true, cape: true, thirdEye: true, neonTrim: 0x9840ed }, robe: 0x382344, maskC: 0xb47e46, moves: ['hook','shadowCut','curse'] },
-  raiju: { name: 'Raijū, lobo del trueno', scale: 1.09, hp: 10, speed: [5.2, 5.9], dmg: 16, reach: 5.5, windup: 0.69, heavy: false, points: 410, glyph: '雷',
+  raiju: { name: 'Raijū, lobo del trueno', scale: 1.09, hp: 10, speed: [5.2, 5.9], dmg: 16, reach: 5.5, windup: 0.69, heavy: false, points: 410, glyph: 'R',
     beast: { species: 'wolf', coat: 0x273755, trim: 0x9bdeef, eye: 0x7dffff, saddle: 0x141735, alpha: true, thunder: true },
     moves: ['thunder','alphaPounce','bite'] },
   lobo: { name: 'lobo gris', scale: 0.69, hp: 3, speed: [5.6, 6.2], dmg: 10, reach: 4, windup: 0.56, heavy: false, points: 130, glyph: 'w',
@@ -91,18 +94,44 @@ export const KINDS: Record<EnemyKind, KindDef> = {
          beast: { species: 'bear', coat: 0x594031, trim: 0x997457, eye: 0xcfa974 }, moves: ['bearSwipe', 'bearRush', 'bearSwipe'] },
   jabali: { name: 'jabalí', scale: 1.14, hp: 5, speed: [3.2, 3.8], dmg: 15, reach: 7, windup: 0.75, heavy: true, points: 190, glyph: 'j',
             beast: { species: 'boar', coat: 0x56514a, trim: 0x8d7662, eye: 0xffa873 }, moves: ['boarRush'] },
-  desollado: { name: 'desollado', scale: .97, hp: 3, speed: [5, 5.65], dmg: 9, reach: 4.4, windup: .71, heavy: false, points: 110, glyph: 'h',
-              creature: 'desollado', moves: ['coalLeap', 'coalRend', 'coalBite'] },
-  arieteBasalto: { name: 'ariete de basalto', scale: 1.31, hp: 9, speed: [2.95, 3.5], dmg: 16, reach: 5.9, windup: 1.08, heavy: true, points: 245, glyph: 'b',
-                   creature: 'arieteBasalto', moves: ['faultRush', 'faultSplit', 'faultStomp'] },
-  acolitoVelo: { name: 'acólito del velo', scale: .95, hp: 5, speed: [3.6, 4.1], dmg: 11, reach: 10, windup: 1.23, heavy: false, points: 170, glyph: 'v',
-             creature: 'acolitoVelo', ranged: true, moves: ['moonDust', 'veilFork'] },
-  vorag: { name: 'Vórag, Señor de la Caldera', scale: 1.77, hp: 48, speed: [3.9, 4.5], dmg: 24, tempo: .94, reach: 4.2, windup: .86, heavy: true, points: 1450, glyph: 'V',
-           creature: 'vorag', moves: ['tripleHowl', 'hellBite', 'hellRush'],
-           boss: { aura: 0xff571c, enraged: ['calderaVault', 'pyre', 'hellRush', 'hellBite'], phase3: ['calderaRupture', 'hellHunt', 'pyre', 'tripleHowl', 'hellBite'] } },
-  noctiluma: { name: 'Noctiluma, Oráculo del Velo', scale: 1.57, hp: 43, speed: [3.8, 4.3], dmg: 22, tempo: .95, reach: 12, windup: 1.1, heavy: false, points: 1450, glyph: 'M',
-               creature: 'noctiluma', ranged: true, moves: ['moonBloom', 'wingGale', 'moonDust'],
-               boss: { aura: 0x58ffea, enraged: ['veilStep', 'moonHalo', 'wingGale', 'moonBloom'], phase3: ['veilPrison', 'moonEclipse', 'moonHalo', 'wingGale'] } },
+  desollado: { name: 'desollado', scale: .97, hp: 3, speed: [5.2, 5.9], dmg: 10, tempo: .92, reach: 4.4, windup: .71, heavy: false, points: 110, glyph: 'h',
+              creature: 'desollado', moves: ['coalLeap', 'coalRend', 'packPounce', 'coalBite'] },
+  arieteBasalto: { name: 'ariete de basalto', scale: 1.31, hp: 9, speed: [3.1, 3.6], dmg: 17, tempo: .94, reach: 5.9, windup: 1.08, heavy: true, points: 245, glyph: 'b',
+                   creature: 'arieteBasalto', moves: ['faultBreach', 'faultSplit', 'faultRush', 'faultStomp'] },
+  acolitoVelo: { name: 'acólito del velo', scale: .95, hp: 5, speed: [3.6, 4.1], dmg: 12, tempo: .94, reach: 10, windup: 1.23, heavy: false, points: 170, glyph: 'v',
+             creature: 'acolitoVelo', ranged: true, moves: ['moonDust', 'veilNeedles', 'veilFork'] },
+  brasero: { name: 'brasero errante', scale: .84, hp: 2, speed: [5.6, 6.2], dmg: 9, tempo: .9, reach: 4.6, windup: .6, heavy: false, points: 120, glyph: 'e',
+             creature: 'desollado', tint: MINION_TINT.brasero, moves: ['emberDash', 'emberBurst', 'emberDash'] },
+  heraldo: { name: 'heraldo de la horda', scale: 1.16, hp: 8, speed: [3.2, 3.6], dmg: 14, tempo: .95, reach: 3.4, windup: 1, heavy: true, points: 280, glyph: 'H',
+             creature: 'arieteBasalto', tint: MINION_TINT.heraldo, moves: ['bannerSlam', 'bannerSweep'] },
+  tejedorGrieta: { name: 'tejedor de grietas', scale: 1.02, hp: 5, speed: [3.4, 3.9], dmg: 12, tempo: .94, reach: 11, windup: 1.2, heavy: false, points: 210, glyph: 't',
+                   creature: 'acolitoVelo', tint: MINION_TINT.tejedorGrieta, ranged: true, moves: ['riftPools', 'riftLash', 'riftLash'] },
+  verdugoInfernal: { name: 'verdugo infernal', scale: 1.32, hp: 13, speed: [3.8, 4.3], dmg: 19, tempo: .92, reach: 3.6, windup: .9, heavy: true, points: 380, glyph: 'X',
+                     creature: 'desollado', tint: MINION_TINT.verdugoInfernal, moves: ['hellGuard', 'executionCleave', 'bloodSweep', 'hellGuard'] },
+  vorag: { name: 'Vórag, Señor de la Caldera', scale: 1.77, hp: 72, speed: [4.3, 4.9], dmg: 27, tempo: .84, reach: 4.2, windup: .86, heavy: true, points: 2200, glyph: 'V',
+           creature: 'vorag', moves: ['tripleHowl', 'hellPounce', 'hellBite', 'hellRush'],
+           boss: { aura: 0xff571c, enraged: ['calderaVault', 'pyre', 'hellPounce', 'hellHunt', 'hellBite'],
+                   phase3: ['calderaRupture', 'hellHunt', 'pyre', 'hellPounce', 'calderaVault', 'tripleHowl'] } },
+  noctiluma: { name: 'Noctiluma, Oráculo del Velo', scale: 1.57, hp: 64, speed: [4.1, 4.6], dmg: 25, tempo: .85, reach: 12, windup: 1.1, heavy: false, points: 2200, glyph: 'M',
+               creature: 'noctiluma', ranged: true, moves: ['moonBloom', 'veilStep', 'wingGale', 'moonDust'],
+               boss: { aura: 0x58ffea, enraged: ['veilStep', 'moonHalo', 'veilPrison', 'wingGale', 'moonBloom'],
+                       phase3: ['veilPrison', 'moonEclipse', 'veilStep', 'moonHalo', 'wingGale', 'moonBloom'] } },
+  ulkra: { name: 'Ulkra, Madre de la Jauría', scale: 1.62, hp: 66, speed: [5, 5.6], dmg: 24, tempo: .83, reach: 5, windup: .8, heavy: false, points: 2300, glyph: 'U',
+           creature: 'ulkra', moves: ['motherPounce', 'venomSpit', 'rendFrenzy', 'motherPounce'],
+           boss: { aura: 0x9dff3c, enraged: ['huntingCircle', 'venomSpit', 'rendFrenzy', 'webSnare', 'motherPounce'],
+                   phase3: ['broodFeast', 'huntingCircle', 'rendFrenzy', 'howlFan', 'webSnare', 'motherPounce'] } },
+  grathul: { name: 'Grathul, Coloso de Basalto', scale: 2.02, hp: 84, speed: [3.4, 3.9], dmg: 29, tempo: .88, reach: 5, windup: 1.1, heavy: true, points: 2500, glyph: 'G',
+             creature: 'grathul', moves: ['basaltSlam', 'magmaBreach', 'slagLine', 'basaltSlam'],
+             boss: { aura: 0xffa22a, enraged: ['quakeVault', 'magmaBreach', 'slagCross', 'faultFan', 'basaltSlam'],
+                     phase3: ['mountainFall', 'quakeVault', 'slagCross', 'cinderNova', 'magmaBreach', 'faultFan'] } },
+  hielmora: { name: 'Hielmora, Reina de la Escarcha', scale: 1.6, hp: 62, speed: [4, 4.5], dmg: 24, tempo: .85, reach: 12, windup: 1.12, heavy: false, points: 2500, glyph: 'H',
+              creature: 'hielmora', ranged: true, moves: ['frostSpikes', 'rimeStep', 'glacialFan', 'frostSpikes'],
+              boss: { aura: 0x9fe6ff, enraged: ['rimeStep', 'icicleCross', 'frostRing', 'glacialFan', 'snowCrown'],
+                      phase3: ['whiteCage', 'frozenEye', 'rimeStep', 'icicleCross', 'snowCrown', 'glacialFan'] } },
+  azhrak: { name: 'Azhrak, Heraldo de la Tormenta', scale: 1.8, hp: 70, speed: [4.6, 5.2], dmg: 26, tempo: .84, reach: 6, windup: .9, heavy: true, points: 2700, glyph: 'A',
+            creature: 'azhrak', moves: ['stormLunge', 'boltLine', 'thunderFan', 'stormLunge'],
+            boss: { aura: 0xa78bff, enraged: ['skyStep', 'boltLine', 'stormLunge', 'thunderFan', 'stormCross'],
+                    phase3: ['heavenSplit', 'skyStep', 'stormCross', 'thunderCrown', 'stormLunge', 'boltLine'] } },
   goblin: { name: 'goblin de zarzas', scale: 0.91, hp: 2, speed: [4.2, 4.8], dmg: 8, reach: 4.2, windup: 0.61, heavy: false, points: 125, glyph: 'z',
             creature: 'goblin', moves: ['thornLeap', 'thornClaw'] },
   chamanGoblin: { name: 'chamán goblin', scale: 1, hp: 3, speed: [3, 3.4], dmg: 10, reach: 10, windup: 1.14, heavy: false, points: 190, glyph: 'u', ranged: true,
@@ -216,20 +245,20 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                   robe: 0x123420, maskC: 0x38b86a,
                   moves: ['hook', 'web', 'bladeRush', 'slam'],
                   boss: { aura: 0x4eff8a, enraged: ['cataclysm', 'web', 'bladeRush', 'whirlwind'], phase3: ['cataclysm', 'bladeRush', 'eclipseSlash', 'web', 'quake'] } },
-  bishamontenOro: { name: 'Bishamonten, Dios de la Guerra', scale: 2.52, hp: 68, speed: [3.1, 3.4], dmg: 39, reach: 4.6, windup: 0.75, heavy: true, points: 3700, glyph: '覇',
+  bishamontenOro: { name: 'Bishamonten, Dios de la Guerra', scale: 2.52, hp: 68, speed: [3.1, 3.4], dmg: 39, reach: 4.6, windup: 0.75, heavy: true, points: 3700, glyph: 'B',
                     look: { tint: 0x3a0f12, mask: 0xe6b84c, eye: 0xfff099, weapon: 'spear', shield: true, plated: true, spikes: true, thirdEye: true, colossal: true, crown: 'warlord', cape: true },
                     robe: 0x54161a, maskC: 0xe6b84c,
                     moves: ['bladeRush', 'riposte', 'quake', 'rally'],
                     boss: { aura: 0xffd24a, enraged: ['cataclysm', 'bladeRush', 'shockwave', 'riposte'], phase3: ['cataclysm', 'bladeRush', 'eclipseSlash', 'quake', 'shockwave'] } },
   // --- EXTRA APEX BOSS: pitch-black obsidian armor with electric neon-cyan glowing parts ---
-  kuroganeVacio: { name: 'Kurogane Zero, Soberano del Vacío', scale: 2.68, hp: 82, speed: [3.6, 3.9], dmg: 46, reach: 5.0, windup: 0.68, heavy: true, points: 5000, glyph: '零',
+  kuroganeVacio: { name: 'Kurogane Zero, Soberano del Vacío', scale: 2.68, hp: 82, speed: [3.6, 3.9], dmg: 46, reach: 5.0, windup: 0.68, heavy: true, points: 5000, glyph: 'K',
                    look: { tint: 0x05060a, mask: 0x0b0e14, eye: 0x00f5ff, weapon: 'sword', plated: true, spikes: true, thirdEye: true, colossal: true, crown: 'voidNeon', drums: true, cape: true, neonTrim: 0x00f5ff },
                    robe: 0x05060a, maskC: 0x0b0e14,
                    moves: ['bladeRush', 'eclipseSlash', 'storm', 'crescent'],
                    boss: { aura: 0x00f5ff, enraged: ['cataclysm', 'bladeRush', 'eclipseSlash', 'whirlwind', 'storm'], phase3: ['cataclysm', 'eclipseSlash', 'bladeRush', 'whirlwind', 'storm', 'crescent'] } },
   // --- the violet monarch: black plate veined with violet light, muscle of light through the chest, a mane of violet
   // fire between crescent horns and a great crescent axe; hooks you in, cuts in arcs and splits the ground ---
-  monarcaAbismo: { name: 'Azrakh, Monarca de la Llama Violeta', scale: 2.64, hp: 78, speed: [3.4, 3.7], dmg: 44, reach: 4.9, windup: 0.72, heavy: true, points: 4700, glyph: '魔',
+  monarcaAbismo: { name: 'Azrakh, Monarca de la Llama Violeta', scale: 2.64, hp: 78, speed: [3.4, 3.7], dmg: 44, reach: 4.9, windup: 0.72, heavy: true, points: 4700, glyph: 'A',
                    look: { tint: 0x0a0710, mask: 0x100b17, eye: 0xd9a6ff, weapon: 'scythe', plated: true, spikes: true, colossal: true, crown: 'monarch' },
                    robe: 0x0b0810, maskC: 0x100b17,
                    moves: ['hook', 'eclipseSlash', 'bladeRush', 'quake'],
@@ -254,11 +283,14 @@ export const KINDS: Record<EnemyKind, KindDef> = {
               look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub', plated: true, spikes: true, crest: 'halo' }, robe: 0x1a2a5a, maskC: 0x4a6ad8,
               moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } },
   // --- the wandering sub-bosses (encounters.ts HUNTERS): they come looking for you on their own ---
-  // a cursed masterless swordsman: lightning-fast dashes and dark cuts; at half health, eclipse slashes
-  roninMaldito: { name: 'Rōnin Maldito', scale: 1.3, hp: 30, speed: [4.9, 5.3], dmg: 25, reach: 3.2, windup: 0.5, heavy: true, points: 1000, glyph: 'X',
+  // a cursed masterless swordsman who duels (ronin-maldito.ts): measures your power, reads and turns aside
+  // your cuts, answers when struck; his own chained techniques (ronin-techniques.ts) in three phases
+  roninMaldito: { name: 'Rōnin Maldito', scale: 1.3, hp: 55, speed: [5.4, 5.8], dmg: 30, reach: 3.2, windup: 0.42, heavy: true, points: 1500, glyph: 'X', tempo: 0.84,
                   look: { tint: 0x14101a, mask: 0x2b1c24, eye: 0xff2a3c, weapon: 'sword', crest: 'crescent', plated: true, cape: true }, robe: 0x241620, maskC: 0x3a222c,
-                  moves: ['bladeRush', 'shadowCut', 'blade', 'riposte'],
-                  elite: { aura: 0xff2a3c, enraged: ['eclipseSlash', 'bladeRush', 'shadowCut', 'whirlwind'] },
+                  moves: ['iaiMaldito', 'shadowCut', 'blade', 'riposte', 'lunaSangrienta', 'bladeRush', 'shadowCut'],
+                  elite: { aura: 0xff2a3c,
+                           enraged: ['lunaSangrienta', 'iaiMaldito', 'eclipseSlash', 'shadowCut', 'riposte', 'whirlwind', 'iaiMaldito'],
+                           phase3: ['juicioMaldito', 'iaiMaldito', 'lunaSangrienta', 'eclipseSlash', 'iaiMaldito', 'whirlwind'] },
                   human: { form: 'odachi', len: 1.6, width: 1.05, cloth: 0x2a1a22, trim: 0x8a1020, armor: 0x1c1418, hakama: 0x120e12, mask: 0x1a1416, steel: 0x2a2228, skin: 0x3a1a20 } },
   // the jealous demoness: a hooked scythe drags you in, curses burn the ground under you
   hannya: { name: 'Hannya, la de los celos', scale: 1.34, hp: 32, speed: [4.3, 4.7], dmg: 24, reach: 3.5, windup: 0.56, heavy: true, points: 1000, glyph: 'H',
@@ -318,7 +350,7 @@ export const ELITES: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
 export const HUNTERS: [EnemyKind, number][] = [['roninMaldito', 0], ['hannya', 0.2], ['yamauba', 0.3], ['shidenNeon', 0.32], ['goriki', 0.4]];
 /** the bosses that can lead a camp or a patrol of the wilds, and how far out (tier) they start to appear */
 export const WILD_BOSSES: [EnemyKind, number][] = [
-  ['vorag', .28], ['noctiluma', .33], ['jefe', 0], ['daimyoHueso', 0.25], ['senorBosque', 0.3], ['yukiOnna', 0.35],
+  ['vorag', .28], ['noctiluma', .33], ['ulkra', .36], ['grathul', .42], ['hielmora', .47], ['azhrak', .53], ['jefe', 0], ['daimyoHueso', 0.25], ['senorBosque', 0.3], ['yukiOnna', 0.35],
   ['taikoDemonio', 0.4], ['enma', 0.45], ['shuten', 0.5], ['kagutsuchi', 0.55]
 ];
 export const isElite = (k: EnemyKind) => !!KINDS[k].elite;
@@ -397,6 +429,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (def.creature) {
     const k = def.creature;
     const model = k === 'goblin' || k === 'chamanGoblin' || k === 'kabuto' ? createLairFoe(k) : createHordeFoe(k);
+    if (def.tint) model.root.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) o.material.color.setHex(def.tint!); });
     return spawnAnimated(model, camp, kind, x, z);
   }
   if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);

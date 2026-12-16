@@ -13,7 +13,7 @@ import type { Enemy } from './types';
 import { dmgMult } from './upgrades';
 import { specialDamage } from './special-damage';
 import { flare } from './flare';
-import { impactFlash, slowMo } from './cinematic';
+import { impactFlash } from './cinematic';
 import { spray } from './particles';
 import {
   bellSealTex, fireSealTex, makeAcousticWaveMat, makeFireRingGroundMat, makeFireRingWallMat, makeFireTongueMat,
@@ -837,7 +837,7 @@ function openWindSurge(wave: Wave) {
   // the hero cuts again for every wave (unless he is already swinging)
   if (index > 0 && player.attackT < 0 && !player.dancing)
     Object.assign(player, { combo: index % 2 ? 1 : 0, attackT: 0, attackDur: 0.45, hitDone: true });
-  if (finale) { impactFlash(TECHNIQUES.viento.color, 0.28); slowMo(0.5, 0.1); }
+  if (finale) impactFlash(TECHNIQUES.viento.color, 0.28);
   state.shake = Math.max(state.shake, finale ? 0.5 : 0.3);
   sfx.swing({ power: finale ? 1.7 : 1.25, pan: 0 });
   if (finale) sfx.taiko(0.7);

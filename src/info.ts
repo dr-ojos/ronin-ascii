@@ -2,6 +2,9 @@
 // title screen (title.ts). It is a menu, so the fight pauses while it is open (game.ts).
 import { closeMenu, openMenu, type MenuRow } from './menu';
 import { state } from './state';
+import { attackForm, sweeps } from './combat-moves';
+import { weapon } from './weapons';
+import { ELEMENT_PRICE } from './melee-elements';
 import { preset, quality, QUALITIES } from './quality';
 import { setQuality } from './apply-quality';
 
@@ -10,19 +13,16 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Moverse', 'W A S D'],
     ['Correr', 'SHIFT'],
     ['Saltar', 'ESPACIO'],
+    ['Doble salto · subir a los tejados', 'ESPACIO ×2 rápido'],
     ['Esquivar', 'clic der. / V'],
     ['Acercar o alejar la cámara', 'rueda']
   ]],
   ['COMBATE', [
-    ['Combo de tajos', 'clic / K'],
-    ['Barrido circular', 'J'],
     ['Salto y golpe descendente con grietas elementales', 'K + L'],
-    ['Golpe fuerte', 'L'],
     ['Usar la técnica principal', 'O'],
     ['Usar la técnica secundaria', 'P'],
     ['Cambiar técnica principal / secundaria', '⇧O / ⇧P'],
     ['Orbe elemental a distancia (3 cargas)', 'Ñ'],
-    ['Cambiar elemento de tus golpes', 'Y'],
     ['Cambiar orbe (fuego/rayo/agua/viento)', '⇧Ñ'],
     ['Beber poción de curación', 'X'],
     ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
@@ -38,6 +38,7 @@ const SECTIONS: [string, [string, string][]][] = [
   ]],
   ['TU GUERRERO', [
     ['Inventario', 'I'],
+    [`Cambiar elemento de golpes y compañeros · ${ELEMENT_PRICE}`, 'I → Elementos'],
     ['Nivel y atributos', 'U'],
     ['Ajustes y esta ayuda', 'H / (i)']
   ]],
@@ -57,7 +58,7 @@ const TIPS = [
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
   'Masa vende refinamientos caros para tu arma equipada: más daño, más velocidad o más alcance.',
   'Pulsa B para teletransportarte a las afueras de la tienda de Masa.',
-  'Cada baja da experiencia: sube hasta el nivel 100.'
+  'Cada baja da experiencia: sube hasta el nivel 150, cada nivel cuesta más que el anterior.'
 ];
 
 /** ‹ Alta / Media / Baja ›: the next quality to the left or right (wraps around) */
@@ -75,6 +76,12 @@ function rows(): MenuRow[] {
   ];
   for (const [head, keys] of SECTIONS) {
     r.push({ label: head, head: true });
+    if (head === 'COMBATE') {
+      const w = weapon(), style = sweeps[attackForm(w.id, w.form)];
+      r.push({ label: 'Barrido · ' + style.name, value: 'J', cls: 'y' },
+        { label: style.comboName, value: 'clic / K', cls: 'y' },
+        { label: 'Avance y golpe · ' + style.heavyName, value: 'L', cls: 'y' });
+    }
     for (const [what, key] of keys) r.push({ label: what, value: key, cls: 'y' });
   }
   r.push({ label: 'CONSEJOS', head: true });

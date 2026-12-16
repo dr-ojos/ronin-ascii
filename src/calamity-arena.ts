@@ -11,6 +11,7 @@ import { spray } from './particles';
 import { anamorphicFlareTex, makeTalismanTex, softGlowTex } from './vfx-art';
 import { quality } from './quality';
 import { rnd } from './utils';
+import { drawEmblem, drawMark } from './emblem';
 
 const BEAM_H = 120;
 const SEAL_R = 10.2;       // outer radius of the ritual seal (m)
@@ -69,7 +70,6 @@ function fxShader(uniforms: Record<string, THREE.IUniform>, vertexShader: string
 }
 
 // ------------------------------------------------------------ the ritual seal (canvas, per event kanji)
-const RUNES = '天地玄黄宇宙洪荒日月盈昃辰宿列張寒來暑往秋収冬蔵閏餘成歳律呂調陽雲騰致雨露結為霜';
 const SERIF = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
 
 function canvasTex(size: number, draw: (ctx: CanvasRenderingContext2D, c: number, R: number) => void) {
@@ -122,7 +122,7 @@ function makeOuterSeal(seed: number) {
     }
     ring(ctx, c, R * 0.875, 2);
     ring(ctx, c, R * 0.735, 3.5, 10);
-    // runes written around the band, each turned to face the centre
+    // marks around the band, each turned to face the centre
     ctx.shadowBlur = 8;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -130,11 +130,10 @@ function makeOuterSeal(seed: number) {
     const n = 28;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const ch = RUNES[(i * 7 + seed) % RUNES.length];
       ctx.save();
       ctx.translate(c + Math.cos(a) * R * 0.805, c + Math.sin(a) * R * 0.805);
       ctx.rotate(a + Math.PI / 2);
-      ctx.fillText(ch, 0, 0);
+      drawMark(ctx, i * 7 + seed, R * 0.075);
       ctx.restore();
     }
     // a dotted rosary and four broken arcs inside the band
@@ -160,7 +159,7 @@ function makeOuterSeal(seed: number) {
 }
 
 /** The inner seal: a double square star, a hexagram, spokes, and the event's kanji brushed in the heart. */
-function makeInnerSeal(kanji: string) {
+function makeInnerSeal() {
   return canvasTex(1024, (ctx, c, R) => {
     ring(ctx, c, R * 0.985, 6, 12);
     ring(ctx, c, R * 0.93, 2);
@@ -193,8 +192,7 @@ function makeInnerSeal(kanji: string) {
     ctx.shadowBlur = 22;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `bold ${Math.round(R * 0.44)}px ${SERIF}`;
-    ctx.fillText(kanji, c, c + R * 0.02);
+    drawEmblem(ctx, c, c, R * 0.27);
   });
 }
 
@@ -465,7 +463,7 @@ export interface CalamityArena {
   dispose(): void;
 }
 
-export function buildCalamityArena(x: number, z: number, colorHex: number, kanji: string): CalamityArena {
+export function buildCalamityArena(x: number, z: number, colorHex: number): CalamityArena {
   const baseY = surfaceY(x, z);
   const group = new THREE.Group();
   group.position.set(x, baseY, z);
@@ -517,7 +515,7 @@ export function buildCalamityArena(x: number, z: number, colorHex: number, kanji
   group.add(bloom, flare);
 
   // ---- the ritual seal, draped over the ground
-  const outerTex = makeOuterSeal(seed), innerTex = makeInnerSeal(kanji);
+  const outerTex = makeOuterSeal(seed), innerTex = makeInnerSeal();
   const scorch = new THREE.Mesh(drapedDisc(SEAL_R * 1.3, 40, x, z, baseY, 0.08), scorchMat());
   scorch.renderOrder = 1;
   const glowMat = own(groundGlowMat(color));
@@ -539,7 +537,7 @@ export function buildCalamityArena(x: number, z: number, colorHex: number, kanji
 
   // ---- things the calamity holds aloft: ofuda talismans and torn-up stone
   const orbiters: Orbiter[] = [];
-  const talTex = makeTalismanTex(kanji);
+  const talTex = makeTalismanTex(seed);
   const talMat = tagMat(new THREE.MeshBasicMaterial({
     map: talTex, color: new THREE.Color(0xffffff).lerp(color, 0.4), transparent: true, opacity: 0.95,
     side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { addLight } from './lights';
 import { FOOTPRINTS, TEMPLES, type TemplePlace } from './map';
+import { player } from './state';
 import { addCollider } from './physics';
 import { add, floors, G, site, solidBox, toWorld } from './structures';
 import { createTempleMonk, type TempleMonkRig } from './temple-monks';
@@ -11,7 +12,17 @@ const courtZ = 8;
 
 export const templeMasters: { temple: TemplePlace; figure: THREE.Group; rig: TempleMonkRig; x: number; z: number }[] = [];
 
-const overhead: { object: THREE.Group; bounds: THREE.Box3[] }[] = [];
+const overhead: { object: THREE.Group; bounds: THREE.Box3[]; above?: number; inverse?: THREE.Matrix4 }[] = [];
+const localRay = new THREE.Ray();
+
+/** Ruined halls have arbitrary headings. Test the roof in its local frame. */
+export function registerRuinedRoof(hall: THREE.Group, roof: THREE.Group) {
+  hall.updateMatrix();
+  const inverse = hall.matrix.clone().invert();
+  const bounds = [new THREE.Box3().setFromObject(roof)];
+  overhead.push({ object: roof, bounds, above: hall.position.y + 3, inverse });
+  roof.traverse(child => { child.raycast = () => {}; });
+}
 const sight = new THREE.Ray(), hit = new THREE.Vector3();
 
 // The torii and hall run along cardinal axes. Test their spans instead of raycasting
@@ -20,10 +31,12 @@ export function updateTempleView(camera: THREE.Vector3, target: THREE.Vector3) {
   sight.origin.copy(target);
   const length = sight.direction.subVectors(camera, target).length();
   sight.direction.normalize();
-  for (const { object, bounds } of overhead) {
+  for (const { object, bounds, above, inverse } of overhead) {
     object.visible = true;
+    if (above !== undefined && player.pos.y >= above) continue;
+    const ray = inverse ? localRay.copy(sight).applyMatrix4(inverse) : sight;
     for (const box of bounds) {
-      if (sight.intersectBox(box, hit) && hit.distanceTo(target) <= length) {
+      if (ray.intersectBox(box, hit) && hit.distanceTo(ray.origin) <= length) {
         object.visible = false;
         break;
       }
@@ -52,7 +65,7 @@ export function buildTemples() {
         new THREE.Vector3(x, base + height / 2, z), new THREE.Vector3(width, height, depth)
       ).applyMatrix4(g.matrixWorld);
     overhead.push(
-      { object: roof, bounds: [span(0, 0, 3.7, 14.5, 11.9, 6.5)] },
+      { object: roof, above: y + 4.16, bounds: [span(0, 0, 3.7, 14.5, 11.9, 6.5)] },
       { object: gate, bounds: [span(0, 21.7, 2.9, 8.4, 1, 3),
         ...[-2.645, 2.645].map(x => span(x, 21.7, 1.2, .8, .8, 1.7))] }
     );
@@ -71,13 +84,13 @@ export function buildTemples() {
     });
     for (const side of [-1, 1]) {
       const [sx, sz] = worldAt(side * 4.95, -1.35);
-      solidBox(sx, sz, 0.3, 6.3, facing, false);
+      solidBox(sx, sz, 0.3, 6.3, facing, false, y + 4.04);
       for (const pz of [-4.25, 0.5, 4.25]) {
-        const [px, wz] = worldAt(side * 4.95, pz); addCollider({ x: px, z: wz, r: 0.33 });
+        const [px, wz] = worldAt(side * 4.95, pz); addCollider({ x: px, z: wz, r: 0.33, top: y + 4 });
       }
       for (const [lx, lz] of courtLamps) {
         const [wx, wz] = worldAt(side * lx, lz);
-        addCollider({ x: wx, z: wz, r: 0.39 });
+        addCollider({ x: wx, z: wz, r: 0.39, top: y + 2.62 });
         addLight({ x: wx, y: y + 1.46, z: wz, color: 0xff8a36, intensity: 6, distance: 10, decay: 1.5, flicker: .45 });
       }
       const [tx, tz] = worldAt(side * 2.645, 21.7);
@@ -85,7 +98,7 @@ export function buildTemples() {
       const [ax, az] = worldAt(side * 2.45, 4.96);
       addLight({ x: ax, y: y + 3, z: az, color: 0xff943e, intensity: 8, distance: 10, decay: 1.5, flicker: .38 });
     }
-    const [bx, bz] = worldAt(0, -4.4); solidBox(bx, bz, 10, 0.32, facing, false);
+    const [bx, bz] = worldAt(0, -4.4); solidBox(bx, bz, 10, 0.32, facing, false, y + 4.05);
     const [altarX, altarZ] = worldAt(0, -3.36);
     addLight({ x: altarX, y: y + 1.31, z: altarZ, color: 0xff8631, intensity: 5, distance: 7, decay: 1.5, flicker: .63 });
     const rig = createTempleMonk(temple);

@@ -15,7 +15,8 @@ import { cycleCompanion, shadowKey, trySummonCompanion } from './companions';
 import { cycleTechnique } from './techniques';
 import { tryTalkTemple } from './temples';
 import { tryTalk } from './shop';
-import { cycleMeleeElement, elementButton } from './element-picker';
+import { commitStartingElement } from './melee-elements';
+import { saveVault } from './vault';
 import { menuKey } from './menu';
 import { inventoryButton, toggleInventory } from './inventory';
 import { resetWeapons } from './weapons';
@@ -23,7 +24,7 @@ import { resetArmor } from './armor';
 import { dressUp } from './outfit';
 import { sfx } from './sfx';
 import { showMsg, overlay } from './hud';
-import { state, keys } from './state';
+import { player, state, keys } from './state';
 import { resetMinimap, zoomBigMap } from './minimap';
 import { toggleLevelMenu } from './level-menu';
 import { startRun } from './progression';
@@ -103,13 +104,14 @@ addEventListener('keydown', e => {
     return;
   }
   if (menuKey(e)) return;   // an open menu takes the keys
-  if (e.code === 'KeyY' && !e.altKey) {
-    if (!e.repeat) cycleMeleeElement();
+  if (e.target === inventoryButton && (e.code === 'Enter' || e.code === 'Space')) return;
+  keys[e.code] = true;
+  // stunned by a calamity's shockwave (calamity-ward.ts): no blows, dodges, techniques or escapes until it passes
+  if (player.stunT > 0 && state.playing && !state.dead && ['Space', 'KeyV', 'KeyK', 'KeyL', 'KeyJ', 'KeyZ', 'KeyX', 'KeyO', 'KeyP', 'KeyR', 'KeyC', 'KeyB', 'Semicolon'].includes(e.code)) {
+    if (e.code === 'Space') e.preventDefault();
     return;
   }
-  if ((e.target === inventoryButton || e.target === elementButton) && (e.code === 'Enter' || e.code === 'Space')) return;
-  keys[e.code] = true;
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(e.timeStamp); }
   if (!e.repeat && e.code === 'KeyV') tryDash();
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
@@ -170,7 +172,7 @@ addEventListener('keyup', e => {
 // camera is fixed: the mouse no longer rotates the view
 addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
-  if (!state.playing || state.dead || state.menu) return;
+  if (!state.playing || state.dead || state.menu || player.stunT > 0) return;
   if (e.button === 0) tryAttack();
   else if (e.button === 2) tryDash();
 });
@@ -189,7 +191,11 @@ addEventListener('wheel', e => {
 export function startGame() {
   (document.activeElement as HTMLElement | null)?.blur?.();   // the keys go back to the game, not the hidden button
   sfx.init(); overlay.style.display = 'none';
-  if (state.dead || !state.playing) { reset(); resetMinimap(); resetWeapons(); resetArmor(); dressUp(); startRun(); resetTeleport(); }
+  if (state.dead || !state.playing) {
+    reset(); resetMinimap(); resetWeapons(); resetArmor(); dressUp(); startRun(); resetTeleport();
+    commitStartingElement();
+    saveVault();
+  }
   state.playing = true;
 }
 document.getElementById('go')!.addEventListener('click', startGame);

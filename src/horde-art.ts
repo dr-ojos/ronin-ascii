@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { handFire } from './demon-fire';
 import { demonSculpt } from './demon-sculpt';
 import type { EnemyModel, HordeKind } from './types';
+import { HORDE_LORDS, hordeForm, isHordeBoss } from './hordes';
+
+/** later lords repaint the shared sheets: a skin wash, how much of the veining takes their fire and how hot it burns */
+const LOOKS: Partial<Record<HordeKind, { tint: number; recolor: number; wash: number; washAmount: number; gain: number; scale?: [number, number, number] }>> = {
+  ulkra:    { tint: 0xb8b09c, recolor: 1, wash: 0x56603a, washAmount: .55, gain: 1.7, scale: [1.1, .95, 1.2] },
+  grathul:  { tint: 0xb4bccc, recolor: 1, wash: 0x3a3c46, washAmount: 0, gain: 2.1, scale: [1.38, .98, 1.34] },
+  hielmora: { tint: 0xffffff, recolor: 1, wash: 0xd2ecff, washAmount: .78, gain: 1.3 },
+  azhrak:   { tint: 0xa8a4cc, recolor: 1, wash: 0x3a3560, washAmount: .62, gain: 1.8 }
+};
 
 const skins = new Map<HordeKind, ReturnType<typeof demonSculpt>>();
 const eyeGeo=new THREE.SphereGeometry(.006,7,5).scale(1.65,.72,1.5);
@@ -22,34 +31,42 @@ function paint(name:string) {
 if (typeof document !== 'undefined') for (const name of ['spine','furnace','flayed','veil']) paint(name);
 
 export function createHordeFoe(kind:HordeKind): EnemyModel {
-  const lord=kind==='vorag', oracle=kind==='noctiluma', brute=kind==='arieteBasalto';
-  const spirit=oracle||kind==='acolitoVelo', feral=kind==='desollado';
+  const form=hordeForm(kind), lord=form==='lord', oracle=form==='oracle', brute=form==='brute';
+  const spirit=oracle||form==='acolyte', feral=form==='feral', boss=isHordeBoss(kind);
+  const look=LOOKS[kind], aura=boss?HORDE_LORDS[kind as keyof typeof HORDE_LORDS].aura:0xffffff;
   const map=paint(spirit?'veil':feral?'flayed':'furnace');
   const basalt={value:brute?1:0};
   const ash={value:0}, pulse={value:1}, ice={value:spirit?1:0};
+  const hue={value:new THREE.Color(aura)}, recolor={value:look?.recolor??0}, gain={value:look?.gain??1};
+  const wash={value:new THREE.Color(look?.wash??0)}, washAmount={value:look?.washAmount??0};
   const material=new THREE.MeshStandardMaterial({
     map,bumpMap:map,bumpScale:.005,roughness:.69,metalness:.09,side:THREE.DoubleSide
   });
   const reverse={value:paint('spine')};
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms,{ash,pulse,ice,basalt,reversePaint:reverse});
+    Object.assign(shader.uniforms,{ash,pulse,ice,basalt,hue,recolor,gain,wash,washAmount,reversePaint:reverse});
     shader.vertexShader='attribute float backPaint; varying vec2 anatomy;\n'+shader.vertexShader
       .replace('#include <uv_vertex>','#include <uv_vertex>\nanatomy=vec2(backPaint,position.y);');
-    shader.fragmentShader='uniform float ash,pulse,ice,basalt; uniform sampler2D reversePaint; varying vec2 anatomy;\n'+shader.fragmentShader
+    shader.fragmentShader='uniform float ash,pulse,ice,basalt,recolor,gain,washAmount; uniform vec3 hue,wash; uniform sampler2D reversePaint; varying vec2 anatomy;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
         vec3 albedo=mix(texture2D(map,vMapUv).rgb,texture2D(reversePaint,vMapUv).rgb,anatomy.x);
         float luma=dot(albedo,vec3(.3,.59,.11));
         // Suppress neutral gaps between the fingers and torn hems in the atlas.
         float gap=smoothstep(.14,.19,luma)*(1.-smoothstep(.20,.25,luma))*(1.-smoothstep(.01,.04,length(albedo-vec3(luma))));
         albedo*=1.-.87*gap;
-        vec3 stone=vec3(.58,.61,.74)*luma + vec3(.97,.22,.015)*smoothstep(.2,.58,albedo.r-albedo.g);
+        float fire=smoothstep(.29,.79,albedo.r)*smoothstep(.21,.59,albedo.r-albedo.b);
+        float soul=smoothstep(.28,.83,albedo.g)*smoothstep(.12,.55,albedo.g-albedo.r);
+        float molten=smoothstep(.2,.58,albedo.r-albedo.g);
+        vec3 stone=vec3(.58,.61,.74)*luma + mix(vec3(.97,.22,.015),hue,recolor)*molten;
+        // A lord's own fire takes over the veins the paint sheet drew in ember or soul light.
+        float vein=max(mix(molten,smoothstep(.12,.55,albedo.g-albedo.r),ice),mix(fire,soul,ice));
+        albedo=mix(albedo,hue*(.3+1.5*luma),recolor*vein);
+        albedo=mix(albedo,wash*(.22+1.6*luma),washAmount*(1.-vein));
         diffuseColor.rgb*=mix(albedo,stone,basalt)*1.23;
       `)
       .replace('#include <emissivemap_fragment>',`
-        vec3 glow=mix(vec3(1.,.116,.016),vec3(.02,.94,.82),ice);
-        float fire=smoothstep(.29,.79,albedo.r)*smoothstep(.21,.59,albedo.r-albedo.b);
-        float soul=smoothstep(.28,.83,albedo.g)*smoothstep(.12,.55,albedo.g-albedo.r);
-        totalEmissiveRadiance+=diffuseColor.rgb*.19+glow*(mix(fire,soul,ice)*pulse);
+        vec3 glow=mix(mix(vec3(1.,.116,.016),vec3(.02,.94,.82),ice),hue,recolor);
+        totalEmissiveRadiance+=diffuseColor.rgb*.19+glow*(mix(fire,soul,ice)*pulse*gain);
         if(ash>0.){
           float edge=anatomy.y + luma*.7 - mix(-.35,2.9,ash);
           if(edge<0.)discard;
@@ -71,9 +88,11 @@ export function createHordeFoe(kind:HordeKind): EnemyModel {
   if(brute) { mesh.scale.set(1.34,.91,1.32); material.color.setHex(0xbcc8dc); }
   if(feral) {mesh.scale.set(1.04,.93,1.14);chest.scale.set(1.13,1,1.09);}
   if(spirit) {mesh.scale.set(oracle?.93:.79,1,.92); if(!oracle) material.color.setHex(0x8fa8c2);}
+  if(look) {material.color.setHex(look.tint); if(look.scale) mesh.scale.set(...look.scale);}
   // Recessed pin lights at the sockets are part of the face even in shadow.
   if(!spirit || oracle) {
-    const lights=new THREE.MeshBasicMaterial({color:spirit?0x76fff6:0xff9026, toneMapped:false});
+    const eyes=look?new THREE.Color(aura).lerp(new THREE.Color(0xffffff),.35).getHex():spirit?0x76fff6:0xff9026;
+    const lights=new THREE.MeshBasicMaterial({color:eyes, toneMapped:false});
     for(const s of [-1,1]){
       const eye=new THREE.Mesh(eyeGeo,lights);
       const z=feral?129:141;
@@ -82,7 +101,7 @@ export function createHordeFoe(kind:HordeKind): EnemyModel {
       rig.head.add(eye);
     }
   }
-  const fire=lord||spirit ? handFire(rig,spirit,oracle||lord) : null;
+  const fire=boss||spirit ? handFire(rig,spirit,boss,look?aura:undefined) : null;
   let t=Math.random()*6, stride=t, energy=0, side=1, oldWind=false, stagger=0;
   let style:Parameters<EnemyModel['update']>[1]['style'];
   let motion:Parameters<EnemyModel['update']>[1]['motion'];

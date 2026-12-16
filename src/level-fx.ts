@@ -174,7 +174,7 @@ function show(e: LevelUp, milestone: boolean, top: boolean) {
   banner.className = ''; void banner.offsetWidth;   // restart the animations
   banner.dataset.kind = kind;
   banner.innerHTML =
-    `<div class="lu-kanji">${top ? '極' : milestone ? '段' : '昇'}</div>` +
+    `<div class="lu-kanji">${top ? '★' : milestone ? '◆' : '▲'}</div>` +
     `<div class="lu-title">${top ? 'NIVEL MÁXIMO' : milestone ? '— HITO —' : 'SUBES DE NIVEL'}</div>` +
     `<div class="lu-num" data-n="${e.to}">${e.to}</div>` + jump +
     `<div class="lu-rule"><span></span>◆<span></span></div>` +

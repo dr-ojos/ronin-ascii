@@ -8,7 +8,7 @@
 //   Lluvia de Meteoros (Brasas)     a burning rift opens above you and stones of fire fall from it
 //   Aliento Glacial (Marea)         a freezing breath: ice spikes rise, the onis are locked in crystal, then it shatters
 //   Grieta del Trueno (Rayo)        a glowing crack races over the ground, fangs of rock and sparks burst from it
-// The gathering before each one (chargeAura) and the slow motion / title / flashes are in cinematic.ts and special.ts.
+// The gathering before each one (chargeAura) is in special.ts, the flashes in cinematic.ts, the title card in announce.ts.
 // All damage goes through specialDamage (its cap per enemy and cast keeps the katana needed).
 import * as THREE from 'three';
 import { camera, scene } from './renderer';
@@ -20,7 +20,7 @@ import { burst, dashGhost, dashRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { collide } from './physics';
+import { collide, roofBelow } from './physics';
 import { panOf, sfx } from './sfx';
 import { specialDamage } from './special-damage';
 import { player, state } from './state';
@@ -29,7 +29,7 @@ import { TECHNIQUES, type TechniqueId } from './techniques';
 import type { Enemy } from './types';
 import { dmgMult } from './upgrades';
 import { rnd } from './utils';
-import { impactFlash, screenSlash, slowMo } from './cinematic';
+import { impactFlash, screenSlash } from './cinematic';
 import {
   makeCrescentSlashMat, makeEnergyPillarMat, makeFireBladeMat, makeFresnelShellMat,
   makeShockRingMat, makeStormPortalMat, makeVolumetricBeamMat, makeVortexFunnelMat,
@@ -306,8 +306,8 @@ function startIai() {
     const k = Math.min(1, t / IAI_TIME), ease = 1 - (1 - k) ** 3;
     before.copy(player.pos);
     player.pos.lerpVectors(from, to, ease);
-    collide(player.pos, 0.45);
-    player.pos.y = surfaceY(player.pos.x, player.pos.z);
+    const floor = collide(player.pos, 0.45, before.y);
+    player.pos.y = Math.max(floor, roofBelow(player.pos, before.y, before.x, before.z), surfaceY(player.pos.x, player.pos.z));
     ghost -= Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
     while (ghost <= 0) { ghost += 0.45; dashGhost(player.pos, player.face, 0.9); }
     burst(lift(player.pos, rnd(0.3, 1.6)), k > 0.5 ? c : 0xffffff, 2, 2, 0.1);
@@ -344,8 +344,7 @@ function sheath(a: V3, b: V3) {
   });
   for (const e of victims.slice(0, 6)) flare(e.g.position, c, { pre: IAI_SHEATH, life: 0, lift: 1.1 * e.scale, follow: true });
   sfx.swing({ power: 1.7, pan: 0 });
-  // the stillness before the click: the world holds its breath
-  slowMo(0.4, 0.55);
+  // the stillness before the click
   after(IAI_SHEATH, () => {
     // the click of the guard against the scabbard: everyone in the way is cut at once, and the screen with them
     screenSlash(screenAngle(a, b), c);
@@ -459,7 +458,7 @@ function startRueda() {
     spray('ember', lift(at, 1), 0xfff0c0, 160, 12, 0.08, { gravity: 6, life: 1.6, drag: 0.96, color2: c });
     spray('glow', lift(at, 1.5), c, 60, 5, 0.14, { gravity: -0.5, life: 1.8, drag: 0.94, flutter: 0.8, jitter: 1.5, color2: 0xffffff });
     flare(lift(at, 2.3), c, { size: 1.3, life: 0.6 });
-    impactLight(at, c, 120, 0.45); impactFlash(c, 0.55); slowMo(0.3, 0.22);
+    impactLight(at, c, 120, 0.45); impactFlash(c, 0.55);
     sfx.taiko(1.2); if (hits) sfx.hit({ heavy: true, pan: 0, count: hits });
     state.shake = Math.max(state.shake, 0.7); state.hitStop = Math.max(state.hitStop, 0.08);
     return false;
@@ -600,7 +599,7 @@ function startPalma() {
     spray('petal', lift(at, 6), 0xffe08a, 90, 4, 0.18, { gravity: 0.9, life: 3.2, drag: 0.93, flutter: 1.3, spin: 5, jitter: 3, color2: 0xfff6d8 });
     spray('ember', lift(at, 0.6), 0xfff0c0, 120, 13, 0.08, { gravity: 10, life: 1.3, drag: 0.97, color2: c });
     flare(lift(at, 1), c, { size: 1.5, life: 0.6 });
-    impactLight(at, c, 150, 0.5); impactFlash(c, 0.7); slowMo(0.25, 0.3);
+    impactLight(at, c, 150, 0.5); impactFlash(c, 0.7);
     sfx.taiko(1.3); if (hits) sfx.hit({ heavy: true, pan: panOf(at.x, at.z), count: hits });
     state.shake = Math.max(state.shake, 1); state.hitStop = Math.max(state.hitStop, 0.1);
   });
@@ -693,7 +692,7 @@ function arrow(to: V3, slant: V3, loud: boolean, size: number) {
     burst(lift(to, 0.6), 0xffb0d0, 90, 8, 0.16);
     spray('petal', lift(to, 1), 0xffc2da, 80, 7, 0.16, { gravity: 1.4, life: 2.6, drag: 0.94, flutter: 1.4, spin: 7, color2: 0xffffff });
     flare(lift(to, 1), c, { size: 1.3, life: 0.55 });
-    impactLight(to, c, 110, 0.4); impactFlash(c, 0.5); slowMo(0.3, 0.2);
+    impactLight(to, c, 110, 0.4); impactFlash(c, 0.5);
     sfx.taiko(1.1); if (hits) sfx.hit({ heavy: true, pan: panOf(to.x, to.z), count: hits });
     state.shake = Math.max(state.shake, 0.7);
   });
@@ -891,7 +890,6 @@ function meteor(at: V3, sky: V3, first: boolean) {
     });
     flare(lift(at, 0.6), c, { size: 1.2, life: 0.5 });
     impactLight(at, c, 130, 0.4); impactFlash(c, first ? 0.5 : 0.22);
-    if (first) slowMo(0.35, 0.18);
     sfx.taiko(1.2); if (hits) sfx.hit({ heavy: true, pan: panOf(at.x, at.z), count: hits });
     state.shake = Math.max(state.shake, 0.65);
   });
@@ -1066,7 +1064,7 @@ function startTierra() {
     debris(end, 12, 11); dust(end, 60, 8);
     spray('ember', lift(end, 1), 0xffd089, 140, 13, 0.09, { gravity: 10, life: 1.4, drag: 0.97, color2: 0xff5a10 });
     spray('glow', lift(end, 1.5), 0xbfe0ff, 40, 6, 0.12, { gravity: 2, life: 0.9, drag: 0.93, color2: 0x7ab0ff });
-    impactLight(end, c, 120, 0.4); impactFlash(c, 0.45); slowMo(0.35, 0.18);
+    impactLight(end, c, 120, 0.4); impactFlash(c, 0.45);
     for (const e of near(end.x, end.z, 3.5)) if (!hit.has(e)) strike('tierra', e, 7, 1.4, new THREE.Vector3(e.g.position.x - end.x, 0, e.g.position.z - end.z), 9);
     sfx.taiko(1.3);
     state.shake = Math.max(state.shake, 0.8);

@@ -29,6 +29,41 @@
         "--strictPort"
       ],
       "port": 5288
+    },
+    {
+      "name": "ronin-ascii-mejoras",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "/Users/josep/Documents/ronin-ascii/.claude/worktrees/mejoras-armas",
+        "--port",
+        "5291",
+        "--strictPort"
+      ],
+      "port": 5291
+    },
+    {
+      "name": "ronin-ascii-escalado",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5296",
+        "--strictPort"
+      ],
+      "port": 5296
+    },
+    {
+      "name": "ronin-sombras-hud",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "/Users/josep/Documents/ronin-ascii/.claude/worktrees/sombras-hud",
+        "--port",
+        "5293",
+        "--strictPort"
+      ],
+      "port": 5293
     }
   ]
 }

@@ -8,7 +8,7 @@ import { scene } from './renderer';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { burst, impactRing } from './fx';
-import { impactFlash, slowMo } from './cinematic';
+import { impactFlash } from './cinematic';
 import { spray } from './particles';
 import { flare } from './flare';
 import { markCombatFx } from './materials';
@@ -110,7 +110,6 @@ function release() {
   flare(player.pos.clone().setY(player.pos.y + 2.2), TECHNIQUES.feijian.color, { size: 1.5, life: 0.6 });
   impactRing(player.pos, TECHNIQUES.feijian.color, RING * 4);
   impactFlash(TECHNIQUES.feijian.color, 0.3);
-  slowMo(0.45, 0.12);
   state.shake = Math.max(state.shake, 0.4);
   sfx.swing({ power: 1.8, pan: 0 });
 }

@@ -67,7 +67,7 @@ const C = (p: THREE.Object3D, r: number, h: number, m: THREE.Material, x: number
 // counter, with a blade laid out on a cloth
 B(room, 3.8, 0.95, 0.6, W.wood, 0, FY, -25.0); B(room, 4.0, 0.07, 0.75, W.dark, 0, FY + 0.95, -25.0);
 B(room, 1.6, 0.01, 0.4, W.cord, -0.6, FY + 1.02, -25.0); B(room, 1.2, 0.03, 0.05, W.steel, -0.55, FY + 1.03, -25.0); B(room, 0.28, 0.05, 0.06, W.black, -1.3, FY + 1.03, -25.0);
-addCollider({ seg: [-1.9, -25.0, 1.9, -25.0], r: 0.35 });
+addCollider({ seg: [-1.9, -25.0, 1.9, -25.0], r: 0.35, top: FY + 1.02 });
 // the rack on the back wall: blades of every length, and two spears
 const rackX = 1.29;
 const rackSteel = tagMat(M(0x9299a1, { metalness: 0.69, roughness: 0.44, emissive: 0x343137, emissiveIntensity: 0.22 }), CLS.wood);
@@ -96,7 +96,7 @@ function stand(x: number, z: number, ry: number, lac: number, trim: number, horn
   const shikoro = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.25, 0.12, 14, 1, true), lacM); shikoro.position.y = 1.36; g.add(shikoro);
   if (horns) for (const s of [-1, 1]) { const h = B(g, 0.03, 0.3, 0.02, W.gold, s * 0.08, 1.45, 0.16); h.rotation.z = -s * 0.45; }
   else B(g, 0.06, 0.1, 0.02, W.gold, 0, 1.47, 0.17);
-  addCollider({ x, z, r: 0.42 });
+  addCollider({ x, z, r: 0.42, top: FY + 1.7 });
 }
 stand(-3.25, -22.6, Math.PI / 2, 0x5a3e28, 0x2a1a10, false);      // ashigaru
 stand(-3.25, -24.3, Math.PI / 2, 0xe8e4dc, 0xb3261e, false);      // fox
@@ -115,15 +115,16 @@ stand(3.25, -24.3, -Math.PI / 2, 0x22336e, 0xffd060, true);       // the general
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const x = c.getContext('2d')!;
   x.fillStyle = '#e8e0cc'; x.fillRect(0, 0, 128, 256); x.fillStyle = '#16141a';
-  x.font = 'bold 84px serif'; x.textAlign = 'center'; x.fillText('武', 64, 96); x.fillText('具', 64, 190);
-  x.font = 'bold 15px monospace'; x.fillText('ARMAS', 64, 220); x.fillText('Y ARMADURAS', 64, 240);
+  x.textAlign = 'center';
+  x.font = 'bold 34px serif'; x.fillText('ARMAS', 64, 96);
+  x.font = 'bold 22px serif'; x.fillText('Y', 64, 140); x.fillText('ARMADURAS', 64, 184, 116);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Group(); sign.position.set(2.3, 0, -18.7); sign.rotation.y = -0.25; room.add(sign);
   for (const s of [-1, 1]) C(sign, 0.04, 1.7, W.dark, s * 0.32, 0, 0);
   const board = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.1), tagMat(new THREE.MeshStandardMaterial({ map: t, roughness: 1, side: THREE.DoubleSide }), CLS.wood));
   board.position.set(0, 1.0, 0.05); sign.add(board);
   B(sign, 0.8, 0.06, 0.12, W.dark, 0, 1.58, 0);
-  addCollider({ x: 2.3, z: -18.7, r: 0.4 });
+  addCollider({ x: 2.3, z: -18.7, r: 0.4, top: 1.7 });
 }
 shadowTree(room); hot.castShadow = false;
 scene.add(room);
@@ -141,7 +142,7 @@ let face = 0, beat = 0, greeted = false;
 const anvil = new THREE.Vector3(1.25, FY + 0.78, -25.85);
 /** every frame while playing: hammer, or turn to you at the counter; the roof; the "press E" hint */
 export function updateShop(dt: number) {
-  state.indoors = inRoom(player.pos.x, player.pos.z);
+  state.indoors = player.pos.y < 3.45 && inRoom(player.pos.x, player.pos.z);
   shrineRoof.visible = !state.indoors;
   const dx = player.pos.x - smithPos.x, dz = player.pos.z - smithPos.z, d = Math.hypot(dx, dz);
   const vis = d < 160; smith.visible = room.visible = vis;
@@ -176,7 +177,7 @@ export function updateShop(dt: number) {
   elbowL.rotation.x = -0.27 + Math.sin(t * 1.2) * 0.042;
   body.position.y = Math.sin(t * 2) * 0.007;
   hotMat.emissiveIntensity = 1.8 + Math.sin(t * 5) * 0.4;
-  if (d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] hablar con ${SMITH_NAME}: armas y armaduras`;
+  if (state.indoors && d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] hablar con ${SMITH_NAME}: armas y armaduras`;
   if (state.indoors && !greeted) { greeted = true; showMsg(`${SMITH_NAME}, el armero:\n«¿Buscas acero, ${cls().address}?»`, 2.4); }
   if (d > 30) greeted = false;
 }
@@ -215,7 +216,7 @@ function shopRows(): MenuRow[] {
   if (commissions.length) rows.push({ label: cls().name, kanji: cls().kanji, head: true, sub: weaponDisplayName(eqW) });
   const general = stock.filter(w => !w.sigil);
   for (const w of [...commissions, ...general]) {
-    if (w === general[0]) rows.push({ label: 'Armas', kanji: '刀', head: true, sub: weaponDisplayName(eqW) });
+    if (w === general[0]) rows.push({ label: 'Armas', kanji: 'A', head: true, sub: weaponDisplayName(eqW) });
     const mine = owns(w.id), on = state.weapon === w.id;
     rows.push({
       label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
@@ -237,7 +238,7 @@ function shopRows(): MenuRow[] {
   }
   {
     const hero = hasFixedArmor();
-    rows.push({ label: hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: '鎧', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
+    rows.push({ label: hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: 'A', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
     // a hero's own garb is always there to go back to
     if (hero) {
       const on = state.armor === 'kimono';
@@ -269,7 +270,7 @@ function shopRows(): MenuRow[] {
   }
   const ownedBlades = WEAPONS.filter(w => owns(w.id));
   if (ownedBlades.length) {
-    rows.push({ label: 'Forja', kanji: '鍛', head: true });
+    rows.push({ label: 'Forja', kanji: 'F', head: true });
     for (const w of ownedBlades) {
       const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL, awaken = !maxed && isAwakening(lv);
       const recipe = awaken ? awakenRecipe(lv - MASTERY_MAX) : null;
@@ -284,7 +285,7 @@ function shopRows(): MenuRow[] {
         desc: maxed ? 'Has alcanzado el despertar máximo.' : awaken
           ? `Despertar con piezas · ${weaponNextBonusText(w)}`
           : `Bonos ${weaponNextBonusText(w)}`,
-        chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${PARTS[id].kanji} ${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
+        chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
         stats: weaponStatBars(w, w, true),
         note: maxed ? undefined : recipe
           ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `Masa fundirá ${recipeText(recipe)}.`)
@@ -309,7 +310,7 @@ function shopRows(): MenuRow[] {
   {
     // refinements for the blade in hand: dear, rank by rank (weapon-mods.ts)
     const w = eqW;
-    rows.push({ label: 'Refinamientos', kanji: '研', head: true });
+    rows.push({ label: 'Refinamientos', kanji: 'R', head: true });
     for (const id of MOD_IDS) {
       const m = MODS[id], rank = modRank(w.id, id), maxed = rank >= m.max;
       const now = weaponStatBars(w, w, true);
@@ -337,7 +338,7 @@ function shopRows(): MenuRow[] {
   }
   const ownedArmors = ARMORS.filter(a => a.hp > 0 && ownsArmor(a.id) && canWear(a));
   if (ownedArmors.length) {
-    rows.push({ label: 'Temple de armaduras', kanji: '錬', head: true });
+    rows.push({ label: 'Temple de armaduras', kanji: 'T', head: true });
     for (const a of ownedArmors) {
       const lv = armorLevel(a.id), maxed = lv >= MAX_ARMOR_LEVEL;
       rows.push({
@@ -360,10 +361,10 @@ function shopRows(): MenuRow[] {
     }
   }
   const dual = maxCompanionSlots() >= 2;
-  rows.push({ label: 'Compañeros', kanji: '獣', head: true });
+  rows.push({ label: 'Compañeros', kanji: 'C', head: true });
   for (const id of COMPANION_IDS) {
     const c = COMPANIONS[id];
-    const image = id === 'esqueleto' ? itemImage('companeros', id) : undefined;
+    const image = itemImage('companeros', id);
     const mine = ownsCompanion(id), slot = companionSlotOf(id);
     const to = dual && (slot === 1 || (!slot && state.companion && !state.companion2)) ? 2 : 1;
     const traits = c.packSize ? [c.role, 'Atributos por integrante'] : [c.role];
@@ -410,7 +411,7 @@ function shopRows(): MenuRow[] {
       });
     }
   }
-  rows.push({ label: 'Aspecto', kanji: '衣', head: true });
+  rows.push({ label: 'Aspecto', kanji: 'A', head: true });
   rows.push({
     label: hasFixedArmor() ? 'Cambiar nombre' : 'Cambiar de aspecto',
     kanji: cls().kanji, sub: cls().name, value: 'Gratis', cta: 'Personalizar',
@@ -423,7 +424,7 @@ function shopRows(): MenuRow[] {
 }
 /** the forge parts carried, each in its own colour (forge-parts.ts) */
 const partsStock = () => PART_IDS.filter(id => partCount(id) > 0)
-  .map(id => `<span title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].kanji} ${partCount(id)}</span>`).join('');
+  .map(id => `<span title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].short} ${partCount(id)}</span>`).join('');
 export function openShop(at = 1) {
   showMsg('', 0.01);
   openMenu({
@@ -437,7 +438,7 @@ export function openShop(at = 1) {
 /** E pressed: talk to Masa if you are at his counter (true when you were) */
 export function tryTalk() {
   if (!state.playing || state.dead || state.menu) return false;
-  if (Math.hypot(player.pos.x - smithPos.x, player.pos.z - smithPos.z) > TALK_R) return false;
+  if (!state.indoors || Math.hypot(player.pos.x - smithPos.x, player.pos.z - smithPos.z) > TALK_R) return false;
   const rows = shopRows();
   let at = rows.findIndex(r => r.cost !== undefined && !r.disabled);
   if (at < 0) at = rows.findIndex(r => r.cost !== undefined);

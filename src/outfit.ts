@@ -31,6 +31,7 @@ import {
 import { makeFresnelShellMat, softGlowTex, anamorphicFlareTex } from './vfx-art';
 import { spray, updateJinAuraGlyphs } from './particles';
 import { buildGlyphHalo, type GlyphHalo } from './glyph-halo';
+import { drawEmblem } from './emblem';
 
 const V = THREE.Vector3;
 const TAU = Math.PI * 2;
@@ -426,7 +427,7 @@ function build(a: Armor) {
 // collar, a broad sash with a cord belt and a band of warm neon, a long rosary of big wooden beads whose
 // master bead glows, and a kanji in neon on the back. The sōhei's hood is rig.ts's.
 const SOHEI = 'sohei-garb';
-interface HabitColours { habit: number; kesa: number; belt: number; cord: number; mark: string; roles?: boolean; robeSpec?: RobeSpec }
+interface HabitColours { habit: number; kesa: number; belt: number; cord: number; roles?: boolean; robeSpec?: RobeSpec }
 const NEON_CORE = 0xfff1d6;
 const neonHalo = (o: THREE.MeshBasicMaterialParameters) => tagMat(new THREE.MeshBasicMaterial({
   color: 0xffb54a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o }), CLS.fx);
@@ -551,13 +552,12 @@ function buildHabit(id: string, c: HabitColours) {
   const big = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), new THREE.MeshBasicMaterial({ color: glowCoreCol })); big.position.set(0, -0.015, 0.216); body.add(big);
   const bigGlow = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), neonHalo({ color: glowHaloCol, opacity: 0.45 })); bigGlow.position.copy(big.position); body.add(bigGlow); glows.push(bigGlow);
   const fringe = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.07, 8, 1, true), tassel); fringe.position.set(0, -0.07, 0.214); body.add(fringe);
-  // the habit's mark on the back, in warm neon like the sōhei's brow ring (rig.ts), as the ronin wears 浪
+  // the habit's mark on the back, in warm neon like the sōhei's brow ring (rig.ts), as the ronin wears his
   {
     const draw = (blur: number) => canvasTex(128, 128, x => {
       x.filter = blur ? `blur(${blur}px)` : 'none';
       x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = 'bold 92px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
-      x.fillText(c.mark, 64, 68);
+      drawEmblem(x, 64, 64, 44);
     });
     const core = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.13), new THREE.MeshBasicMaterial({ map: draw(0), color: glowCoreCol, alphaTest: 0.45, side: THREE.DoubleSide }));
     const soft = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.18), neonHalo({ map: draw(7), color: glowHaloCol, opacity: 0.85, side: THREE.DoubleSide }));
@@ -751,11 +751,11 @@ function buildAura(kind: AuraKind) {
 for (const a of ARMORS) {
   // the wandering monk's robe: ochre linen, a darker mantle for the kesa, 禅 (zen) on the back
   // themed class tunics (fire, whitefire, blackfire, neon) are built lazily per class in ensureClassRobe
-  if (a.robe && !a.robe.theme) buildHabit(a.id, { habit: a.robe.linen, kesa: a.robe.mantle, belt: a.robe.sash, cord: 0xdcc79a, mark: '禅' });
+  if (a.robe && !a.robe.theme) buildHabit(a.id, { habit: a.robe.linen, kesa: a.robe.mantle, belt: a.robe.sash, cord: 0xdcc79a });
   else if (a.look) build(a);
 }
 // the sōhei's own habit, coloured by his look, 僧 (monk) on the back
-buildHabit(SOHEI, { habit: 0x1c1d24, kesa: 0xd8a630, belt: 0x23222a, cord: 0xd9cfb4, mark: '僧', roles: true });
+buildHabit(SOHEI, { habit: 0x1c1d24, kesa: 0xd8a630, belt: 0x23222a, cord: 0xd9cfb4, roles: true });
 
 // ------------------------------------------------------------ the swordsmen from across the sea
 // The xiákè's hanfu: a robe crossed left over right with broad bordered lapels (the look's "lacquer"), a wide
@@ -765,12 +765,11 @@ buildHabit(SOHEI, { habit: 0x1c1d24, kesa: 0xd8a630, belt: 0x23222a, cord: 0xd9c
 // simulated robe and sleeves below in the robe's colour (the look's "cloth"); their hats are rig.ts's.
 const XIA = 'xia-garb', HWARANG = 'hwarang-garb';
 const neonPair = (core: number, halo: number) => [new THREE.MeshBasicMaterial({ color: core }), neonHalo({ color: halo, opacity: 0.45 })] as const;
-function neonMark(parent: THREE.Object3D, ch: string, [core, halo]: readonly [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial], glows: THREE.Mesh[], y = 0.03) {
+function neonMark(parent: THREE.Object3D, [core, halo]: readonly [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial], glows: THREE.Mesh[], y = 0.03) {
   const draw = (blur: number) => canvasTex(128, 128, x => {
     x.filter = blur ? `blur(${blur}px)` : 'none';
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = 'bold 92px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif';
-    x.fillText(ch, 64, 68);
+    drawEmblem(x, 64, 64, 44);
   });
   const c = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.14), new THREE.MeshBasicMaterial({ map: draw(0), color: core.color, alphaTest: 0.45, side: THREE.DoubleSide }));
   const h = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.19), neonHalo({ map: draw(7), color: halo.color, opacity: 0.85, side: THREE.DoubleSide }));
@@ -857,7 +856,7 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
       if (mat === neon[1]) glows.push(b);
     }
   }
-  neonMark(body, kind === 'xia' ? '侠' : '花', neon, glows, kind === 'xia' ? 0.06 : 0.1);
+  neonMark(body, neon, glows, kind === 'xia' ? 0.06 : 0.1);
   overlay(id, rigChest, body);
 
   const waist = new THREE.Group(); waist.name = `${id}-sash`;
@@ -952,7 +951,7 @@ function ensureClassRobe(clsId: NewClassId, cur: Armor): string {
     if (clsId === 'sohei') {
       buildHabit(setId, {
         habit: r.linen, kesa: r.mantle, belt: r.sash,
-        cord: r.secondaryGlow ?? r.accent ?? 0xdcc79a, mark: '僧', robeSpec: r
+        cord: r.secondaryGlow ?? r.accent ?? 0xdcc79a, robeSpec: r
       });
     } else {
       buildSwordsman(setId, clsId, r);

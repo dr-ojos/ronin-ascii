@@ -4,6 +4,7 @@ import { seeded, type TemplePlace } from './map';
 import { CLS, M, tagMat } from './materials';
 import { detailedSurfaces, surfaceMaterial } from './surfaces';
 import { TECHNIQUES } from './techniques';
+import { drawEmblem } from './emblem';
 
 const tau = Math.PI * 2;
 function canvas(width: number, height: number) {
@@ -189,8 +190,7 @@ export function templeFinishes(temple: TemplePlace) {
   c.strokeStyle = c.fillStyle = '#e9bb70'; c.lineWidth = 5;
   c.strokeRect(10, 6, 236, 496); c.lineWidth = 2; c.strokeRect(18, 16, 220, 480);
   c.drawImage(seal.canvas, 77, 37, 102, 102);
-  c.font = 'bold 163px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillStyle = '#ffe7ac'; c.fillText(temple.crest, 128, 263);
+  c.fillStyle = '#ffe7ac'; drawEmblem(c, 128, 263, 74);
   c.fillStyle = '#e9bb70'; c.fill(new Path2D('M40 361 L128 414 L216 361 L128 445 Z M114 463 L128 450 L142 463 L128 476 Z'));
   const cloth = texture(c);
   const banner = inlay(surfaceMaterial(M(0xe5d9cd, { normalMap: braidedSilkPBR().normal, normalScale: new THREE.Vector2(.13, .13), map: cloth, emissiveMap: cloth, emissive: 0xffdbac, emissiveIntensity: .29, side: THREE.DoubleSide }), 'cloth'), CLS.wood);
