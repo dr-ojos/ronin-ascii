@@ -210,6 +210,20 @@ const boulder = /* glsl */`
   diffuseColor.rgb = mix(rock, vec3(0.064, 0.098, 0.032) * (0.42 + grit), lichen) * (1.0 - split * 0.74);
   relief = mineral * 0.53 + band * 0.54 - split * 0.81 + lichen * 0.27 + quartz * 0.12;
 `;
+// Rain tracks down carved faces. Hairline splits become deep chips in the soft strata.
+const ruinStone = /* glsl */`
+  vec3 pits = surfaceSample(p * 3.1, worldNormal);
+  vec3 runs = surfaceSample(p * vec3(.91,.13,.91), worldNormal);
+  float split = abs(tex.r + .064 * pits.g - .448);
+  float fracture = (1. - smoothstep(.003,.018 + fwidth(split),split)) * smoothstep(.19,.62,runs.r);
+  float pore = smoothstep(.64,.84,pits.g + .12 * tex.g);
+  float wash = smoothstep(.24,.8,runs.b * .62 + runs.r * .38);
+  float lichen = smoothstep(.55,.77,.42*runs.r + .35*tex.r + .23*pits.g + .14*max(0.,worldNormal.y));
+  vec3 face = diffuseColor.rgb * stoneTint * (.56 + .52*wash + .29*pits.g);
+  face = mix(face,vec3(.071,.091,.034)*(.38+grit),lichen*.87);
+  diffuseColor.rgb = face * (1.-.81*fracture) * (1.-.59*pore);
+  relief = .32*mineral + .33*pits.g - .73*fracture - .34*pore + .29*lichen;
+`;
 interface FinishSpec {
   scale: number;
   stretch: number;
@@ -222,6 +236,7 @@ interface FinishSpec {
   shader?: string;
 }
 const finishes = {
+  ruinStone: { scale: .51, stretch: 1, bump: .026, height: 'mineral', color: '', shader: ruinStone, roughness: .91, sunGlow: .18 },
   stone: { scale: 0.46, stretch: 1, bump: 0.020, height: 'mineral', color: 'stoneTint', roughness: 0.78, sunGlow: 0.28 },
   boulder: { scale: 0.46, stretch: 1, bump: 0.033, height: 'mineral', color: '', shader: boulder, roughness: 0.86, sunGlow: 0.22 },
   gravel: { scale: 0.73, stretch: 1, bump: 0.015, height: 'grit', color: 'gravelTint', roughness: 0.90 },
@@ -258,12 +273,12 @@ const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
   tiles: ASCII_TILES(false), sweptTiles: ASCII_TILES(true), clay: ASCII_MOTTLE, thatch: ASCII_THATCH,
   siding: ASCII_SIDING, plaster: ASCII_PLASTER, masonry: ASCII_MASONRY, wood: ASCII_WOOD, boards: ASCII_WOOD,
   keepPaving: ASCII_MOTTLE, cryptPaving: ASCII_MOTTLE, keepWall: ASCII_MASONRY,
-  stone: ASCII_MOTTLE, boulder: ASCII_MOTTLE, wornPaving: ASCII_MOTTLE
+  ruinStone: ASCII_MOTTLE, stone: ASCII_MOTTLE, boulder: ASCII_MOTTLE, wornPaving: ASCII_MOTTLE
 };
 
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
   const finish: FinishSpec = finishes[style], compile = mat.onBeforeCompile, cacheKey = mat.customProgramCacheKey();
-  const stone = ['stone','flagstone','pavers','wornPaving','masonry','boulder','gravel','lane'].includes(style);
+  const stone = ['ruinStone','stone','flagstone','pavers','wornPaving','masonry','boulder','gravel','lane'].includes(style);
   const exposed = stone || ['boards','wood','tiles','sweptTiles','terrain'].includes(style);
   const photos = style === 'pavers' ? groundTextures('stone')
     : style === 'terrain' || style === 'track' || style === 'lane' ? groundTextures('forest') : undefined;
@@ -380,6 +395,9 @@ ${ascii ? ASCII_HELPERS : ''}
       relief = mix(relief, groundDetail.r, photoWeight);
       roughnessFactor = mix(roughnessFactor, groundDetail.g, photoWeight);` : ''}
       ${style === 'terrain' ? `vec4 cover = groundCover(vSurfacePosition.xz);
+      float meadowCover = (1.-smoothstep(.1,.75,vRock)) * (1.-max(cover.r,max(cover.g,cover.b)));
+      vec3 shade = meadowShade(vSurfacePosition.xz,uSurfaceTile);
+      diffuseColor.rgb *= mix(vec3(1.),shade,dryMeadow(uSurfaceWeather.x)*meadowCover);
       float trampled = vergeWear(vSurfacePosition.xz, cover.a) * (1.0 - cover.g) * (1.0 - vRock);
       vec3 loam = mix(vec3(0.068, 0.042, 0.029), vec3(0.146, 0.103, 0.065), 0.56 * stain + 0.44 * grit);
       loam *= 0.56 + 0.52 * groundDetail.r + 0.39 * grit;

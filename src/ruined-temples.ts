@@ -10,6 +10,7 @@ import { add, box, floors, G, MT, post, pyr, site, solidBox, toWorld } from './s
 import { surfaceMaterial } from './surfaces';
 import { registerRuinedRoof } from './temple-grounds';
 import { batchTemple } from './temple-architecture';
+import { carvedStone, ruinPillar } from './ruin-pillar';
 import { groundY } from './terrain';
 
 const moss = tagMat(surfaceMaterial(M(0x526b32, { roughness: 1 }), 'stone'), CLS.ground);
@@ -17,6 +18,7 @@ const bronze = tagMat(M(0xb47b3d, { metalness: .65, roughness: .46 }), CLS.wood)
 const patina = tagMat(surfaceMaterial(M(0x397064, { metalness: .42 }), 'clay'), CLS.wood);
 const glaze = tagMat(surfaceMaterial(M(0x35455b, { side: THREE.DoubleSide }), 'sweptTiles'), CLS.wood);
 const ring = new THREE.TorusGeometry(1, .052, 6, 36);
+const chainLink = new THREE.TorusGeometry(1,.151,5,14);
 const bell = new THREE.LatheGeometry([[0,1.1],[.28,1.04],[.46,.88],[.51,.2],[.6,.06],[.6,0],[.5,0],[.42,.7],[0,.8]]
   .map(([r,h]) => new THREE.Vector2(r,h)), 24);
 const chip = mergeVertices(new THREE.DodecahedronGeometry(.5));
@@ -108,14 +110,7 @@ function plan(id: number): Plan {
     blocks.push([x,z,1.68,1.06,h,yaw]);
   }
   function column(x: number, z: number, h: number) {
-    box(g, .86, .72, .86, MT.foundation, x, -.36, z);
-    post(g, .31, h - .3, MT.red, x, .3, z);
-    for (const y of [.34, h - .3]) {
-      post(g, .343, .22, MT.black, x, y, z);
-      post(g, .35, .055, bronze, x, y + .16, z);
-    }
-    if (h < 2.9) for (let k = 0; k < 5; k++)
-      pyr(g, .14, rnd() * .43, .16, MT.woodL, x + rnd() * .31 - .15, h - .05, z + rnd() * .33 - .15);
+    ruinPillar(g,x,0,z,h,.35,h<2.9,id*9 + (x>0 ? 1 : 0) + (z>0 ? 2 : 0));
     blocks.push([x,z,.7,.7,h]);
   }
   function lantern(x: number, z: number) {
@@ -148,7 +143,7 @@ function plan(id: number): Plan {
         const broken = z > 0 && s === (variant === 1 ? -1 : 1);
         column(4 * s, z, broken ? 1.27 : 3.34);
         if (!broken) for (let k = 0; k < 3; k++)
-          box(g, 1 + k * .4, .14, .77 + k * .17, k === 1 ? bronze : MT.red, 4 * s, 2.87 + k * .14, z);
+          box(g, 1 + k * .4, .14, .77 + k * .17, k === 1 ? bronze : carvedStone, 4 * s, 2.87 + k * .14, z);
       }
       box(roof, .31, .31, 5.78, MT.wood, s * 4, 2.91, 0);
       box(roof, .22, .22, 3.12, MT.red, s * 4, 3.72, 1.21).rotation.x = .59;
@@ -186,14 +181,25 @@ function plan(id: number): Plan {
     }
   } else if (variant === 0) {
     column(-2.2,0,3.95); column(2.2,0,1.35);
-    box(g, 4.6,.32,.64,MT.red,-1.73,3.63,0).rotation.z = -.1;
-    box(g, 4.9,.16,.74,MT.black,-1.78,3.92,0).rotation.z = -.1;
-    box(g, 4.4,.31,.46,MT.red,1.6,.24,1.2,.34).rotation.z = -.17;
-    for (let i = 0; i < 9; i++) {
-      const h = 3.55 - .11 * i - .018 * i * i;
-      box(g, .26,.055,.06,bronze,-2.14 + i * .22,h,.26).rotation.z = -.48 - .08 * i;
-      if (i % 2 === 0) for (let k = 0; k < 3; k++)
-        box(g,.13,.17,.025,MT.cloth,-2.14 + i * .22 + k % 2 * .04,h - .14 * (k + 1),.28 + .02 * k).rotation.z = k % 2 ? -.5 : .5;
+    // The lintel snapped just past the keystone. A chain still hangs from its underside.
+    const lintel = new THREE.Group(); g.add(lintel);
+    lintel.position.set(-2.2,3.91,0); lintel.rotation.z=-.095;
+    for (const [i,u] of [-1.32,-.44,.44,1.32,2.2].entries()) {
+      box(lintel,.863,.48,.82,carvedStone,u,-.03,0).rotation.z=i===4 ? -.07 : 0;
+      box(lintel,.882,.12,.98,MT.stoneD,u,.45,0);
+      box(lintel,.82,.041,.85,bronze,u,.052,0);
+      for(const s of [-1,1]) {
+        box(lintel,.225,.225,.06,MT.stoneD,u,.14,s*.423).rotation.z=pi/4;
+        box(lintel,.111,.111,.065,bronze,u,.192,s*.453).rotation.z=pi/4;
+      }
+    }
+    for (let i=0;i<19;i++) {
+      const a=i/18, link=add(lintel,chainLink,bronze,.56+a*.71,-.047-a*2.02,.19,.071,.106, .071);
+      link.rotation.set(.05,i%2 ? 1.12 : -.31,.27);
+    }
+    for (let i=0;i<4;i++) {
+      const u=(i-1.5)*1.09;
+      box(g,1.062,.46,.48,carvedStone,1.6+u*Math.cos(.34),.21-.15*u,1.2-u*Math.sin(.34),.34).rotation.z=-.16;
     }
     blocks.push([1.6,1.2,4.4,.46,.77,.34]); lantern(-3.7,1.75);
   } else if (variant === 1) {

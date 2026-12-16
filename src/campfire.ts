@@ -4,6 +4,7 @@
 // clock, wind.uTime), so a hundred fires cost no CPU at all.
 import * as THREE from 'three';
 import { M, CLS, tagMat } from './materials';
+import { surfaceMaterial, surfaceNoise } from './surfaces';
 import { wind } from './nature';
 import { groundY } from './terrain';
 import { addCollider } from './physics';
@@ -21,63 +22,71 @@ float fNoise(vec2 p) {
 vec2 fWind(float t) { float a = 0.34 + 0.32 * sin(t * 0.045) + 0.12 * sin(t * 0.11 + 1.3); return vec2(cos(a), sin(a)); }
 `;
 
-// ------------------------------------------------------------ flame tongues
-// a teardrop lathed around y (0 at the base, 1 at the tip)
-const FLAME = (() => {
-  const pts: THREE.Vector2[] = [];
-  for (let i = 0; i <= 14; i++) {
-    const h = i / 14, r = Math.pow(Math.sin(Math.min(1, h * 1.25 + 0.08) * Math.PI * 0.5 + 0.0001), 0.6) * Math.pow(1 - h, 1.3) * 0.5;
-    pts.push(new THREE.Vector2(Math.max(0.001, r), h));
+// Sample a turbulent plume on parallel slices, back to front in one draw.
+// Depth testing each sample lets the fire wrap around individual pieces of wood.
+const plume = (() => {
+  const layers=16, p:number[]=[], indices:number[]=[];
+  for(let i=0;i<layers;i++){
+    const z=((i+.5)/layers-.5)*2.52;
+    p.push(-1.16,-1.35,z, 1.16,-1.35,z, 1.16,1.35,z, -1.16,1.35,z);
+    const k=i*4; indices.push(k,k+1,k+2,k,k+2,k+3);
   }
-  return new THREE.LatheGeometry(pts, 12);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  geo.setIndex(indices);
+  geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1.28,0),2.3);
+  return geo;
 })();
 
-function flameMaterial(outer: boolean) {
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: outer, depthWrite: !outer, side: THREE.DoubleSide });
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = wind.uTime;
-    sh.vertexShader = `uniform float uTime; varying float vH; varying float vPh; varying vec3 vWN; varying vec3 vWP; varying vec2 vAng;
-      ${NOISE}` + sh.vertexShader.replace('#include <begin_vertex>', /* glsl */`
-        vec3 transformed = position;
-        vec3 o = modelMatrix[3].xyz;
-        float ph = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5) * 40.0;
-        float t = uTime, h = position.y;
-        vH = h; vPh = ph; vAng = position.xz;
-        // the whole tongue breathes: taller and thinner, then low and wide
-        float lick = 0.82 + 0.13 * sin(t * 8.3 + ph) + 0.09 * sin(t * 13.7 + ph * 1.9) + 0.12 * (fNoise(vec2(t * 3.1, ph)) - 0.5);
-        transformed.y *= lick;
-        transformed.xz *= (1.0 + 0.16 * sin(t * 11.0 + h * 7.0 + ph)) / sqrt(lick);
-        // sway: the tip whips around, the base stays in the logs, and the wind bends it all
-        float s = h * h;
-        transformed.xz += vec2(sin(13.0*h - t*7.3 + ph), cos(11.0*h - t*6.1 + ph)) * (0.12 * h);
-        transformed.x += s * (0.16 * sin(t * 5.3 + ph + h * 3.0) + 0.06 * sin(t * 12.1 + ph * 2.0));
-        transformed.z += s * (0.16 * cos(t * 4.7 + ph * 1.3 + h * 2.6) + 0.06 * cos(t * 10.3 + ph));
-        vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        wp.xz += fWind(t) * s * 0.22;
-        vWP = wp; vWN = normalize(mat3(modelMatrix) * normal);
-      `).replace('#include <project_vertex>', `vec4 mvPosition = viewMatrix * vec4(vWP, 1.0); gl_Position = projectionMatrix * mvPosition;`);
-    sh.fragmentShader = `uniform float uTime; varying float vH; varying float vPh; varying vec3 vWN; varying vec3 vWP; varying vec2 vAng;
-      ${NOISE}` + sh.fragmentShader.replace('#include <color_fragment>', /* glsl */`
-        // tongues break off at the top: a noise scrolling upwards eats the tip
-        float ang = atan(vAng.y, vAng.x);
-        float n = fNoise(vec2(ang * 1.6 + vPh, vH * 4.5 - uTime * 4.2)) * 0.65 + fNoise(vec2(ang * 3.5 - vPh, vH * 9.0 - uTime * 7.0)) * 0.35;
-        float tail = 0.39 + n * 0.72 - vH;
-        if (tail < -0.07) discard;
-        // white-hot core, yellow body, orange then deep red at the tips and the edges of the silhouette
-        float rim = 1.0 - abs(dot(normalize(vWN), normalize(cameraPosition - vWP)));
-        float k = clamp(vH * 1.05 + rim * 0.55 - n * 0.18, 0.0, 1.0);
-        vec3 col = mix(vec3(2.0, 1.55, 0.7), vec3(1.75, 0.82, 0.16), smoothstep(0.0, 0.28, k));
-        col = mix(col, vec3(1.25, 0.36, 0.05), smoothstep(0.3, 0.62, k));
-        col = mix(col, vec3(0.6, 0.09, 0.02), smoothstep(0.62, 0.95, k));
-        col *= 0.88 + 0.24 * fNoise(vec2(uTime * 9.0 + vPh, vH * 3.0));
-        diffuseColor.rgb = col * vec3(1.52, 1.03, 0.64);
-        diffuseColor.a = smoothstep(-0.07, 0.14, tail) * (1.0 - 0.49 * rim * rim) * (1.0 - 0.42 * vH);
-      `);
-  };
-  m.customProgramCacheKey = () => 'campfire-flame-' + outer;
-  return tagMat(m, CLS.light);
-}
-const flameMat = flameMaterial(true), coreMat = flameMaterial(false);
+const flameMat = tagMat(new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false,
+  uniforms: { uTime:wind.uTime, tile:{value:surfaceNoise()} },
+  vertexShader: /* glsl */`
+    varying vec3 vLocal;
+    varying float vPhase;
+    void main(){
+      float scale=length(modelMatrix[0].xyz);
+      vec3 center=vec3(0.,1.26,0.);
+      vLocal=center + (position*mat3(modelViewMatrix))/scale;
+      vPhase=dot(modelMatrix[3].xz,vec2(.37,.61));
+      vec4 mv=modelViewMatrix*vec4(center,1.);
+      mv.xyz+=position*scale;
+      gl_Position=projectionMatrix*mv;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime;
+    uniform sampler2D tile;
+    varying vec3 vLocal;
+    varying float vPhase;
+    ${NOISE}
+    void main(){
+      float y=vLocal.y;
+      if(y<.07 || y>2.57)discard;
+      float t=uTime, ph=vPhase, h=y*.45;
+      vec2 p=vLocal.xz-fWind(t)*(.28*h*h);
+      p+=.085*h*vec2(sin(y*5.-t*5.6+ph),cos(y*6.-t*6.3+ph));
+      if(dot(p,p)>.85)discard;
+      // Large rolling eddies distort a faster second layer of detached wisps.
+      vec2 flow=vec2(y*.102-t*.183,y*.138-t*.205);
+      vec2 a=vec2(texture2D(tile,p*.245+flow+fract(ph)).r,
+                  texture2D(tile,p.yx*.271-flow*.81).r);
+      vec2 q=p+(a-.5)*(.35+.32*h);
+      float n=texture2D(tile,q*.37+flow*1.5).r;
+      float grain=texture2D(tile,q*.19-flow*.87).g;
+      // Thin sheets split off on the downwind side of each burning log.
+      float curl=texture2D(tile,vec2(q.x-q.y*.58,y*.14-t*.36)+.14*a).r;
+      float width=.606-.532*h+.034*sin(8.3*t+ph)+.027*sin(3.1*t+ph);
+      width+=.29*(curl-.48)+.087*sin(31.*q.x+11.*q.y+5.*y-6.*t);
+      float heat=width-length(q)+.44*(n-.47)+.24*(grain-.5)+.12*(a.x-.5);
+      float density=smoothstep(-.044,.075,heat)*smoothstep(.07,.22,y)*(1.-smoothstep(.85,1.15,h));
+      float haze=exp(-5.*length(p))*(1.-smoothstep(.2,1.,h));
+      float k=clamp(heat*1.83+.21-.21*h,0.,1.);
+      vec3 fire=mix(vec3(1.04,.036,.002),vec3(5.5,.53,.009),smoothstep(.04,.57,k));
+      fire+=vec3(3.5,3.3,.55)*smoothstep(.47,1.,k);
+      float alpha=density*(.32+.48*k)+.052*haze;
+      gl_FragColor=vec4(fire,alpha);
+    }`
+}),CLS.light);
 
 // ------------------------------------------------------------ ember bed: ash with live coals that breathe
 const bedMat = (() => {
@@ -109,17 +118,19 @@ const logMat = (() => {
       vLp = position; vO = modelMatrix[3].xyz;`);
     sh.fragmentShader = `uniform float uTime; varying vec3 vLp; varying vec3 vO;\n${NOISE}` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float bark = fNoise(vec2(atan(vLp.z, vLp.x) * 8.0, vLp.y * 2.9) + vO.xz);
-        diffuseColor.rgb *= 0.29 + bark * 1.45;
+        float bark = fNoise(vec2(atan(vLp.z, vLp.x) * 16., vLp.y * 4.9) + vO.xz);
+        diffuseColor.rgb *= 0.17 + bark * 1.29;
         if (vLp.y < -0.499) diffuseColor.rgb = vec3(0.39,0.18,0.061) * (0.8 + 0.18 * sin(length(vLp.xz)*62.0));
         float burnt = smoothstep(-0.28, 0.27, vLp.y + 0.11 * bark);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.03), burnt);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.016, 0.018), burnt);`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
         {
-          float crack = fNoise(vec2(atan(vLp.z, vLp.x) * 2.5, vLp.y * 9.0) + vO.xz * 3.0);
+          vec2 fibre = vec2(atan(vLp.z, vLp.x)*6.,vLp.y*6.) + vO.xz*3.;
+          float crack = fNoise(fibre) * .75 + fNoise(fibre*vec2(3.,5.))*.25;
+          float seam = (1.-smoothstep(.012,.068,abs(crack-.46))) * smoothstep(-.21,.32,vLp.y);
           float glow = smoothstep(0.15, 0.5, vLp.y) * smoothstep(0.45, 0.75, crack);
           float pulse = 0.6 + 0.4 * fNoise(vec2(uTime * 2.3 + vO.x, vLp.y * 4.0));
-          totalEmissiveRadiance += vec3(1.6, 0.45, 0.08) * glow * pulse + vec3(0.5, 0.1, 0.0) * smoothstep(0.38, 0.5, vLp.y) * pulse;
+          totalEmissiveRadiance += vec3(2.6, .26, .009) * (glow + seam) * pulse + vec3(0.5, 0.1, 0.0) * smoothstep(0.38, 0.5, vLp.y) * pulse;
         }`);
   };
   m.customProgramCacheKey = () => 'campfire-log';
@@ -135,16 +146,21 @@ const STONE = (() => {
   g.computeVertexNormals();
   return g;
 })();
-const stoneMat = tagMat(M(0xffffff, { roughness: 0.94, flatShading: true }), CLS.ground);
-const coalMat = tagMat(M(0x361e1a, {emissive: 0xff4108, emissiveIntensity: 0.57, flatShading: true}), CLS.light);
+const stoneMat = tagMat(surfaceMaterial(M(0xffffff, { roughness: .94, flatShading: true }), 'ruinStone'), CLS.ground);
+const coalMat = tagMat(M(0x271917, {emissive: 0xff3103, emissiveIntensity: .39, flatShading: true}), CLS.light);
 const earthMat = M(0xffffff, {vertexColors: true, roughness: 1, transparent: true, depthWrite: false});
 earthMat.onBeforeCompile = sh => {
+  sh.uniforms.uTime = wind.uTime;
   sh.vertexShader = 'varying vec2 vSoil;\n' + sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\nvSoil = position.xz;');
-  sh.fragmentShader = 'varying vec2 vSoil;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-    float ash = fNoise(vSoil * 4.2) * 0.57 + fNoise(vSoil * 29.0) * 0.43;
+  sh.fragmentShader = 'uniform float uTime; varying vec2 vSoil;\n' + NOISE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float ash = fNoise(vSoil * 4.2) * .34 + fNoise(vSoil * 29.0) * .28 + fNoise(vSoil * 103.) * .38;
     diffuseColor.rgb *= 0.19 + ash * ash * 1.35;
-    diffuseColor.a = 1.0 - smoothstep(1.26, 2.18, length(vSoil) + (ash - 0.5) * 0.61);
+    float radius = length(vSoil);
+    float pulse = .84 + .12*sin(8.3*uTime) + .10*sin(3.1*uTime);
+    float shadow = pow(abs(sin(atan(vSoil.y,vSoil.x)*7. + .27*sin(uTime*6.))),4.);
+    totalEmissiveRadiance += vec3(1.,.216,.02)*pulse*(.26+.58*shadow)*ash*(1.-smoothstep(.72,2.26,radius));
+    diffuseColor.a = 1.0 - smoothstep(1.26, 2.18, radius + (ash - 0.5) * 0.61);
   `);
 };
 earthMat.customProgramCacheKey = () => 'campfire-soil';
@@ -153,7 +169,7 @@ tagMat(earthMat, CLS.ground);
 // A bank of scorched earth connects the level hearth to the hillside. Scatter
 // small chips of stone outside the ring and glowing charcoal inside it.
 function hearth(f: THREE.Group, wx: number, wy: number, wz: number, k: number, r: () => number) {
-  const height = (x: number, z: number) => (groundY(wx + x * k, wz + z * k) - wy - 0.15) / k;
+  const height = (x: number, z: number) => (groundY(wx + x * k, wz + z * k) - wy - 0.045) / k;
   const cuts = 28, soil = new THREE.RingGeometry(0.69, 2.5, cuts, 5).rotateX(-Math.PI / 2);
   const pos = soil.attributes.position, colors: number[] = [];
   for (let i = 0; i < pos.count; i++) {
@@ -193,7 +209,7 @@ function hearth(f: THREE.Group, wx: number, wy: number, wz: number, k: number, r
 // ------------------------------------------------------------ sparks and smoke: points that live in the vertex shader
 function particleMat(kind: 'spark' | 'smoke') {
   const spark = kind === 'spark';
-  const m = new THREE.PointsMaterial({ color: 0xffffff, size: spark ? 0.058 : 1.12, fog: !spark, transparent: true,
+  const m = new THREE.PointsMaterial({ color: 0xffffff, size: spark ? .115 : 1.42, fog: !spark, transparent: true,
     depthWrite: false, blending: spark ? THREE.AdditiveBlending : THREE.NormalBlending });
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = wind.uTime;
@@ -201,9 +217,9 @@ function particleMat(kind: 'spark' | 'smoke') {
       .replace('#include <begin_vertex>', spark ? /* glsl */`
         // each spark: shot up from the coals, slows down, drifts with the wind and dies (some cycles skip: the fire pops)
         float sp = 0.55 + aSeed.y * 0.5, cyc = uTime * sp + aSeed.x * 17.0, life = fract(cyc);
-        vLife = life; vAlive = step(0.45, fHash(vec2(floor(cyc), aSeed.z * 31.0)));
-        float a = aSeed.z * 6.2832, up = (1.0 - (1.0 - life) * (1.0 - life)) * (1.6 + aSeed.y * 2.4);
-        vec3 transformed = vec3(cos(a) * (0.15 + life * 0.55 * aSeed.x), 0.3 + up, sin(a) * (0.15 + life * 0.55 * aSeed.x));
+        vLife = life; vAlive = step(0.26, fHash(vec2(floor(cyc), aSeed.z * 31.0)));
+        float a = aSeed.z * 6.2832, up = (1.0 - (1.0 - life) * (1.0 - life)) * (1.1 + aSeed.y * 2.16);
+        vec3 transformed = vec3(cos(a) * (0.19 + life * 0.91 * aSeed.x), 0.3 + up, sin(a) * (0.19 + life * 0.91 * aSeed.x));
         transformed.x += sin(uTime * 6.0 + aSeed.z * 40.0) * 0.12 * life;
         transformed.z += cos(uTime * 5.0 + aSeed.x * 40.0) * 0.12 * life;
         transformed.xz += fWind(uTime) * life * life * 1.2;
@@ -216,14 +232,14 @@ function particleMat(kind: 'spark' | 'smoke') {
         transformed.xz += vec2(cos(a), sin(a)) * life * 0.9 + fWind(uTime) * life * life * 3.5;
         transformed.x += sin(uTime * 0.7 + aSeed.z * 20.0) * 0.4 * life;
       `)
-      .replace('gl_PointSize = size;', spark ? 'gl_PointSize = size * (1.2 - vLife * 0.7);' : 'gl_PointSize = size * (0.5 + vLife * 1.6);');
+      .replace('gl_PointSize = size;', spark ? 'gl_PointSize = size * (1.3 - vLife * .59) * (.57+.81*aSeed.x);' : 'gl_PointSize = size * (0.5 + vLife * 1.6);');
     sh.fragmentShader = 'varying float vLife; varying float vAlive;\n' + sh.fragmentShader.replace('#include <color_fragment>', spark ? /* glsl */`
         if (vAlive < 0.5) discard;
-        diffuseColor.a = (1.0 - smoothstep(0.09, 0.49, length((gl_PointCoord - 0.5) * vec2(1.9, 1.0)))) * (1.0 - smoothstep(0.61, 0.93, vLife));
-        diffuseColor.rgb = mix(vec3(2.4, 1.9, 0.9), vec3(1.2, 0.25, 0.05), smoothstep(0.1, 0.85, vLife)) * (1.0 - vLife * 0.6);
+        diffuseColor.a = (1.0 - smoothstep(0.09, 0.49, length((gl_PointCoord - 0.5 + vec2((gl_PointCoord.y-.5)*(.45*vLife-.07),0.)) * vec2(2.6, 1.0)))) * (1.0 - smoothstep(0.61, 0.93, vLife));
+        diffuseColor.rgb = mix(vec3(9., 4.9, .84), vec3(4.6, .68, .043), smoothstep(0.1, 0.85, vLife)) * (1.0 - vLife * 0.6);
       ` : /* glsl */`
         float fade = smoothstep(0.0, 0.15, vLife) * (1.0 - smoothstep(0.46, 1.0, vLife));
-        diffuseColor.a = 0.19 * fade * (1.0 - smoothstep(0.04, 0.5, length(gl_PointCoord - 0.5)));
+        diffuseColor.a = 0.112 * fade * (1.0 - smoothstep(0.04, 0.5, length(gl_PointCoord - 0.5)));
         diffuseColor.rgb = vec3(0.13, 0.12, 0.13);
       `);
   };
@@ -239,14 +255,14 @@ function particles(n: number, mat: THREE.PointsMaterial, seed: number, radius: n
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   geo.setAttribute('aSeed', new THREE.BufferAttribute(s, 3));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, radius * 0.5, 0), radius);
-  const p = new THREE.Points(geo, mat); p.castShadow = false;
+  const p = new THREE.Points(geo, mat); p.castShadow = false; p.renderOrder = mat === sparkMat ? 3 : 0;
   return p;
 }
 
 // ------------------------------------------------------------ the whole fire
 /** a campfire at local (0, 0, 0) of group g, which stands at world (wx, wy, wz); k scales it */
 export function campfire(g: THREE.Object3D, wx: number, wy: number, wz: number, k = 1, color = 0xff6a20) {
-  const f = new THREE.Group(); f.scale.setScalar(k); g.add(f);
+  const f = new THREE.Group(); f.name = 'campfire'; f.scale.setScalar(k); g.add(f);
   const seed = Math.abs(Math.floor(wx * 13.7 + wz * 7.3)) % 1000;
   let h = seed + 1; const r = () => ((h = (h * 16807) % 2147483647) / 2147483647);
   hearth(f, wx, wy, wz, k, r);
@@ -256,7 +272,7 @@ export function campfire(g: THREE.Object3D, wx: number, wy: number, wz: number, 
   // a teepee of logs leaning into the flames (local +y of each log is its burning end) and two lying across
   const T = 6;
   for (let i = 0; i < T; i++) {
-    const a = (i / T) * TAU + r() * 0.3, len = 1.15 + r() * 0.25, tilt = 0.62 + r() * 0.12;
+    const a = (i / T) * TAU + r() * 0.3, len = 1.02 + r() * 0.25, tilt = 0.67 + r() * 0.19;
     const log = new THREE.Mesh(LOG, logMat);
     log.scale.set(0.19 + r() * 0.05, len, 0.19 + r() * 0.05);
     const dir = new THREE.Vector3(-Math.cos(a) * Math.sin(tilt), Math.cos(tilt), -Math.sin(a) * Math.sin(tilt));
@@ -270,17 +286,11 @@ export function campfire(g: THREE.Object3D, wx: number, wy: number, wz: number, 
     log.rotation.set(Math.PI / 2 - 0.08, a, 0);
     log.position.set(0, 0.1 + i * 0.12, 0); f.add(log);
   }
-  // flames: a tall central tongue, a ring of smaller ones, a low hot core
-  const tongue = (x: number, z: number, w: number, hgt: number) => {
-    const fl = new THREE.Mesh(FLAME, x === 0 && z === 0 ? coreMat : flameMat);
-    fl.position.set(x, 0.12, z); fl.scale.set(w, hgt, w); fl.userData.noShadow = true; f.add(fl);
-  };
-  tongue(0, 0, 1.01, 2.18);
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + r(); tongue(Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0.5 + r() * 0.2, 0.9 + r() * 0.6); }
-  tongue(0, 0, 1.25, 0.55);
-  f.add(particles(59, sparkMat, seed, 4));
+  const flame = new THREE.Mesh(plume, flameMat);
+  flame.userData.noShadow = true; flame.renderOrder = 2;
+  f.add(flame, particles(114, sparkMat, seed, 4));
   f.add(particles(22, smokeMat, seed + 7, 9));
   addCollider({ x: wx, z: wz, r: 1.25 * k });
-  addLight({ x: wx, y: wy + 1.2 * k, z: wz, color, intensity: 13.5, distance: 19, decay: 1.4, flicker: 1 });
+  addLight({ x: wx, y: wy + 1.04 * k, z: wz, color, intensity: 36 * k, distance: 14, decay: 1.65, flicker: 1 });
   return f;
 }

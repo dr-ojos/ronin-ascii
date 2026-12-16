@@ -13,6 +13,8 @@ import { banner, bannerMat } from './banner';
 import { groundY } from './terrain';
 import { WORLD_R, PLACES, ROADS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
 import { MT, G, add, box, post, pyr, stoneLantern, site, solidBox, disc } from './structures';
+import { ruinPillar, carvedStone } from './ruin-pillar';
+import { batchTemple } from './temple-architecture';
 import { placeRemains } from './ruined-temples';
 import type { Wildlife } from './types';
 
@@ -161,24 +163,30 @@ function sacredTree(g: THREE.Group, x: number, z: number) {
   addCollider({ x, z, r: 1.8 });
 }
 function stoneCircle(g: THREE.Group, x: number, z: number) {
-  const n = 7 + Math.floor(R() * 3), r = 5.5;
+  const pillars = new THREE.Group(), n = 7 + Math.floor(R() * 3), r = 5.5;
   for (let i = 0; i < n; i++) {
     if (R() < 0.12) continue;   // one or two have fallen away
     const a = (i / n) * Math.PI * 2, sx = Math.cos(a) * r, sz = Math.sin(a) * r, h = rnd(1.8, 3.4);
-    const s = box(g, rnd(0.7, 1.1), h, rnd(0.5, 0.8), MT.stoneD, sx, local(x, z, sx, sz) - 0.2, sz, -a);
+    const w = rnd(.7,1.1), d = rnd(.5,.8);
+    const s = ruinPillar(pillars,sx,local(x,z,sx,sz)-.2,sz,h,.42,i%3!==1,i);
+    s.scale.set(w*.45,.42,d*.56); s.rotation.y=-a;
     s.rotation.z = rnd(-0.12, 0.12);
     addCollider({ x: x + sx, z: z + sz, r: 0.55, top: groundY(x + sx, z + sz) + h - .2 });
   }
-  box(g, 2.2, 0.5, 1.4, MT.stone, 0, 0, 0, rnd(0, 3)); addCollider({ x, z, r: 1.1, top: groundY(x, z) + .5 });
+  g.add(batchTemple(pillars));
+  box(g, 2.2, 0.5, 1.4, carvedStone, 0, 0, 0, rnd(0, 3)); addCollider({ x, z, r: 1.1, top: groundY(x, z) + .5 });
   add(g, G.sphere, MT.fire, 0, 0.62, 0, 0.25, 0.25, 0.25).castShadow = false;
   addLight({ x, y: groundY(x, z) + 1, z, color: 0x9ab8ff, intensity: 4, distance: 10, decay: 1.5, flicker: 0.4 });
 }
 function ruin(g: THREE.Group, x: number, z: number) {
+  const pillars = new THREE.Group();
   box(g, 7, 0.3, 5, MT.stoneD, 0, -0.1, 0);
   for (const [px, pz] of [[-3.2, -2.2], [3.2, -2.2], [-3.2, 2.2], [3.2, 2.2], [0, -2.2], [0, 2.2]] as P2[]) {
     if (R() < 0.25) continue;
-    post(g, 0.16, rnd(0.8, 3), MAT.charred, px, 0.1, pz); addCollider({ x: x + px, z: z + pz, r: 0.25 });
+    ruinPillar(pillars,px,.1,pz,rnd(.8,3),.206,true,Math.round(10*px+pz));
+    addCollider({ x: x + px, z: z + pz, r: 0.25 });
   }
+  g.add(batchTemple(pillars));
   const roof = box(g, 7.6, 0.25, 3.2, MT.thatch, -0.5, 0.5, 1.4); roof.rotation.set(0.5, 0.1, 0.22);
   for (let i = 0; i < 6; i++) box(g, rnd(0.4, 1.4), rnd(0.2, 0.5), rnd(0.3, 1), MAT.charred, rnd(-3, 3), 0.1, rnd(-2, 2), rnd(0, 3));
   box(g, 1.1, 0.8, 1.1, MT.wood, 2.4, 0.1, -1.2, 0.3);   // an old crate

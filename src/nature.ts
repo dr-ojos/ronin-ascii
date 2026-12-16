@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tagMat, CLS, asciiGrid, FLOWER_GLYPHS } from './materials';
-import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise } from './surfaces';
+import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise, surfaceWeather } from './surfaces';
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
 import { TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
 import { WORLD_R, groundAt, seeded, treeBlocked } from './map';
@@ -852,10 +852,10 @@ function buildGrass(scene: THREE.Scene) {
     Object.assign(sh.uniforms, wind, terrainUniforms, {
       uMeadow: meadowMap, uMask: { value: grassMask() }, uSurfaceTile: { value: surfaceNoise() },
       uDetailedSurfaces: detailedSurfaces,
-      uSunDir: sunsetSunDir
+      uSurfaceWeather: surfaceWeather
     });
     sh.vertexShader = WIND_GLSL + `
-      uniform vec2 uCenter; uniform vec4 uPush[8]; uniform float uDetailedSurfaces;
+      uniform vec2 uCenter; uniform vec4 uPush[8]; uniform float uDetailedSurfaces; uniform vec3 uSurfaceWeather;
       ${MEADOW_PALETTE}
       attribute vec4 aGrassOffsets;
       varying vec3 vGrassTint;
@@ -921,10 +921,20 @@ function buildGrass(scene: THREE.Scene) {
         }
         vec3 straw = vec3(0.27, 0.17, 0.056) * (0.39 + 0.78 * tip) * (0.67 + 0.53 * variation);
         vGrassTint = mix(vGrassTint, straw, 0.79 * verge);
+        if (uDetailedSurfaces > .5) {
+          float dry = dryMeadow(uSurfaceWeather.x);
+          vec3 shade = meadowShade(root,uSurfaceTile);
+          // The shelter of neighbouring blades is strongest near the roots.
+          float shelter = mix(.56,1.,tip) * (.84 + .25*stand);
+          vec3 coolLeaf = vGrassTint * shade * shelter;
+          coolLeaf += vec3(.003,.007,.010) * (1.-tip*.6);
+          coolLeaf += vec3(.045,.027,.009) * sage * tip * tip;
+          vGrassTint = mix(vGrassTint,coolLeaf,dry);
+        }
         vec4 mvPosition = viewMatrix * wPos;
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wPos;');
-    sh.fragmentShader = 'uniform float uDetailedSurfaces; uniform vec3 uSunDir; varying vec3 vGrassTint; varying float vAcross; varying float vTip;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform float uDetailedSurfaces; uniform vec3 uSurfaceWeather; varying vec3 vGrassTint; varying float vAcross; varying float vTip;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         // A narrow folded face reads as a stroke even seen from above.
         diffuseColor.rgb = vGrassTint * mix(0.78, 1.12, smoothstep(0.40, 0.65, vAcross));
@@ -934,8 +944,10 @@ function buildGrass(scene: THREE.Scene) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         if (uDetailedSurfaces > 0.5) {
           float sunMask = smoothstep(0.02, 0.22, length(reflectedLight.directDiffuse));
-          // Sunlit afternoon meadow translucency on blade tips + cool shadow fill at the base
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.53, 0.49, 0.27) * vTip * sunMask;
+          // A fine backlit edge instead of a wash over the whole leaf.
+          float rim = smoothstep(.67,1.,vTip) * (.38+.62*abs(2.*vAcross-1.));
+          float through = mix(rim,vTip,smoothstep(.0,.9,uSurfaceWeather.x));
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.53,.49,.27) * through * sunMask;
           reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.04, 0.14, 0.12) * (1.0 - sunMask * 0.65);
         }`);
   };

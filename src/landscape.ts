@@ -44,6 +44,14 @@ function meadowPalette() {
 export const meadowMap = { value: meadowPalette() };
 export const MEADOW_PALETTE = /* glsl */`
   uniform sampler2D uMeadow;
+  // Under clear skies, break the warm wash with broad, cool patches anchored
+  // to the soil. Rain already supplies its own blue light and dark exposure.
+  float dryMeadow(float rain) { return 1. - smoothstep(.0, .9, rain); }
+  vec3 meadowShade(vec2 p, sampler2D tile) {
+    vec2 field = texture2D(tile, p * .018 + vec2(.24,.71)).rg;
+    float sun = smoothstep(.28,.76,field.r*.76+field.g*.24);
+    return mix(vec3(.24,.32,.53), vec3(.50,.61,.77), sun);
+  }
   vec4 meadowAt(vec2 p) { return texture2D(uMeadow, (p + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}); }
 `;
 

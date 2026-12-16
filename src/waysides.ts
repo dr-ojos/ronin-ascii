@@ -2,9 +2,8 @@
 import * as THREE from 'three';
 import { CLS, M, tagMat } from './materials';
 import { addCollider } from './physics';
-import { groundY } from './terrain';
 import { place, seeded, pavedRect, pavedDisc } from './map';
-import { MT, G, add, box, disc, hangingLantern, post, site } from './structures';
+import { MT, G, add, hangingLantern, post, site } from './structures';
 
 const straw = tagMat(M(0xb08a4a, { roughness: 1 }), CLS.wood);
 const paper = tagMat(M(0xfff5db, { side: THREE.DoubleSide, roughness: 1 }), CLS.wood);
@@ -75,48 +74,6 @@ function villageLanterns() {
   site(g, pl.x, pl.z, 16, false);
 }
 
-function signFace(left: string, right: string) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 192;
-  const ctx = c.getContext('2d')!, random = seeded(51);
-  ctx.fillStyle = '#361e19'; ctx.fillRect(0, 0, 512, 192);
-  for (let i = 0; i < 130; i++) {
-    ctx.fillStyle = i % 2 ? '#eb94541b' : '#170e1252';
-    ctx.fillRect(random() * 640 - 140, random() * 192, 80 + random() * 290, random() * 3);
-  }
-  ctx.strokeStyle = '#c69353'; ctx.lineWidth = 4; ctx.strokeRect(8, 8, 496, 176);
-  ctx.font = 'bold 68px Georgia, serif'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff0b9'; ctx.fillText(left, 113, 58, 368);
-  ctx.textAlign = 'right'; ctx.fillText(right, 399, 141, 368);
-  for (let i = 0; i < 2; i++) {
-    ctx.beginPath(); ctx.moveTo(84, 34); ctx.lineTo(39, 56); ctx.lineTo(84, 78);
-    ctx.strokeStyle = '#ffb252'; ctx.lineWidth = 12; ctx.stroke();
-    ctx.translate(512, 192); ctx.rotate(Math.PI);
-  }
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  return tagMat(M(0xffffff, { map, emissiveMap: map, emissive: 0x7e705b, roughness: 1 }), CLS.wood);
-}
-
-// Face the incoming traveller. The reverse swaps the arrows for the return trip.
-function waypost(x: number, z: number, yaw: number, left: string, right: string) {
-  const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = yaw;
-  g.name = 'waypost-' + left + '-' + right;
-  post(g, 0.34, 0.36, MT.foundation, 0, -0.12, 0);
-  box(g, 0.21, 2.95, 0.21, MT.wood, 0, 0, 0);
-  for (const h of [0.37, 0.49, 1.15, 2.31]) box(g, 0.25, 0.07, 0.25, MT.red, 0, h, 0);
-  box(g, 2.53, 0.96, 0.25, MT.woodL, 0, 1.29, 0);
-  add(g, G.plane, signFace(left, right), 0, 1.77, 0.129, 2.48, 0.93, 1);
-  add(g, G.plane, signFace(right, left), 0, 1.77, -0.129, 2.48, 0.93, 1, Math.PI);
-  for (const s of [-1, 1]) {
-    const roof = box(g, 3.12, 0.10, 0.77, MT.roof, 0, 2.62, s * 0.34);
-    roof.rotation.x = s * 0.51;
-  }
-  box(g, 3.2, 0.15, 0.21, MT.black, 0, 2.86, 0);
-  box(g, 3.69, 0.12, 0.16, MT.red, 0, 2.36, 0);
-  for (const s of [-1, 1]) hangingLantern(g, s * 1.62, 1.99, 0, 0.86);
-  addCollider({ x, z, r: 0.32 }); disc(x, z, 0.45);
-  site(g, x, z, 3);
-}
-
 export function buildWaysides() {
   villageLanterns();
   const g = new THREE.Group();
@@ -130,12 +87,4 @@ export function buildWaysides() {
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(3.12, 21.4), MT.lane);
   bed.rotation.x = -Math.PI / 2; bed.position.set(0, 0.009, -4.4); g.add(bed);
   site(g, 0, -2, 17, false);
-  waypost(5.25, 6.45, Math.PI - 0.45, 'Kiri', 'Lago');
-  waypost(66.4, 2.9, -1.13, 'Kuro', 'Kiri');
-  waypost(-75, 20, 1.39, 'Lago', 'Pagoda');
-  waypost(-115, -60, 0.52, 'Viento', 'Pagoda');
-  waypost(146, -62, -0.85, 'Kiri', 'Brasas');
-  waypost(154, 251, -2.45, 'Bambú', 'Marea');
-  waypost(355, 153, Math.PI, 'Torii', 'Cerezos');
-  waypost(356, -161, -1.28, 'Rayo', 'Asagiri');
 }

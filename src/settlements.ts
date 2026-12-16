@@ -15,6 +15,8 @@ import { groundY } from './terrain';
 import { place, seeded, FOOTPRINTS, pavedRect, type Line } from './map';
 import { MT, G, add, box, post, pyr, hangingLantern, stoneLantern, miniShrine, torii, solidBox, disc, site, ribbon, toWorld, villageDoors, villagePorches, villageWell, type Obj } from './structures';
 import { marketCanvas, porchShade, shopCurtain } from './awning-art';
+import { campfire } from './campfire';
+import { ruinPillar } from './ruin-pillar';
 import { CAMP_SPOTS } from './landmarks';
 
 const TAU = Math.PI * 2;
@@ -457,10 +459,11 @@ function buildRuins() {
       box(g, w > 1 ? w / n : 0.8, rnd(1.2, 6.5), d > 1 ? d / n : 0.8, R() < 0.6 ? MT.plaster : MAT.charred, px, top + 0.4, KZ + pz);
     }
   }
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {   // burnt pillars, some fallen
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {   // fractured pillars, some fallen
     if (R() < 0.3) continue;
-    const px = -15 + i * 6, pz = KZ - 15 + j * 6, h = rnd(1, 8), p = add(g, G.cyl6, MAT.charred, px, top + h / 2, pz, 0.6, h, 0.6);
-    if (R() < 0.25) { p.rotation.z = Math.PI / 2 - 0.15; p.position.y = top + 0.6; }
+    const px = -15 + i * 6, pz = KZ - 15 + j * 6, h = rnd(1, 8), fallen = R() < .25;
+    const p = ruinPillar(g,px,top+.35,pz,h,.43,fallen || h < 6.3,i*6+j);
+    if (fallen) { p.rotation.z = Math.PI / 2; p.position.set(px+h/2,top+.86,pz); }
   }
   const fall = pyr(g, 30, 5, 26, MT.roof, -4, top + 0.2, KZ + 4); fall.rotation.set(0.12, 0.5, -0.2);
   const fall2 = pyr(g, 18, 3.5, 16, MT.roof, 9, top + 1.2, KZ - 8); fall2.rotation.set(-0.35, -0.2, 0.25);
@@ -496,15 +499,6 @@ function buildRuins() {
     for (let k = 0; k < n; k++) { const s = rnd(0.6, 1.8), b = box(g, s * rnd(0.8, 1.6), s * rnd(0.5, 0.9), s, MT.stoneD, x + rnd(-1.5, 1.5), y - 0.2, z + rnd(-1.5, 1.5), rnd(0, TAU)); b.rotation.x = rnd(-0.4, 0.4); b.rotation.z = rnd(-0.4, 0.4); }
     if (n > 3) addCollider({ x: cx + x, z: cz + z, r: 1.2, top: L + y + 1.1 });
   }
-  // the oni's watch fires among the ruins
-  for (const [fx, fz] of [[0, 30], [-78, 40], [80, -50]]) {
-    const y = ly(fx, fz), f = new THREE.Group(); f.position.set(fx + 3, y, fz - 3); g.add(f);
-    for (let i = 0; i < 4; i++) { const l = box(f, 0.18, 0.18, 1.3, MT.wood, 0, 0.05, 0, (i / 4) * Math.PI); l.rotation.x = 0.25; }
-    add(f, new THREE.ConeGeometry(0.5, 1.1, 7), MT.fire, 0, 0.55, 0, 1, 1, 1);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; add(f, G.sphere, MT.stone, Math.cos(a), 0.1, Math.sin(a), 0.38, 0.28, 0.38); }
-    addCollider({ x: cx + fx + 3, z: cz + fz - 3, r: 1.2 });
-    addLight({ x: cx + fx + 3, y: L + y + 1.2, z: cz + fz - 3, color: 0xff6a20, intensity: 9, distance: 18, decay: 1.4, flicker: 1 });
-  }
   disc(cx, cz + OUT + 6, 8);
   // oni have made the ruins their stronghold: a warlord before the keep, two war bands in the outer bailey
   CAMP_SPOTS.push(
@@ -514,6 +508,12 @@ function buildRuins() {
   );
   const baked = bake(g);
   baked.traverse(o => { if ((o as THREE.Mesh).material === MAT.wisp) o.castShadow = false; });
+  // Keep animated logs, sparks and terrain-conforming hearths out of the static bake.
+  for (const [x,z] of [[cx-2,cz+27],[cx-80,cz+37],[cx+83,cz-53]]) {
+    const f = new THREE.Group(), y = groundY(x,z);
+    f.position.set(x,y,z); baked.add(f);
+    campfire(f,x,y,z,.96);
+  }
   site(baked, cx, cz, 170);
 }
 
