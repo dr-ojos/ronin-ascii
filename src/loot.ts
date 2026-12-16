@@ -11,6 +11,7 @@ import { surfaceY } from './structures';
 import { burst } from './fx';
 import { sfx } from './sfx';
 import { showMsg } from './hud';
+import { fightingDungeonHorde } from './battle';
 import { addPoints, monOf } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
 import { addPotions } from './potion';
@@ -369,21 +370,25 @@ const TAG_R = 14, TAG_R_RELIC = 26, _t = new THREE.Vector3();
 const placed: { x: number; y: number; w: number; h: number }[] = [];
 export function updatePickupTags() {
   const show = state.playing && !state.dead && !state.photo && !state.menu;
+  // Keep rare rewards visible, but leave room to see incoming attacks.
+  const fighting = fightingDungeonHorde();
   if (pickups.length) camera.updateMatrixWorld();
   const shown: { p: Pickup; x: number; y: number; d: number; maxR: number }[] = [];
   for (const p of pickups) {
     const d = Math.hypot(player.pos.x - p.m.position.x, player.pos.z - p.m.position.z);
-    const maxR = p.itemId ? TAG_R_RELIC : TAG_R;
+    const maxR = p.itemId ? TAG_R_RELIC : fighting ? 6 : TAG_R;
     _t.copy(p.m.position).y += p.itemId ? 1.25 : 0.75;
     _t.project(camera);
     if (!show || d > maxR || _t.z > 1 || Math.abs(_t.x) > 1.1 || Math.abs(_t.y) > 1.1) { p.tag.style.display = 'none'; continue; }
-    p.tag.style.display = 'block';
     shown.push({ p, x: (_t.x + 1) / 2 * innerWidth, y: (1 - _t.y) / 2 * innerHeight, d, maxR });
   }
   // drops of one oni land side by side: the closest keeps its place, the others climb above it instead of overlapping
   shown.sort((a, b) => a.d - b.d);
   placed.length = 0;
+  let ordinary = 0;
   for (const s of shown) {
+    if (fighting && !s.p.itemId && ++ordinary > 2) { s.p.tag.style.display = 'none'; continue; }
+    s.p.tag.style.display = 'block';
     const w = s.p.tag.offsetWidth + 4, h = s.p.tag.offsetHeight + 3;
     let y = s.y;
     s.x = Math.min(innerWidth - w / 2, Math.max(w / 2, s.x));   // never cut off by the screen edge

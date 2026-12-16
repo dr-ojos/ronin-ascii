@@ -212,6 +212,7 @@ export interface Camp {
   worldEvent?: string;
   /** dungeon room id this encounter belongs to (dungeon.ts) */
   dungeonRoom?: string;
+  dungeonHorde?: import('./dungeon-waves').DungeonHorde;
   /** the throne room of a dungeon, where its final boss waits (dungeon.ts): only these and the calamity events get fight music */
   finalBoss?: boolean;
 }

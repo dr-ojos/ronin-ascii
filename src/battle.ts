@@ -62,8 +62,10 @@ export const battle = {
   active: false, t: 0, kills: 0, finishers: 0, hurt: 0, combo: 0, bestCombo: 0, lastHit: -99, foes: 0
 };
 let horde: Camp | undefined;
-const inHorde = () => !!horde?.active && !state.inDungeon && horde.roster.length > 0
+const wavesOf = (c: Camp) => c.dungeonHorde ?? c.massAttack;
+const inHorde = () => !!horde?.active && (state.inDungeon ? !!horde.dungeonHorde : !!horde.massAttack) && horde.roster.length > 0
   && Math.hypot(player.pos.x - horde.x, player.pos.z - horde.z) <= horde.leash + 4;
+export const fightingDungeonHorde = () => state.inDungeon && battle.active && inHorde();
 let summaryT = -1, summary = '', summaryBonus = 0;
 
 const tokens = new Map<Enemy, { since: number; struck: boolean }>();   // the common foes whose turn it is
@@ -82,7 +84,7 @@ function maxStrikers() {
   const crowd = enemies.filter(e => !freeAgent(e) && e.state !== 'idle' && e.state !== 'return').length;
   const lv = level();
   // a horde moves as one: more of it commits to the attack together
-  return 2 + (crowd >= 4 ? 1 : 0) + (battle.t > 30 ? 1 : 0) + (lv >= 35 ? 1 : 0) + (lv >= 75 ? 1 : 0) + (inHorde() ? 3 : 0);
+  return 2 + (crowd >= 4 ? 1 : 0) + (battle.t > 30 ? 1 : 0) + (lv >= 35 ? 1 : 0) + (lv >= 75 ? 1 : 0) + (horde?.massAttack && inHorde() ? 3 : 0);
 }
 function releaseTokens() {
   for (const [e, turn] of tokens) {
@@ -153,7 +155,7 @@ export function onKill(en: Enemy) {
   onMinionDeath(en);
   if (!battle.active) return;
   battle.kills++;
-  if (!en.camp.massAttack?.reserves && !engagedNow().some(e => e !== en)) {
+  if (!wavesOf(en.camp)?.reserves && !engagedNow().some(e => e !== en)) {
     state.hitStop = Math.max(state.hitStop, 0.5); state.shake = Math.max(state.shake, 0.5);
     cameraPunch(10);
   }
@@ -196,7 +198,7 @@ export function updateBattle(dt: number) {
     if (horde.roster.length) { battle.active = false; tokens.clear(); }
     horde = undefined;
   }
-  horde ??= engaged.find(e => e.camp.massAttack)?.camp;
+  horde ??= engaged.find(e => wavesOf(e.camp))?.camp;
   if (!battle.active) {
     if (!engaged.length || state.dead) return;
     Object.assign(battle, { active: true, t: 0, kills: 0, finishers: 0, hurt: 0, bestCombo: 0, foes: engaged.length });
@@ -219,14 +221,18 @@ export function updateBattle(dt: number) {
 /** structured combat status for the Modo T HUD */
 export function battleStatus() {
   if (!battle.active) return null;
-  return { combo: battle.combo, spirit: spirit(), kills: battle.kills, left: engagedNow().length, wave: inHorde() ? horde?.massAttack?.released : undefined, waves: horde?.massAttack?.waves.length, finishers: battle.finishers };
+  const waves = horde && inHorde() ? wavesOf(horde) : undefined;
+  return { combo: battle.combo, spirit: spirit(), kills: battle.kills, left: engagedNow().length,
+    wave: waves?.released, waves: waves?.waves.length, finishers: battle.finishers,
+    incoming: horde?.dungeonHorde?.countdown };
 }
 
 /** a line for the HUD while fighting */
 export function battleLine() {
   if (!battle.active) return '';
   const s = spirit(), left = engagedNow().length;
-  const label = inHorde() ? `HORDA ${horde!.massAttack!.released}/${horde!.massAttack!.waves.length}` : 'BATALLA';
+  const waves = horde && inHorde() ? wavesOf(horde) : undefined;
+  const label = waves ? `HORDA ${waves.released}/${waves.waves.length}` : 'BATALLA';
   return `${label}  combo <span class="y">x${battle.combo}</span>${s > 1 ? `  <span class="r">espíritu +${Math.round((s - 1) * 100)} %</span>` : ''}`
     + `   <span class="d">bajas ${battle.kills} · quedan ${left} · remates ${battle.finishers}</span>\n`;
 }
@@ -238,7 +244,7 @@ let musicHold = 0, fightTheme: MusicMode | null = null;
  *  any other fight keeps the exploration theme */
 function themeOf(e: Enemy): MusicMode | null {
   if (e.camp.worldEvent) return 'boss';     // colossal calamity titan and its vanguard
-  if (e.camp.finalBoss || e.camp.massAttack) return 'combat';
+  if (e.camp.finalBoss || wavesOf(e.camp)) return 'combat';
   return null;
 }
 /** picks the music: a fight theme for hordes, calamities and final dungeon bosses, the deep ambient theme otherwise */

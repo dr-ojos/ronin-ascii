@@ -10,6 +10,7 @@ import { inLake, lineDist, PLACES, RIVER, ROADS, WORLD_R } from './map';
 import { groundY } from './terrain';
 import { sam } from './avatar';
 import { snapCamera } from './camera';
+import { advanceDungeonHorde, BREATHER, hordeRooms, planDungeonHorde, reinforcementSpots, releaseDungeonWave } from './dungeon-waves';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, isElite } from './enemies';
 import { clearEnemyHazards } from './enemy-ai';
@@ -144,6 +145,7 @@ const ARCHETYPE_FORTALEZA: DungeonArchetype = {
     { gx0: -6, gx1: 6, gz0: -94, gz1: -85, theme: 'boss', name: 'Trono Abismal' }
   ],
   roomSpecs: [
+    { id: 'vestibulo', name: 'Vestíbulo de las Antorchas', lx: 0, lz: -30, r: 11, kinds: ['ashigaru', 'oni', 'goblin', 'escudero'] },
     { id: 'estandartes', name: 'Salón de los Estandartes', lx: 0, lz: -68, r: 13, kinds: ['escudero', 'ashigaru', 'arquero', 'oni', 'duelista'], chest: { lx: 0, lz: -68, ry: 0, kind: 'guarida', sealed: true } },
     { id: 'celdas', name: 'Celdas de los Condenados', lx: -46, lz: -50, r: 11, kinds: ['espectro', 'guadanero', 'escudero', 'oni', 'arquero'], chest: { lx: -46, lz: -50, ry: Math.PI / 2, kind: 'guarida', sealed: true } },
     { id: 'armeria', name: 'Armería Abandonada', lx: -48, lz: -106, r: 11, kinds: ['kensei', 'duelista', 'escudero', 'ashigaru'], chest: { lx: -48, lz: -106, ry: 0, kind: 'guardian', sealed: true }, eliteKind: 'kensei' },
@@ -931,6 +933,7 @@ function populateDungeonRun() {
   const threat = { rank: foeRank() };
   const combatScale = boss.hardPortal ? RED_PORTAL_COMBAT : undefined;
   const subBosses = rollDungeonSubBosses(archetype, boss);
+  const hordes = inKuroCastle ? undefined : hordeRooms(archetype.roomSpecs, subBosses);
 
   // Portal runs reward both roaming sub-bosses, one secret and the final boss.
   const secrets = inKuroCastle ? archetype.secretChests : [pickFrom(archetype.secretChests)];
@@ -943,7 +946,10 @@ function populateDungeonRun() {
   for (const sp of archetype.roomSpecs) {
     const tier = sp.bossRoom ? (inKuroCastle ? 0.85 : 0.76) : sp.bossKind ? 0.68 : 0.44 + Math.min(0.28, Math.abs(sp.lz) / 1000);
     const rolled = rollDungeonSquad(sp, boss, subBosses.get(sp.id));
-    const kinds = rolled.kinds;
+    const count = hordes?.get(sp.id);
+    const dungeonHorde = count ? planDungeonHorde(sp, rolled.kinds, count, !!boss.hardPortal) : undefined;
+    // Count reserves immediately so kills and room rewards use one roster.
+    const kinds = dungeonHorde ? dungeonHorde.waves.flat() : rolled.kinds;
     let chest: Chest | undefined;
     if (sp.chest && (inKuroCastle || sp.bossRoom || subBosses.has(sp.id))) {
       chest = makeChest(OX + mx(sp.chest.lx), OZ + sp.chest.lz, mirrorX ? -sp.chest.ry : sp.chest.ry, sp.chest.kind, tier, sp.chest.sealed, DUNGEON_OWNER);
@@ -968,6 +974,7 @@ function populateDungeonRun() {
       name: sp.name,
       chest,
       dungeonRoom: sp.id,
+      dungeonHorde,
       finalBoss: !!sp.bossRoom
     };
     run.camps.push(camp);
@@ -978,12 +985,12 @@ function populateDungeonRun() {
     r.theme === 'bridge' || r.name.includes('Pasillo') || r.name.includes('Corredor') || r.name.includes('Túnel') || r.name.includes('Galería')
   );
   for (const cor of corridors) {
-    if (Math.random() > 0.6) continue;
+    if (Math.random() > (inKuroCastle ? .6 : .8)) continue;
     const cx = (cor.x0 + cor.x1) / 2, cz = (cor.z0 + cor.z1) / 2;
     if (Math.abs(cz) < 18) continue;
     if (run.camps.some(c => Math.hypot(c.x - (OX + cx), c.z - (OZ + cz)) < 22)) continue;
     const pool = cor.theme === 'cave' ? SWARM_POOLS.cave : SWARM_POOLS.chaos;
-    const n = 4 + Math.floor(Math.random() * 4) + (combatScale?.reinforcements ?? 0);
+    const n = (inKuroCastle ? 4 : 5) + Math.floor(Math.random() * 4) + (combatScale?.reinforcements ?? 0);
     const kinds: EnemyKind[] = Array.from({ length: n }, () => pickFrom(pool));
     run.camps.push({
       x: OX + cx,
@@ -1007,9 +1014,10 @@ function populateDungeonRun() {
 function spawnDungeonRoom(camp: Camp) {
   camp.active = true;
   const placed: { x: number; z: number }[] = [];
-  for (const [idx, kind] of camp.roster.entries()) {
+  const first = camp.dungeonHorde?.waves[0] ?? camp.roster;
+  for (const [idx, kind] of first.entries()) {
     const p = spreadSpawn(placed, attempt => {
-      const angle = (idx / camp.roster.length) * Math.PI * 2 + rnd(-0.25, 0.25) + attempt * 2.4;
+      const angle = (idx / first.length) * Math.PI * 2 + rnd(-0.25, 0.25) + attempt * 2.4;
       const dist = kind === camp.boss ? 0 : rnd(2.8, Math.min(10.5, camp.r * 0.72));
       const point = { x: camp.x + Math.cos(angle) * dist, z: camp.z + Math.sin(angle) * dist };
       pullOntoDungeonFloor(point, camp);
@@ -1017,6 +1025,49 @@ function spawnDungeonRoom(camp: Camp) {
       return point;
     });
     spawnEnemy(camp, kind, p.x, p.z);
+  }
+}
+
+function updateDungeonHordes(dt: number) {
+  for (const camp of run.camps) {
+    const h = camp.dungeonHorde;
+    if (!camp.active || !h?.reserves) continue;
+    const nearby = Math.hypot(player.pos.x-camp.x, player.pos.z-camp.z) <= camp.leash+4;
+    const step = advanceDungeonHorde(h, camp.roster.length, nearby, dt);
+    if (!step) continue;
+    const next = h.waves[h.released];
+    const title = `OLEADA ${h.released+1}/${h.waves.length}`;
+    if (step === 'warning') {
+      sfx.taiko(.92);
+      showMsg(`${title} · ¡Llegan ${next.length} refuerzos!\n${camp.roster.length === h.reserves
+        ? '¡Oleada despejada!' : 'Acaba con los que quedan para recuperar vida'}`, BREATHER);
+      continue;
+    }
+    const occupied = enemies.filter(e => e.hp > 0 && Math.hypot(e.g.position.x-camp.x,e.g.position.z-camp.z) < camp.r+2)
+      .map(e => e.g.position);
+    const angle = Math.atan2(player.pos.z-camp.z,player.pos.x-camp.x) + (h.released === 1 ? Math.PI/2 : .35);
+    const spots = reinforcementSpots(camp, player.pos, occupied, next.length, angle,
+      (x,z) => onDungeonFloor(x,z,1.35) && isFree(x,z,1));
+    if (!spots) { h.countdown = .25; continue; }
+
+    const heal = camp.roster.length === h.reserves ? Math.min(15, player.maxHp-player.hp) : 0;
+    player.hp += heal;
+    const wave = releaseDungeonWave(h);
+    const color = currentInterior().boss.lightColor;
+    for (const [i,kind] of wave.entries()) {
+      const {x,z} = spots[i];
+      spawnEnemy(camp, kind, x, z);
+      const e = enemies[enemies.length-1];
+      e.g.rotation.y = Math.atan2(player.pos.x-x,player.pos.z-z);
+      e.state = 'chase';
+      e.t = .7 + .08*i;
+      e.cd = Math.max(e.cd, e.t);
+      burst(new THREE.Vector3(x,dungeonFloorY(x,z)+.55,z),color,16,2.6,.12);
+    }
+    const priority = wave.includes('heraldo') ? '¡Derriba al heraldo!' : wave.includes('tambor')
+      ? '¡Silencia al tambor!' : '¡Atacan por los flancos!';
+    sfx.waveStart(!h.reserves);
+    showMsg(`${title}${heal ? ` · +${Math.round(heal)} vida` : ''}\n${priority}`, 1.8);
   }
 }
 
@@ -1059,6 +1110,11 @@ export function onDungeonCampCleared(camp: Camp): boolean {
   }
 
   const cleared = run.camps.filter(c => c.roster.length === 0).length;
+  if (camp.dungeonHorde) {
+    sfx.chime(true);
+    showMsg(`— ¡HORDA DERROTADA! —\n${camp.size} enemigos · ${camp.dungeonHorde.waves.length} oleadas · Salas ${cleared}/${run.camps.length}`, 2.4);
+    return true;
+  }
   const bossCleared = camp.boss ? `\n✦ Jefe de ala derrotado: ${KINDS[camp.boss].name}${camp.chest ? ' · Cofre de jefe abierto' : ''}` : '';
   showMsg(
     `— ${camp.name?.toUpperCase() ?? 'SALA'} DESPEJADA —${bossCleared}\nSalas ${cleared}/${run.camps.length}`,
@@ -1233,6 +1289,7 @@ export function updateDungeon(dt: number, elapsed = dt) {
     entrancePortal?.update(state.time);
     if (victoryPortal?.group.visible) victoryPortal.update(state.time);
     updateDungeonFire(state.time);
+    if (!state.dead && !state.menu && !inKuroCastle) updateDungeonHordes(dt);
   }
 
   nearPortal = null;

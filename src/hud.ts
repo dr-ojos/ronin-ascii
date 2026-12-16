@@ -435,7 +435,10 @@ function updateTHud() {
   if (b) {
     r.bCombo.textContent = `COMBO ×${b.combo}`;
     r.bSpirit.textContent = b.spirit > 1 ? `ESPÍRITU +${Math.round((b.spirit - 1) * 100)}%` : '';
-    r.bInfo.textContent = b.wave ? `Oleada ${b.wave}/${b.waves} · bajas ${b.kills} · en pie ${b.left}` : `bajas ${b.kills} · quedan ${b.left} · remates ${b.finishers}`;
+    r.bInfo.textContent = b.incoming != null
+      ? `Oleada ${b.wave! + 1}/${b.waves} en ${b.incoming.toFixed(1).replace('.', ',')} s · en pie ${b.left}`
+      : b.wave ? `Oleada ${b.wave}/${b.waves} · bajas ${b.kills} · en pie ${b.left}`
+      : `bajas ${b.kills} · quedan ${b.left} · remates ${b.finishers}`;
   }
 
   // ---- boss (top centre)
