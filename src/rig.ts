@@ -22,6 +22,7 @@ import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
 import { CLS, tagMat } from './materials';
 import { KatanaAnimation } from './katana-animation';
+import { JumpAnimation } from './jump-animation';
 import { retargetClips } from './ual-retarget';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 import { WeaponFlame } from './weapon-flame';
@@ -1005,6 +1006,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const AX_X = new V(1, 0, 0), axis = new V(), swQ = new Q(), stepAxis = new V();
   const shoulderLine = new V(), shoulderTarget = new V(), neckFacing = new Q(), parentFacing = new Q();
   const katanaAnimation = new KatanaAnimation();
+  const jump = new JumpAnimation();
   const jinAnimation = new JinAnimation();
   // Sword guard from motion capture (Quaternius Universal Animation Library, CC0) retargeted onto
   // this skeleton: stance, knees, weight and breathing come from the capture; the hands still close
@@ -1119,13 +1121,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     loco.step += (stepT - loco.step) * ease(10, dt);
     idleW *= 1 - loco.step * 0.75;
     guardW += ((guard ? guardMix : 0) - guardW) * ease(6, dt);
-    act.Idle?.setEffectiveWeight(idleW * (1 - guardW));
-    guard?.setEffectiveWeight(idleW * guardW);
-    act.Walk?.setEffectiveWeight((1 - idleW) * (1 - runW));
-    act.Run?.setEffectiveWeight((1 - idleW) * runW);
+    // Tuck the knees over the neutral pose, never over a cycling run clip.
+    const ground = 1 - jump.weight, move = (1 - idleW) * ground;
+    act.Idle?.setEffectiveWeight(idleW * (1 - guardW) * ground + jump.weight);
+    guard?.setEffectiveWeight(idleW * guardW * ground);
+    act.Walk?.setEffectiveWeight(move * (1 - runW));
+    act.Run?.setEffectiveWeight(move * runW);
     const stride = WALK_STRIDE + (RUN_STRIDE - WALK_STRIDE) * runW;
     const cps = Math.max(Math.min(v / stride, 2.6), loco.step * 1.5);     // cycles per second (dash capped)
-    loco.phase = (loco.phase + cps * dt) % 1;
+    if (!jump.airborne) loco.phase = (loco.phase + cps * dt) % 1;
     if (act.Walk) act.Walk.time = ((loco.phase + WALK_OFF) % 1) * act.Walk.getClip().duration;
     if (act.Run) act.Run.time = ((loco.phase + RUN_OFF) % 1) * act.Run.getClip().duration;
 
@@ -1134,7 +1138,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     loco.lean += (leanT - loco.lean) * ease(7, dt);
     const bankT = clamp(-loco.turn * Math.max(v, 1.2) * 0.02, -0.26, 0.26) * (spinning ? 0 : 1);
     loco.bank += (bankT - loco.bank) * ease(8, dt);
-    return { idleW, runW, move: 1 - idleW };
+    return { idleW: idleW * ground, runW, move };
   }
 
   // ---- scarf cloth: verlet ropes, the first two particles of each pinned to the knot at the neck
@@ -1262,6 +1266,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
     const spinning = !!move?.spin;
+    jump.update(dt, s);
     const L = locomotion(dt, atk, spinning, !jin && !showingWeapon && !s.dash ? GUARD[form].mix * (s.portrait ? 0.18 : 1) : 0);
     mixer.update(dt);
     if (tailoredOutfit?.armorFit) {
@@ -1306,7 +1311,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     }
     const leftAxis = axis.copy(AX_X).applyQuaternion(bq);             // +x is the samurai's left; +angle leans forward
     const riseTuck = rise > 0 ? clamp(rise / 0.5, 0, 1) : 0;
-    const jumpTuck = air * (0.55 + 0.35 * Math.max(0, climb));
+    const jumpTuck = Math.min(air, jump.weight) * (0.55 + 0.35 * Math.max(0, climb));
     const tuck = Math.max(riseTuck, jumpTuck);
     if (tuck > 0) {   // knees tucked in the air
       rotateBoneWorld(B.RightUpLeg, leftAxis, -0.95 * tuck); rotateBoneWorld(B.RightLeg, leftAxis, 1.45 * tuck);

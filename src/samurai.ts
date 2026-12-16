@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
 import { key, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
+import { JumpAnimation } from './jump-animation';
 import { forgeBlade } from './weapon-forge';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 
@@ -543,6 +544,7 @@ export function createSamurai(): Avatar {
 
   const rightGrip = new V(), leftGrip = new V();
   const katanaAnimation = new KatanaAnimation();
+  const jump = new JumpAnimation();
   const jinAnimation = new JinAnimation();
   function stanceLeg(z: number, y: number) {
     const thighLength = 0.45, shinLength = 0.38;
@@ -582,10 +584,11 @@ export function createSamurai(): Avatar {
     (blob.material as THREE.MeshBasicMaterial).opacity = 0.6 * bs;
 
     // legs: kamae stance (right foot forward) blended into a walk cycle
-    const ph = s.walk, sw = Math.sin(ph);
-    let thR = lerp(-0.28, -sw * 0.6, m), thL = lerp(0.14, sw * 0.6, m);
-    let knR = lerp(0.32, 0.1 + Math.max(0, Math.cos(ph)) * 1.05, m), knL = lerp(0.42, 0.1 + Math.max(0, -Math.cos(ph)) * 1.05, m);
-    let hipY = lerp(0.865, 0.885 + (1 - Math.abs(sw)) * 0.03, m);
+    jump.update(dt, s);
+    const ph = s.walk, sw = Math.sin(ph), gait = m * (1 - jump.weight);
+    let thR = lerp(-0.28, -sw * 0.6, gait), thL = lerp(0.14, sw * 0.6, gait);
+    let knR = lerp(0.32, 0.1 + Math.max(0, Math.cos(ph)) * 1.05, gait), knL = lerp(0.42, 0.1 + Math.max(0, -Math.cos(ph)) * 1.05, gait);
+    let hipY = lerp(0.865, 0.885 + (1 - Math.abs(sw)) * 0.03, gait);
     {
       const brace = katanaAnimation.brace;
       const step = atk ? smooth(clamp((p - 0.08) / 0.30, 0, 1)) : 0;
@@ -599,14 +602,14 @@ export function createSamurai(): Avatar {
       thR = lerp(thR, -0.7, dash); knR = lerp(knR, 0.6, dash);
       thL = lerp(thL, 0.5, dash); knL = lerp(knL, 0.5, dash); hipY = lerp(hipY, 0.8, dash);
     }
-    const tuck = Math.max(rise > 0 ? clamp(rise / 0.5, 0, 1) : 0, air * (0.55 + 0.35 * Math.max(0, climb)));
+    const tuck = Math.max(rise > 0 ? clamp(rise / 0.5, 0, 1) : 0, Math.min(air, jump.weight) * (0.55 + 0.35 * Math.max(0, climb)));
     if (tuck > 0) { thR -= 0.95 * tuck; knR += 1.45 * tuck; thL -= 0.65 * tuck; knL += 1.2 * tuck; }
     else if (squash > 0) { thR -= 0.32 * squash; knR += 0.64 * squash; thL -= 0.28 * squash; knL += 0.56 * squash; hipY -= 0.04 * squash; }
     legR.thigh.rotation.x = thR; legR.knee.rotation.x = knR; legR.foot.rotation.x = -(thR + knR) * 0.85;
     legL.thigh.rotation.x = thL; legL.knee.rotation.x = knL; legL.foot.rotation.x = -(thL + knL) * 0.85;
     legR.thigh.rotation.z = -0.04; legL.thigh.rotation.z = 0.04;
     hips.position.y = hipY;
-    hips.rotation.y = sw * 0.12 * m * (1 - katanaAnimation.brace) + (atk ? 0 : -0.12 * (1 - m))
+    hips.rotation.y = sw * 0.12 * gait * (1 - katanaAnimation.brace) + (atk ? 0 : -0.12 * (1 - gait))
       + katanaAnimation.hipsYaw;
     for (const k of kusa) {
       const front = Math.cos(k.th), side = Math.sin(k.th);
