@@ -54,27 +54,27 @@ export interface Horde {
 }
 
 /** most horde bodies on the field at once (reserves excluded) */
-export const HORDE_CAP = 22;
+export const HORDE_CAP = 30;
 /** the most a boss calls during the whole fight, so the duel always ends */
-export const CALL_LIMIT = 36;
+export const CALL_LIMIT = 48;
 
 // Four waves: a swarm of hounds, a siege line of rams and acolytes, an
 // elite vanguard and finally the boss with its guard. Each wave overlaps
 // the stragglers of the one before, so the pressure never really drops.
 export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
-  const extra = Math.min(6, Math.floor(tier*4) + rank);
+  const extra = Math.min(8, Math.floor(tier*5) + rank);
   const hounds = (n: number): HordeKind[] => Array(n).fill('desollado');
   const own: HordeKind = HORDE_LORDS[boss].own;
   // Every wave mixes castes so no single answer clears it: braseros to
   // step away from, heralds to cut down first, weavers to chase and
   // executioners whose guard only a heavy cut breaks.
   const waves: HordeKind[][] = [
-    [...hounds(5+extra), 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
-    ['arieteBasalto', 'acolitoVelo', ...hounds(5+extra), 'tejedorGrieta', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
-      ...(extra >= 3 ? ['tejedorGrieta' as const] : [])],
-    ['verdugoInfernal', ...hounds(4+extra), 'arieteBasalto', 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero',
-      ...(extra >= 4 ? ['verdugoInfernal' as const] : []), ...(own === 'arieteBasalto' ? [own] : [])],
-    [boss, ...hounds(3+Math.floor(extra/2)), own, 'verdugoInfernal', 'brasero', 'heraldo']
+    [...hounds(8+extra), 'brasero', 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
+    ['arieteBasalto', 'acolitoVelo', ...hounds(7+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
+      ...(extra >= 3 ? ['tejedorGrieta', 'arieteBasalto'] as const : [])],
+    ['verdugoInfernal', ...hounds(6+extra), 'arieteBasalto', 'arieteBasalto', 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero', 'brasero',
+      ...(extra >= 3 ? ['verdugoInfernal' as const] : []), ...(own === 'arieteBasalto' ? [own] : [])],
+    [boss, ...hounds(5+Math.floor(extra/2)), own, 'verdugoInfernal', 'verdugoInfernal', 'brasero', 'brasero', 'heraldo']
   ];
   return {boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0};
 }
@@ -101,14 +101,15 @@ export function nextWave(h: Horde, survivors: number, dt: number) {
 export function bossCall(h: Horde, escorts: number, phase: number, dt: number): HordeKind[] | undefined {
   if (h.reserves || h.released < h.waves.length || h.called >= CALL_LIMIT) return;
   h.call += dt;
-  const every = phase >= 3 ? 8 : phase === 2 ? 11 : 15;
-  const room = Math.min(4 + phase*3 - escorts, CALL_LIMIT - h.called);
+  const every = phase >= 3 ? 7 : phase === 2 ? 10 : 13;
+  const room = Math.min(5 + phase*4 - escorts, CALL_LIMIT - h.called);
   if (h.call < every || room < 2) return;
   h.call = 0;
-  const size = Math.min(room, 2 + phase);
+  const size = Math.min(room, 3 + phase);
   const own: HordeKind = HORDE_LORDS[h.boss].own;
   const pack = Array.from({length: size}, (_, i): HordeKind =>
-    phase >= 2 && i === size - 1 ? own : i === 1 ? 'brasero' : phase >= 3 && i === 2 ? 'verdugoInfernal' : 'desollado');
+    phase >= 2 && i === size - 1 ? own : i === 1 ? 'brasero'
+      : i === 2 && phase >= 2 ? (phase >= 3 ? 'verdugoInfernal' : 'tejedorGrieta') : i === 3 && phase >= 3 ? 'heraldo' : 'desollado');
   h.called += pack.length;
   return pack;
 }

@@ -12,14 +12,14 @@ test('Hordes reserve one boss for the last of four waves and keep the field unde
     const h = planHorde(tier,rank,boss);
     assert.equal(h.waves.length,4);
     assert.equal(h.reserves,h.waves.flat().length);
-    assert.ok(h.reserves >= 38);
+    assert.ok(h.reserves >= 55);
     const last = h.waves.length-1;
     assert.equal(h.waves[last][0],boss);
     assert.deepEqual(h.waves.flat().filter(k => HORDE_BOSSES.includes(k)),[boss]);
     assert.ok(h.waves.every(w => w.filter(k => k==='acolitoVelo').length<=2 && w.length<=HORDE_CAP));
     let left = h.reserves;
     const first = nextWave(h,left,0);
-    assert.ok(first.length>=10);
+    assert.ok(first.length>=15);
     assert.equal(nextWave(h,left,35),undefined);
     for (let i=1;i<last;i++) {
       left = h.reserves + 3;
@@ -48,11 +48,12 @@ test('The boss calls bigger packs faster each phase, bounded by escort room and 
   const h=planHorde(.5,1,'noctiluma');
   assert.equal(bossCall(h,0,3,60),undefined);   // not before the boss wave
   while (h.reserves) nextWave(h,h.reserves,60);
-  assert.equal(bossCall(h,0,1,14),undefined);
-  assert.deepEqual(bossCall(h,0,1,1),['desollado','brasero','desollado']);
-  assert.equal(bossCall(h,6,1,60),undefined);    // its escort is already thick
+  assert.equal(bossCall(h,0,1,12),undefined);
+  assert.deepEqual(bossCall(h,0,1,1),['desollado','brasero','desollado','desollado']);
+  assert.equal(bossCall(h,8,1,60),undefined);    // its escort is already thick
+  assert.deepEqual(bossCall(h,0,2,10),['desollado','brasero','tejedorGrieta','desollado','acolitoVelo']);
   const p3=bossCall(h,0,3,8);
-  assert.equal(p3.length,5);
+  assert.equal(p3.length,6);
   assert.equal(p3.at(-1),'acolitoVelo');
   let total=h.called;
   for (let i=0;i<40;i++) total += bossCall(h,0,3,8)?.length ?? 0;
@@ -80,7 +81,7 @@ test('Every wave mixes several castes, and the new ones each fight their own way
   assert.ok(EMBER_DEATH.delay >= .6 && BANNER.tempo < 1);
   const h = planHorde(.5,1,'vorag');
   while (h.reserves) nextWave(h,h.reserves,60);
-  assert.deepEqual(bossCall(h,0,3,8),['desollado','brasero','verdugoInfernal','desollado','arieteBasalto']);
+  assert.deepEqual(bossCall(h,0,3,8),['desollado','brasero','verdugoInfernal','heraldo','desollado','arieteBasalto']);
 });
 
 test('Every radial projectile has its own lane and the eclipse leaves safe ground inside', () => {

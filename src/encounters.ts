@@ -345,7 +345,7 @@ function releaseWave(c: Camp, dt: number) {
   const wave = nextWave(h, c.roster.length, dt);
   if (!wave) return;
   // Every wave fights a little better than the last: shorter wind-ups and rests.
-  spawnPack(c, wave, h.released * 5, 1 - .05 * (h.released - 1));
+  spawnPack(c, wave, h.released * 5, 1 - .06 * (h.released - 1));
   const final = h.released === h.waves.length;
   const name = HORDE_LORDS[h.boss].host;
   const lines = ['¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];

@@ -78,7 +78,7 @@ function maxStrikers() {
   const crowd = enemies.filter(e => !freeAgent(e) && e.state !== 'idle' && e.state !== 'return').length;
   const lv = level();
   // a horde moves as one: more of it commits to the attack together
-  return 2 + (crowd >= 4 ? 1 : 0) + (battle.t > 30 ? 1 : 0) + (lv >= 35 ? 1 : 0) + (lv >= 75 ? 1 : 0) + (inHorde() ? 2 : 0);
+  return 2 + (crowd >= 4 ? 1 : 0) + (battle.t > 30 ? 1 : 0) + (lv >= 35 ? 1 : 0) + (lv >= 75 ? 1 : 0) + (inHorde() ? 3 : 0);
 }
 function releaseTokens() {
   for (const [e, turn] of tokens) {
@@ -162,7 +162,7 @@ export function onEnrage(boss: Enemy) {
     boss.swings = 0;
     const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
     // each phase opens with a pack of its own, bigger in the last one
-    summon(boss, REINFORCE[boss.kind]!, Math.min(boss.phase === 3 ? 6 : 4, Math.max(0, 12-left)));
+    summon(boss, REINFORCE[boss.kind]!, Math.min(boss.phase === 3 ? 7 : 5, Math.max(0, 16-left)));
     sfx.waveStart(true);
     return;
   }
