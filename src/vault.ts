@@ -10,6 +10,7 @@ import { state } from './state';
 import type { ClassId } from './classes';
 import type { TechniqueId } from './techniques';
 import type { OrbElement } from './elemental-orb';
+import { soldierCount } from './jin-gear';
 import { skeletonCount } from './skeleton-upgrades';
 import type { CompanionId } from './companions';
 import { mergeCompanions } from './shadow-bonds';
@@ -19,6 +20,7 @@ export interface Vault {
   weapons: string[]; armors: string[]; techniques: TechniqueId[];
   meleeElement?: MeleeElement['id'];
   orbs?: OrbElement[]; rangedElement?: OrbElement;
+  capes?: string[]; cape?: string; soldiers?: number;
   skeletonCount?: number;
   defeatedBosses?: string[];
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
@@ -59,6 +61,7 @@ export function parseVault(raw: string | null): Vault {
       weapons: strings(v.weapons), armors: strings(v.armors), techniques: strings(v.techniques) as TechniqueId[],
       meleeElement: elementById(v.meleeElement)?.id,
       orbs: strings(v.orbs) as OrbElement[], rangedElement: str(v.rangedElement) as OrbElement | undefined,
+      capes: strings(v.capes), cape: str(v.cape), soldiers: soldierCount(v.soldiers),
       skeletonCount: skeletonCount(v.skeletonCount),
       defeatedBosses: strings(v.defeatedBosses),
       companions: strings(v.companions) as CompanionId[], companion: str(v.companion) as CompanionId | undefined,
@@ -117,6 +120,8 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
     meleeElement: b.meleeElement ?? a.meleeElement,
     orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
+    capes: union(a.capes ?? [], b.capes ?? []), cape: b.cape ?? a.cape,
+    soldiers: Math.max(soldierCount(a.soldiers), soldierCount(b.soldiers)),
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
     defeatedBosses,
     companions: mergeCompanions(a, b), companion: b.companion ?? a.companion,
@@ -141,7 +146,7 @@ export function saveVault() {
   if (!ready) return;
   const sig = [
     state.cls, state.owned, state.newWeapons, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
-    state.skeletonCount, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', state.shadowFalls, state.fadedShadow ?? '',
+    state.cape, state.ownedCapes, state.soldiers, state.skeletonCount, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', state.shadowFalls, state.fadedShadow ?? '',
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon, equippedElementId ?? '',
     JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
@@ -153,6 +158,7 @@ export function saveVault() {
     weapons: state.owned.slice(), armors: state.ownedArmor.slice(), techniques: state.learnedTechniques.slice(),
     meleeElement: equippedElementId,
     orbs: state.learnedOrbs.slice(), rangedElement: state.rangedElement ?? undefined,
+    ...(state.cls === 'jinwoo' ? { cape: state.cape, capes: state.ownedCapes.slice(), soldiers: state.soldiers } : {}),
     skeletonCount: state.skeletonCount,
     defeatedBosses: state.defeatedBosses.slice(),
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,

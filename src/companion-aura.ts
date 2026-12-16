@@ -45,11 +45,11 @@ function makeStrips() {
 }
 const strips = makeStrips();
 
-export function elementalStreams(radius: number, height: number, flying: boolean, phase: number) {
+export function elementalStreams(radius: number, height: number, flying: boolean, phase: number, palette: Pick<typeof aura, 'style' | 'glow' | 'edge'> = aura) {
   const clock = { value: 0 }, gain = { value: 1 };
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      clock, gain, style: aura.style, glow: { value: aura.glow }, edge: { value: aura.edge },
+      clock, gain, style: palette.style, glow: { value: palette.glow }, edge: { value: palette.edge },
       size: { value: new THREE.Vector3(radius, height, flying ? 1 : 0) },
       phase: { value: phase }
     },

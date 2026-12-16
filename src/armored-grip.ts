@@ -3,10 +3,11 @@ import * as THREE from 'three';
 /** Bind-pose hand scale and outer radius of Shiden's wrapped handle, in metres. */
 export const ARMORED_HAND_SCALE = 0.80;
 export const ARMORED_HILT_RADIUS = 0.0194;
+export const GLOVE_HAND_SCALE = .91;
 
 const DIGITS = ['Index', 'Middle', 'Ring', 'Pinky'];
 
-export function armoredGrip(bones: Record<string, THREE.Object3D>, side: 'Right' | 'Left') {
+export function armoredGrip(bones: Record<string, THREE.Object3D>, side: 'Right' | 'Left', fit: 'plate' | 'glove' = 'plate') {
   const prefix = side + 'Hand', take = (name: string) => bones[prefix + name];
   const at = (name: string) => take(name).getWorldPosition(new THREE.Vector3());
   const shaft = at('Index1').sub(at('Pinky1')).normalize();
@@ -14,8 +15,10 @@ export function armoredGrip(bones: Record<string, THREE.Object3D>, side: 'Right'
   const palmAxis = knuckles.clone().sub(at('')).normalize();
   const inwards = palmAxis.clone().cross(shaft).normalize();
   if (inwards.dot(at('Thumb2').sub(knuckles)) < 0) inwards.negate();
-  const center = knuckles.addScaledVector(palmAxis, -0.012).addScaledVector(inwards, 0.021);
-  const clearance = ARMORED_HILT_RADIUS / ARMORED_HAND_SCALE;
+  // Leave room under the outer knuckles, which sit closer to the palm crease.
+  const glove = fit === 'glove';
+  const center = knuckles.addScaledVector(palmAxis, glove ? -.017 : -.012).addScaledVector(inwards, glove ? .029 : .021);
+  const clearance = fit === 'glove' ? .018 / GLOVE_HAND_SCALE : ARMORED_HILT_RADIUS / ARMORED_HAND_SCALE;
   const closed = new Map<THREE.Object3D, THREE.Quaternion>();
 
   const radial = new THREE.Vector3();
@@ -71,10 +74,10 @@ export function armoredGrip(bones: Record<string, THREE.Object3D>, side: 'Right'
   const lengths = thumb.slice(1).map((point, i) => point.distanceTo(thumb[i]));
   const [proximal, middle, tip] = lengths;
   const distal = Math.sqrt(middle ** 2 + tip ** 2 + 2 * middle * tip * Math.cos(0.64));
-  const pad = clearance + 0.010;
+  const pad = clearance + (glove ? .017 : .010);
   const along = at('Index1').sub(center).dot(shaft) - 0.013;
   const target = center.clone().addScaledVector(shaft, along)
-    .addScaledVector(inwards, pad * 0.63).addScaledVector(palmAxis, -pad * 0.78);
+    .addScaledVector(inwards, pad * (glove ? .80 : .63)).addScaledVector(palmAxis, -pad * (glove ? .60 : .78));
   const aim = target.sub(thumb[0]);
   const reach = THREE.MathUtils.clamp(aim.length(), Math.abs(proximal - distal) + 0.001, proximal + distal - 0.001);
   aim.normalize();
@@ -85,9 +88,10 @@ export function armoredGrip(bones: Record<string, THREE.Object3D>, side: 'Right'
     return axis.clone().multiplyScalar(cos).addScaledVector(across, Math.sqrt(1 - cos * cos));
   }
 
-  const first = direction(aim, inwards, proximal, distal, reach);
+  // A close-fitting glove rests the thumb over the fingers instead of flaring sideways.
+  const first = direction(aim, glove ? shaft.clone().addScaledVector(inwards, .63) : inwards, proximal, distal, reach);
   const rest = aim.clone().multiplyScalar(reach).addScaledVector(first, -proximal);
-  const second = direction(rest.clone().normalize(), palmAxis, middle, tip, distal);
+  const second = direction(rest.clone().normalize(), glove ? shaft : palmAxis, middle, tip, distal);
   const third = rest.addScaledVector(second, -middle).normalize();
   const parentTurn = new THREE.Quaternion();
   for (const [i, aim] of [first, second, third].entries()) {

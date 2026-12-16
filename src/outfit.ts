@@ -11,6 +11,9 @@ import * as THREE from 'three';
 import { brocade } from './warrior-materials';
 import { buildHero, heroBodies, heroes, isEpic } from './epic-heroes';
 import { buildHeroArmor, profileBody, setHeroArmorGlow } from './hero-armor';
+import { setCape } from './jin-cape';
+import { AURA_COLORS } from './jin-gear';
+import { elementalStreams } from './companion-aura';
 import { setHeroDye } from './hero-skin';
 import { sam } from './avatar';
 import { ACTOR_LAYER } from './ascii';
@@ -976,7 +979,27 @@ function getLowerRobeMaps(theme: NonNullable<RobeSpec['theme']>) {
 /** show the armour you wear (and its helmet instead of the kasa), with your chosen colours */
 let activeAura: THREE.Group | undefined;
 let activeSkirt: HingedPanel[] | undefined;
-export function dressUp(cur = armor()) {
+// Independent from the companion element. Two layers follow the legs and shoulders.
+const jinPalette = { style: { value: 0 }, glow: new THREE.Color(), edge: new THREE.Color() };
+const jinStreams = [0, 1].map(i => {
+  const fx = elementalStreams(i ? .52 : .43, i ? 1.07 : 1.32, false, i * 2.3, jinPalette);
+  fx.mesh.position.y = i ? .68 : -.04;
+  fx.mesh.visible = false;
+  fx.mesh.layers.enable(ACTOR_LAYER);
+  root.add(fx.mesh);
+  return fx;
+});
+export function dressUp(cur = armor(), capePreview?: string) {
+  const aura = state.cls === 'jinwoo' ? cur.hero?.aura : undefined;
+  for (const fx of jinStreams) fx.mesh.visible = !!aura;
+  if (aura) {
+    const [glow, edge] = AURA_COLORS[aura];
+    jinPalette.style.value = aura === 'rayo' ? 2 : 0;
+    jinPalette.glow.setHex(glow);
+    jinPalette.edge.setHex(edge);
+  }
+  if (state.cls === 'jinwoo') setCape(capePreview ?? state.cape);
+  root.userData.previewCape = !!capePreview;
   applyLook(root);
   dressRoninArt();
   const fixedHero = isEpic(state.cls);
@@ -1010,7 +1033,7 @@ export function dressUp(cur = armor()) {
   const helmet = !fixedHero && !!cur.look?.helmet && !own;
   const garbed = worn === own, dressed = sets.has(worn), monk = dressed && !fixedHero && (!!cur.robe || garbed);
   sam.fitOutfit?.(dressed, fixedHero);
-  roninRobe.uRoninOutfit.value = fixedHero ? (state.cls === 'jinwoo' ? 4 : 3) : monk ? 2 : dressed ? 1 : 0;
+  roninRobe.uRoninOutfit.value = fixedHero ? 3 : monk ? 2 : dressed ? 1 : 0;
   const habit = garbed && !fixedHero ? opt('cloth').c : undefined;
   if (dressed && !fixedHero) roninRobe.uRoninLinen.value.set(habit ?? cur.robe?.linen ?? cur.look!.lame);
   for (const o of baseLayers) {
@@ -1072,6 +1095,7 @@ const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 /** every frame: swing hinged kusazuri skirt panels ahead of striding legs and animate the auras */
 export function updateOutfit(dt = 0) {
   armorElemFX.uElemTime.value = state.time;
+  for (const fx of jinStreams) if (fx.mesh.visible) fx.clock.value = state.time;
   updateRoninArt(dt);
   heroUpdates.get(state.cls)?.(state.time, dt, !state.playing || state.menu ? 0 : player.dashT > 0 ? 1.35 : player.moving);
   // Dynamically hinge each kusazuri tasset outward when either leg swings toward it so legs never clip the skirt
@@ -1206,8 +1230,8 @@ function updateHeroMotion(dt: number) {
   bones[side + (shadow && !landing ? 'Hand' : 'Foot')].getWorldPosition(port);
   drift.set(-Math.sin(player.face), 0.5, -Math.cos(player.face)).multiplyScalar(dash ? 2 : 0.6);
   const n = dash || landing ? 6 : 2;
-  if (shadow) spray('jinGlyph', port, 0x8764ff, n, 0.65, 0.078,
-    { color2: 0x488dff, drag: 0.97, jitter: 0.065, life: 0.72, drift, gravity: -0.6, noFloor: true });
+  if (shadow) spray('jinGlyph', port, 0x29dfff, n, 0.65, 0.078,
+    { color2: 0x569bff, drag: 0.97, jitter: 0.065, life: 0.72, drift, gravity: -0.6, noFloor: true });
   else if (state.cls === 'lumen' || state.cls === 'hwarang') spray('petal', port, state.cls === 'lumen' ? 0xacfa52 : 0xff8ba5, n, 0.88, 0.066,
     { gravity: 1.2, flutter: 1.4, life: 0.68, spin: 7, lift: 0.48, drift, noFloor: true });
   else if (state.cls === 'igris') spray('ember', port, 0xff4826, n + 2, 1.4, 0.048,

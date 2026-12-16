@@ -1,5 +1,6 @@
 import { PARTS, PART_IDS, partCount } from './forge-parts';
-import { ARMORS, armor, ownsArmor, wearArmor, armorDisplayName, armorHp, armorGuardOf } from './armor';
+import { CAPES, MAX_SOLDIERS } from './jin-gear';
+import { ARMORS, equipCape, armor, ownsArmor, wearArmor, armorDisplayName, armorHp, armorGuardOf } from './armor';
 import { cls, hasFixedArmor } from './classes';
 import { closeMenu, menuStatus, openMenu, type MenuRow } from './menu';
 import { dressUp } from './outfit';
@@ -135,7 +136,7 @@ function inventoryRows(): MenuRow[] {
         cls: equipped ? 'y' : 'b',
         equipped,
         tag: a.bossDrop ? 'RELIQUIA DE JEFE' : hero && a.id === 'kimono' ? 'ATUENDO DE CLASE' : undefined,
-        image: itemImage('armaduras', a.id),
+        image: itemImage('armaduras', state.cls === 'jinwoo' && a.id === 'kimono' ? 'jin-umbral' : a.id),
         desc: hero && a.id === 'kimono' ? 'Su atuendo de siempre, sin piezas encima.' : cap(a.desc),
         stats: armorStatBars(a, eqA, equipped),
         chips: armorChips(a),
@@ -145,6 +146,22 @@ function inventoryRows(): MenuRow[] {
           dressUp();
           sfx.dash();
           menuStatus(`Vestimenta equipada · ${nameOf(a)}`);
+        }
+      });
+    }
+  }
+
+  if (state.cls === 'jinwoo') {
+    rows.push({ label: 'Capas', kanji: '◆', head: true, sub: 'Puedes comprar más capas en la tienda de Masa.' });
+    for (const c of CAPES.filter(c => state.ownedCapes.includes(c.id))) {
+      const equipped = c.id === state.cape;
+      rows.push({
+        label: c.name, image: itemImage('capas', c.id), accent: c.thread, equipped,
+        sub: 'Capa de Jin', desc: 'Puedes cambiar la capa sin alterar la armadura ni sus atributos.',
+        value: equipped ? 'puesta' : 'ponerse', cta: equipped ? 'Capa puesta' : 'Equipar capa', disabled: equipped,
+        act() {
+          if (!equipCape(c.id)) return;
+          dressUp(); sfx.dash(); menuStatus(`Capa equipada · ${c.name}`);
         }
       });
     }
@@ -219,6 +236,7 @@ function inventoryRows(): MenuRow[] {
 
   const chipsOf = (c: CompanionDef) => {
     const chips = [c.role];
+    if (c.id === 'soldado') chips.push(`${state.soldiers}/${MAX_SOLDIERS} soldados`);
     if (c.id === 'esqueleto') chips.push(`${c.packSize} guerreros`);
     if (c.flying) chips.push('Vuela');
     if (c.tauntRadius) chips.push('Atrae enemigos');

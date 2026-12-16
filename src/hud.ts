@@ -339,7 +339,7 @@ function updateTHud() {
     if (c.alive) {
       // summoned: the dial becomes its life
       const f = Math.max(0, Math.min(1, c.hp / Math.max(1, c.maxHp)));
-      const count = c.id === 'esqueleto' ? `×${c.members} ` : '';
+      const count = c.id === 'esqueleto' || c.id === 'soldado' ? `×${c.members} ` : '';
       setSkill(s, { icon, art, name, color: f > 0.5 ? '#5fe3a1' : f > 0.25 ? '#ffc957' : '#ff4d40', p: f, ready: false, val: `${count}${c.hp}`, kind: 'alive' });
     } else {
       const ready = c.charge >= 1;

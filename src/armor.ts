@@ -3,6 +3,7 @@
 // helpers the rest of the game already reads (hurtMult, dashCdMult, runMult).
 import { player, state } from './state';
 import { readVault, saveVault } from './vault';
+import { CAPES } from './jin-gear';
 import { hasFixedArmor, type ClassId } from './classes';
 
 export type AuraKind = 'foxfire' | 'wind' | 'fire' | 'whitefire' | 'lightning' | 'blackfire' | 'gold' | 'neon' | 'cyberneon';
@@ -20,8 +21,9 @@ export interface RobeSpec {
   aura?: AuraKind;
 }
 
-/** what the three heroes (Lumen, Jin-Woo, Igris) wear over their own body (hero-armor.ts fits it to them) */
+/** what the three heroes (Lumen, Jin, Igris) wear over their own body (hero-armor.ts fits it to them) */
 export interface HeroGear {
+  aura?: 'fuego' | 'rayo' | 'verde' | 'azul';
   /** Lumen's arm armour: pauldron and bracer on the left arm only, or on both */
   arm?: 'left' | 'both';
   /** forearm pieces: laced archer bracer, knight's gauntlet, or a neon-edged tactical glove */
@@ -38,7 +40,7 @@ export interface HeroGear {
   base: number; trim: number; metal: number; glow: number;
   /** how hard the edges glow (1 = a neon line) */
   shine: number;
-  /** recolours the hero's own body: Jin-Woo's coat (cloth, lining shade, weave 0..4) or Igris's plate */
+  /** recolours the hero's own body: Jin's or Igris's plate */
   dye?: { cloth: number; shade: number; pattern: number; neon: number; neonAmt: number };
 }
 
@@ -56,7 +58,7 @@ export interface Armor {
   /** how it looks on you (outfit.ts): lacquered plates (lame), the silk lacing that binds them (lace), the metal
    *  fittings, size of the shoulder guards, helmet and its crest, shin guards, aura, how much it glows,
    *  and optional glowing neon edge colour (TRON-style dark plates with luminous circuit borders) */
-  /** pieces for Lumen, Jin-Woo or Igris (hero-armor.ts) */
+  /** pieces for Lumen, Jin or Igris (hero-armor.ts) */
   hero?: HeroGear;
   look?: { lame: number; lace: number; metal: number; sode: number; helmet?: 'jingasa' | 'crescent' | 'kuwagata' | 'sun'; shins?: boolean; aura?: AuraKind; elemFx?: 'fire' | 'lightning' | 'blackfire'; glow?: number; neon?: number };
 }
@@ -122,27 +124,27 @@ export const ARMORS: Armor[] = [
   { id: 'lumen-aurora', name: 'Armadura Aurora Élfica', desc: 'jade blanco y oro con vetas de luz: peto de cristal, botas aladas y escudo-hoja a la espalda', price: 14200, tier: 3,
     classes: ['lumen'], hp: 106, guard: 0.35, dash: 0.66, run: 1.14, regen: 1.0,
     hero: { arm: 'left', arms: 'bracer', chest: 'crystal', boots: 'crystal', shield: 'leaf', surface: 'crystal', base: 0xe6efe4, trim: 0x2fd59a, metal: 0xf2db8e, glow: 0x6dffc4, shine: 1.6 } },
-  // Jin-Woo: whole new clothes (his coat re-dyed and re-woven) with cyan neon on the edges and the decoration
-  { id: 'jin-medianoche', name: 'Gabán de Medianoche', desc: 'cuero negro con ribetes de neón cian, cuello alto y cinturón: discreto y rápido', price: 2200, tier: 1.2,
+  // Jin keeps his original item IDs and temper ranks.
+  { id: 'jin-medianoche', name: 'Placas de Medianoche', desc: 'placas negras de filo cian, peto grabado y cinturón de acero bruñido', price: 2200, tier: 1.2,
     classes: ['jinwoo'], hp: 22, guard: 0.08, dash: 0.88,
-    hero: { collar: true, belt: true, surface: 'leather', base: 0x0b0d14, trim: 0x1c2333, metal: 0x9aa6b8, glow: 0x2ef6ff, shine: 1.2,
+    hero: { chest: 'plate', belt: true, surface: 'steel', base: 0x111721, trim: 0x1c2333, metal: 0x9aa6b8, glow: 0x2ef6ff, shine: 1.2,
       dye: { cloth: 0x05070d, shade: 0x2a2c38, pattern: 0, neon: 0x2ef6ff, neonAmt: 1.1 } } },
-  { id: 'jin-tactico', name: 'Chaqueta Táctica del Cazador', desc: 'tejido hexagonal grafito, arnés de correas y guantes con nudillos de neón cian', price: 4800, tier: 1.8,
+  { id: 'jin-tactico', name: 'Coraza de la Tormenta', desc: 'acero grafito con grabados hexagonales y guanteletes de neón cian. Un aura eléctrica recorre las placas', price: 4800, tier: 1.8,
     classes: ['jinwoo'], hp: 42, guard: 0.16, run: 1.08, dash: 0.84,
-    hero: { chest: 'tactical', arms: 'neon', belt: true, surface: 'hex', base: 0x24272d, trim: 0x3a3f48, metal: 0xb4bcc6, glow: 0x2ef6ff, shine: 1.4,
+    hero: { aura: 'rayo', chest: 'tactical', arms: 'neon', belt: true, surface: 'hex', base: 0x24272d, trim: 0x3a3f48, metal: 0xb4bcc6, glow: 0x2ef6ff, shine: 1.4,
       dye: { cloth: 0x1c1f25, shade: 0x5a5e66, pattern: 1, neon: 0x2ef6ff, neonAmt: 1.3 } } },
-  { id: 'jin-escarcha', name: 'Abrigo de Escarcha', desc: 'abrigo acolchado blanco hielo con costuras de neón cian y botas de luz: recupera vida en el frío', price: 7600, tier: 2.3,
+  { id: 'jin-escarcha', name: 'Escarcha del Abismo', desc: 'escamas de acero azul noche y grebas de neón cian. Su aura de fuego azul regenera vida', price: 7600, tier: 2.3,
     classes: ['jinwoo'], hp: 58, guard: 0.21, dash: 0.76, regen: 0.45,
-    hero: { collar: true, belt: true, boots: 'neon', surface: 'quilt', base: 0xd6e6ee, trim: 0x8fb4c8, metal: 0xf2fbff, glow: 0x38f4ff, shine: 1.5,
-      dye: { cloth: 0xbfd2de, shade: 0xa8c0d0, pattern: 2, neon: 0x38f4ff, neonAmt: 1.5 } } },
-  { id: 'jin-gremio', name: 'Uniforme del Gremio Rango S', desc: 'uniforme azul marino de raya diplomática, chaleco blindado, hombreras y bordados de neón cian y oro', price: 10400, tier: 2.7,
+    hero: { aura: 'azul', chest: 'dragon', pauldrons: 'knight', boots: 'neon', surface: 'scale', base: 0x0c1623, trim: 0x253e58, metal: 0x537185, glow: 0x38f4ff, shine: 1.5,
+      dye: { cloth: 0x102038, shade: 0x374462, pattern: 2, neon: 0x38f4ff, neonAmt: 1.5 } } },
+  { id: 'jin-gremio', name: 'Guardia de la Brasa', desc: 'peto de hierro negro y hombreras de bordes cian. Un aura de fuego envuelve al portador', price: 10400, tier: 2.7,
     classes: ['jinwoo'], hp: 78, guard: 0.27, run: 1.06, dash: 0.8,
-    hero: { chest: 'guild', pauldrons: 'tactical', arms: 'neon', collar: true, surface: 'pinstripe', base: 0x0e1c3e, trim: 0xd6aa4a, metal: 0xf0cf78, glow: 0x2ef6ff, shine: 1.6,
-      dye: { cloth: 0x1a2c6a, shade: 0x4a5c9e, pattern: 3, neon: 0x2ef6ff, neonAmt: 1.4 } } },
-  { id: 'jin-monarca', name: 'Manto del Monarca de las Sombras', desc: 'seda violeta-negra recorrida por circuitos de neón cian, hombreras de sombra y botas de luz: el atuendo del rey', price: 14600, tier: 3,
+    hero: { aura: 'fuego', chest: 'infernal', pauldrons: 'tactical', arms: 'neon', surface: 'obsidian', base: 0x1b1116, trim: 0x513035, metal: 0x795255, glow: 0x2ef6ff, shine: 1.6,
+      dye: { cloth: 0x25181e, shade: 0x4a3541, pattern: 3, neon: 0x2ef6ff, neonAmt: 1.4 } } },
+  { id: 'jin-monarca', name: 'Trono de Sombras', desc: 'obsidiana con filigrana de neón cian y hombreras aladas. Un aura de fuego verde emerge de las sombras', price: 14600, tier: 3,
     classes: ['jinwoo'], hp: 100, guard: 0.33, dash: 0.64, run: 1.15, regen: 0.9,
-    hero: { chest: 'monarch', pauldrons: 'shadow', arms: 'neon', boots: 'neon', collar: true, belt: true, surface: 'circuit', base: 0x140b26, trim: 0x3a1f66, metal: 0xc8b8ff, glow: 0x30f8ff, shine: 2.1,
-      dye: { cloth: 0x2a1248, shade: 0x5e3c92, pattern: 4, neon: 0x30f8ff, neonAmt: 2 } } },
+    hero: { aura: 'verde', chest: 'monarch', pauldrons: 'shadow', arms: 'neon', boots: 'neon', belt: true, surface: 'circuit', base: 0x140b26, trim: 0x243249, metal: 0x536678, glow: 0x30f8ff, shine: 2.1,
+      dye: { cloth: 0x11141c, shade: 0x303d4a, pattern: 4, neon: 0x30f8ff, neonAmt: 2 } } },
   // Igris: knight's plate by its kind, the plate itself re-forged in each one's colours
   { id: 'igris-centinela', name: 'Coraza del Centinela', desc: 'acero bruñido con ribetes carmesí y hombreras de caballero', price: 2600, tier: 1.3,
     classes: ['igris'], hp: 36, guard: 0.13,
@@ -267,6 +269,8 @@ export function grantArmor(id: string, autoEquip = true): Armor | null {
 export function resetArmor() {
   state.armor = 'kimono';
   const v = readVault();
+  state.ownedCapes = CAPES.filter(c => !c.price || (state.cls === 'jinwoo' && v.capes?.includes(c.id))).map(c => c.id);
+  state.cape = v.cape && state.ownedCapes.includes(v.cape) ? v.cape : CAPES[0].id;
   state.armorLevels = { ...(v.armorLevels ?? {}) };
   state.ownedArmor = ['kimono', ...v.armors.filter(id => id !== 'kimono' && byId.has(id) && canWear(byId.get(id)!))];
   if (v.armor) wearArmor(v.armor);
@@ -274,4 +278,17 @@ export function resetArmor() {
 export function updateArmor(dt: number) {
   const r = armorRegen(armor());
   if (r && !state.dead) player.hp = Math.min(player.maxHp, player.hp + r * dt);
+}
+
+export function equipCape(id: string, purchase = false) {
+  const cape = CAPES.find(c => c.id === id);
+  if (state.cls !== 'jinwoo' || !cape) return false;
+  if (!state.ownedCapes.includes(id)) {
+    if (!purchase || state.mon < cape.price) return false;
+    state.mon -= cape.price;
+    state.ownedCapes.push(id);
+  }
+  state.cape = id;
+  saveVault();
+  return true;
 }

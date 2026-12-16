@@ -1,10 +1,10 @@
-// The heroes' own armours (armor.ts, HeroGear): pieces worn over Lumen's, Jin-Woo's and Igris's bodies.
+// The heroes' own armours (armor.ts, HeroGear): pieces worn over Lumen's, Jin's and Igris's bodies.
 // Each hero's body is measured once in the rest pose (profileBody): every piece is then lofted over that
 // measured surface — a ring of radii per height round the torso, the arms and the legs — so plates sit on the
 // body instead of floating off it or sinking into it, whatever the hero's build.
 //   · Lumen: armour on one arm only, breastplates of leaf scales, harness, bark or crystal, high boots, a shield
 //     slung across the back;
-//   · Jin-Woo: whole new clothes (hero-skin.ts re-dyes and re-weaves his coat) trimmed in cyan neon: collar,
+//   · Jin: dark plate trimmed in cyan neon: collar,
 //     belt, vests, gloves, shoulder plates and boots with luminous edges;
 //   · Igris: knight's plate by its kind (sentinel, bastion, dragon, solar paladin, infernal), his own plate
 //     re-forged in its colours, with pauldrons, breastplates, sabatons and a pavise on the back.
@@ -906,6 +906,15 @@ export function buildHeroArmor(hero: Hero, setId: string, a: Armor, ctx: HeroArm
   let seed = 0;
   for (const ch of a.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
   const b: Build = { id: setId, g, m: materials(g, seed), P: ctx.P, pts: profiles.get(hero), hang: (bone, o) => { if (ctx.bones[bone]) ctx.hang(setId, bone, o); }, hero };
+  if (hero === 'jinwoo') {
+    // Keep the metal dark under the shop's warm lights. The engraved lines carry the cyan.
+    for (const m of Object.values(b.m)) m.userData.titanSurface = true;
+    b.m.plate.color.setHex(0xb1bdca);
+    b.m.plate.emissiveIntensity *= .52;
+    b.m.neon.color.setHex(0x096473);
+    b.m.neon.emissiveIntensity *= .6;
+    for (const m of [b.m.plate, b.m.neon]) m.userData.glowBase = m.emissiveIntensity;
+  }
   if (g.chest) chest(b);
   if (g.arm) for (const side of g.arm === 'left' ? ['Left'] as const : sides) pauldron(b, side, 'leaf');
   if (g.pauldrons) for (const side of sides) pauldron(b, side, g.pauldrons);

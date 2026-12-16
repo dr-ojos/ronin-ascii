@@ -60,6 +60,8 @@ export const state = {
   rangedElement: null as OrbElement | null, learnedOrbs: [] as OrbElement[], rangedCharges: 0, rangedCharge: 0,
   // companion / summon system (R to summon, SHIFT+R to cycle owned companions; 2nd slot unlocks at level 50)
   companion: null as CompanionId | null, companion2: null as CompanionId | null,
+  cape: 'negra', ownedCapes: ['negra'],
+  soldiers: 0,
   skeletonCount: BASE_SKELETONS,
   defeatedBosses: [] as EnemyKind[],
   ownedCompanions: [] as CompanionId[], companionCharge: 1, companionCharge2: 1,

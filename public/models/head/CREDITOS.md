@@ -12,3 +12,7 @@ La licencia original está en `LeePerrySmith_License.txt`.
 Cambios hechos en el juego (`src/real-head.ts`): se recorta el busto bajo el cuello, se pinta el pelo y la
 barba sobre la malla, se agregan ojos abiertos (el escaneo tiene los ojos cerrados), se tiñe la piel por
 personaje y se genera un menpo a partir de la cara.
+
+Jin y Lumen también usan este escaneo. En `src/hero-portrait.ts` se remodelan la mandíbula, la nariz,
+los pómulos, el arco de las cejas y las orejas. Se añaden mechones, cejas, ojos y acabados de piel
+propios de cada personaje.

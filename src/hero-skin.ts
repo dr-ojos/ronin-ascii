@@ -1,7 +1,7 @@
 // Retarget the skin at bind time. Keep both the artist's original weights and the
 // live motion-capture skeleton, including its procedural shoulder and hand IK.
 import * as T from 'three';
-import { hunterModel, plateModel } from './assets';
+import { plateModel } from './assets';
 import { brocade, leather, hide, metal, wear, pits } from './warrior-materials';
 import { raisedHood } from './jin-hood';
 
@@ -25,7 +25,7 @@ type Rig = Record<string,T.Object3D>;
 type Source = T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>;
 
 // ---------------------------------------------------------------------------- dyes of the heroes' armours
-// An armour of Jin-Woo or Igris (armor.ts HeroGear.dye) re-dyes and re-weaves the hero's own body: its cloth
+// An armour of Jin or Igris (armor.ts HeroGear.dye) re-dyes and re-weaves the hero's own body: its cloth
 // or plate colour, the shade of its lining, a woven pattern and lines of light. Off (uDyeOn = 0) it is the
 // artist's look, untouched. The uniforms are shared by every material of the hero, so a change shows at once.
 const dyeUniforms = () => ({
@@ -34,6 +34,10 @@ const dyeUniforms = () => ({
 });
 export const heroDye = { lumen: dyeUniforms(), jinwoo: dyeUniforms(), igris: dyeUniforms() };
 export function setHeroDye(id: 'lumen' | 'jinwoo' | 'igris', d?: { cloth: number; shade: number; pattern: number; neon: number; neonAmt: number }, edge = 0xffffff, level = 0) {
+  if (id === 'jinwoo' && !d) {
+    d = { cloth: 0x151b25, shade: 0x282e3c, pattern: 0, neon: 0x24deff, neonAmt: .73 };
+    edge = 0x4e6071;
+  }
   const u = heroDye[id];
   u.uDyeOn.value = d ? 1 : 0;
   if (!d) return;
@@ -71,7 +75,8 @@ vec2 dyeWeave(vec3 p) {
 float dyeGlow;
 `;
 
-function dye(m: T.MeshStandardMaterial, elf: boolean) {
+function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
+  const elf = id === 'lumen', jin = id === 'jinwoo';
   m.userData.titanSurface = true;
   m.metalness = elf ? .69 : .84;
   m.roughness = .91;
@@ -80,7 +85,7 @@ function dye(m: T.MeshStandardMaterial, elf: boolean) {
     shader.uniforms.uGrain={value:elf?leather:metal};
     shader.uniforms.uWear={value:wear};
     shader.uniforms.uPits={value:pits};
-    Object.assign(shader.uniforms, elf ? heroDye.lumen : heroDye.igris);
+    Object.assign(shader.uniforms, heroDye[id]);
     // Work from undisturbed rest coordinates so the leather panels follow the UVs.
     shader.vertexShader = 'varying vec3 vSteel;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vSteel=position;');
@@ -105,6 +110,18 @@ function dye(m: T.MeshStandardMaterial, elf: boolean) {
       float scuff = texture2D(uWear,grainUV).r;
       float pits = texture2D(uPits,grainUV).r;
       pigment=mix(pigment,vec3(.106,.08,.10),max(mail,dark*.74));
+      ${jin ? `
+      // Paired chevrons converge on a cut stone. Trace only the brightest worn lips of the black steel.
+      float xj = abs(vSteel.x), yj = vSteel.y;
+      float chestJ = smoothstep(.035,.08,vSteel.z)*(1.-smoothstep(.14,.19,xj));
+      float chevron = abs(yj-1.246-.69*xj);
+      float gem = abs(xj*1.78+abs(yj-1.37)-.063);
+      float crest = min(gem, min(chevron,abs(chevron-.027)));
+      float bevel = (1.-smoothstep(.001,.005+fwidth(crest)*.5,crest))*chestJ;
+      float etch = smoothstep(.42,.74,l)*smoothstep(.23,.66,scuff);
+      pigment = mix(uDyeCloth, uDyeEdge, .6*edge) * (.87+.28*scuff);
+      dyeGlow = max(bevel, .38*etch + .105*weave.y);
+      ` : ''}
       float strap=0.;
       ${elf?`
       // Oak-tanned cross belt and inset stitching, projected before the pose changes.
@@ -132,14 +149,19 @@ function dye(m: T.MeshStandardMaterial, elf: boolean) {
       vec3 dyeTone = mix(${elf?'vec3(.34,.43,.51)':'vec3(.86,.086,.123)'}, uDyeShade, uDyeOn);
       dyeTone=mix(dyeTone,vec3(.26,.25,.28),max(mail,dark));
       gl_FragColor.rgb *= mix(dyeTone,vec3(.93,.69,.54),max(edge,gloss*.58));
+      ${jin ? `
+      float grazing = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      gl_FragColor.rgb = min(gl_FragColor.rgb*.48,vec3(.095,.12,.16)) + pigment*.38
+        + vec3(.048,.088,.135)*grazing;
+      ` : ''}
       gl_FragColor.rgb += uDyeNeon * uDyeNeonAmt * dyeGlow;
       #include <tonemapping_fragment>
     `);
   };
-  m.customProgramCacheKey=()=>elf?'forest-steel':'carmine-steel';
+  m.customProgramCacheKey=()=>jin?'jin-steel':elf?'forest-steel':'carmine-steel';
 }
 
-function trim(mesh: Source, elf: boolean, hunter: boolean) {
+function trim(mesh: Source, elf: boolean) {
   const g = mesh.geometry, p = g.attributes.position;
   const keep: number[] = [];
   const pt = new V();
@@ -148,11 +170,11 @@ function trim(mesh: Source, elf: boolean, hunter: boolean) {
     pt.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);
     const x=Math.abs(pt.x), y=pt.y;
     // Leave the mocap fingers in place. Trim across the wrist, perpendicular to the arm.
-    if (hunter ? x>.41 || y>1.536 : (elf && y>1.524 && x<.128) || (x>.44 && x*.62-y*.76 > -.493)) omit[i]=1;
+    if ((elf && y>1.524 && x<.128) || (x>.44 && x*.62-y*.76 > -.493)) omit[i]=1;
   }
   for(let i=0;i<(g.index?.count ?? p.count);i+=3){
     const a=g.index?.getX(i)??i,b=g.index?.getX(i+1)??i+1,c=g.index?.getX(i+2)??i+2;
-    if(hunter ? !(omit[a] || omit[b] || omit[c]) : !(omit[a] && omit[b] && omit[c])) keep.push(a,b,c);
+    if(!(omit[a] && omit[b] && omit[c])) keep.push(a,b,c);
   }
   const geo=g.clone();
   geo.setIndex(keep);
@@ -161,7 +183,7 @@ function trim(mesh: Source, elf: boolean, hunter: boolean) {
 
 /** binds a source skin to the live skeleton: each limb turned and stretched along its bone, its cross section
  *  kept at `width` (the artist's weights and the mocap bones both stay as they are) */
-function bindSkeleton(mesh:Source, bones:Rig, P:(n:string)=>T.Vector3, width:number, hunter:boolean) {
+function bindSkeleton(mesh:Source, bones:Rig, P:(n:string)=>T.Vector3, width:number) {
   const sourceBones=mesh.skeleton.bones;
   const names=sourceBones.map(b=>jointName(b.name));
   const targets=names.map(n=>bones[n] as T.Bone);
@@ -186,14 +208,14 @@ function bindSkeleton(mesh:Source, bones:Rig, P:(n:string)=>T.Vector3, width:num
         .multiply(new M().makeTranslation(-start.x,-start.y,-start.z)).multiply(mesh.matrixWorld);
     }
     if(!side){
-      start.set(0,hunter?1.008:.95,0);
+      start.set(0,.95,0);
       dest.copy(P('Hips'));
       dest.z=P('Spine1').z;
-      scale.y=(P('Neck').y-dest.y)/(hunter?.448:.6);
+      scale.y=(P('Neck').y-dest.y)/.6;
       if(name==='Head'||name==='Neck'){
-        start.y=hunter?1.456:1.55;
+        start.y=1.55;
         dest.copy(P('Neck'));
-        scale.setScalar(hunter?1:.94);
+        scale.setScalar(.94);
       }
     }else if(part==='Foot'||part==='ToeBase'){
       scale.set(width,1.12,1.02);
@@ -205,26 +227,6 @@ function bindSkeleton(mesh:Source, bones:Rig, P:(n:string)=>T.Vector3, width:num
   return new T.Skeleton(targets,bind);
 }
 
-/** the hood the artist left lying on the back: off, the raised hood (jin-hood.ts) takes its place;
- *  the drawstrings stay, hanging from the front */
-function dropHood(mesh: Source, geo: T.BufferGeometry) {
-  const si = geo.attributes.skinIndex as T.BufferAttribute, sw = geo.attributes.skinWeight as T.BufferAttribute, bones = mesh.skeleton.bones, idx = geo.index;
-  if (!idx) return;
-  const hood = new Uint8Array(si.count);
-  for (let i = 0; i < si.count; i++) {
-    let w = 0;
-    for (let k = 0; k < 4; k++) if (bones[si.getComponent(i, k)]?.name === 'J_Sec_C_Hood') w += sw.getComponent(i, k);
-    hood[i] = w > .4 ? 1 : 0;
-  }
-  const keep: number[] = [];
-  for (let i = 0; i < idx.count; i += 3) {
-    const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
-    if (!(hood[a] && hood[b] && hood[c])) keep.push(a, b, c);
-  }
-  geo.setIndex(keep);
-}
-
-/** the raised hood in the coat's cloth: darker inside, its edge bound like the coat's opening */
 function hoodMaterial() {
   const m = new T.MeshStandardMaterial({ color: 0x131b37, side: T.DoubleSide, roughness: .86, normalMap: brocade });
   m.normalScale.setScalar(.32);
@@ -232,203 +234,44 @@ function hoodMaterial() {
   m.userData.inkCloth = 1;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, heroDye.jinwoo);
-    sh.vertexShader = 'attribute float piping; varying vec3 vCoat; varying float vPiping;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vCoat=position; vPiping=piping;');
-    sh.fragmentShader = 'varying vec3 vCoat; varying float vPiping;\n' + DYE_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `
+    sh.vertexShader = 'attribute float piping; varying float vPiping;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vPiping=piping;');
+    sh.fragmentShader = 'varying float vPiping;\n' + DYE_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
-      vec2 weave=dyeWeave(vCoat);
-      diffuseColor.rgb=mix(diffuseColor.rgb,uDyeCloth*(1.-.35*weave.x),uDyeOn);
+      diffuseColor.rgb=vec3(.009,.012,.02);
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.12,.14,.19),uDyeNeon*.5,uDyeOn),vPiping);
       if(!gl_FrontFacing) diffuseColor.rgb*=.3;
-      dyeGlow=uDyeOn*max(weave.y,vPiping);
+      dyeGlow=.48*vPiping;
     `).replace('#include <tonemapping_fragment>',
-      'gl_FragColor.rgb*=mix(vec3(.39,.39,.51),uDyeShade,uDyeOn);\ngl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;\n#include <tonemapping_fragment>');
+      'gl_FragColor.rgb*=vec3(.46,.51,.65);\ngl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;\n#include <tonemapping_fragment>');
   };
   m.customProgramCacheKey = () => 'hunter-hood';
   return m;
 }
 
-/** a coat panel with what its motion needs: the rest shape and the hip joints, in the panel's own space */
-interface Tail { geo: T.BufferGeometry; rest: T.BufferAttribute; hips: [T.Vector3, T.Vector3]; leftX: number }
-/** a damped spring the coat hangs on: the waist follows quickly, the hem lags and swings */
-interface Spring { k: number; d: number; carry: number; o: T.Vector3; v: T.Vector3 }
-
-export function heroSkin(id:'lumen'|'igris'|'jinwoo', bones:Rig, P:(n:string)=>T.Vector3) {
-  const elf=id==='lumen', hunter=id==='jinwoo';
-  const source=hunter?hunterModel:plateModel;
-  if(!source) return null;
-  const group=new T.Group();
-  group.userData.part='body-'+id;
-  group.visible=false;
-  source.updateMatrixWorld(true);
-  const tails: Tail[]=[];
-  const toPanel=new T.Quaternion();
-  const bindings=new Map<T.Skeleton,T.Skeleton>();
-  const retarget=(mesh:Source)=>bindSkeleton(mesh,bones,P,elf?.84:hunter?1.04:1,hunter);
-  source.traverse(node=>{
-    const mesh=node as Source;
-    if(!mesh.isSkinnedMesh || (hunter && !/^(Body_|Split_coat)/.test(node.name))) return;
-    const coat=node.name.startsWith('Split_coat');
-    const geometry=!hunter||node.name==='Body_1'?trim(mesh,elf,hunter):mesh.geometry.clone();
-    if(hunter&&node.name==='Body_2') dropHood(mesh,geometry);
-    const material=mesh.material.clone();
-    if(!hunter) dye(material,elf);
-    else if(node.name!=='Body_1'){
-      material.normalMap=brocade;
-      material.normalScale.setScalar(.32);
-      material.roughness=.86;
-      material.userData.titanSurface=true;
-      material.userData.inkCloth=1;
-      if(node.name==='Body_2'){
-        material.onBeforeCompile=sh=>{
-          Object.assign(sh.uniforms, heroDye.jinwoo);
-          sh.vertexShader='varying vec3 vCoat;\n'+sh.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n vCoat=position;');
-          sh.fragmentShader='varying vec3 vCoat;\n'+DYE_GLSL+sh.fragmentShader.replace('#include <map_fragment>',`
-            #include <map_fragment>
-            float opening=abs(vCoat.x)-.064-.022*cos(11.*vCoat.y)-.012*sin(7.*vCoat.y+vCoat.x*13.);
-            float front=1.-smoothstep(-.064,-.025,vCoat.z);
-            float piping=1.-smoothstep(.002,.005,abs(opening-.008));
-            float lapel=1.-smoothstep(.024,.028,abs(opening));
-            float shirt=front*(1.-smoothstep(-.002,.002,opening));
-            vec2 weave=dyeWeave(vCoat);
-            vec3 cloth=mix(vec3(.012,.019,.054),uDyeCloth*(1.-.35*weave.x),uDyeOn)*(.61+min(.79,diffuseColor.r*3.));
-            cloth+=front*(lapel*vec3(.018,.029,.05)+piping*mix(vec3(.12,.14,.19),uDyeNeon*.5,uDyeOn));
-            // cyan light along the opening's piping and the weave's seams
-            dyeGlow=uDyeOn*max(front*piping,weave.y*(1.-shirt*front));
-            diffuseColor.rgb = mix(cloth,vec3(.48,.54,.62)*(.71+.25*diffuseColor.r),shirt);
-          `).replace('#include <tonemapping_fragment>',`
-            gl_FragColor.rgb*=mix(mix(vec3(.32,.38,.58),vec3(.89),shirt),vec3(.9),uDyeOn*(1.-shirt));
-            gl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;
-            #include <tonemapping_fragment>
-          `);
-        };
-        material.customProgramCacheKey=()=>'hunter-navy';
-      }
-      if(coat) material.color.setHex(0x131b37);
-      if(node.name==='Body_3'||coat) {
-        // the coat's hem (its lowest edge) is where an outfit's light runs
-        geometry.computeBoundingBox();
-        const hem={value:geometry.boundingBox!.min.y};
-        material.onBeforeCompile=sh=>{
-          Object.assign(sh.uniforms, heroDye.jinwoo, {uHem:hem});
-          sh.vertexShader='varying vec3 vCoat;\n'+sh.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n vCoat=position;');
-          sh.fragmentShader='varying vec3 vCoat; uniform float uHem;\n'+DYE_GLSL+sh.fragmentShader.replace('#include <map_fragment>',`
-            #include <map_fragment>
-            vec2 weave=dyeWeave(vCoat);
-            diffuseColor.rgb=mix(diffuseColor.rgb,uDyeCloth*(1.-.35*weave.x)*${coat?'1.':'(.55+min(1.2,dot(diffuseColor.rgb,vec3(1.))*2.))'},uDyeOn*${coat?'1.':'.85'});
-            dyeGlow=uDyeOn*max(weave.y,${coat?'1.-smoothstep(.006,.014,vCoat.y-uHem)':'0.'});
-          `).replace('#include <tonemapping_fragment>',
-            'gl_FragColor.rgb*=mix(vec3(.39,.39,.51),uDyeShade,uDyeOn);\ngl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;\n#include <tonemapping_fragment>');
-        };
-        material.customProgramCacheKey=()=>coat?'hunter-coat':'hunter-shadows';
-      }
-      if(coat) {
-        // the panel's space is the artist's, turned by the model's own rotation: find the hip joints in it
-        const inv=mesh.matrixWorld.clone().invert();
-        const joint=(n:string)=>mesh.skeleton.bones.find(b=>b.name===n)!.getWorldPosition(new V()).applyMatrix4(inv);
-        const hips:[T.Vector3,T.Vector3]=[joint('J_Bip_L_UpperLeg'),joint('J_Bip_R_UpperLeg')];
-        mesh.matrixWorld.decompose(new V(),toPanel,new V());
-        tails.push({geo:geometry,rest:geometry.attributes.position.clone() as T.BufferAttribute,hips,leftX:Math.sign(hips[0].x)});
-      }
-    } else material.color.setHex(0xab999c);
-    const part=new T.SkinnedMesh(geometry,material);
-    let skeleton=bindings.get(mesh.skeleton);
-    if(!skeleton) bindings.set(mesh.skeleton,skeleton=retarget(mesh));
+export function heroSkin(id: keyof typeof heroDye, bones: Rig, P: (n:string)=>T.Vector3) {
+  if (!plateModel) return null;
+  const group = new T.Group();
+  group.userData.part = 'body-' + id;
+  group.visible = false;
+  plateModel.updateMatrixWorld(true);
+  const bindings = new Map<T.Skeleton,T.Skeleton>();
+  plateModel.traverse(node => {
+    const mesh = node as Source;
+    if (!mesh.isSkinnedMesh) return;
+    const geometry = id === 'jinwoo' ? trimTitan(mesh) : trim(mesh, id === 'lumen');
+    const material = mesh.material.clone();
+    dye(material, id);
+    const part = new T.SkinnedMesh(geometry,material);
+    let skeleton = bindings.get(mesh.skeleton);
+    if (!skeleton) bindings.set(mesh.skeleton, skeleton = bindSkeleton(mesh, bones, P, id === 'lumen' ? .84 : 1));
     part.bind(skeleton,new M());
-    part.frustumCulled=false;
-    part.name=id+'-'+node.name;
+    part.frustumCulled = false;
+    part.name = id + '-' + node.name;
     group.add(part);
   });
-  if(hunter&&bones.Head) group.add(raisedHood(bones,hoodMaterial()));
-
-  // ---- the coat's motion. Its panels hang from the hips; the hem keeps its own momentum. The body's
-  // velocity, acceleration and turning, measured at the hips and carried into the panels' space, drive two
-  // springs (the waist, quick and damped; the hem, slow and loose); the front of each panel is also carried
-  // part of the way by its thigh, so the stride opens the split instead of passing through it.
-  const Q=T.Quaternion;
-  const hipsBone=bones.Hips, thighs=[bones.LeftUpLeg,bones.RightUpLeg];
-  const fromPanel=toPanel.clone().invert();
-  const hips0=hipsBone?hipsBone.getWorldQuaternion(new Q()):new Q();
-  const thigh0=thighs.map(b=>b?hips0.clone().invert().multiply(b.getWorldQuaternion(new Q())).invert():new Q());
-  const springs:Spring[]=[{k:70,d:9.5,carry:.12,o:new V(),v:new V()},{k:26,d:3.4,carry:.24,o:new V(),v:new V()}];
-  const last=new V(), lastVel=new V(), accel=new V(), lastTurn=new Q();
-  let primed=false, yaw=0, pace=0;
-  const hq=new Q(), toCoat=new Q(), dq=new Q(), legs=[new Q(),new Q()], legQ=new Q(), I=new Q();
-  const hp=new V(), vel=new V(), acc=new V(), target=new V(), push=new V(), pt=new V(), ripple=new V();
-  function sense(dt:number, speed:number) {
-    if(!hipsBone||!(dt>0)) return;
-    hipsBone.getWorldQuaternion(hq);
-    hipsBone.getWorldPosition(hp);
-    if(!primed||hp.distanceTo(last)>1.5||dt>.25){
-      last.copy(hp); lastVel.set(0,0,0); accel.set(0,0,0); lastTurn.copy(hq); primed=true;
-      return;
-    }
-    vel.subVectors(hp,last).divideScalar(dt).clampLength(0,12);
-    acc.subVectors(vel,lastVel).divideScalar(dt).clampLength(0,40);
-    accel.lerp(acc,1-Math.exp(-dt*22));
-    last.copy(hp); lastVel.copy(vel);
-    // turning: the hips' yaw since the last frame
-    dq.copy(hq).multiply(lastTurn.invert());
-    if(dq.w<0) dq.set(-dq.x,-dq.y,-dq.z,-dq.w);
-    lastTurn.copy(hq);
-    const turn=T.MathUtils.clamp(2*Math.asin(T.MathUtils.clamp(dq.y,-1,1))/dt,-9,9);
-    yaw+=(turn-yaw)*(1-Math.exp(-dt*10));
-    pace+=(speed-pace)*(1-Math.exp(-dt*6));
-    // world → the panels' space: undo the hips' present turn, redo their rest, then the model's own rotation
-    toCoat.copy(fromPanel).multiply(hips0).multiply(dq.copy(hq).invert());
-    push.copy(accel).applyQuaternion(toCoat);
-    // a point behind the body lags a turn; the run blows the coat back and lifts it
-    target.set(T.MathUtils.clamp(-yaw*.11,-.42,.42),.26*speed,.13+.68*speed);
-    const steps=Math.ceil(dt/(1/120)), h=dt/steps;
-    for(let s=0;s<steps;s++) for(const sp of springs){
-      pt.subVectors(target,sp.o).multiplyScalar(sp.k).addScaledVector(sp.v,-sp.d).addScaledVector(push,-sp.carry);
-      sp.v.addScaledVector(pt,h);
-      sp.o.addScaledVector(sp.v,h);
-    }
-    for(const sp of springs){
-      sp.o.x=T.MathUtils.clamp(sp.o.x,-.6,.6); sp.o.y=T.MathUtils.clamp(sp.o.y,-.25,.8); sp.o.z=T.MathUtils.clamp(sp.o.z,-.55,1.25);
-    }
-    // each thigh's swing relative to the hips, in the panels' space
-    thighs.forEach((b,k)=>{
-      if(!b) return;
-      legQ.copy(hq).invert().multiply(b.getWorldQuaternion(dq)).multiply(thigh0[k]);
-      legs[k].copy(fromPanel).multiply(hips0).multiply(legQ).multiply(dq.copy(hips0).invert()).multiply(toPanel);
-      if(legs[k].w<0) legs[k].set(-legs[k].x,-legs[k].y,-legs[k].z,-legs[k].w);
-    });
-  }
-  function flutter(t:number,speed:number,dt=1/60) {
-    sense(dt,speed);
-    for(const tail of tails){
-      const p=tail.geo.attributes.position, rest=tail.rest;
-      for(let i=0;i<p.count;i++){
-        const x=rest.getX(i),y=rest.getY(i),z=rest.getZ(i);
-        const drop=Math.max(0,.96-y);
-        if(!drop){ p.setXYZ(i,x,y,z); continue; }
-        const d2=drop*drop, hem=T.MathUtils.smoothstep(drop,.08,.62);
-        const side=Math.sign(x)===tail.leftX?0:1;
-        pt.set(x,y,z);
-        // the front of the panel rides on its thigh, the back much less
-        const ride=.5*T.MathUtils.smoothstep(drop,.04,.55)*(1-.65*T.MathUtils.smoothstep(z,-.05,.09));
-        if(ride>0){
-          legQ.slerpQuaternions(I,legs[side],ride);
-          pt.sub(tail.hips[side]).applyQuaternion(legQ).add(tail.hips[side]);
-        }
-        ripple.lerpVectors(springs[0].o,springs[1].o,hem);
-        // waves run down the cloth, each panel in its own phase; stronger the faster he goes
-        const amp=.035+.09*pace;
-        const w1=Math.sin(5.1*t-8.5*drop+6.5*x+side*1.7), w2=Math.sin(8.7*t-12.5*drop-4*x+9*z+side);
-        pt.x+=d2*(ripple.x+amp*w1+Math.sign(x)*(.07+.09*pace));
-        pt.y+=d2*(ripple.y+amp*.45*w2);
-        pt.z+=d2*(ripple.z+amp*(.55*w2+.3*w1));
-        p.setXYZ(i,pt.x,pt.y,pt.z);
-      }
-      p.needsUpdate=true;
-      tail.geo.computeVertexNormals();
-    }
-  }
-  return {group,flutter};
+  if (id === 'jinwoo') group.add(raisedHood(bones, hoodMaterial()));
+  return { group };
 }
 
 // ---------------------------------------------------------------------------- the titans' plate
@@ -558,7 +401,7 @@ export function titanSkin(bones: Rig, P: (n: string) => T.Vector3, dye: TitanDye
   const pulse = { value: 1 }, material = mesh.material.clone();
   paintTitan(material, dye, pulse);
   const part = new T.SkinnedMesh(titanGeometry, material);
-  part.bind(bindSkeleton(mesh, bones, P, dye.width ?? 1.1, false), new M());
+  part.bind(bindSkeleton(mesh, bones, P, dye.width ?? 1.1), new M());
   part.frustumCulled = false;
   part.castShadow = part.receiveShadow = true;
   part.name = 'titan-plate';

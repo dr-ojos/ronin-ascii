@@ -28,7 +28,6 @@ const IMAGE_KIN: Record<string, string> = {
   'tunica-fuego': 'monje', 'tunica-neon': 'monje', 'tunica-fuego-blanco': 'monje', 'tunica-fuego-negro': 'monje',
   'yoroi-shuten': 'hachiman', 'coraza-escarcha': 'tsukuyomi', 'coraza-tambor': 'oyoroi',
   'lumen-brazal': 'hayate', 'lumen-peto-hojas': 'garza', 'lumen-zancadas': 'hayate', 'lumen-egida': 'guardian', 'lumen-aurora': 'tsukuyomi',
-  'jin-medianoche': 'kurogane', 'jin-tactico': 'ashigaru', 'jin-escarcha': 'garza', 'jin-gremio': 'oyoroi', 'jin-monarca': 'tsukuyomi',
   'igris-centinela': 'lacado', 'igris-bastion': 'kurogane', 'igris-dragon': 'lacado', 'igris-solar': 'hachiman', 'igris-infernal': 'kurogane'
 };
 export const itemImage = (group: string, id: string) => {
@@ -156,6 +155,7 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
 
 export function armorChips(a: Armor): string[] {
   const chips: string[] = [], regen = armorRegen(a);
+  if (a.hero?.aura) chips.push(({ fuego: 'Fuego', rayo: 'Electricidad', verde: 'Fuego verde', azul: 'Fuego azul' })[a.hero.aura]);
   if (a.dash) chips.push(a.dash < 1 ? 'Esquiva más frecuente' : 'Esquiva más lenta');
   if (a.run) chips.push(a.run > 1 ? 'Carrera más rápida' : 'Carrera más lenta');
   if (regen) chips.push(`Regenera +${regen}/s`);

@@ -16,7 +16,8 @@ import { BladeTrail, wakeHalos } from './boss-fx';
 import { paintBody, mangaFinish, monTex, tabardTex, waveTex } from './manga-art';
 import { realHead, realMenpoGeometry, SCAN } from './real-head';
 import { jinClothes, type TailoredOutfit } from './jin-outfit';
-import { armoredGrip, ARMORED_HAND_SCALE } from './armored-grip';
+import { handFrame, transferTwist } from './hand-frame';
+import { armoredGrip, ARMORED_HAND_SCALE, GLOVE_HAND_SCALE } from './armored-grip';
 import { headAsset } from './assets';
 import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
@@ -636,9 +637,9 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   // the opponent's throat, edge down. On the run the guard sinks and flattens (~17°).
   // The armoured torso is deep: the fists sit well clear of it, elbows slightly bent.
   const showShort = key([-.08,1.095,.32], [.78,.62,.09], [.62,-.78,.17]);
-  const elfReady = key([-0.31, 1.04, 0.31], [-0.42, -0.79, 0.55], [0,-1,0]);
+  const elfReady = key([-0.32, .96, .21], [-.56, .24, .79], [0,-1,0]);
   const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
-  const hunterReady = key([-0.31, 0.98, 0.25], [-0.52, -0.83, 0.22], [0,-1,0]);
+  const hunterReady = key([-.31, .94, .17], [-.65, .09, .75], [0,-1,0]);
   const LOW = key([-0.05, 1.09, 0.42], [0.05, 0.5, 0.86], [0, -1, 0]);
   const LOW_RUN = key([-0.09, 1.05, 0.38], [0.02, 0.3, 0.95], [0, -1, 0]);
   const tPos = new V(), tQ = new Q(), hand = new V(), pole = new V(), bq = new Q();
@@ -661,13 +662,13 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const rightPalm = palmBasis('Right'), leftPalm = palmBasis('Left');
   const wristTarget = new V(), gripScale = new V();
   const rigFromWorld = new THREE.Matrix4(), rigFromBone = new THREE.Matrix4();
-  function handGripData(prefix: 'Left' | 'Right') {
+  function handGripData(prefix: 'Left' | 'Right', hero = false) {
     const wrist = B[prefix + 'Hand'];
     // Mirror-safe anatomical palm grip point: slightly ahead of HandMiddle1/Ring1 shifted inward toward the thumb pad
     const knuckle = P(prefix + 'HandMiddle1').lerp(P(prefix + 'HandRing1'), 0.35);
     const thumbPad = P(prefix + 'HandThumb2');
     const palmWorld = knuckle.clone().lerp(thumbPad, 0.28);
-    const armored = tailoredOutfit?.armorFit ? armoredGrip(B, prefix) : undefined;
+    const armored = hero ? armoredGrip(B, prefix, 'glove') : tailoredOutfit?.armorFit ? armoredGrip(B, prefix) : undefined;
     const palmCenter = armored?.palmCenter ?? wrist.worldToLocal(palmWorld);
     const flex = new V(0, 0, 1), oppose = new V(0, prefix === 'Left' ? 1 : -1, 0);
     const fingers = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap((digit, digitIndex) =>
@@ -696,12 +697,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     // `onHilt`: the fist relative to the handle it held last frame (gripWeaponHand eases it)
     return { palmCenter, fingers, roll: 0, onHilt: new Q(), heldAt: -9 };
   }
-  const rightHandData = handGripData('Right'), leftHandData = handGripData('Left');
+  const standardR = handGripData('Right'), standardL = handGripData('Left');
+  const heroR = handGripData('Right', true), heroL = handGripData('Left', true);
+  let rightHandData = standardR, leftHandData = standardL;
+  const relaxedLeft = B.LeftHand.quaternion.clone();
 
-  function previewHand(prefix: 'Left' | 'Right', neutral: THREE.Quaternion, elbow: THREE.Vector3, data: ReturnType<typeof handGripData>) {
+  function previewHand(prefix: 'Left' | 'Right', neutral: THREE.Quaternion, elbow: THREE.Vector3) {
     const upper = B[prefix + 'Arm'], forearm = B[prefix + 'ForeArm'], wrist = B[prefix + 'Hand'];
-    const { palmCenter, fingers } = data;
     return (weapon: THREE.Object3D, offset: number) => {
+      const { palmCenter, fingers } = prefix === 'Left' ? leftHandData : rightHandData;
       weapon.localToWorld(wristTarget.set(0, 0, offset));
       wristTarget.applyMatrix4(rigFromWorld);
       crossAxis.set(0, 0, 1).transformDirection(weapon.matrixWorld).transformDirection(rigFromWorld);
@@ -719,8 +723,51 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       for (const { joint, closed } of fingers) joint.quaternion.copy(closed);
     };
   }
-  const showRightHand = previewHand('Right', rightPalm, POLE_R, rightHandData);
-  const showLeftHand = previewHand('Left', leftPalm, POLE_L, leftHandData);
+  // In the fitted gloves the forearm drives the fist. Solve in holder space:
+  // the character's nonuniform scale would otherwise shear a rotated wrist.
+  const solveFrame = handFrame();
+  const upperDir = new V(), foreDir = new V(), shoulder = new V(), elbow = new V();
+  const gripGoal = new V(), targetAxis = new V(), twist = new Q(), delta = new Q();
+  function glovedHand(prefix: 'Right' | 'Left', neutral: THREE.Quaternion, data: ReturnType<typeof handGripData>) {
+    const upper = B[prefix+'Arm'], fore = B[prefix+'ForeArm'], wrist = B[prefix+'Hand'];
+    const rest = wrist.quaternion.clone(), axis = wrist.position.clone().normalize();
+    return (prop: THREE.Object3D, offset: number, guide: THREE.Vector3) => {
+      rigFromWorld.copy(rig.holder.matrixWorld).invert();
+      gripGoal.set(0,0,offset).applyMatrix4(prop.matrixWorld).applyMatrix4(rigFromWorld);
+      targetAxis.set(0,0,1).transformDirection(prop.matrixWorld).transformDirection(rigFromWorld);
+      pole.copy(guide).transformDirection(body.matrixWorld).transformDirection(rigFromWorld);
+      pole.multiplyScalar(.76).addScaledVector(targetAxis,-.56).normalize();
+      shoulder.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(rigFromWorld);
+      gripScale.setFromMatrixScale(rigFromBone.multiplyMatrices(rigFromWorld,wrist.matrixWorld));
+      wristTarget.copy(gripGoal).lerp(shoulder,.12);
+      for (let i=0;i<3;i++) {
+        ik2(upper,fore,wrist,wristTarget,pole,1,rig.holder);
+        elbow.setFromMatrixPosition(fore.matrixWorld).applyMatrix4(rigFromWorld);
+        upperDir.subVectors(elbow,shoulder).normalize();
+        foreDir.setFromMatrixPosition(wrist.matrixWorld).applyMatrix4(rigFromWorld).sub(elbow).normalize();
+        const frame = solveFrame(upperDir,foreDir,targetAxis,pole);
+        gripWorld.setFromRotationMatrix(gripMatrix.makeBasis(frame.palm,frame.across,frame.normal)).multiply(neutral);
+        wristTarget.copy(gripGoal).sub(hand.copy(data.palmCenter).multiply(gripScale).applyQuaternion(gripWorld));
+        crossAxis.copy(frame.across);
+      }
+      gripParent.setFromRotationMatrix(gripMatrix.extractRotation(rigFromBone.multiplyMatrices(rigFromWorld,fore.matrixWorld)));
+      wrist.quaternion.copy(gripParent.invert().multiply(gripWorld));
+      transferTwist(wrist.quaternion,rest,axis,twist);
+      fore.quaternion.multiply(twist);
+      for (const {joint,closed} of data.fingers) joint.quaternion.copy(closed);
+      fore.updateMatrixWorld(true);
+      // Preserve the animated roll, only correcting for the joint limits.
+      rigFromBone.copy(body.matrixWorld).invert().multiply(rig.holder.matrixWorld);
+      targetAxis.transformDirection(rigFromBone);
+      crossAxis.transformDirection(rigFromBone);
+      prop.quaternion.premultiply(delta.setFromUnitVectors(targetAxis,crossAxis));
+      prop.position.copy(body.worldToLocal(wrist.localToWorld(hand.copy(data.palmCenter)))).addScaledVector(crossAxis,-offset);
+      prop.updateMatrixWorld(true);
+    };
+  }
+  const fitRight = glovedHand('Right',rightPalm,heroR), fitLeft = glovedHand('Left',leftPalm,heroL);
+  const showRightHand = previewHand('Right', rightPalm, POLE_R);
+  const showLeftHand = previewHand('Left', leftPalm, POLE_L);
 
   const _curQ = new Q();
   const forearmDirection = new V(), wristRoll = new Q();
@@ -738,9 +785,9 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const FIST_ROLL_RATE = 10, FIST_FLIP = 0.12;
   const onHiltNow = new Q();
   /** how far the fist may sit askew on the wrap (radians); the wrist takes the rest */
-  const FIST_SLANT = 0.38;
+  let fistSlant = .38;
   /** Orient the fist from the forearm instead of the blade: the back of the hand continues the
-   *  forearm, the fist rolls around the handle (hiltAxis) and slants on it by up to FIST_SLANT. */
+   *  forearm, the fist rolls around the handle (hiltAxis) and slants on it by up to fistSlant. */
   function alignFistWithForearm(forearm: THREE.Object3D, wrist: THREE.Object3D, neutral: THREE.Quaternion) {
     wrist.getWorldPosition(armDir).sub(forearm.getWorldPosition(elbowAt));
     if (armDir.lengthSq() < 1e-8) return;
@@ -754,7 +801,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       acrossArm.divideScalar(across);
       const askew = Math.acos(clamp(acrossArm.dot(hiltAxis), -1, 1));
       slantAxis.crossVectors(hiltAxis, acrossArm);
-      if (askew > 1e-4 && slantAxis.lengthSq() > 1e-10) crossAxis.applyAxisAngle(slantAxis.normalize(), Math.min(askew, FIST_SLANT) * trust);
+      if (askew > 1e-4 && slantAxis.lengthSq() > 1e-10) crossAxis.applyAxisAngle(slantAxis.normalize(), Math.min(askew, fistSlant) * trust);
     }
     palmAxis.copy(armDir).addScaledVector(crossAxis, -armDir.dot(crossAxis)).normalize();
     if (trust < 1) {
@@ -989,7 +1036,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 
   let previousForm: AvatarInput['weaponForm'] = 'katana';
   let wasJin = false;
-  const jinRightRotation = new Q(), jinLeftRotation = new Q();
+  const rightRotation = new Q(), jinLeftRotation = new Q();
   let wasShowingWeapon = false;
   let look = 0, leftW = 0;
   katana.position.copy(LOW.pos).multiply(new V(1, ky, 1)); katana.quaternion.copy(LOW.q);
@@ -1020,7 +1067,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     // only hands held out in front come in: a blade resting on the shoulder would fold the arm shut
     pos.y -= sink * 1.1; pos.z -= sink * 0.9 * clamp((pos.z - 0.12) / 0.14, 0, 1);
   };
-  /** Lumen's twin blades swing with the stride the way Jin-Woo's do: each hand goes forward with the
+  /** Lumen's twin blades swing with the stride the way Jin's do: each hand goes forward with the
    *  opposite foot and rises a little as it passes the hip, the blade pitching after the wrist. `side`
    *  is +1 for the left hand. On top of the dual grip's own small sway (sampleGrip). */
   const AX_Z = new V(0, 0, 1), strideQ = new Q(), strideElbowR = new V(), strideElbowL = new V();
@@ -1245,17 +1292,25 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (douli.visible) douliVeil.update(dt, moving, hoodCaps, ground);
   }
 
+  // The mixer skips constant keys. Restore its last sample before applying a new
+  // procedural pose so neck turns and wrist corrections cannot accumulate at rest.
+  const sampled = Object.values(B).map(bone => ({ bone, rotation: bone.quaternion.clone() }));
+  let restoreSample = false;
   function update(dt: number, s: AvatarInput) {
     const atk = s.attack, p = atk ? clamp(atk.p, 0, 1) : 0, m = s.moving, t = s.time;
     const form = s.weaponForm;
     const showingWeapon = s.showWeapon === true;
     const jin = s.jinBlade && !showingWeapon;
+    const fittedHands = s.style === 'jinwoo' || s.style === 'lumen';
+    fistSlant = fittedHands ? .11 : .38;
+    rightHandData = fittedHands ? heroR : standardR;
+    leftHandData = fittedHands ? heroL : standardL;
     fistFollowsArm = form !== 'cleaver';
     // a weapon change starts its fists afresh
     gripFrame += form === previousForm && showingWeapon === wasShowingWeapon ? 1 : 2;
     gripDt = Math.max(dt, 1e-4);
     const grip = form === 'katana' ? undefined : weaponGrips[form];
-    if (showingWeapon !== wasShowingWeapon) {
+    if (showingWeapon !== wasShowingWeapon || (showingWeapon && fittedHands && Math.abs(angWrap(root.rotation.y-loco.yaw)) > 1)) {
       // Entering or leaving the shop moves the avatar directly between two positions.
       Object.assign(loco, { init: false, lag: 0, spd: 0, acc: 0, turn: 0, lean: 0, bank: 0, step: 0 });
       wasShowingWeapon = showingWeapon;
@@ -1268,11 +1323,14 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const spinning = !!move?.spin;
     jump.update(dt, s);
     const L = locomotion(dt, atk, spinning, !jin && !showingWeapon && !s.dash ? GUARD[form].mix * (s.portrait ? 0.18 : 1) : 0);
+    if (restoreSample) for (const { bone, rotation } of sampled) bone.quaternion.copy(rotation);
     mixer.update(dt);
-    if (tailoredOutfit?.armorFit) {
-      B.RightHand.scale.setScalar(ARMORED_HAND_SCALE);
-      B.LeftHand.scale.setScalar(ARMORED_HAND_SCALE);
-    }
+    if (fittedHands && (!restoreSample || previousForm !== form)) rightRotation.copy(katana.quaternion);
+    restoreSample = fittedHands;
+    if (restoreSample) for (const { bone, rotation } of sampled) rotation.copy(bone.quaternion);
+    const handScale = tailoredOutfit?.armorFit ? ARMORED_HAND_SCALE : fittedHands ? GLOVE_HAND_SCALE : 1;
+    B.RightHand.scale.setScalar(handScale);
+    B.LeftHand.scale.setScalar(handScale);
     const carryTarget = jin && !atk && !s.dash ? L.move : 0;
     jinCarryWeight = jin
       ? THREE.MathUtils.lerp(jinCarryWeight, carryTarget, ease(atk ? 32 : 14, dt))
@@ -1335,8 +1393,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     look += ((clamp((s.look ?? 0) + lead * 0.8, -0.9, 0.9) - twist * 0.5) - look) * (1 - Math.exp(-dt * 6));
     rotateBoneWorld(B.Neck, UP, look);
     if (s.portrait) {
-      rotateBoneWorld(B.Neck, leftAxis, jin ? -0.075 : -0.168);
-      rotateBoneWorld(B.Neck, UP, s.style === 'jinwoo' ? -0.19 : 0.16);
+      rotateBoneWorld(B.Neck, leftAxis, jin ? -.066 : s.style === 'lumen' ? -.055 : -.168);
+      rotateBoneWorld(B.Neck, UP, s.style === 'jinwoo' ? -.135 : s.style === 'lumen' ? -.08 : .16);
     }
     // keep the head steadier than the torso when leaning (eyes stay level)
     rotateBoneWorld(B.Neck, leftAxis, -loco.lean * 0.5 - carryLean * 0.65);
@@ -1360,7 +1418,6 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const phase = TAU * loco.phase - Math.PI / 2;
     const gait = Math.sin(phase);
     const twinStride = s.style === 'lumen' && form === 'dual' && !s.portrait;
-    if (jin && (!wasJin || previousForm !== form)) jinRightRotation.copy(katana.quaternion);
     if (override) sampleKeys(override.keys, p, tPos, tQ);
     else if (jin) jinAnimation.sample(s, phase, L.move, L.runW, false, tPos, tQ, ky);
     else if (grip) {
@@ -1400,9 +1457,9 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     // target, or the fist (which follows the forearm) and the pinned hilt chase each other and shake.
     if (jin !== wasJin || previousForm !== form) rightGrip.copy(jin || form === 'dual' ? katana.position : tPos);
     katana.position.copy(rightGrip.lerp(tPos, k));
-    if (jin) {
-      jinRightRotation.slerp(tQ, k);
-      katana.quaternion.copy(jinRightRotation.normalize());
+    if (fittedHands) {
+      rightRotation.slerp(tQ, k);
+      katana.quaternion.copy(rightRotation.normalize());
     } else katana.quaternion.slerp(tQ, k);
     katana.updateMatrixWorld(true);
     if (form === 'dual') {
@@ -1430,19 +1487,19 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (showingWeapon) {
       const [rightZ, leftZ] = previewGripOffsets[form];
       rigFromWorld.copy(rig.holder.matrixWorld).invert();
-      showRightHand(katana, rightZ);
-      showLeftHand(leftWeapon, leftZ);
+      if (fittedHands) fitRight(katana,rightZ,POLE_R);
+      else showRightHand(katana, rightZ);
+      if (fittedHands && form === 'dual') fitLeft(offhand,leftZ,POLE_L);
+      else showLeftHand(leftWeapon, leftZ);
     } else if (jin) {
       const dual = form === 'dual';
       const cutWeight = Math.sin(p * Math.PI);
       const correction = s.portrait ? 1 : (0.94 - L.move * (0.24 - cutWeight * 0.20)) * (1 - 0.94 * jinCarryWeight);
-      const squeeze = 0.84 + 0.14 * cutWeight;
+      const squeeze = .969 + .031 * cutWeight;
       const rollStep = dt * 4;
       const elbowWidth = dual ? 1 - 0.55 * (s.dash ? 1 : L.move) * (1 - cutWeight) : 1;
       jinCarryElbow.copy(jinElbowR).x *= elbowWidth;
-      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, dual ? 0 : 0.02,
-        rightPalm, jinCarryElbow, rightHandData, correction, true, s.portrait ? undefined : squeeze, rollStep);
-      guideJinElbow(B.RightArm, B.RightForeArm);
+      fitRight(katana,dual ? 0 : .02,jinCarryElbow);
       if (dual) {
         jinCarryElbow.copy(jinElbowL).x *= elbowWidth;
         gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, jinCarryElbow,
@@ -1453,18 +1510,22 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         // both hands on the hilt for every cut; the free hand only while the blade is carried
         leftW += ((atk ? 1 : 0) - leftW) * (1 - Math.exp(-dt * 18));
         const freeHand = jinFreeHand(s, phase, L.move, L.runW, wristTarget);
-        if (s.portrait) freeHand.set(0.248,1.018,0.085);
+        if (s.portrait) freeHand.set(.286,1.012,.118);
         freeHand.y *= ky;
         body.localToWorld(freeHand);
         const leftGuide = (s.portrait ? 1 : 0.89 - L.move * 0.25) * (1 - jinCarryWeight) * (1 - leftW);
         if (leftGuide > 0.001) ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, freeHand, pole.copy(jinElbowL).applyQuaternion(bq), leftGuide);
         guideJinElbow(B.LeftArm, B.LeftForeArm);
-        const curl = s.portrait ? .48 : 0.31 + L.move * 0.13 - cutWeight * 0.12;
-        for (const { joint, rest, jinClosed } of leftHandData.fingers) joint.quaternion.slerpQuaternions(rest, jinClosed, curl);
+        // Relax from index to pinky, with the thumb resting against the first phalanx.
+        B.LeftHand.quaternion.slerp(relaxedLeft, .8 - .4 * L.move);
+        const curl = .61 + L.move * .08;
+        leftHandData.fingers.forEach(({ joint, rest, jinClosed }, i) => {
+          const weight = i >= 12 ? .53 : curl + .067 * Math.floor(i / 3);
+          joint.quaternion.slerpQuaternions(rest, jinClosed, weight);
+        });
         if (leftW > 0.01) gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, katana, JIN_LEFT_GRIP_Z,
           leftPalm, jinElbowL, leftHandData, leftW);
       }
-      if (jinCarryWeight > 0.001) carryJinBlade(B.RightForeArm, B.RightHand, katana, rightPalm, rightHandData, dual ? 0 : 0.02);
       if (dual) leftW = 0;
     } else if (tailoredOutfit?.armorFit && form === 'katana') {
       seatArmoredSword(dt);
@@ -1485,13 +1546,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       const elbowFor = (pole: THREE.Vector3, base: THREE.Vector3, side: number) => swingW > 0.001
         ? pole.copy(base).setX(base.x * (1 - 0.45 * swingW)).setZ(base.z + Math.sin(phase) * -side * swingW * 0.75).normalize()
         : base;
-      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, elbowFor(strideElbowR, POLE_R, -1), rightHandData, 1, true);
+      if (fittedHands) fitRight(katana,0,elbowFor(strideElbowR,POLE_R,-1));
+      else gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, elbowFor(strideElbowR, POLE_R, -1), rightHandData, 1, true);
       gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, elbowFor(strideElbowL, POLE_L, 1), leftHandData, 1, true);
     } else {
       const rightGripZ = form === 'katana' ? (atk ? 0.065 : 0.048) : form === 'rapier' ? 0.02 : 0.04;
       const leftGripZ = leftGripOffset(form, katana.position.z);
       const pinRight = form === 'katana' && !atk;
-      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, rightGripZ, rightPalm, POLE_R, rightHandData, 1, pinRight);
+      if (fittedHands) fitRight(katana,rightGripZ,POLE_R);
+      else gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, rightGripZ, rightPalm, POLE_R, rightHandData, 1, pinRight);
       leftW += ((atk || grip || (form === 'katana' && !s.dash) ? 1 : 0) - leftW) * (1 - Math.exp(-dt * 18));
       if (grip || leftW > 0.01) {
         gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, leftWeapon, leftGripZ, leftPalm, POLE_L, leftHandData, grip ? 1 : leftW, false);

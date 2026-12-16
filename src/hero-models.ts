@@ -54,7 +54,7 @@ function makeCanvasTex(
  * Uses a diamond/ridge cross-section (4 vertices per ring) so every lock catches crisp directional
  * sheen and rim highlights instead of looking like flat paper cards.
  */
-function buildHairLockGeo(
+export function buildHairLockGeo(
   pts: THREE.Vector3[],
   rootW: number,
   tipW: number,
@@ -112,7 +112,7 @@ function buildHairLockGeo(
 }
 
 let cachedHairTex: { map: THREE.CanvasTexture; normal: THREE.CanvasTexture } | null = null;
-function hairStrandMaps() {
+export function hairStrandMaps() {
   if (cachedHairTex) return cachedHairTex;
   const W = 256, H = 512;
   const map = makeCanvasTex(W, H, (x) => {

@@ -1,8 +1,9 @@
 // Fitted to the same bind pose as the player, with independent cloth and rigid articulation.
 import * as T from 'three';
+import { bindCape } from './jin-cape';
 import { brocade } from './warrior-materials';
 import { jinHead, headAsset } from './assets';
-import { realHead, SCAN } from './real-head';
+import { heroPortrait } from './hero-portrait';
 import { heroSkin } from './hero-skin';
 import { jinClothes, type TailoredPalette } from './jin-outfit';
 import { HangingCloth, type Capsule } from './cloth';
@@ -23,7 +24,8 @@ const base: TailoredPalette = {
   pants: 0x282338, forearm: 0xf1bf9f, boot: 0x27324a, sole: 0xe4eaf5, welt: 0x91accc, lace: 0xf4faff
 };
 const palettes = {
-  jinwoo: base,
+  jinwoo: { ...base, shirt: 0x121722, collar: 0x080b15, coat: 0x121621, pants: 0x10101b,
+    cuff: 0x263747, forearm: 0x252932, boot: 0x161e26, sole: 0x070912, welt: 0x35d8ee },
   lumen: { ...base, shirt: 0x33343f, collar: 0x52732b, pants: 0x3c3943, forearm: 0xeeb78b, boot: 0x413332, sole: 0x29222b, welt: 0xc5ec53 },
   igris: { ...base, shirt: 0x511023, collar: 0x33101a, coat: 0x5e1123, cuff: 0x951322, pants: 0x300f1c,
     forearm: 0x771323, boot: 0xb42229, sole: 0x360f19, welt: 0xd94a35 }
@@ -51,71 +53,35 @@ function oval(parent: T.Object3D, mat: T.Material, p: Point, size: Point) {
 function stroke(parent: T.Object3D, mat: T.Material, radius: number, points: Point[], tip = radius) {
   return add(parent, taperTube(points, radius, tip, 7, 14), mat);
 }
-// The scan and the hair are separately fitted so that neither changes the skull proportions.
 function face(group: T.Group, elf: boolean, finish: (o: T.Object3D) => void) {
-  const skin = lit(0xc58e64), hair = lit(elf ? 0xd89f53 : 0x161625);
-  hair.userData.illustrated = false;
-  const substitute=new T.Group();
-  group.add(substitute);
   if (headAsset) {
-    const {group:scan} = realHead({hair:elf?0xac712f:0x161625, eyeStyle:elf?'vagabond':'monarch'});
-    const unit=.211/(SCAN.crown-SCAN.chin);
-    scan.scale.set(unit*.94,unit,unit);
-    scan.position.set(0,.097-SCAN.crown*unit,.003);
-    scan.children.slice(1).forEach(eye=>{
-      eye.position.z+=.18;
-      eye.scale.y*=1.28;
-    });
-    substitute.add(scan);
+    group.add(heroPortrait(elf));
+    return;
   }
-  if (elf) for (const s of [-1, 1]) {
-    stroke(group, skin, .021, [[s*.062,-.02,0],[s*.091,.001,-.014],[s*.143,.047,-.061]],.0008);
-    stroke(group, lit(0x8b4634), .009, [[s*.079,-.018,.009],[s*.101,.008,-.012],[s*.132,.038,-.044]],.0005);
-    add(group,new T.OctahedronGeometry(.006),new T.MeshStandardMaterial({color:0xaa2249}),s*.086,-.032,.004).scale.y=2;
-  }
+  // Lightweight backup if the textured scan could not be loaded.
   void jinHead.then(model => {
     if (!model) return;
-    substitute.removeFromParent();
     const f = model.clone();
     f.position.set(0,-.078,-.002);
-    f.scale.set(elf?.037:.038,elf?.043:.045,.037);
-    f.traverse(o => {
-      const m = o as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
-      if (!m.isMesh) return;
-      if (m.name === 'Hair') {
-        m.material=hair;
-        m.scale.set(elf?1.09:1,elf?1.1:1.03,1);
-        m.rotation.y=elf?.23:-.12;
-      } else {
-        m.material=m.material.clone();
-        if(m.name==='Iris') { m.material.emissive.setHex(elf?0x148d76:0x8340ff); m.material.emissiveIntensity=.35; }
-        if(m.name==='AdultFace') {
-          m.material.roughness=.82;
-          m.material.color.setHex(elf?0xe0b39a:0xb9adb1);
-          m.material.userData.titanSurface=true;
-          m.material.onBeforeCompile=sh=>{
-            // Broad, warm bounce across the jaw keeps the small facial planes legible.
-            sh.fragmentShader=sh.fragmentShader.replace('#include <tonemapping_fragment>',`
-              float turn=clamp(.5+.5*dot(normal,normalize(vec3(-.55,.42,.74))),0.,1.);
-              vec3 bounce=diffuseColor.rgb*mix(vec3(.44,.34,.39),vec3(.98,.93,.87),turn);
-              gl_FragColor.rgb=mix(bounce,gl_FragColor.rgb,.39);
-              #include <tonemapping_fragment>
-            `);
-          };
-          m.material.customProgramCacheKey=()=>'hero-portrait-skin';
-        }
-      }
-    });
+    f.scale.set(.038,.045,.037);
+    const hair = f.getObjectByName('Hair') as T.Mesh;
+    if (hair) hair.material = lit(elf ? 0xb98543 : 0x13141e);
     finish(f);
-    f.traverse(o=>{o.castShadow=false;});
     group.add(f);
   });
 }
 
 // One bias-cut cowl. Ripples converge at the pin on the shoulder.
-function cowl(group:T.Group) {
-  const mat=lit(0x284b25);
+function cowl(group:T.Group, jin = false) {
+  const mat=lit(jin ? 0x101521 : 0x284b25);
   mat.userData.illustrated=false;
+  if (jin) {
+    mat.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>',
+        'gl_FragColor.rgb *= vec3(.28,.33,.44);\n#include <tonemapping_fragment>');
+    };
+    mat.customProgramCacheKey = () => 'jin-cowl';
+  }
   mat.normalMap=brocade;
   const geo=new T.PlaneGeometry(1,1,96,32);
   const p=geo.attributes.position;
@@ -123,16 +89,22 @@ function cowl(group:T.Group) {
     const a=2*pi*p.getX(i), v=.5-p.getY(i), x=Math.sin(a),z=Math.cos(a);
     const fold=.008*Math.sin(v*16+2*x+z)+.004*Math.cos(a*7+v*4);
     const r=.079+.071*v+.012*Math.sin(v*pi)+fold;
+    if (jin) {
+      // Bias-cut folds tuck under the chin on one side and cross at the shoulder clasp.
+      const drape = .017 * Math.sin(a * 2 + v * 3) + .014 * x;
+      p.setXYZ(i,x*r,.061-.116*v-.024*z+drape,z*r+.022*v);
+      continue;
+    }
     p.setXYZ(i,x*r,.085-.14*v-.037*z-.024*x*z+.009*Math.cos(a*3+v),z*r+.022*v);
   }
   geo.computeVertexNormals();
   add(group,geo,mat);
-  const brass=lit(0xc48c46,true);
+  const brass=lit(jin ? 0x566379 : 0xc48c46,true);
   oval(group,brass,[-.104,-.025,.092],[.025,.026,.013]).rotation.y=-.74;
-  oval(group,lit(0x0a6053,true),[-.112,-.025,.101],[.014,.016,.008]).rotation.y=-.74;
+  oval(group,jin ? new T.MeshBasicMaterial({color:0x48efff}) : lit(0x0a6053,true),[-.112,-.025,.101],[.014,.016,.008]).rotation.y=-.74;
 }
 
-function banner(elf: boolean) {
+function bannerPattern(elf: boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const c = canvas.getContext('2d')!;
@@ -163,17 +135,27 @@ function banner(elf: boolean) {
   c.beginPath(); c.moveTo(0, -79); c.lineTo(14, -29); c.lineTo(0, 12); c.lineTo(-14, -29); c.closePath(); c.stroke();
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+function banner(elf: boolean, jin: boolean) {
   const mat = lit(0xffffff);
-  mat.map = map;
+  if (jin) bindCape(mat);
+  else mat.map = bannerPattern(elf);
   mat.normalMap = brocade;
   mat.normalScale.setScalar(0.48);
   mat.userData.glyphRest = true;
-  const cols = 21, rows = 21;
-  return new HangingCloth({ cols, rows, closed: false, material: mat, flutter: elf ? 1.1 : 0.46,
+  const cols = jin ? 29 : 21, rows = jin ? 26 : 21;
+  return new HangingCloth({ cols, rows, closed: false, material: mat, flutter: elf ? 1.1 : jin ? .72 : 0.46,
     gravity: elf ? 2.5 : 6, drape: elf ? 30 : 24, drapeMoving: 9, drag: 4, ceiling: true, behind: elf ? .064 : .11,
     rest(i, j, v) {
       const u = i / (cols - 1) * 2 - 1, t = j / rows;
       const folds = Math.cos(3.5 * pi * u + t) * (0.012 + 0.026 * t);
+      if (jin) {
+        const width = .197 + .232 * t + .032 * Math.sin(pi * t);
+        const pleat = (.018 + .032 * t) * Math.cos(4.5 * pi * u + .65 * Math.sin(t * 5 + u));
+        return v.set(width * u, -1.33 * t + .16 * t ** 4 * u * u - .044 * (1-u*u),
+          -.166 - .26 * t + pleat + u*u * .065);
+      }
       return elf ? v.set(-0.065 - 0.25 * t + u * 0.095, -0.37 * t + folds + 0.07 * u * t, -0.081 - 0.59 * t)
         : v.set(u * (0.18 + 0.21 * t), -1.27 * t + t ** 4 * (0.16 * u * u + 0.045 * Math.sin(u * 16)),
           -0.139 - 0.27 * t + folds + u * u * 0.025);
@@ -185,7 +167,7 @@ type Rig = Record<string, T.Object3D>;
 export const heroBodies = new Map<Hero, T.Object3D>();
 export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string) => T.Vector3,
   hang: (id: string, bone: string, o: T.Object3D) => void, finish: (o: T.Object3D) => void, realistic: boolean) {
-  const elf = id === 'lumen', knight = id === 'igris';
+  const elf = id === 'lumen', knight = id === 'igris', jin = id === 'jinwoo';
   const chest = bones.Spine2 ? 'Spine2' : 'Spine1';
   const neck = bones.Neck ? P('Neck') : P('Head').add(new V(0, -0.12, 0));
   const skull = P('Head'), hh = P('HeadTop_End').y - skull.y;
@@ -195,9 +177,9 @@ export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string)
     root.add(skin.group);
     finish(skin.group);
     heroBodies.set(id, skin.group);
-    if(!knight&&!elf) updates.push(skin.flutter);
+
   } else if (realistic) {
-    const body = jinClothes(bones, { palette: palettes[id], cut: id });
+    const body = jinClothes(bones, { palette: palettes[id], cut: jin ? 'igris' : id });
     body.material.normalMap = brocade;
     body.material.normalScale.setScalar(0.37);
     body.material.userData.glyphYUp = true;
@@ -211,7 +193,56 @@ export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string)
   const torso = new T.Group();
   torso.position.copy(neck);
   if (!knight || !skin) face(head, elf, finish);
-  if(elf) cowl(torso);
+  if(elf || jin) cowl(torso, jin);
+  if (realistic && (jin || elf)) {
+    // Bridge the moving wrist to the open vambrace, with a flexible leather gusset
+    // below overlapping metal bands. Everything beyond it follows the captured fingers.
+    const glove = new T.MeshStandardMaterial({color:0x212934, emissive:0x1e242c, roughness:.89});
+    glove.userData.titanSurface = true;
+    const band = lit(jin ? 0x1a2635 : 0x45332a,true);
+    const seam = new T.MeshBasicMaterial({ color: jin ? 0x25cadd : 0xc09559 });
+    for (const side of ['Left','Right']) {
+      const cuff = new T.Group();
+      cuff.position.copy(P(side+'Hand'));
+      const axis = cuff.position.clone().sub(P(side+'ForeArm')).normalize();
+      cuff.quaternion.setFromUnitVectors(new V(0,1,0),axis);
+      oval(cuff,glove,[0,-.014,0],[.038,.047,.038]);
+      for (let k=0;k<3;k++) {
+        const r=.044+.003*k;
+        add(cuff,new T.CylinderGeometry(r,r+.004,.018,16),band,0,-.011-k*.015,0);
+      }
+      add(cuff,new T.TorusGeometry(.046,.0017,6,20),seam,0,-.015,0).rotation.x=pi/2;
+      hang(id,side+'ForeArm',cuff);
+
+      // Fit a curved leather back to the metacarpals. Its short overlapping
+      // edge hides the opening at the wrist as the hand bends away from the cuff.
+      const hand = side+'Hand', wrist = P(hand);
+      const along = P(hand+'Middle1').sub(wrist).normalize();
+      const span = P(hand+'Index1').sub(P(hand+'Pinky1')).normalize();
+      const back = new V().crossVectors(along,span).normalize();
+      span.crossVectors(back,along);
+      const sign = side === 'Right' ? 1 : -1;
+      const guard = new T.Group();
+      guard.position.copy(wrist);
+      guard.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(along,span,back));
+      oval(guard,glove,[.034,0,0],[.068,.044,.034]);
+      oval(guard,band,[.066,0,.021*sign],[.047,.049,.014]);
+      for (const x of [.049,.062]) {
+        stroke(guard,x===.049?seam:glove,.0016,[[x,-.036,.029*sign],[x+.014,0,.036*sign],[x,.036,.029*sign]]);
+      }
+      hang(id,hand,guard);
+      for (const i of [1,2,3]) {
+        const segment = hand+'Thumb'+i;
+        const start = P(segment), end = P(hand+'Thumb'+(i+1));
+        const pad = new T.Group();
+        pad.position.copy(start).lerp(end,.5);
+        pad.quaternion.setFromUnitVectors(new V(0,1,0),end.clone().sub(start).normalize());
+        const radius = i===1 ? .021 : i===2 ? .016 : .014;
+        oval(pad,glove,[0,0,0],[radius,start.distanceTo(end)*.5+.01,radius]);
+        hang(id,segment,pad);
+      }
+    }
+  }
   if (knight) {
     const red=lit(0x950f21), edge=lit(0xbc1e2b);
     const plume = new T.Group();
@@ -229,8 +260,8 @@ export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string)
   }
   if(head.children.length) hang(id, 'Head', head);
   if(torso.children.length) hang(id, chest, torso);
-  if (elf || knight) {
-    const cloth = banner(elf);
+  {
+    const cloth = banner(elf, jin);
     const anchor = new T.Group();
     anchor.position.copy(neck);
     anchor.position.y -= elf ? 0.02 : 0.064;

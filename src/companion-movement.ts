@@ -4,12 +4,18 @@ export type PackSlot = 0 | 1 | 2;
 
 // Screen-right and camera depth. The inner file stays clear of the hero even
 // when a melee attack turns the player through 180 degrees.
-const files = [[0, 0], [.65, 2.15], [.65, -2.15], [2.35, 1.1], [2.35, -1.1]];
+const files = [[0, 0], [.65, 2.15], [.65, -2.15], [2.35, 1.1], [2.35, -1.1], [4.05, 0]];
 const flank = (slot: PackSlot) => slot === 0 ? 1 : -1;
 
 function offset(center: XZ, yaw: number, right: number, depth: number) {
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
   return { x: center.x + cos * right + sin * depth, z: center.z - sin * right + cos * depth };
+}
+
+// Three pairs flank Jin when his guard is the only squad. Keep the path directly ahead clear.
+export function guardPoint(center: XZ, yaw: number, member: number) {
+  const rank = Math.floor(member / 2);
+  return offset(center, yaw, (member % 2 ? -1 : 1) * (2.66 + rank * 1.41), -1.93 + rank * 1.52);
 }
 
 export function formationPoint(center: XZ, yaw: number, slot: PackSlot, member: number, radius: number) {

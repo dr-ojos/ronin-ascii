@@ -9,11 +9,12 @@
 //   - A defeated boss can be raised as a shadow (C): it has its own place apart from the R slots, rises
 //     ready to fight the moment it is recruited, and C calls it back after it recharges.
 import * as THREE from 'three';
+import { SOLDIER_PRICES, MAX_SOLDIERS, soldierCount } from './jin-gear';
 import { SKELETON_TIERS, nextSkeletonTier, skeletonCount, BASE_SKELETONS } from './skeleton-upgrades';
 import { camera, scene } from './renderer';
 import { createCompanionModel, type CompanionKind, type CompanionModel } from './companion-models';
 import {
-  approach, followPatrol, formationPoint, PATROL_RATE, patrolPoint, separateFromHero, steerFlight, stepAside, type PackSlot
+  approach, followPatrol, formationPoint, guardPoint, PATROL_RATE, patrolPoint, separateFromHero, steerFlight, stepAside, type PackSlot
 } from './companion-movement';
 import { enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
@@ -49,7 +50,7 @@ import type { Enemy, EnemyKind, XZ } from './types';
 
 export type CompanionId = CompanionKind | `sombra:${string}`;
 export type CompanionSlot = 1 | 2;
-export const COMPANION_IDS: readonly CompanionKind[] = ['lobo', 'esqueleto', 'aguila', 'leon', 'golem'];
+export const COMPANION_IDS: readonly CompanionKind[] = ['soldado', 'lobo', 'esqueleto', 'aguila', 'leon', 'golem'];
 export const DUAL_COMPANION_LEVEL = 50;
 
 export interface CompanionDef {
@@ -93,6 +94,16 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
     price: 2500, minLevel: 3, get color() { return selectedElement.glow; },
     hpRatio: 0.48, dmg: 1.35, speed: 9.8, reach: 2.1, windup: 0.22, attackCd: 0.95, rechargeTime: 20,
     scale: 0.73, radius: 0.40, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
+  },
+  soldado: {
+    id: 'soldado', name: 'Soldado sombra', short: 'Soldado', kanji: 'S', role: 'Guardia de Jin',
+    get desc() {
+      return state.soldiers ? `Jin invoca a toda su guardia con R. Has reclutado ${state.soldiers} de ${MAX_SOLDIERS} soldados. La escuadra ocupa una sola ranura.`
+        : 'Solo Jin puede llamar a estos espadachines. Reclútalos de uno en uno y haz surgir hasta seis juntos con R.';
+    },
+    price: SOLDIER_PRICES[0], minLevel: 1, color: 0x36eaff,
+    hpRatio: .46, dmg: 1.1, speed: 8.1, reach: 2.4, windup: .26, attackCd: 1.08, rechargeTime: 26,
+    scale: .95, radius: .49, stagger: .35, get packSize() { return Math.max(1, soldierCount(state.soldiers)); },
   },
   esqueleto: {
     id: 'esqueleto', name: 'Guerrero Esqueleto', short: 'Esqueleto', kanji: 'E', role: 'Espadachín',
@@ -193,7 +204,8 @@ const setSlotCharge = (slot: PackSlot, v: number) => {
 /** the R slots in use (the second from level 50) */
 const companionSlots = (): (0 | 1)[] => (maxCompanionSlots() >= 2 ? [0, 1] : [0]);
 const liveSlots = (): PackSlot[] => [...companionSlots(), SHADOW_SLOT];
-const boughtCompanions = () => state.ownedCompanions.filter(id => !isShadowId(id));
+export const availableCompanion = (id: CompanionId) => id !== 'soldado' || state.cls === 'jinwoo';
+const boughtCompanions = () => state.ownedCompanions.filter(id => !isShadowId(id) && availableCompanion(id));
 
 // ------------------------------------------------------------ Ownership & Shop/Inventory API
 export const maxCompanionSlots = () => (level() >= DUAL_COMPANION_LEVEL ? 2 : 1);
@@ -222,11 +234,12 @@ function scaledMaxHp(d: CompanionDef): number {
 }
 
 export function buyCompanion(d: CompanionDef): 'locked' | 'ok' | 'owned' | 'poor' | 'level' {
-  if (d.shadow) return 'locked';
+  if (d.shadow || !availableCompanion(d.id)) return 'locked';
   if (ownsCompanion(d.id)) return 'owned';
   if (level() < d.minLevel) return 'level';
   if (state.mon < d.price) return 'poor';
   state.mon -= d.price;
+  if (d.id === 'soldado') state.soldiers = 1;
   state.ownedCompanions.push(d.id);
   // Auto-equip into an empty slot if available (Slot 1 first, then Slot 2 at level 50+)
   if (!state.companion) equipCompanion(d.id, 1);
@@ -234,6 +247,18 @@ export function buyCompanion(d: CompanionDef): 'locked' | 'ok' | 'owned' | 'poor
   else equipCompanion(d.id, 1);
   saveVault();
   return 'ok';
+}
+
+export function recruitSoldier() {
+  const member = state.soldiers, price = SOLDIER_PRICES[member];
+  if (!availableCompanion('soldado') || !ownsCompanion('soldado') || member < 1 || !price || state.mon < price) return false;
+  state.mon -= price;
+  state.soldiers++;
+  for (const slot of companionSlots()) {
+    if (packs[slot][0]?.id === 'soldado') spawnMember(slot, COMPANIONS.soldado, member, state.soldiers);
+  }
+  saveVault();
+  return true;
 }
 
 export function upgradeSkeletons() {
@@ -252,7 +277,7 @@ export function upgradeSkeletons() {
 
 export function equipCompanion(id: CompanionId, targetSlot?: CompanionSlot) {
   // The boss shadow has its own place (C) and never takes an R slot.
-  if (!ownsCompanion(id) || isShadowId(id)) return;
+  if (!availableCompanion(id) || !ownsCompanion(id) || isShadowId(id)) return;
   const dual = maxCompanionSlots() >= 2;
   let slot: 0 | 1;
   if (targetSlot === 2 && dual) slot = 1;
@@ -446,14 +471,15 @@ export function resetCompanions() {
   clearCompanion();
   const v = readVault();
   loadShadows(v);
-  const saved = (v.companions ?? []).filter(id => Object.hasOwn(COMPANIONS, id));
+  const saved = (v.companions ?? []).filter(id => availableCompanion(id) && Object.hasOwn(COMPANIONS, id));
   state.ownedCompanions = keepOneShadow([...new Set<CompanionId>(saved)], [v.companion, v.companion2]);
   state.shadowFalls = ownedShadow() ? Math.min(SHADOW_LIVES - 1, v.shadowFalls ?? 0) : 0;
   const faded = v.fadedShadow as CompanionId | undefined;
-  state.fadedShadow = faded && !ownedShadow() && Object.hasOwn(COMPANIONS, faded) ? faded : null;
+  state.fadedShadow = faded && isShadowId(faded) && !ownedShadow() && Object.hasOwn(COMPANIONS, faded) ? faded : null;
   reviveNoticeTime = 0;
   revived = null;
   shadowNoticeTime = nextShadow() ? 9 : 0;
+  state.soldiers = ownsCompanion('soldado') ? Math.max(1, soldierCount(v.soldiers)) : 0;
   state.skeletonCount = ownsCompanion('esqueleto') ? skeletonCount(v.skeletonCount) : BASE_SKELETONS;
   // The R slots hold bought companions only: an older save may have put the shadow there.
   const bought = boughtCompanions();
@@ -689,9 +715,15 @@ function spawnSlot(slot: PackSlot, d: CompanionDef) {
   else sfx.chime(true);
 }
 
+function rallyPoint(slot: PackSlot, d: CompanionDef, member: number) {
+  return d.id === 'soldado' && !state.companion2
+    ? guardPoint(player.pos, state.yaw, member)
+    : formationPoint(player.pos, state.yaw, slot, member, d.radius);
+}
+
 function placeMember(p: THREE.Vector3, slot: PackSlot, d: CompanionDef, member: number, phase: number) {
   const goal = d.flying ? patrolPoint(player.pos, state.yaw, slot, phase)
-    : formationPoint(player.pos, state.yaw, slot, member, d.radius);
+    : rallyPoint(slot, d, member);
   p.set(goal.x, 0, goal.z);
   if (!d.flying) collide(p, d.radius);
 }
@@ -728,7 +760,7 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
     state: 'rise',
     t: 0,
     phaseDur: 0.3,
-    attackCd: 0.25 + (d.id === 'esqueleto' ? member * .07 : 0),
+    attackCd: 0.25 + (d.id === 'esqueleto' || d.id === 'soldado' ? member * .07 : 0),
     invuln: SHADOW_RISE,
     flash: 0,
     lastHurt: -99,
@@ -762,7 +794,8 @@ export function trySummonCompanion() {
   const summoned: CompanionDef[] = [];
   for (const slot of slots) {
     const id = getSlotId(slot);
-    if (!id || packs[slot].length || getSlotCharge(slot) < 1) continue;
+    if (!id || !availableCompanion(id) || !ownsCompanion(id) || packs[slot].length || getSlotCharge(slot) < 1) continue;
+    if (id === 'soldado' && (!state.soldiers || summoned.includes(COMPANIONS.soldado))) continue;
     const d = COMPANIONS[id];
     spawnSlot(slot, d);
     summoned.push(d);
@@ -899,7 +932,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
 
   const center = d.ranged && isAliveEnemy(c.target) ? c.target.g.position : c.pos;
   if (d.ranged && (center === c.pos || center.distanceTo(c.pos) > d.reach + 2)) return;
-  if (d.shadow) {
+  if (d.shadow || d.id === 'soldado') {
     if (d.tauntRadius || d.ranged) impactRing(center, d.color, aoe);
     else shidenSlash('neon', c.pos, c.face, hitRange, aoe ? Math.PI : 1.6, d.scale, false);
     if (d.ranged) {
@@ -1148,7 +1181,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     }
   } else {
     c.state = 'follow';
-    const goal = formationPoint(player.pos, state.yaw, c.slot, c.member, d.radius);
+    const goal = rallyPoint(c.slot, d, c.member);
     const dist = Math.hypot(goal.x - c.pos.x, goal.z - c.pos.z);
     const wantSprint = playerRunning || dist > 4;
     const speed = (wantSprint ? sprintSpeed : Math.max(d.speed, 6.2 * runMult())) * (1 - .35 * wadeDepth(c.pos.x, c.pos.z));

@@ -27,11 +27,12 @@ import { MODS, MOD_IDS, buyMod, modCost, modRank, withNextRank } from './weapon-
 import { PARTS, PART_IDS, awakenRecipe, hasRecipe, missingText, partCount, partLabel, recipeEntries, recipeText } from './forge-parts';
 import { cls, hasFixedArmor } from './classes';
 import {
-  ARMORS, armorsForSale, armor, ownsArmor, buyArmor, wearArmor, canWear, armorDisplayName, armorHp, armorGuardOf,
+  ARMORS, equipCape, armorsForSale, armor, ownsArmor, buyArmor, wearArmor, canWear, armorDisplayName, armorHp, armorGuardOf,
   armorLevel, armorNextBonusText, armorUpgradeCost, temperArmor, MAX_ARMOR_LEVEL
 } from './armor';
 import { MAX_SKELETONS, SKELETON_TIERS, nextSkeletonTier } from './skeleton-upgrades';
-import { upgradeSkeletons, COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
+import { CAPES, SOLDIER_PRICES, MAX_SOLDIERS } from './jin-gear';
+import { availableCompanion, recruitSoldier, upgradeSkeletons, COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
 import { player, state } from './state';
 import { level, levelReq, threatLabel } from './progression';
 import {
@@ -243,7 +244,7 @@ function shopRows(): MenuRow[] {
     if (hero) {
       const on = state.armor === 'kimono';
       rows.push({
-        label: cls().garbName ?? 'Atuendo propio', image: itemImage('armaduras', 'kimono'), sub: 'Atuendo característico',
+        label: cls().garbName ?? 'Atuendo propio', image: itemImage('armaduras', state.cls === 'jinwoo' ? 'jin-umbral' : 'kimono'), sub: 'Atuendo característico',
         desc: 'Su atuendo de siempre, sin piezas encima.', chips: ['Estilo propio'],
         ...owned(on, 'Atuendo puesto'),
         preview() { dressUp(ARMORS[0]); applyWeapon(); },
@@ -264,6 +265,22 @@ function shopRows(): MenuRow[] {
           else if (buyArmor(a) !== 'ok') return menuStatus('No se pudo comprar esta armadura.');
           else sfx.chime(true);
           menuStatus(`${mine ? 'Equipada' : 'Comprada y equipada'} · ${armorDisplayName(a)}`);
+        }
+      });
+    }
+  }
+  if (state.cls === 'jinwoo') {
+    rows.push({ label: 'Capas', kanji: '◆', head: true });
+    for (const c of CAPES) {
+      const mine = state.ownedCapes.includes(c.id);
+      rows.push({
+        label: c.name, sub: 'Capa de Jin', image: itemImage('capas', c.id), accent: c.thread,
+        desc: 'Tejida con el emblema del Umbral. Se equipa por separado y conserva los atributos de tu armadura.',
+        ...mine ? owned(state.cape === c.id, 'Capa puesta') : offer(c.price, 'Comprar y equipar'),
+        preview() { dressUp(armor(), c.id); applyWeapon(); },
+        act() {
+          if (!equipCape(c.id, true)) return menuStatus('No se pudo equipar la capa.');
+          sfx.chime(!mine); menuStatus(`Capa equipada · ${c.name}`);
         }
       });
     }
@@ -363,11 +380,13 @@ function shopRows(): MenuRow[] {
   const dual = maxCompanionSlots() >= 2;
   rows.push({ label: 'Compañeros', kanji: 'C', head: true });
   for (const id of COMPANION_IDS) {
+    if (!availableCompanion(id)) continue;
     const c = COMPANIONS[id];
     const image = itemImage('companeros', id);
     const mine = ownsCompanion(id), slot = companionSlotOf(id);
     const to = dual && (slot === 1 || (!slot && state.companion && !state.companion2)) ? 2 : 1;
     const traits = c.packSize ? [c.role, 'Atributos por integrante'] : [c.role];
+    if (id === 'soldado') traits.push(`${state.soldiers}/${MAX_SOLDIERS} soldados`);
     if (id === 'esqueleto') traits.push(`${c.packSize} guerreros`);
     if (c.flying) traits.push('Vuela');
     if (c.tauntRadius) traits.push('Atrae enemigos');
@@ -389,6 +408,20 @@ function shopRows(): MenuRow[] {
         menuStatus(`${c.name} · Ranura ${companionSlotOf(id)} · R para invocar`);
       }
     });
+    if (id === 'soldado' && mine) {
+      const n = state.soldiers, price = SOLDIER_PRICES[n];
+      rows.push({
+        label: price ? `Reclutar soldado ${n + 1}` : 'Guardia completa', sub: `${n} de ${MAX_SOLDIERS} soldados sombra`,
+        image, accent: hex(c.color), desc: c.desc, chips: ['Solo Jin', 'Una ranura', 'R · Invocar'],
+        stats: [{ label: 'Soldados', value: n / MAX_SOLDIERS, text: `${n}/${MAX_SOLDIERS}` }],
+        ...price ? offer(price, 'Reclutar soldado') : { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Guardia completa' },
+        preview: restoreGear,
+        act() {
+          if (!recruitSoldier()) return;
+          sfx.chime(true); menuStatus(`Guardia de Jin · ${state.soldiers}/${MAX_SOLDIERS} · R para invocar`);
+        }
+      });
+    }
     if (id === 'esqueleto' && mine) {
       const count = state.skeletonCount, next = nextSkeletonTier(count);
       rows.push({

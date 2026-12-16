@@ -11,7 +11,7 @@ const { sin, cos, PI } = Math;
 const { damp, clamp, lerp, smoothstep } = THREE.MathUtils;
 
 // A ribbon swept between actual blade samples. Its lifetime is measured in seconds.
-function swordTrail(root: THREE.Group, blade: THREE.Group) {
+function swordTrail(root: THREE.Group, blade: THREE.Group, palette: typeof aura) {
   const max = 22,
     subdivisions = 4;
   const history = Array.from({ length: max }, () => ({ base: new THREE.Vector3(), direction: new THREE.Vector3(), age: 1 }));
@@ -71,7 +71,7 @@ function swordTrail(root: THREE.Group, blade: THREE.Group) {
         v.copy(base).addScaledVector(axis, width[j] * 1.005);
         p.setXYZ(k, v.x, v.y, v.z);
         const brightness = bands[j] * fade;
-        const tint = j === 3 ? aura.edge : aura.glow;
+        const tint = j === 3 ? palette.edge : palette.glow;
         color.setXYZ(k, brightness * tint.r, brightness * tint.g, brightness * tint.b);
       }
     }
@@ -80,8 +80,8 @@ function swordTrail(root: THREE.Group, blade: THREE.Group) {
   };
 }
 
-function soul(r: Rig) {
-  const flame = tagMat(aura.tint(new THREE.MeshBasicMaterial({ toneMapped: false }), 'edge'), CLS.light);
+function soul(r: Rig, palette: typeof aura) {
+  const flame = tagMat(palette.tint(new THREE.MeshBasicMaterial({ toneMapped: false }), 'edge'), CLS.light);
   const glow = tagMat(
     new THREE.SpriteMaterial({
       map: softGlowTex,
@@ -92,7 +92,7 @@ function soul(r: Rig) {
     }),
     CLS.fx
   );
-  aura.tint(glow);
+  palette.tint(glow);
   const dot = new THREE.SphereGeometry(1, 10, 8);
   for (const s of [-1, 1]) {
     const eye = new THREE.Mesh(dot, flame);
@@ -142,7 +142,7 @@ function soul(r: Rig) {
     }),
     CLS.fx
   );
-  aura.tint(embers);
+  palette.tint(embers);
   const sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(), embers, 18);
   sparks.frustumCulled = false;
   r.torso.add(markCombatFx(sparks));
@@ -172,10 +172,10 @@ function soul(r: Rig) {
   };
 }
 
-export function animateSkeleton(root: THREE.Group, r: Rig, member: number) {
+export function animateSkeleton(root: THREE.Group, r: Rig, member: number, palette = aura) {
   const { hips, torso, head, jaw, right, left, flag, skirt, tabard } = r;
-  const trail = swordTrail(root, r.blade),
-    pulse = soul(r);
+  const trail = swordTrail(root, r.blade, palette),
+    pulse = soul(r, palette);
   const desired = new THREE.Quaternion(),
     euler = new THREE.Euler();
   let time = member * 1.49,

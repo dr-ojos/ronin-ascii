@@ -3,7 +3,7 @@ import { ACTOR_LAYER } from './ascii';
 import { predator } from './companion-beasts';
 import { batchSculpt, glowAt, spiritFinish } from './companion-shadow';
 import { SHADOW_RISE, summonSeal } from './summon-seal';
-import { aura } from './companion-aura';
+import { aura, createAuraPalette } from './companion-aura';
 import { selectedElement } from './melee-elements';
 import { getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
 import { heightToNormalTex } from './class-armor';
@@ -13,7 +13,7 @@ import { CLS, M, markCombatFx, shadowTree, tagMat, tagTree } from './materials';
 import { mandalaTex } from './vfx-art';
 import { chainGeo, featherGeo, getFeatherTex, stonePlate, tatteredCloth } from './companion-art';
 
-export type CompanionKind = 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
+export type CompanionKind = 'soldado' | 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
 
 export interface CompanionAnimInput {
   moving: number;
@@ -677,13 +677,28 @@ function buildEagle(): CompanionModel {
   };
 }
 
-function buildSkeleton(member: number): CompanionModel {
+const guardPalette = createAuraPalette();
+guardPalette.glow.setHex(0x13cfff);
+guardPalette.edge.setHex(0x82ffff);
+
+function guardSpirit(root: THREE.Group, material: THREE.MeshStandardMaterial) {
+  const ui = finalizeCompanionRoot(root, 0x36eaff, 2.18, .75);
+  const seal = summonSeal(root, ui.ring, 1.57, .75);
+  let age = 0;
+  return {
+    root, ...ui, hpBarY: 2.18,
+    animate(dt: number, o: CompanionAnimInput) { seal.update(age += dt, o.state === 'windup'); },
+    setFlash(v: number) { material.emissive.setRGB(.06*v, .5*v, v); },
+    disposeUi() { seal.dispose(); ui.disposeUi(); }
+  };
+}
+function buildSkeleton(member: number, guard: boolean): CompanionModel {
   const root = new THREE.Group();
-  root.name = 'Guerrero Esqueleto';
-  const rig = skeletonRig(root, member % 2 === 1);
+  root.name = guard ? 'Soldado sombra' : 'Guerrero Esqueleto';
+  const rig = skeletonRig(root, member % 2 === 1, guard);
   rig.material.userData.flame = rig.torso.userData.flame = rig.head.userData.flame = true;
-  const ui = finishSpirit(root, 2.18, .75);
-  const motion = animateSkeleton(root, rig, member);
+  const ui = guard ? guardSpirit(root, rig.material) : finishSpirit(root, 2.18, .75);
+  const motion = animateSkeleton(root, rig, member, guard ? guardPalette : aura);
   return {
     ...ui,
     update(dt,o) { ui.animate(dt,o); motion.update(dt,o); },
@@ -1183,6 +1198,6 @@ export function createCompanionModel(kind: CompanionKind, member = 0): Companion
   aura.sync(selectedElement);
   if (kind === 'lobo' || kind === 'leon') return buildPredator(kind === 'leon', member);
   if (kind === 'aguila') return buildEagle();
-  if (kind === 'esqueleto') return buildSkeleton(member);
+  if (kind === 'esqueleto' || kind === 'soldado') return buildSkeleton(member, kind === 'soldado');
   return buildGolem();
 }

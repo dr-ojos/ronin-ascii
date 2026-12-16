@@ -592,7 +592,43 @@ function legRig(hips: THREE.Group, s: number, material: THREE.Material) {
   return { hip, knee, foot };
 }
 
-function sculptWarrior(root: THREE.Group, twin: boolean) {
+// A closed, ridged helm with a split visor, swept fins and a deep gorget.
+// The guard shares the retainers' joints and gait but has a solid cuirass and armoured limbs.
+function nightGuard(head: THREE.Group, torso: THREE.Group, material: THREE.Material, twin: boolean) {
+  const helm = new Sculpt(), cuirass = new Sculpt();
+  helm.oval(recess, [0,.062,0], [.149,.176,.153], 0, 0, 20);
+  helm.oval(iron, [0,.13,-.024], [.157,.135,.166], 0, 0, 20);
+  helm.plate(iron,.162,.041,.15,.16,.016,0,2*PI,edge,.032);
+  helm.plate(iron,.054,.124,.15,.158,-.036,0,2*PI,bronze,.022);
+  helm.cord(edge, [[0,-.09,.12],[0,.043,.16],[0,.121,.176],[0,.214,.128],[0,.265,-.048]],.008,.017);
+  for (const s of [-1,1]) {
+    helm.cord(recess, [[s*.007,.061,.162],[s*.063,.082,.151],[s*.139,.117,.074]],.026,.013);
+    helm.cord(gold, [[s*.019,.065,.17],[s*.065,.083,.16],[s*.125,.108,.11]],.008,.002);
+    helm.cord(edge, [[s*.019,-.068,.12],[s*.095,.036,.126],[s*.149,.076,.041]],.005,.013);
+    const high = twin ? .37 : .31;
+    helm.cord(iron, [[s*.123,.117,.05],[s*.167,.199,-.044],[s*.195,high,-.178]],.045,.001);
+    helm.cord(gold, [[s*.141,.122,.091],[s*.187,.219,-.042],[s*.195,high,-.178]],.004,.001);
+  }
+  helm.mesh(head,material);
+  cuirass.oval(recess,[0,.267,0],[.241,.282,.156],0,0,18);
+  cuirass.plate(iron,.525,.105,.116,.124,.08,0,2*PI,bronze);
+  for (let i=0;i<4;i++) {
+    const w = .183 + i*.016;
+    cuirass.plate(iron,.128+i*.084,.108,w,w*.71,.012,0,2*PI,edge,.017);
+  }
+  for (const s of [-1,1]) {
+    cuirass.oval(iron,[s*.118,.365,.079],[.15,.113,.107],s*.25);
+    for (let j=0;j<3;j++) {
+      const y=.225+.045*j;
+      cuirass.cord(j===1 ? gold : bronze, [[0,y,.178],[s*.121,y+.061,.19],[s*.237,y+.116,.113]],.01,.003);
+    }
+  }
+  cuirass.oval(gold,[0,.304,.193],[.027,.061,.009]);
+  cuirass.mesh(torso,material,[chestWidth,chestScale,.85]);
+  return joint(head);
+}
+
+function sculptWarrior(root: THREE.Group, twin: boolean, guard: boolean) {
   const material = M(0xffffff, {
     ...(atlas ??= makeAtlas()),
     metalness: 1,
@@ -658,10 +694,16 @@ function sculptWarrior(root: THREE.Group, twin: boolean) {
     fabric.mesh(pivot, material);
   }
 
-  chest(torso, material);
-  const jaw = skull(head, material, twin);
+  if (!guard) chest(torso, material);
+  const jaw = guard ? nightGuard(head, torso, material, twin) : skull(head, material, twin);
   const right = armRig(torso, -1, material, twin),
     left = armRig(torso, 1, material, !twin);
+  if (guard) for (const arm of [right, left]) {
+    const sleeve = new Sculpt();
+    sleeve.plate(iron,.01,.215,.081,.078,-.019,0,2*PI,bronze);
+    sleeve.mesh(arm.arm, material);
+    arm.shoulder.scale.setScalar(.91);
+  }
   const blade = weapon(right.wrist, material);
   return {
     hips,
@@ -680,17 +722,34 @@ function sculptWarrior(root: THREE.Group, twin: boolean) {
   };
 }
 
-// Keep just the two unanimated suits in memory. Summons share their geometry
+// Keep the unanimated suits in memory. Summons share their geometry
 // and atlas, but each has its own pose, recoil and flash material.
 type Suit = ReturnType<typeof sculptWarrior>;
-const suits = new Map<boolean, Suit>();
-export function skeletonRig(root: THREE.Group, twin: boolean) {
-  let suit = suits.get(twin);
+const suits = new Map<number, Suit>();
+export function skeletonRig(root: THREE.Group, twin: boolean, guard = false) {
+  const key = Number(twin) + 2 * Number(guard);
+  let suit = suits.get(key);
   if (!suit) {
-    suit = sculptWarrior(new THREE.Group(), twin);
-    suits.set(twin, suit);
+    suit = sculptWarrior(new THREE.Group(), twin, guard);
+    suits.set(key, suit);
   }
   const material = suit.material.clone();
+  if (guard) {
+    // The atlas's gold inlay becomes the luminous enamel. Keep the black metal readable in silhouette.
+    material.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float seal = smoothstep(.54,.60,vColor.g) * (1.-smoothstep(.27,.31,vColor.r));
+        diffuseColor.rgb = vec3(.038,.056,.088) * (.11 + diffuseColor.b);
+      `).replace('#include <tonemapping_fragment>', `
+        float grazing = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+        gl_FragColor.rgb = min(gl_FragColor.rgb*.28,vec3(.04,.065,.11))
+          + vec3(.0,.57,.98) * (seal*1.75 + .35*grazing);
+        #include <tonemapping_fragment>
+      `);
+    };
+    material.customProgramCacheKey = () => 'jin-guard';
+  }
   const joints = new Map<THREE.Group, THREE.Group>();
   function copy(source: THREE.Group, parent: THREE.Group) {
     const node = source.clone(false);
