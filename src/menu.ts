@@ -74,6 +74,9 @@ export interface MenuDef {
   pinnedAction?: { label: string; key?: string; act(): void };
   /** key hints drawn as [key, what it does] (inventory) */
   hints?: [string, string][];
+  /** draws the whole menu itself (the level screen). Selectable rows are `.mr[data-i]`; a `[data-act]` inside
+   *  one acts, a click elsewhere on it only selects it; `.mrows` is the part that scrolls */
+  view?(rows: MenuRow[], sel: number, status: string): string;
   onClose?(): void;
 }
 
@@ -84,6 +87,8 @@ let confirmRow: number | undefined;
 const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const catalogue = (id: MenuId) => id === 'shop' || id === 'inventory';
 const scrolls = (id: MenuId) => catalogue(id) || id === 'level';
+/** a custom view only moves the highlight on hover, without drawing the menu again */
+function markSel() { el.querySelectorAll<HTMLElement>('.mr[data-i]').forEach(n => n.classList.toggle('on', Number(n.dataset.i) === sel)); }
 
 export function openMenu(def: MenuDef, at = 0) {
   confirmRow = undefined;
@@ -92,7 +97,7 @@ export function openMenu(def: MenuDef, at = 0) {
   document.body.dataset.menu = def.id;
   for (const k in keys) keys[k] = false;   // nobody keeps walking while the menu is open
   el.style.display = scrolls(def.id) ? 'flex' : 'block';
-  if (catalogue(def.id)) {
+  if (catalogue(def.id) || def.view) {
     tabPick = [];
     delete el.dataset.tab;
     el.setAttribute('role', 'dialog');
@@ -134,6 +139,13 @@ export function render(revealSelection = false) {
   const rows = cur.rows();
   sel = Math.max(0, Math.min(rows.length - 1, sel));
   rows[sel]?.preview?.();
+  if (cur.view) {
+    el.innerHTML = cur.view(rows, sel, status);
+    const list = el.querySelector<HTMLElement>('.mrows');
+    if (list) list.scrollTop = scroll;
+    if (revealSelection) el.querySelector('.mr.on')?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   el.innerHTML =
     `<div class="mt">${esc(cur.title)}</div>` +
     (cur.sub ? `<div class="ms">${cur.sub()}</div>` : '') +
@@ -456,6 +468,12 @@ el.addEventListener('click', e => {
   }
   if (t.tagName === 'INPUT') return;
   const rowEl = t.closest<HTMLElement>('.mr[data-i]'); if (!rowEl) return;
+  if (cur?.view) {
+    const i = Number(rowEl.dataset.i);
+    if (t.closest('[data-act]')) return act(i);
+    if (i !== sel) { sel = i; markSel(); }
+    return;
+  }
   const i = Number(rowEl.dataset.i);
   if (t.classList.contains('ma')) { sel = i; side(Number(t.dataset.d)); return; }
   act(i);
@@ -464,5 +482,6 @@ el.addEventListener('mousemove', e => {
   if (cur && catalogue(cur.id)) return;
   const rowEl = (e.target as HTMLElement).closest<HTMLElement>('.mr'); if (!rowEl) return;
   const i = Number(rowEl.dataset.i);
+  if (cur?.view) { if (i !== sel) { sel = i; markSel(); } return; }
   if (i !== sel && (document.activeElement as HTMLElement)?.tagName !== 'INPUT') { sel = i; render(); }
 });

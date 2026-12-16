@@ -464,9 +464,181 @@
   @keyframes lvbtn{50%{box-shadow:0 0 16px rgba(255,210,122,.65),0 0 12px #000}}
   #level-btn:is(:hover,:focus-visible){border-color:#ffd27a;background:#141c2c}
   #level-btn[hidden],body[data-menu] #level-btn{display:none}
-  #menu[data-menu="level"]{flex-direction:column;overflow:hidden;width:min(520px,calc(100vw - 48px))}
-  #menu[data-menu="level"] .mrows{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#384359 #080b12;padding-right:4px}
-  #menu[data-menu="level"] .ms{line-height:1.7}
+  /* ---- U: the level screen (level-menu.ts draws it, in the inventory's look) */
+  #menu[data-menu="level"]{
+    --lv-gold:#ffd27a;--lv-line:#222d44;--lv-card:#101727;--lv-text:#e8edf7;--lv-muted:#8d99b3;--lv-xp:#a98bff;
+    inset:50% auto auto 50%;transform:translate(-50%,-50%);
+    width:min(1080px,calc(100vw - 28px));height:min(780px,calc(100dvh - 28px));max-height:calc(100dvh - 28px);
+    padding:0;flex-direction:column;overflow:hidden;border-radius:10px;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;color:var(--lv-text);
+    background:linear-gradient(180deg,rgba(14,19,32,.97),rgba(8,11,19,.98));border:1px solid rgba(255,210,122,.26);
+    box-shadow:0 0 0 100vmax rgba(2,4,9,.74),0 24px 70px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter:blur(14px);animation:invIn .16s cubic-bezier(.2,.8,.2,1)
+  }
+  #menu[data-menu="level"] :is(h2,h3,p,ol,ul){margin:0;padding:0}
+  #menu[data-menu="level"] kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border:1px solid #3a4660;border-radius:4px;
+    background:#0b111d;color:#cfd6e6;font:600 10.5px "Courier New",monospace}
+  #menu[data-menu="level"] button{font-family:inherit;cursor:pointer}
+  #menu[data-menu="level"] .lv-head{display:flex;align-items:center;gap:14px;padding:12px 18px;flex:none;
+    background:linear-gradient(180deg,rgba(24,32,52,.72),rgba(13,18,30,.5));border-bottom:1px solid var(--lv-line)}
+  #menu[data-menu="level"] .lv-brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-width:0}
+  #menu[data-menu="level"] .lv-seal{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:6px;
+    background:linear-gradient(145deg,#6a3fd0,#2e1a66);border:1px solid rgba(255,210,122,.55);color:#f2e8ff;font-size:19px;font-weight:700;
+    box-shadow:0 4px 14px rgba(106,63,208,.4),inset 0 1px 0 rgba(255,255,255,.2)}
+  #menu[data-menu="level"] .mt{text-align:left;font-size:16px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--lv-gold)}
+  #menu[data-menu="level"] .lv-kicker{margin-top:2px;font-size:11px;color:var(--lv-muted);letter-spacing:.04em}
+  #menu[data-menu="level"] .lv-purse{display:flex;gap:6px;flex-wrap:wrap}
+  #menu[data-menu="level"] .lv-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:rgba(8,12,22,.82);
+    border:1px solid var(--lv-line);font-size:11.5px;color:var(--lv-muted);white-space:nowrap}
+  #menu[data-menu="level"] .lv-pill b{font:700 13px "Courier New",monospace;color:var(--lv-text)}
+  #menu[data-menu="level"] .lv-pill.mon b{color:var(--lv-gold)}
+  #menu[data-menu="level"] .lv-pill.pts.has{border-color:rgba(255,210,122,.7);background:rgba(255,210,122,.14);color:#ffe5a3;animation:lvPts 1.6s ease-in-out infinite}
+  #menu[data-menu="level"] .lv-pill.pts.has b{color:#fff2c6}
+  @keyframes lvPts{50%{box-shadow:0 0 14px rgba(255,210,122,.45)}}
+  #menu[data-menu="level"] .mclose{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:6px;border:1px solid #2e3b56;
+    background:rgba(16,22,36,.9);color:var(--lv-muted);font-size:15px}
+  #menu[data-menu="level"] .mclose:is(:hover,:focus-visible){border-color:var(--lv-gold);background:#1a243b;color:var(--lv-gold)}
+  /* level band */
+  #menu[data-menu="level"] .lv-band{display:flex;align-items:center;gap:18px;padding:14px 18px;flex:none;border-bottom:1px solid var(--lv-line);
+    background:radial-gradient(120% 140% at 0 0,rgba(124,77,255,.16),transparent 55%),rgba(7,10,18,.55)}
+  #menu[data-menu="level"] .lv-badge{display:grid;place-items:center;align-content:center;width:68px;height:68px;flex:none;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#3b2a73,#140d2c 70%);border:2px solid var(--lv-xp);box-shadow:0 0 18px rgba(169,139,255,.35),inset 0 0 12px rgba(0,0,0,.6)}
+  #menu[data-menu="level"] .lv-badge small{font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:#cbb8ff}
+  #menu[data-menu="level"] .lv-badge b{font-size:26px;line-height:1;color:#fff}
+  #menu[data-menu="level"] .lv-xp{flex:1;min-width:0}
+  #menu[data-menu="level"] .lv-xp-top{display:flex;justify-content:space-between;gap:12px;font:700 12px "Courier New",monospace;color:#e5dbff}
+  #menu[data-menu="level"] .lv-xp-top span+span{color:#b9a6e8;font-weight:400}
+  #menu[data-menu="level"] .lv-xp-bar{position:relative;height:12px;margin:6px 0;border-radius:6px;overflow:hidden;background:#120d24;border:1px solid #3a2d66}
+  #menu[data-menu="level"] .lv-xp-bar i{position:absolute;inset:0 auto 0 0;border-radius:6px;background:linear-gradient(90deg,#6a3fd0,#a98bff 70%,#e6dcff);
+    box-shadow:0 0 12px rgba(169,139,255,.65);transition:width .3s}
+  #menu[data-menu="level"] .lv-xp-bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(0,0,0,.45) calc(10% - 1px) 10%)}
+  #menu[data-menu="level"] .lv-xp-sub{font-size:11.5px;color:var(--lv-muted)}
+  #menu[data-menu="level"] .lv-xp-sub b{color:var(--lv-gold);font-weight:600}
+  #menu[data-menu="level"] .lv-facts{list-style:none;display:grid;grid-template-columns:repeat(2,auto);gap:4px 14px;flex:none;max-width:42%}
+  #menu[data-menu="level"] .lv-facts li{display:flex;flex-direction:column;min-width:0}
+  #menu[data-menu="level"] .lv-facts span{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6c7891}
+  #menu[data-menu="level"] .lv-facts b{font-size:12.5px;font-weight:600;color:#dfe5f1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* body */
+  #menu[data-menu="level"] .lv-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#384359 transparent;
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:6px 22px;padding:14px 18px 18px;align-content:start}
+  #menu[data-menu="level"] .lv-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+  #menu[data-menu="level"] .lv-wide{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  #menu[data-menu="level"] .lv-h{display:flex;align-items:baseline;gap:10px;margin-top:4px;padding-bottom:6px;border-bottom:1px solid var(--lv-line);
+    font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#aeb8cc}
+  #menu[data-menu="level"] .lv-h em{margin-left:auto;font-style:normal;font-weight:400;letter-spacing:.02em;text-transform:none;color:#6c7891}
+  #menu[data-menu="level"] .lv-col .lv-h ~ .lv-h{margin-top:12px}
+  #menu[data-menu="level"] .lv-stats,#menu[data-menu="level"] .lv-techs{display:flex;flex-direction:column;gap:6px}
+  /* a card you can pick: attributes, techniques */
+  #menu[data-menu="level"] .mr{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:8px;cursor:default;
+    background:var(--lv-card);border:1px solid #1b2438;border-left:3px solid color-mix(in srgb,var(--c,#ffd27a) 45%,transparent);
+    transition:background .12s,border-color .12s}
+  #menu[data-menu="level"] .mr.on{background:#162036;border-color:color-mix(in srgb,var(--c,#ffd27a) 55%,#2a3550);border-left-color:var(--c,#ffd27a);
+    box-shadow:0 0 0 1px color-mix(in srgb,var(--c,#ffd27a) 25%,transparent),0 6px 18px rgba(0,0,0,.35)}
+  #menu[data-menu="level"] .lv-main{flex:1;min-width:0}
+  #menu[data-menu="level"] .lv-top{display:flex;align-items:center;gap:8px}
+  #menu[data-menu="level"] .lv-top b{font-size:13.5px;font-weight:700;color:#f2f5fb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #menu[data-menu="level"] .lv-eff{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(--c) 55%,#e8edf7)}
+  #menu[data-menu="level"] .lv-next{font-size:11px;color:#6c7891}
+  #menu[data-menu="level"] .mr.on .lv-next{color:#9aa5bd}
+  #menu[data-menu="level"] .lv-ico{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:8px;color:var(--c);
+    background:color-mix(in srgb,var(--c) 12%,#0a0f1a);border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+  #menu[data-menu="level"] .lv-ico svg{width:22px;height:22px}
+  #menu[data-menu="level"] .lv-num{margin-left:auto;font:700 15px "Courier New",monospace;color:var(--c)}
+  #menu[data-menu="level"] .lv-num small{font-size:11px;color:#5c6780}
+  #menu[data-menu="level"] .lv-meter{position:relative;height:6px;margin-top:5px;border-radius:3px;overflow:hidden;background:#0a0f1a;border:1px solid #1e2840}
+  #menu[data-menu="level"] .lv-meter i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 55%,#000),var(--c));box-shadow:0 0 8px var(--c);transition:width .25s}
+  #menu[data-menu="level"] .lv-meter::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(0,0,0,.55) calc(10% - 1px) 10%)}
+  #menu[data-menu="level"] .lv-plus{display:grid;place-items:center;width:36px;height:36px;flex:none;padding:0;border-radius:8px;font-size:22px;font-weight:300;line-height:1;
+    color:#1a1205;background:linear-gradient(180deg,#ffe2a0,#e9b24f);border:1px solid #ffe7b0;box-shadow:0 0 12px rgba(255,210,122,.35);transition:transform .1s,filter .12s}
+  #menu[data-menu="level"] .lv-plus:hover{filter:brightness(1.1)}
+  #menu[data-menu="level"] .lv-plus:active{transform:scale(.92)}
+  #menu[data-menu="level"] .lv-plus.dim{color:#5c6780;background:#0c1220;border-color:#243049;box-shadow:none}
+  #menu[data-menu="level"] .full .lv-plus{color:var(--c);border-color:color-mix(in srgb,var(--c) 45%,transparent)}
+  #menu[data-menu="level"] :is(.lv-plus,.lv-up) svg{width:18px;height:18px}
+  /* techniques */
+  #menu[data-menu="level"] .lv-art{display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:8px;overflow:hidden;
+    background:radial-gradient(circle,color-mix(in srgb,var(--c) 22%,#0b101b),#070a12 75%);border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+  #menu[data-menu="level"] .lv-art img{width:44px;height:44px;object-fit:contain}
+  #menu[data-menu="level"] .lv-rank{display:flex;align-items:center;gap:3px;margin-top:4px}
+  #menu[data-menu="level"] .lv-rank i{width:8px;height:8px;transform:rotate(45deg);border:1px solid color-mix(in srgb,var(--c) 55%,#3a4660);background:transparent}
+  #menu[data-menu="level"] .lv-rank i.f{background:var(--c);box-shadow:0 0 6px var(--c)}
+  #menu[data-menu="level"] .lv-rank span{margin-left:6px;font:700 11px "Courier New",monospace;color:color-mix(in srgb,var(--c) 70%,#fff)}
+  #menu[data-menu="level"] .lv-up{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:84px;min-height:40px;flex:none;padding:3px 10px;border-radius:8px;
+    font-size:12px;font-weight:700;color:#1a1205;background:linear-gradient(180deg,#ffe2a0,#e9b24f);border:1px solid #ffe7b0;box-shadow:0 0 12px rgba(255,210,122,.3)}
+  #menu[data-menu="level"] .lv-up small{font-size:10.5px;font-weight:600;opacity:.75}
+  #menu[data-menu="level"] .lv-up.dim{color:#8d99b3;background:#0c1220;border-color:#243049;box-shadow:none}
+  #menu[data-menu="level"] .lv-up.done{color:var(--c);border-color:color-mix(in srgb,var(--c) 45%,transparent)}
+  #menu[data-menu="level"] .lv-empty{padding:14px;border:1px dashed #263049;border-radius:8px;color:#6c7891;font-size:12px;text-align:center}
+  /* level skills road */
+  #menu[data-menu="level"] .lv-road{list-style:none;position:relative;display:flex;flex-direction:column;gap:2px}
+  #menu[data-menu="level"] .lv-road::before{content:"";position:absolute;left:15px;top:14px;bottom:14px;width:2px;background:#1e2840}
+  #menu[data-menu="level"] .lv-road li{position:relative;display:flex;align-items:flex-start;gap:12px;padding:5px 8px 5px 0;opacity:.55}
+  #menu[data-menu="level"] .lv-road li.got,#menu[data-menu="level"] .lv-road li.next{opacity:1}
+  #menu[data-menu="level"] .lv-node{position:relative;display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:50%;
+    font:700 11px "Courier New",monospace;color:#8d99b3;background:#0b111d;border:2px solid #263049}
+  #menu[data-menu="level"] .lv-node svg{width:16px;height:16px}
+  #menu[data-menu="level"] .got .lv-node{color:#1a1205;background:var(--lv-gold);border-color:#ffe7b0;box-shadow:0 0 10px rgba(255,210,122,.45)}
+  #menu[data-menu="level"] .next .lv-node{color:var(--lv-gold);border-color:var(--lv-gold);animation:lvPts 1.6s ease-in-out infinite}
+  #menu[data-menu="level"] .lv-road b{font-size:13px;color:#e8edf7}
+  #menu[data-menu="level"] .lv-when{margin-left:8px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#6c7891}
+  #menu[data-menu="level"] .got .lv-when{color:var(--lv-gold)}
+  #menu[data-menu="level"] .next .lv-when{color:#ffe5a3}
+  #menu[data-menu="level"] .lv-road p{font-size:11.5px;color:#8d99b3}
+  /* legendary arsenal */
+  #menu[data-menu="level"] .lv-gear{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+  #menu[data-menu="level"] .lv-gear li{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;border-radius:8px;text-align:center;
+    background:var(--lv-card);border:1px solid #1b2438}
+  #menu[data-menu="level"] .lv-gear li.open{border-color:rgba(255,210,122,.35);background:linear-gradient(180deg,rgba(255,210,122,.07),var(--lv-card))}
+  #menu[data-menu="level"] .lv-gear li.myth.open{border-color:rgba(255,210,122,.6)}
+  #menu[data-menu="level"] .lv-gpic{position:relative;display:grid;place-items:center;width:56px;height:56px}
+  #menu[data-menu="level"] .lv-gpic img{width:56px;height:56px;object-fit:contain}
+  #menu[data-menu="level"] .lv-gear li:not(.open) img{filter:grayscale(1) brightness(.45)}
+  #menu[data-menu="level"] .lv-lock{position:absolute;inset:auto 0 0 auto;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;
+    background:#0b111d;border:1px solid #2e3b56;color:#8d99b3}
+  #menu[data-menu="level"] .lv-lock svg{width:12px;height:12px}
+  #menu[data-menu="level"] .lv-gear b{font-size:11.5px;line-height:1.2;color:#dfe5f1}
+  #menu[data-menu="level"] .lv-gear li:not(.open) b{color:#7d879c}
+  #menu[data-menu="level"] .lv-gear span{font-size:10.5px;color:#6c7891}
+  #menu[data-menu="level"] .lv-gear li.open span{color:var(--lv-gold)}
+  /* foot: respec, the last message and the keys */
+  #menu[data-menu="level"] .lv-foot{display:flex;align-items:center;gap:14px;padding:10px 18px;flex:none;border-top:1px solid var(--lv-line);background:rgba(7,10,18,.7)}
+  #menu[data-menu="level"] .lv-respec{padding:0;background:none;border:0;box-shadow:none}
+  #menu[data-menu="level"] .lv-respec button{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:600;
+    color:#cfd6e6;background:rgba(20,28,46,.9);border:1px solid #354463}
+  #menu[data-menu="level"] .lv-respec button small{font:600 11px "Courier New",monospace;color:var(--lv-gold)}
+  #menu[data-menu="level"] .lv-respec.on button,#menu[data-menu="level"] .lv-respec button:hover{border-color:var(--lv-gold);color:#fff2c6}
+  #menu[data-menu="level"] .lv-respec button.warn{border-color:#ff5a4a;color:#ffb3aa}
+  #menu[data-menu="level"] .mst{flex:1;min-width:0;min-height:0;margin:0;text-align:center;font-size:12.5px;color:var(--lv-gold)}
+  #menu[data-menu="level"] .lv-keys{display:flex;gap:12px;font-size:11px;color:#6c7891;white-space:nowrap}
+  #menu[data-menu="level"] .lv-keys span{display:inline-flex;align-items:center;gap:3px}
+  @media (max-width:860px){
+    #menu[data-menu="level"] .lv-body{grid-template-columns:minmax(0,1fr)}
+    #menu[data-menu="level"] .lv-band{flex-wrap:wrap}
+    #menu[data-menu="level"] .lv-facts{max-width:none;width:100%;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+    #menu[data-menu="level"] .lv-keys{display:none}
+  }
+  @media (max-width:560px){
+    #menu[data-menu="level"] .lv-kicker{display:none}
+    #menu[data-menu="level"] .lv-head{flex-wrap:wrap;row-gap:8px}
+    #menu[data-menu="level"] .lv-brand{flex:1 1 0}
+    #menu[data-menu="level"] .mt{font-size:14px;letter-spacing:.12em}
+    #menu[data-menu="level"] :is(.lv-body,.lv-band,.lv-foot){padding-left:12px;padding-right:12px}
+    #menu[data-menu="level"] .lv-facts b,#menu[data-menu="level"] .lv-top b{white-space:normal}
+    #menu[data-menu="level"] .lv-up{min-width:70px;padding:3px 6px}
+    #menu[data-menu="level"] .lv-art{width:40px;height:40px}
+    #menu[data-menu="level"] .lv-art img{width:36px;height:36px}
+    #menu[data-menu="level"] .lv-purse{order:3;width:100%}
+    #menu[data-menu="level"] .lv-badge{width:54px;height:54px}
+    #menu[data-menu="level"] .lv-badge b{font-size:20px}
+  }
+  @media (max-height:660px){
+    #menu[data-menu="level"] .lv-facts,#menu[data-menu="level"] .lv-kicker{display:none}
+    #menu[data-menu="level"] .lv-band{padding:10px 18px}
+    #menu[data-menu="level"] .lv-head{padding:8px 18px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #menu[data-menu="level"],#menu[data-menu="level"] *{animation:none!important;transition:none!important}
+  }
   #menu{position:fixed;right:24px;top:50%;transform:translateY(-50%);width:min(440px,calc(100vw - 48px));max-height:calc(100vh - 48px);overflow-y:auto;display:none;z-index:5;
     background:rgba(5,6,10,.9);border:1px solid #2a3348;box-shadow:0 0 30px #000;padding:14px 16px;box-sizing:border-box;font-size:14px;color:#cfd6e6}
   #menu .mt{color:#ff5a4a;font-weight:bold;letter-spacing:.12em;text-align:center}
