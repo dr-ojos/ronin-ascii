@@ -6,6 +6,7 @@ import { enemies, KINDS, despawn, isCommonFoe } from './enemies';
 import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
 import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail, shidenWindup } from './shiden-boss';
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
+import { stormMoon } from './wezaemon-storm';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
 import { shardVolley, silkWeb } from './arachnid-fx';
@@ -125,7 +126,7 @@ function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
   if (!target && player.moving > 0.5) to.addScaledVector(lastMove, 5.6 * flight * 0.6);
   const v = to.sub(from).normalize().multiplyScalar(24).applyAxisAngle(UP, yaw);
   const m = new THREE.Mesh(ARROW, arrowMat); m.position.copy(from); m.lookAt(from.clone().add(v)); scene.add(markCombatFx(m));
-  projectiles.push({ m, v, life: 1.4, dmg, ink: bossInk(en.kind) });
+  projectiles.push({ m, v, life: 1.4, dmg, ink: bossInk(en.kind, en.phase) });
   if (yaw === 0) sfx.arrow(panOf(from.x, from.z));
 }
 const UP = new THREE.Vector3(0, 1, 0);
@@ -133,7 +134,8 @@ const lastMove = new THREE.Vector3(), prevPos = new THREE.Vector3();
 function castCrescent(owner: Enemy, attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes'][number], width: number, dmg: number, tip?: THREE.Vector3, shiden?: ShidenElement, ink?: ElementInk) {
   if (length <= 0) return;
   const v = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(tip ? 13.5 : 10.5);
-  const m = tip ? shardVolley(width) : shiden ? shidenWave(shiden, width) : ink ? bossWave(ink, width) : new THREE.Mesh(CRESCENT, crescentMat);
+  const m = owner.kind === 'wezaemon' ? stormMoon(width, (yaw - attack.yaw) * .84, owner.phase === 3)
+    : tip ? shardVolley(width) : shiden ? shidenWave(shiden, width) : ink ? bossWave(ink, width) : new THREE.Mesh(CRESCENT, crescentMat);
   m.position.copy(tip ?? attack.origin); if (!tip) m.position.y += 0.55;
   m.rotation.y = yaw;
   if (!tip && !shiden && !ink) m.scale.x = width / 1.32;
@@ -268,7 +270,7 @@ function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
   en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
   shidenWindup(en, en.attack);
   roninWindup(en, en.attack);
-  const ink = bossInk(en.kind);
+  const ink = bossInk(en.kind, en.phase);
   if (ink) bossWindup(en, en.attack, ink);
   return en.attack;
 }
@@ -382,7 +384,7 @@ const isSpider = (en: Enemy) => en.kind === 'arana' || en.kind === 'morveth' || 
 function executeMove(en: Enemy, attack: EnemyAttack) {
   const { move, origin, yaw, target, zones } = attack, dmg = moveDamage(en, attack);
   if (!attack.skipTurn && !attack.followUp && move !== moveDef('counterCut')) en.swings++;
-  const ink = bossInk(en.kind);
+  const ink = bossInk(en.kind, en.phase);
   if (ink) bossStrike(en, attack, ink);
   en.strikeT = 0.24;
   shidenFlourish(en, attack);
@@ -516,7 +518,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
   const blocked = chargeBlocked(en, x, z);
   if (!blocked) {
     p.x = x; p.z = z;
-    const ink = bossInk(en.kind);
+    const ink = bossInk(en.kind, en.phase);
     if ((en.kind === 'desollado' || en.kind === 'arieteBasalto') && Math.floor(prev) !== Math.floor(distance)) {
       dashStrokes(p, yaw, .64, move.color);
       spray('ember', p, move.color, 5, 2, .094, { life: .44, lift: 1, gravity: 1 });
@@ -561,7 +563,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
       burst(p, move.color, 24, 3.5, 0.1);
       if (en.kind === 'kabuto') sfx.taiko(0.55);
     }
-    const ink = bossInk(en.kind);
+    const ink = bossInk(en.kind, en.phase);
     if (ink && !shidenElement(en.kind)) bossRushEnd(en, attack, ink);
     finishMove(en, attack);
   }
@@ -827,7 +829,7 @@ export function updateEnemies(dt: number) {
       const winding = wind && !(en.attack?.followUp && en.strikeT > .08);
       const progress = winding
         ? 1 - Math.max(0, en.t) / Math.max(0.01, windup)
-        : (def.creature || en.kind === 'wezaemon') && en.state === 'charge' && en.attack?.move.shape === 'charge'
+        : (def.creature || def.boss) && en.state === 'charge' && en.attack?.move.shape === 'charge'
           ? 1 - Math.max(0, en.t) / (en.attack.move.duration ?? CHARGE_T)
           : strike ? 1 - Math.max(0, en.strikeT) / 0.24 : 0;
       const lookYaw = fighting ? angDiff(Math.atan2(tmp.x, tmp.z), g.rotation.y) : 0;

@@ -471,8 +471,8 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
     }
     return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
   }
-  if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020)), camp, kind, x, z);
-  if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);
+  if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020), !!def.boss), camp, kind, x, z);
+  if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }, !!def.boss), camp, kind, x, z);
   const { g, robeMat, maskMat } = proceduralOni(def);
   const ring = new THREE.Mesh(oniGeo.ring, new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; g.add(ring);

@@ -1,6 +1,7 @@
 // The heroes' blade film, fracture maps and techniques in each boss's colours.
 // Nothing here chooses targets, applies damage or changes the player's cut.
 import * as THREE from 'three';
+import { chargeStorm, stormRelease } from './wezaemon-storm';
 import { KINDS } from './enemies';
 import { markCombatFx } from './materials';
 import { bladeFilm, colorFilm, bladeFlecks, elementalImpact } from './melee-fx';
@@ -28,7 +29,9 @@ const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
   wezaemon: 'rayo', susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
 };
 const inks = new Map<EnemyKind, ElementInk>();
-export function bossInk(kind: EnemyKind) {
+const judgmentInk: ElementInk = { id: 'rayo', glow: 0xff492b, edge: 0xffe3d9 };
+export function bossInk(kind: EnemyKind, phase = 1) {
+  if (kind === 'wezaemon' && phase === 3) return judgmentInk;
   const known = inks.get(kind);
   if (known) return known;
   const def = KINDS[kind];
@@ -114,6 +117,7 @@ function scatter(at: THREE.Vector3, radius: number, yaw: number, span: number, i
 
 export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const { origin, yaw, move } = attack;
+  if (en.kind === 'wezaemon') stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined);
   const height = Math.min(1.85, en.scale * .94);
   const chest = origin.clone().setY(origin.y + height);
   if (move.shape === 'charge') {
@@ -173,6 +177,7 @@ function toneOf(ink: ElementInk): Palette {
 export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const def = KINDS[en.kind];
   if (def.human?.shiden) return;
+  if (en.kind === 'wezaemon') chargeStorm(en.g, attack.windup, en.phase === 3);
   const { move } = attack;
   if (move.shape === 'zones' && (en.kind === 'karvax' || en.kind === 'selyth' || move.layout === 'silk')) {
     // Emit from the animated sockets towards the same locked sites that deal damage.

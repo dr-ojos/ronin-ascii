@@ -37,7 +37,7 @@ const WHITE = new THREE.Color(0xffffff);
 const HERO_PARTS = new Set(['hat', 'head-default', 'mask', 'hood', 'douli', 'gat']);
 const SHIDEN_LAYERS = new Set(['waist', 'shoulder', 'footwrap', 'wrapping', 'robe', 'sleeves', 'scarf']);
 
-export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook, 'big'>, aura: number): EnemyModel {
+export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook, 'big'>, aura: number, boss = false): EnemyModel {
   const shiden = look.shiden;
   const variant: ShidenVariant = shiden?.flame ? 'flame' : shiden?.ice ? 'ice' : shiden?.ember ? 'ember' : 'neon';
   const av = createRealSamurai(gltf, shiden ? { palette: shidenPalette, armorFit: true } : undefined);
@@ -182,7 +182,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   type Flair = 'dash' | 'rain' | 'riposte' | 'heavy' | null;
   let flair: Flair = null;
   /** the body's own lean (x), turn (y) and lift on top of the cut, eased so a technique never pops in */
-  const lean = { x: 0, y: 0, lift: 0 };
+  const lean = { x: 0, y: 0, lift: 0, twist: 0, bow: 0, roll: 0 };
   /**
    * The player's move that fits each enemy attack, and how the body carries it: dashes are the iai
    * draw from a forward lean, the blade rain a rising cut that lifts him off his feet, the riposte a
@@ -236,6 +236,21 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     const rate = o.state === 'strike' ? 30 : 12;
     lean.x = ease(lean.x, wx, rate, dt); lean.y = ease(lean.y, wy, rate, dt); lean.lift = ease(lean.lift, wl, rate, dt);
     body.rotation.x += lean.x; body.rotation.y += lean.y; body.position.y += lean.lift;   // body space: the root already carries his scale
+    if (boss) {
+      // Keep the avatar's paired grip intact by moving both shoulders together.
+      const charge = o.state === 'windup' ? Math.sin(Math.PI * prog) : 0;
+      const drive = o.state === 'windup' ? THREE.MathUtils.smoothstep(prog, .72, 1)
+        : o.state === 'strike' ? 1 - THREE.MathUtils.smoothstep(prog, .21, 1) : 0;
+      const rest = attacking || o.dazed ? 0 : 1 - o.moving;
+      lean.twist = ease(lean.twist, .29 * charge - .31 * drive + rest * (.14 + .109 * Math.sin(t * 1.56)), rate, dt);
+      lean.bow = ease(lean.bow, .09 * charge + .26 * drive + rest * (.11 + .046 * Math.sin(t * 2.37)), rate, dt);
+      lean.roll = ease(lean.roll, -.13 * charge + .14 * drive + .085 * rest * Math.sin(t * 1.56 - .6), rate, dt);
+      B.Spine.rotateX(lean.bow);
+      B.Spine1.rotateY(lean.twist);
+      B.Spine2.rotateZ(lean.roll);
+      B.Neck.rotateY(-lean.twist * .76);
+      B.Neck.rotateX(-lean.bow * .62);
+    }
     // Body recoil also moves the attachment points of the helmet's cloth plume.
     if (o.dazed) { body.rotation.x += 0.32; body.rotation.z += Math.sin(t * 3.4) * 0.1; }
     if (o.hit) { body.rotation.x += o.hit.z * o.hit.weight * 0.22; body.rotation.z -= o.hit.x * o.hit.weight * 0.2; }

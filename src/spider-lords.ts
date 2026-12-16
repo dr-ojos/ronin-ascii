@@ -1,3 +1,4 @@
+import { bossContact } from './boss-motion';
 import * as T from 'three';
 import { chitin } from './chitin';
 import { spiderSculpt } from './spider-sculpt';
@@ -68,7 +69,8 @@ export function createSpider(weaver:boolean,map:T.Texture,back:T.Texture,color:n
       const snap=bite?(wind?smooth(p,.8,1):strike?1-smooth(p,.12,1):0):0;
       load+=((wind?smooth(p,0,.81):0)-load)*(1-Math.exp(-dt*(wind?15:26)));
       daze+=((o.dazed?1:0)-daze)*(1-Math.exp(-dt*16));
-      const brace=load*(1-snap), hit=strike?sin(PI*p):0, phase=(o.phase??1)-1;
+      const spit=!young&&cast?bossContact(o.state,p):0;
+      const brace=load*(1-snap-spit), hit=strike?sin(PI*p):0, phase=(o.phase??1)-1;
       const air=leap?hit:0, rear=brace*(cast?.63:charge?0:1);
       const breath=sin(time*3.5), step=o.moving*(1-daze)*(1-air), recoil=o.hit?.weight??0;
       stride+=dt*Math.min(24,3.8+o.speed*(young?4.13:2.29));
@@ -80,9 +82,24 @@ export function createSpider(weaver:boolean,map:T.Texture,back:T.Texture,color:n
       abdomen.rotation.set(.064*breath+.23*rear+.14*snap+.19*air,.073*step*sin(stride-.6),.045*breath);
       abdomen.scale.setScalar(1+.022*breath+.064*brace);
       head.rotation.set(.076*breath-.137*brace+.09*snap,.32*(o.look??0),.051*sin(time*2));
+      const sway=young?0:sin(time*1.87)*(1-step)*(1-brace)*(1-daze)*(1-air);
+      if(!young){
+        heart.position.x+=.084*sway;
+        heart.position.z+=.227*spit;
+        heart.rotation.x+=.245*spit-.13*brace;
+        heart.rotation.z+=.094*sway;
+        abdomen.rotation.y-=.17*sway;
+        abdomen.rotation.x+=.19*spit+.083*sin(time*3.5-.7);
+        head.rotation.z-=.08*sway;
+        head.rotation.x-=.09*spit;
+      }
       for(const s of [-1,1]){
         rig['jaw'+s].rotation.set(-.12*breath-.47*brace+.25*snap,s*(.17+.36*brace-.21*snap),s*(.27*brace+.073*sin(time*7)));
         rig['palp'+s].rotation.set(.13*sin(time*5+s)-.56*rear+.17*snap,s*(.24*brace-.18*snap),.09*breath);
+        if(!young){
+          rig['jaw'+s].rotation.x+=.45*spit+.1*s*sway;
+          rig['palp'+s].rotation.z+=.21*sway+s*(.25*brace-.28*spit);
+        }
       }
       walk(stride,step,rear,snap,air);
       pulse.value=(.68+.12*breath+.27*phase+1.38*brace+.61*hit)*(1-.76*daze);

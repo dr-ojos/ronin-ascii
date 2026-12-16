@@ -1,3 +1,4 @@
+import { thunderBlade } from './wezaemon-blade';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLS, tagMat } from './materials';
@@ -347,29 +348,124 @@ export function wezaemonRig() {
     ]
   );
   cord(spine, ink, 3, [-53, 566, 101], [0, 550, 128], [53, 566, 101]);
+  // Compact kabuto. The lacquered bowl fits inside the former crest silhouette.
+  const brass = 0xd4a464,
+    lacquer = 0x212638;
   shell(
     head,
     ink,
     [
-      [-80, 53, 58, 16],
-      [-5, 104, 105],
-      [85, 118, 123, -8],
-      [154, 107, 111, -17],
-      [201, 72, 76, -25],
-      [222, 24, 33, -31],
-      [225, 4, 9, -30],
+      [-74, 53, 58, 16],
+      [-10, 104, 103],
+      [95, 117, 119, -8],
+      [141, 94, 114, -14],
+    ],
+    1
+  );
+  const bowl: Section[] = [
+    [78, 133, 144, -13],
+    [104, 134, 143, -13],
+    [153, 113, 123, -14],
+    [185, 74, 85, -15],
+    [199, 24, 30, -17],
+  ];
+  shell(head, lacquer, bowl, 1, 32);
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    cord(head, i % 4 ? 0x515563 : brass, 2.6, ...bowl.map(([y, w, d, z]) => [w * Math.sin(a), y, z! + d * Math.cos(a)] as Point));
+  }
+  shell(
+    head,
+    brass,
+    [
+      [195, 34, 39, -17],
+      [201, 31, 36, -17],
+      [207, 13, 17, -17],
     ],
     1
   );
   shell(
     head,
-    joint,
+    ink,
     [
-      [5, 105, 117, -20],
-      [66, 130, 141, -24],
-      [150, 114, 122, -23],
-      [210, 71, 82, -22],
-      [228, 12, 19, -29],
+      [81, 130, 142, -11],
+      [87, 142, 160, -3],
+      [102, 135, 146, -10],
+      [115, 129, 139, -11],
+    ],
+    1,
+    32
+  );
+  shell(
+    head,
+    brass,
+    [
+      [85, 142, 162, -3],
+      [89, 142, 162, -3],
+    ],
+    1,
+    32
+  );
+  // Curved nape lames taper toward the face, leaving the throat clear.
+  for (let j = 0; j < 4; j++) {
+    const w = 149 - j * 5,
+      y = -34 + 31 * j;
+    shell(
+      head,
+      ink,
+      [
+        [y - 7, w, 105, -41],
+        [y + 5, w + 2, 110, -44],
+        [y + 36, w - 9, 99, -43],
+      ],
+      0.9
+    );
+    shell(
+      head,
+      j === 0 ? brass : steel,
+      [
+        [y - 3, w + 1, 108, -42],
+        [y + 1, w + 3, 109, -42],
+      ],
+      0.9
+    );
+    for (let k = 0; k < 10; k++) {
+      const a = 1.23 + k * 0.42;
+      cord(head, red, 3.4, [Math.sin(a) * w, y + 4, Math.cos(a) * 111 - 44], [Math.sin(a) * (w - 6), y + 25, Math.cos(a) * 105 - 43]);
+    }
+  }
+  plate(
+    head,
+    brass,
+    [0, 131, 185],
+    [
+      [0, 184, 141],
+      [33, 132, 156],
+      [0, 80, 177],
+      [-33, 132, 156],
+    ]
+  );
+  plate(
+    head,
+    ink,
+    [0, 129, 190],
+    [
+      [0, 167, 156],
+      [22, 130, 172],
+      [0, 94, 183],
+      [-22, 130, 172],
+    ],
+    3
+  );
+  plate(
+    head,
+    lamp,
+    [0, 130, 194],
+    [
+      [0, 151, 175],
+      [10, 129, 188],
+      [0, 109, 189],
+      [-10, 129, 188],
     ],
     1
   );
@@ -436,21 +532,6 @@ export function wezaemonRig() {
     const mirror = (list: Point[]): Point[] => list.map(([x, y, z]) => [s * x, y, z]);
     const face = (c: number | T.Material, x: number, y: number, z: number, q: Point[], d = 6) =>
       plate(head, c, [s * x, y, z], mirror(q), d);
-    for (let j = 0; j < 3; j++) {
-      const h = j * 30;
-      face(j === 2 ? bone : pearl, 117, 8 + h, 68, [
-        [72, 14 + h, 99],
-        [116, 39 + h, 64],
-        [157, 5 + h, 9],
-        [133, -39 + h, 17],
-        [92, -26 + h, 79],
-      ]);
-      shell(head, steel, [
-        [-38 + h, 138, 93, -40],
-        [-24 + h, 147, 105, -40],
-        [21 + h, 115, 96, -31],
-      ]);
-    }
     face(pearl, 59, 4, 146, [
       [26, 33, 156],
       [62, 16, 139],
@@ -473,29 +554,74 @@ export function wezaemonRig() {
       ],
       2
     );
-    face(bone, 82, 103, 157, [
-      [10, 68, 160],
-      [28, 102, 147],
-      [99, 129, 105],
-      [160, 241, 48],
-      [144, 132, 76],
-      [110, 93, 112],
-      [36, 59, 155],
+    face(ink, 76, 98, 165, [
+      [0, 77, 178],
+      [45, 113, 157],
+      [124, 115, 78],
+      [136, 84, 74],
+      [78, 82, 145],
+      [19, 65, 172],
     ]);
+    cord(
+      head,
+      brass,
+      3,
+      ...mirror([
+        [13, 71, 176],
+        [65, 88, 162],
+        [129, 91, 86],
+      ])
+    );
+    // Swept crescent and turned-back ear plates.
+    face(
+      brass,
+      77,
+      145,
+      157,
+      [
+        [11, 103, 168],
+        [32, 138, 168],
+        [84, 158, 142],
+        [141, 224, 91],
+        [126, 153, 111],
+        [77, 115, 150],
+        [20, 99, 170],
+      ],
+      4
+    );
     face(
       bone,
-      26,
-      131,
-      134,
+      91,
+      153,
+      152,
       [
-        [12, 96, 150],
-        [23, 173, 109],
-        [45, 188, 87],
-        [34, 128, 128],
-        [48, 105, 125],
+        [38, 126, 170],
+        [83, 157, 145],
+        [138, 217, 98],
+        [112, 159, 138],
+        [73, 133, 163],
       ],
-      3
+      2
     );
+    face(lacquer, 125, 60, 108, [
+      [83, 81, 106],
+      [132, 100, 69],
+      [157, 64, 54],
+      [131, 23, 77],
+      [96, 25, 92],
+    ]);
+    cord(
+      head,
+      brass,
+      3,
+      ...mirror([
+        [94, 33, 97],
+        [131, 27, 84],
+        [153, 63, 64],
+        [132, 96, 79],
+      ])
+    );
+    stud(head, s * 124, 62, 102, 11);
     cord(
       head,
       steel,
@@ -793,74 +919,180 @@ export function wezaemonRig() {
     1
   );
   const hilt = pivot(limbs[0].hand, 24, -95, 0);
+  const gold = 0xc69658;
+  // Lacquer, crossed vermilion silk and small patches of exposed ray skin.
   shell(
     hilt,
     ink,
     [
-      [-309, 23, 24],
-      [-284, 20, 20],
-      [128, 22, 22],
+      [-346, 27, 24],
+      [-306, 24, 22],
+      [110, 24, 22],
+      [128, 34, 30],
     ],
     1
   );
-  for (let i = 0; i < 16; i++) {
-    const y = -282 + i * 25;
+  for (const side of [-1, 1]) {
+    const wrap: Point[] = [];
+    for (let j = 0; j <= 140; j++) {
+      const a = (side * j * Math.PI) / 10;
+      wrap.push([24 * Math.sin(a), -298 + j * 2.9, 22 * Math.cos(a)]);
+    }
+    cord(hilt, side === 1 ? 0xb0362b : 0x842321, 6.7, ...wrap);
+    for (let j = 0; j < 7; j++) {
+      const y = -270 + j * 58;
+      cord(hilt, gold, 3.7, [0, y - 6, side * 23], [0, y + 6, side * 23]);
+    }
+  }
+  for (const y of [-327, 84]) {
     shell(
       hilt,
-      i % 2 === 0 ? red : 0x742520,
+      gold,
       [
-        [y, 20, 20],
-        [y + 12, 24, 24],
-        [y + 25, 20, 20],
+        [y, 32, 30],
+        [y + 5, 35, 33],
+        [y + 10, 34, 32],
+        [y + 23, 32, 30],
+        [y + 29, 35, 33],
       ],
-      1,
-      10
+      0.7,
+      12
+    );
+    shell(
+      hilt,
+      ink,
+      [
+        [y + 7, 36, 34],
+        [y + 22, 36, 34],
+      ],
+      0.7,
+      12
     );
   }
   shell(
     hilt,
-    ink,
+    steel,
     [
-      [109, 35, 35],
-      [126, 82, 82],
-      [148, 83, 83],
-      [159, 46, 46],
+      [-367, 10, 9],
+      [-349, 33, 29],
+      [-329, 32, 29],
     ],
-    0.6,
+    0.72,
     8
   );
   shell(
     hilt,
-    lamp,
+    bladeLight,
     [
-      [135, 85, 85],
-      [141, 85, 85],
+      [-339, 34, 31],
+      [-333, 34, 31],
     ],
-    0.6,
+    0.72,
     8
   );
-  shell(hilt, steel, [
-    [158, 29, 16],
-    [206, 26, 11],
-  ]);
-  const sword: Section[] = [],
-    edge: Point[] = [];
-  for (let i = 0; i <= 20; i++) {
-    const u = i / 20,
-      x = u * u * 104,
-      y = 191 + 1380 * u,
-      w = i === 20 ? 1 : 27 - 8 * u;
-    sword.push([y, w, 8 - u * 5, 0, x]);
-    edge.push([x - w, y, 0]);
+  shell(
+    hilt,
+    ink,
+    [
+      [108, 50, 36],
+      [121, 86, 60],
+      [152, 86, 60],
+      [177, 60, 35],
+      [226, 55, 22],
+    ],
+    0.57,
+    8
+  );
+  shell(
+    hilt,
+    gold,
+    [
+      [166, 66, 42],
+      [181, 65, 37],
+      [189, 60, 32],
+    ],
+    0.66,
+    8
+  );
+  // Two flared ivory horns echo the mask. The socket is visible from either face.
+  for (const side of [-1, 1]) {
+    const wing = pivot(hilt);
+    wing.rotation.y = side === 1 ? 0 : Math.PI;
+    shell(
+      wing,
+      ink,
+      [
+        [83, 6, 8, 0, 122],
+        [119, 47, 42, 0, 93],
+        [147, 38, 41, 0, 77],
+        [195, 4, 9, 0, 91],
+      ],
+      0.66,
+      10
+    );
+    for (const f of [-1, 1]) {
+      const face = pivot(wing);
+      face.scale.z = f;
+      plate(
+        face,
+        bone,
+        [91, 129, 56],
+        [
+          [44, 115, 46],
+          [85, 105, 45],
+          [128, 73, 19],
+          [134, 121, 35],
+          [97, 151, 48],
+          [92, 195, 17],
+          [67, 161, 45],
+        ]
+      );
+      cord(face, gold, 4, [51, 118, 48], [91, 109, 54], [124, 85, 24]);
+      cord(face, bladeLight, 4.6, [45, 131, 59], [76, 138, 57], [94, 165, 41]);
+    }
+    const jewel = pivot(hilt);
+    jewel.rotation.y = side === 1 ? 0 : Math.PI;
+    plate(
+      jewel,
+      gold,
+      [0, 144, 80],
+      [
+        [0, 91, 46],
+        [46, 135, 62],
+        [0, 210, 36],
+        [-46, 135, 62],
+      ]
+    );
+    plate(
+      jewel,
+      ink,
+      [0, 142, 87],
+      [
+        [0, 103, 63],
+        [34, 137, 70],
+        [0, 198, 48],
+        [-34, 137, 70],
+      ],
+      4
+    );
+    plate(
+      jewel,
+      bladeLight,
+      [0, 144, 93],
+      [
+        [0, 115, 76],
+        [18, 139, 81],
+        [0, 179, 70],
+        [-18, 139, 81],
+      ],
+      2
+    );
   }
-  shell(hilt, steel, sword, 0.94, 4);
-  cord(hilt, bladeLight, 5.5, ...edge);
-  const tip = pivot(hilt, 104, 1571),
-    guard = pivot(hilt, 0, 187);
+  const blade = thunderBlade(hilt);
   for (const [g, batch] of batches)
     for (const [m, geos] of batch) {
       g.add(new T.Mesh(mergeGeometries(geos)!, m));
       for (const geo of geos) geo.dispose();
     }
-  return { root, body, hips, spine, head, hair, limbs, strips, hilt, guard, tip, armor, eyes, bladeLight, surface };
+  return { root, body, hips, spine, head, hair, limbs, strips, hilt, blade, armor, eyes, bladeLight, surface };
 }

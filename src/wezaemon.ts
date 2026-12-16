@@ -53,6 +53,29 @@ function regalia(r: Rig) {
     trail = ribbon(r.body, 20, 0x83faff, true);
   markCombatFx(sparks.mesh);
   markCombatFx(trail.mesh);
+  // The fine white line follows the actual tip, with a translucent wake behind it.
+  const trailUv = [];
+  for (let i = 0; i <= 20; i++) trailUv.push(i / 20, 0, i / 20, 1);
+  trail.mesh.geometry.setAttribute('uv', new T.Float32BufferAttribute(trailUv, 2));
+  const before = trail.mat.onBeforeCompile;
+  trail.mat.customProgramCacheKey = () => 'wezaemon-film';
+  trail.mat.onBeforeCompile = (shader, renderer) => {
+    before.call(trail.mat, shader, renderer);
+    shader.vertexShader =
+      'varying vec2 filmUv;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfilmUv = uv;');
+    shader.fragmentShader =
+      'varying vec2 filmUv;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+      float v=filmUv.y;
+      float thread = sin(66.*v + filmUv.x*18.)*.5+.5;
+      float fade = pow(v,3.)*(.26+.25*thread*thread);
+      float rim = smoothstep(.92,.99,v);
+      outgoingLight = outgoingLight*(fade+rim*1.7)+vec3(rim)*length(outgoingLight)*.6;
+      #include <opaque_fragment>`
+      );
+  };
   // Leave a degenerate triangle pair between independent 13-point filaments.
   const index = sparks.mesh.geometry.index!;
   for (let i = 12; i < index.count / 6; i += 13) index.array.fill(0, i * 6, (i + 1) * 6);
@@ -71,9 +94,10 @@ function regalia(r: Rig) {
   return (t: number, surge: number, swing: boolean, phase: number, moving: number) => {
     const hot = phase === 3,
       tint = hot ? 0xff3519 : 0x41ebff,
-      blue = 0x35dfff;
+      blue = hot ? 0xff7849 : 0x35dfff;
     r.eyes.color.setHex(hot ? 0xff5138 : 0xabffff).multiplyScalar(1 + surge * 2);
-    r.bladeLight.color.setHex(0xcdffff);
+    r.bladeLight.color.setHex(hot ? 0xff632a : 0x68fbff);
+    r.blade.update(t, surge, hot);
     r.body.updateWorldMatrix(true, false);
     inverse.copy(r.body.matrixWorld).invert();
     for (const { strip, side, cloth } of silk) {
@@ -94,9 +118,10 @@ function regalia(r: Rig) {
       }
       strip.finish();
     }
-    const base = r.guard.getWorldPosition(a),
-      tip = r.tip.getWorldPosition(b);
+    const base = r.blade.guard.getWorldPosition(a),
+      tip = r.blade.tip.getWorldPosition(b);
     if (swing && t > last) {
+      if (last >= 0 && t - last > 0.09) for (const sample of past) sample.t = 0;
       const old = past.pop()!;
       old.a.copy(base);
       old.b.copy(tip);
@@ -197,17 +222,37 @@ export function createWezaemon(): EnemyModel {
     shape = 'arc',
     spin = false,
     stance = 0,
+    recovery = 1,
     stun = 0;
-  const q = new T.Quaternion(),
+  const up = new V(0, 1, 0),
+    q = new T.Quaternion(),
     target = new T.Quaternion(),
     angles = new T.Euler();
-  hilt.rotation.x = PI / 2;
+  hilt.rotation.set(PI / 2, 1.75, 0);
+  // A follow-up can start before the preceding recovery ends. Carry the
+  // actual pose over the boundary, including both knees and the weapon wrist.
+  const joints = [hips, spine, head, hair, ...limbs.flatMap((l) => [l.thigh, l.shin, l.skirt, l.arm, l.fore, l.hand])].map((node) => ({
+    node,
+    from: new T.Quaternion(),
+    pos: new V(),
+  }));
+  let blend = 1,
+    previous = 'idle';
   function update(dt: number, o: Parameters<EnemyModel['update']>[1]) {
     t += dt;
     step += dt * o.moving * (4 + o.speed * 1.13);
     const wind = o.state === 'windup',
       strike = o.state === 'strike',
       u = T.MathUtils.clamp(o.progress ?? 0, 0, 1);
+    if ((wind && previous !== 'windup' && recovery < 1) || (previous === 'windup' && !strike && !wind)) {
+      for (const { node, from, pos } of joints) {
+        from.copy(node.quaternion);
+        pos.copy(node.position);
+      }
+      blend = 0;
+      if (!wind) recovery = 1;
+    }
+    previous = o.state;
     if (wind) {
       shape = o.move?.shape ?? (o.style === 'charge' ? 'charge' : o.style === 'cast' ? 'zones' : 'arc');
       spin = o.style === 'spin' || (o.move?.angle ?? 0) > 3;
@@ -215,78 +260,182 @@ export function createWezaemon(): EnemyModel {
     const charge = shape === 'charge',
       cast = shape === 'zones',
       wave = shape === 'wave';
-    stance = lerp(stance, o.fighting ? 1 : 0, 1 - Math.exp(-dt * 6));
-    stun = lerp(stun, o.dazed ? 1 : 0, 1 - Math.exp(-dt * 11));
-    const ready = wind ? smooth(u, 0, 0.58) : strike ? 1 - smooth(u, charge ? 0.71 : 0.26, 1) : 0;
-    const impact = wind ? 0.54 * smooth(u, spin ? 0.64 : 0.8, 1) : strike ? 0.54 + 0.46 * smooth(u, 0, charge ? 0.64 : 0.52) : 0;
-    const arc = sin(impact * PI) * ready,
-      coil = ready * (1 - impact),
-      follow = ready * impact;
+    const damp = (rate: number) => 1 - Math.exp(-dt * rate);
+    stance = lerp(stance, o.fighting ? 1 : 0, damp(6));
+    stun = lerp(stun, o.dazed ? 1 : 0, damp(11));
+    // The hips launch first. The sword overtakes the shoulders at contact, then
+    // decelerates into a low follow-through even after the AI clears its attack.
+    if (wind || strike) recovery = 0;
+    else recovery = Math.min(1, recovery + dt / (cast ? 0.53 : charge ? 0.32 : 0.42));
+    const ready = (wind ? smooth(u, 0, 0.63) : strike ? 1 : 1 - smooth(recovery, 0, 1)) * (1 - stun);
+    const strikeStart = charge ? 0.79 : cast ? 0.73 : spin ? 0.54 : 0.69;
+    const drive = wind ? smooth(u, strikeStart - 0.16, 0.98) : 1;
+    const flight = charge && strike ? sin(PI * u) : 0;
+    const brake = charge && strike ? sin(PI * smooth(u, 0.55, 1)) : 0;
+    const gather = wind ? sin(PI * smooth(u, 0.17, strikeStart + 0.08)) : 0;
+    const impact = wind ? 0.66 * smooth(u, strikeStart, 1) : strike ? 0.66 + 0.34 * smooth(u, 0, 0.72) : 1;
+    const coil = ready * (1 - impact),
+      follow = ready * impact,
+      arc = ready * sin(impact * PI);
+    const rear = ready * (1 - drive),
+      front = ready * drive;
+    const bow = wind ? sin(PI * smooth(u, 0.01, 0.5)) : 0;
     const m = o.moving * (1 - ready),
-      walk = sin(step) * m,
-      breath = sin(t * 2.55);
-    const lean = charge ? 0.64 : cast ? 0.12 : 0.32;
-    const twist = cast ? -0.19 * ready : spin ? -1.25 * coil + 1.42 * follow : -0.86 * coil + 1.13 * follow;
+      walk = sin(step) * m;
+    const breath = sin(t * 2.38),
+      shift = sin(t * 1.32 + 0.5),
+      idle = (1 - ready) * (1 - m) * (1 - stun);
+    const pitch = charge
+      ? 0.49 * coil + 0.76 * follow + 0.16 * flight - 0.25 * brake
+      : cast
+        ? -0.32 * coil + 0.64 * follow
+        : wave
+          ? -0.27 * coil + 0.52 * follow
+          : 0.18 * coil + 0.46 * follow;
+    const bank = gather * (cast ? 0.12 : -0.21) + arc * 0.17 - 0.19 * brake;
+    const twist = cast
+      ? -0.45 * coil + 0.51 * follow
+      : spin
+        ? -0.94 * coil + 0.84 * follow
+        : charge
+          ? -0.79 * coil + 0.42 * follow + 0.43 * flight
+          : -1.02 * coil + 0.98 * follow;
     const hit = o.hit?.weight ?? 0;
-    const crouch = ready * (charge ? 183 : cast ? 42 : 112) + stun * 180 + stance * 32;
-    hips.rotation.y = (spin ? 2 * PI * impact : 0) + twist * 0.28 - walk * 0.16;
-    hips.position.set(22 * walk, 1102 - crouch - 38 * m - 13 * m * cos(step * 2), ready * (charge ? 180 : 75) * impact);
+    const crouch =
+      (charge
+        ? 261 * rear + 224 * front
+        : cast
+          ? -41 * rear + 214 * front
+          : spin
+            ? 198 * rear + 146 * front
+            : 126 * rear + 189 * front) +
+      129 * bow +
+      66 * gather +
+      84 * brake -
+      87 * flight +
+      stun * 188 +
+      stance * 65 +
+      idle * (44 + 12 * breath + 10 * shift);
+    const turn = spin ? 2 * PI * impact : 0;
+    const hipYaw = -0.22 * idle + (0.46 * front - 0.46 * rear - 0.1 * gather) - walk * 0.16;
+    const sideShift = idle * (20 + shift * 36) + 22 * walk - 123 * rear + 135 * front + 46 * flight;
+    const forward = idle * (16 + 24 * shift) - rear * (charge ? 161 : 98) + front * (charge ? 315 : 228) - 90 * brake;
+    hips.rotation.y = turn + hipYaw;
+    hips.position.set(
+      sideShift * cos(turn) + forward * sin(turn),
+      1095 - crouch - 50 * m - 12 * m * cos(step * 2),
+      forward * cos(turn) - sideShift * sin(turn)
+    );
+    const roll = bank + idle * (0.062 + 0.045 * shift) - 0.18 * rear + 0.22 * front + walk * 0.05 + (o.hit?.x ?? 0) * hit * 0.2;
     spine.rotation.set(
-      0.025 + ready * lean + stun * 0.64 + m * 0.19 - 0.22 * hit,
-      twist * 0.72 + walk * 0.27 + stance * 0.15,
-      arc * 0.18 + walk * 0.036 + (o.hit?.x ?? 0) * hit * 0.2,
+      0.04 + pitch + 0.31 * bow + stun * 0.64 + m * 0.22 - 0.22 * hit + idle * (0.055 + 0.04 * breath),
+      twist - hipYaw * 0.71 + walk * 0.27 + idle * (0.17 + 0.09 * shift),
+      roll,
       'YXZ'
     );
-    spine.position.y = 125 + breath * 4;
+    spine.position.y = 125 + breath * 6 - 24 * bow;
     head.rotation.set(
-      0.032 + breath * 0.018 + 0.27 * stun - ready * lean * 0.62,
-      -0.7 * twist - stance * 0.14 + T.MathUtils.clamp(o.look ?? 0, -0.6, 0.6),
-      -arc * 0.13
+      0.095 + breath * 0.03 + 0.27 * stun - pitch * 0.63 - 0.12 * bow,
+      -0.77 * twist - idle * (0.14 + 0.1 * shift) + T.MathUtils.clamp(o.look ?? 0, -0.6, 0.6),
+      -0.65 * roll
     );
-    hair.rotation.set(-0.1 - 0.36 * m - 0.66 * arc + 0.085 * sin(t * 4), -0.6 * twist, 0.13 * sin(t * 3));
+    hair.rotation.set(-0.18 - 0.36 * m - 0.7 * arc + 0.1 * sin(t * 4), -0.6 * twist, 0.17 * sin(t * 3) - roll);
     for (const { s, thigh, shin, skirt, arm, fore, hand } of limbs) {
-      // Solve the knee from the hip height and the moving foot, keeping the support leg grounded.
-      const lift = Math.max(0, cos(step) * s) * m * 162;
-      const z = s * (85 + stance * 91 + ready * 180 + walk * 353);
-      const x = s * (100 + stance * 49 + ready * 104);
+      // Solve in pelvis space against independent foot targets. The supporting
+      // foot stays on the floor as the pelvis changes direction above it.
+      const lead = s > 0;
+      const stride = lead ? ready * (charge ? 398 : 278) * drive - 168 * flight : -front * 73 - 216 * flight;
+      const stamp = lead ? ready * sin(PI * drive) * 145 + sin(PI * recovery) * front * 96 : 0;
+      const lift = Math.max(0, cos(step) * s) * m * 162 + stamp + (lead ? 223 * flight : front * (charge ? 191 : 83) + 146 * flight);
+      const dz = s * (147 + stance * 59 + walk * 353) + stride - forward;
+      const dx = s * (268 + stance * 42 + ready * 48) - sideShift;
+      const z = dz * cos(hipYaw) + dx * sin(hipYaw);
+      const x = dx * cos(hipYaw) - dz * sin(hipYaw) - thigh.position.x;
       const y = hips.position.y - lift;
       const d = Math.min(1109, Math.hypot(x, y, z));
       const bend = Math.acos((505 * 505 + d * d - 605 * 605) / (1010 * d));
-      thigh.rotation.set(-Math.atan2(z, y) - bend, 0, Math.atan2(x, y), 'ZXY');
+      thigh.rotation.set(-Math.atan2(z, Math.hypot(x, y)) - bend, 0, Math.atan2(x, y), 'ZXY');
       shin.rotation.x = bend + Math.asin((505 * sin(bend)) / 605);
       skirt.rotation.z = s * (0.36 + Math.max(0, -thigh.rotation.x) * 0.32);
       skirt.rotation.x = 0.38 * thigh.rotation.x;
-      const sword = s < 0;
-      const reachBase = sword
+      const sword = !lead;
+      const reach = sword
         ? cast
-          ? 2.46 * coil + 1.05 * follow
+          ? 2.61 * coil + 1.6 * follow
           : charge
-            ? 0.41 * coil + 1.32 * follow
-            : 0.37 * coil + 1.53 * follow + arc * 0.57
+            ? 0.13 * coil + 1.61 * follow + 0.23 * flight
+            : 0.54 * coil + 1.49 * follow + arc * 0.54
         : cast
-          ? 1.22 * follow
-          : 0.82 * coil - 0.48 * follow;
-      const reach = reachBase + s * 0.57 * walk + 0.065 * breath + 0.18 * stance;
-      const flare = sword ? (cast ? 0.16 * ready : 0.86 * coil - 0.45 * follow) : 0.48 * ready;
-      arm.rotation.set(0.15 - reach, sword ? -0.21 * coil + 0.94 * follow : 0, s * (0.23 + flare + 0.05 * breath), 'YXZ');
-      fore.rotation.set(-0.31 - 0.17 * stance - (sword ? 0.66 * coil + 0.28 * follow : 0.36 * coil) - m * 0.48, 0, -s * 0.13);
+          ? 1.21 * follow + 0.69 * coil
+          : 1.23 * coil - 0.76 * follow - 0.43 * flight;
+      const flare = sword ? (cast ? 0.26 * ready : 1.03 * coil - 0.34 * follow) : 0.57 * ready;
+      const float = sin(t * 2.38 - 0.68 * s);
+      const relaxed = sword ? -0.13 + 0.12 * shift : 0.15 + 0.17 * float;
+      arm.rotation.set(
+        0.14 - reach - s * 0.54 * walk + idle * relaxed - 0.08 * stance,
+        sword ? -0.31 * coil + 0.41 * follow : -0.36 * coil,
+        s * (0.26 + flare + 0.065 * float + idle * (sword ? 0.11 : 0.17)),
+        'YXZ'
+      );
+      fore.rotation.set(
+        -0.39 -
+          0.16 * stance -
+          (sword ? 0.86 * coil + 0.16 * follow : 0.45 * coil) -
+          m * 0.48 +
+          idle * (sword ? -0.23 - 0.13 * float : -0.25 + 0.15 * shift),
+        0,
+        -s * (0.15 + 0.2 * idle)
+      );
       if (sword) {
-        // Aim the grip in torso space. The edge, lightning and trail inherit this transform.
-        const yaw = cast
-          ? -1.18 + 0.91 * ready
-          : charge
-            ? -1.29 - 0.79 * coil + 1.32 * follow
-            : -1.27 - 1.12 * coil + 2.7 * follow + 1.16 * arc;
-        const pitch = cast
-          ? 0.34 - 1.79 * coil - 0.34 * follow
-          : 0.37 + 0.04 * breath - 0.29 * stance - (wave ? 1.37 : 0.52) * coil + 0.16 * follow - 0.26 * arc;
-        target.setFromEuler(angles.set(pitch, yaw, 0.18 + twist * 0.44, 'YXZ'));
-        q.copy(arm.quaternion).multiply(fore.quaternion).invert().multiply(target);
+        // Aim in the turning body's frame. Torso roll and hip torque should
+        // move the guard without flipping the tip back through the helmet.
+        const yaw =
+          -1.39 * (1 - ready) +
+          (cast
+            ? -0.36 * coil + 0.37 * follow
+            : charge
+              ? -2.28 * coil + 0.42 * follow + 0.54 * flight
+              : spin
+                ? -1.62 * coil + 0.93 * follow
+                : -2.32 * coil + 1.58 * follow + 0.35 * arc);
+        const bladePitch =
+          (0.38 - 0.28 * stance) * (1 - ready) +
+          (cast
+            ? -1.47 * coil + 0.42 * follow
+            : charge
+              ? 0.07 * coil + 0.24 * follow - 0.29 * flight
+              : wave
+                ? -1.17 * coil + 0.25 * follow
+                : spin
+                  ? -0.18 * coil + 0.13 * follow
+                  : -0.54 * coil + 0.39 * follow);
+        target.setFromEuler(
+          angles.set(
+            bladePitch + 0.09 * idle * float - 0.16 * arc,
+            yaw + 0.14 * idle * shift,
+            0.04 + twist * 0.37 - 0.22 * roll,
+            'YXZ'
+          )
+        );
+        q.setFromAxisAngle(up, hipYaw)
+          .multiply(spine.quaternion)
+          .multiply(arm.quaternion)
+          .multiply(fore.quaternion)
+          .invert()
+          .multiply(target);
         hand.quaternion.copy(q);
-      } else hand.rotation.set(-0.08 - 0.17 * ready, -0.12, 0.06);
+      } else hand.rotation.set(-0.12 - 0.37 * ready + 0.08 * float, -0.17 - 0.32 * coil, 0.08 + roll);
+    }
+    if (blend < 1) {
+      blend = Math.min(1, blend + dt / 0.17);
+      const amount = 1 - smooth(blend, 0, 1);
+      for (const { node, from, pos } of joints) {
+        node.quaternion.slerp(from, amount);
+        node.position.lerp(pos, amount);
+      }
     }
     const surge = wind ? smooth(u, 0.12, 0.9) : strike ? 1 - u : 0;
-    animateFx(t, surge, (wind && impact > 0.01) || (strike && u < 0.81), o.phase ?? 1, m);
+    animateFx(t, surge, (wind && impact > 0.01) || (strike && u < 0.81), o.phase ?? 1, m + flight + arc * 0.56);
   }
   update(0, { moving: 0, speed: 0, state: 'idle' });
   return {

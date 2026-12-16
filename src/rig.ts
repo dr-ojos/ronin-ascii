@@ -28,6 +28,7 @@ import { retargetClips } from './ual-retarget';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
 import { WeaponFlame } from './weapon-flame';
 import { rewear, weather } from './weathering';
+import { shapeBossPose } from './boss-motion';
 import { copyOniPose, emptyPose, mixOniPose, sampleOniAttack } from './oni-motion';
 import { drawEmblem } from './emblem';
 
@@ -1632,7 +1633,7 @@ export function oniDrum(lacquer: THREE.Material) {
   return g;
 }
 
-export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
+export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): EnemyModel {
   const big = look.big, mMask = oniMask(look.mask), mEye = oniEye(look.eye ?? 0xffd040);
   mMask.userData.asciiSkin = true;   // the carved demon face draws with round letters
   const rig = prepareRig(gltf, look.tint);
@@ -2132,8 +2133,8 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
   // stay planted; when the oni drifts or turns, the foot that is furthest from its place takes a short step
   // (one foot at a time, lifting on the way). On a blow the lead foot steps in and back out (pose.step).
   const STANCE = [
-    { x: side * 0.17, z: 0.25, yaw: side * 0.12 },      // lead (left) foot
-    { x: -side * 0.2, z: -0.25, yaw: -side * 0.62 },    // rear (right) foot, turned out
+    { x: side * (boss ? .23 : .17), z: boss ? .29 : .25, yaw: side * 0.12 },      // lead (left) foot
+    { x: -side * (boss ? .25 : .2), z: boss ? -.29 : -.25, yaw: -side * 0.62 },    // rear (right) foot, turned out
   ];
   const feet = (['Left', 'Right'] as const).map((n, i) => ({
     up: B[`${n}UpLeg`], lo: B[`${n}Leg`], foot: B[`${n}Foot`], restY: P(`${n}Foot`).y,
@@ -2202,7 +2203,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     root.updateMatrixWorld(true);
 
     const want = dazed ? 0 : (s.state === 'windup' ? 1 : (s.state === 'strike' ? 2 : 0));
-    if (s.style) lastStyle = s.style;
+    if (s.style && (!boss || want === 1)) lastStyle = s.style;
     const style = lastStyle;
     const prog = clamp(s.progress ?? 0.5, 0, 1);
     windW = smooth(windW, want === 1 ? 1 : 0, want === 1 ? 9.5 : 15, dt);
@@ -2213,7 +2214,11 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     const contact = style === 'sweep' ? 0.568 : style === 'overhead' ? 0.61 : 0.60;
     if (want === 1) {
       if (wasWant !== 1) { copyOniPose(pose, fromPose); atkFrom = 0; }
-      atkU = prog < 0.8 ? prog * 0.625 : 0.5 + (contact - 0.5) * (prog - 0.8) * 5;
+      if (boss) {
+        const release = style === 'spin' ? .68 : .74;
+        atkU = prog < release ? .5 * THREE.MathUtils.smoothstep(prog, 0, release)
+          : .5 + (contact - .5) * ((prog - release) / (1 - release)) ** 1.6;
+      } else atkU = prog < 0.8 ? prog * 0.625 : 0.5 + (contact - 0.5) * (prog - 0.8) * 5;
     } else if (want === 2) {
       atkU = contact + (0.75 - contact) * (1 - (1 - prog) ** 2);
     } else if (wasWant === 1) atkU = 1;
@@ -2228,7 +2233,12 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
 
     // Turn the entire rig and its IK targets together. A spine-only
     // revolution would leave the hands behind and twist the torso in place.
-    if (style === 'spin' && want === 1) {
+    const pivoting = boss && style === 'spin' && want > 0;
+    if (pivoting) {
+      const pivot = want === 1 ? (prog - .66) / .68 : .5 + prog * .6;
+      spinAng = -.76 * (want === 1 ? THREE.MathUtils.smoothstep(prog, 0, .66) : 1)
+        + (TAU + .76) * THREE.MathUtils.smoothstep(pivot, 0, 1);
+    } else if (style === 'spin' && want === 1) {
       spinAng = -0.58 * THREE.MathUtils.smoothstep(prog, 0, 0.78);
     } else if (style === 'spin' && want === 2) {
       spinAng = -0.58 + (TAU + 0.58) * THREE.MathUtils.smoothstep(prog, 0, 0.96);
@@ -2237,11 +2247,17 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
 
     // Center-of-mass biomechanics: hip sink on anticipation/impact + organic idle weight shift
     sampleOniAttack(style, atkU, keyPose);
+    if (boss) shapeBossPose(keyPose, look.weapon, style, atkU, animT, phase);
     // a titan eases out of where it stood into the blow (smootherstep: no jolt at either end)
     const ease = look.colossal ? atkFrom * atkFrom * atkFrom * (atkFrom * (atkFrom * 6 - 15) + 10) : atkFrom * atkFrom * (3 - 2 * atkFrom);
     if (atkFrom < 1) mixOniPose(fromPose, keyPose, ease, pose); else copyOniPose(keyPose, pose);
-    stanceW = smooth(stanceW, s.fighting && !dazed ? 1 - clamp((loco.spd - 0.5) / 1.0, 0, 1) : 0, 6, dt);
-    const wantHipDrop = dazed ? -0.14 : pose.drop * atkW - 0.1 * stanceW;
+    const planted = (s.fighting ? 1 : boss ? .74 : 0) * (1 - clamp(loco.spd - .5, 0, 1));
+    stanceW = smooth(stanceW, dazed ? 0 : planted, 6, dt);
+    const guard = boss ? stanceW * (1 - atkW) : 0;
+    const sway = Math.sin(animT * 1.19 + .7);
+    const transfer = boss ? stanceW * (pose.hip * atkW + sway * .29 * (1 - atkW)) : 0;
+    rig.body.position.x = -side * transfer * .15;
+    const wantHipDrop = dazed ? -0.14 : pose.drop * atkW - 0.1 * stanceW - guard * (.035 + .021 * sway);
     hipDropSm = smooth(hipDropSm, wantHipDrop, 20, dt);
     const weightShift = (1 - moveAmt) * (1 - atkW) * Math.sin(animT * 1.15);
     rig.body.position.y = baseBodyY + hipDropSm;
@@ -2258,7 +2274,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     const breath = Math.sin(animT * breathFreq) * breathAmp;
     const legacyFlinch = s.hit ? 0 : flinchW;
     if (B.Hips && !dazed) {
-      rotateBoneWorld(B.Hips, axisZ, weightShift * 0.055);
+      rotateBoneWorld(B.Hips, axisZ, weightShift * 0.055 + side * transfer * .21);
     }
     if (B.Spine) {
       rotateBoneWorld(B.Spine, axisX, breath * (1 - moveAmt * 0.45) - legacyFlinch * 0.22);
@@ -2291,7 +2307,18 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
     let appliedTwist = 0;
     if (look.weapon === 'bow') {
-      if (windW > 0.02 || strikeW > 0.02) {
+      if (boss && !dazed) {
+        const draw = THREE.MathUtils.smoothstep(atkU, .04, .46) * (1 - THREE.MathUtils.smoothstep(atkU, .66, 1));
+        const release = THREE.MathUtils.smoothstep(atkU, .53, .62) * (1 - THREE.MathUtils.smoothstep(atkU, .68, .95));
+        appliedTwist = -side * (.27 * stanceW + .42 * draw - .21 * release);
+        rotateBoneWorld(B.Spine, axisY, appliedTwist);
+        rotateBoneWorld(B.Spine2, axisX, .14 * stanceW - .2 * draw + .13 * release);
+        const w = Math.max(guard, atkW);
+        tgt.set(side * .28, 1.03 + .46 * draw + breath, .37 + .31 * draw).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
+        ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -.5, 0).applyQuaternion(bq), w);
+        tgt.set(-side * .2, 1.09 + .4 * draw - breath, .36 - .31 * draw - .29 * release).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
+        ik2(B.RightArm, B.RightForeArm, B.RightHand, tgt, pole.set(-side, 0, -.5).applyQuaternion(bq), w);
+      } else if (!boss && (windW > 0.02 || strikeW > 0.02)) {
         const w = Math.max(windW, strikeW);
         tgt.set(side * 0.21, 1.48, 0.64).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
         ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.5, 0).applyQuaternion(bq), w);
@@ -2302,9 +2329,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
       // 4. Keyframed kinetic-chain attacks (oni-motion.ts): hips lead, the chest follows with lag, then the arms
       const P2 = pose, w = atkW;
       // in the stance the hips stand bladed (lead side forward) and the chest turns partly back to the foe
-      hipTwistSm = smooth(hipTwistSm, -side * (P2.hip * w + 0.28 * stanceW * (1 - w)), 22, dt);
-      spineLagPitch = smooth(spineLagPitch, P2.pitch * w, 15, dt);
-      spineLagTwist = smooth(spineLagTwist, -side * (P2.twist * w - 0.16 * stanceW * (1 - w)), 18, dt);
+      hipTwistSm = smooth(hipTwistSm, -side * (P2.hip * w + guard * (.15 + .11 * sway) + 0.28 * stanceW * (1 - w)), 22, dt);
+      spineLagPitch = smooth(spineLagPitch, P2.pitch * w + guard * (.16 + .047 * sway), boss ? 23 : 15, dt);
+      spineLagTwist = smooth(spineLagTwist, -side * (P2.twist * w - guard * (.1 + .14 * sway) - 0.16 * stanceW * (1 - w)), 18, dt);
       appliedTwist = hipTwistSm + spineLagTwist;
 
       if (B.Hips && Math.abs(hipTwistSm) > 0.001) rotateBoneWorld(B.Hips, axisY, hipTwistSm);
@@ -2319,7 +2346,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
       if (B.RightShoulder && P2.lift * w > 0.005) rotateBoneWorld(B.RightShoulder, axisZ, side * P2.lift * w);
 
       // the big ones hold a living guard between blows (the keys start and end on it); the others drop their arms
-      const guardW = big || look.colossal ? 0.72 * (1 - runW * 0.45) : 0;
+      const guardW = boss ? .93 * (1 - runW * .59) : big || look.colossal ? 0.72 * (1 - runW * 0.45) : 0;
       const armW = Math.max(guardW, w);
       if (armW > 0.015) {
         const bob = Math.sin(animT * breathFreq) * 0.035 * (1 - w);
@@ -2335,7 +2362,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
         // casting and the spin free it (the keys place it then)
         const freeLeft = w > 0.3 && (style === 'cast' || style === 'spin');
         gripW = smooth(gripW, twoHanded && !freeLeft ? 1 : 0, 10, dt);
-        const leftW = look.shield ? 0 : Math.max(guardW * 0.62, P2.lw * w, gripW * Math.min(1, armW * 3));   // a hand on the hilt goes all the way to it
+        const leftW = look.shield ? 0 : Math.max(guardW * (boss ? .88 : .62), P2.lw * w, gripW * Math.min(1, armW * 3));   // a hand on the hilt goes all the way to it
         if (leftW > 0.02) {
           keyL.set(side * P2.lx, P2.ly - bob * 0.7, P2.lz).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
           pole.set(side, -0.4, -0.3).applyQuaternion(bq);
@@ -2346,7 +2373,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook): EnemyModel {
     }
 
     // feet: the combat stance, planted through the blow (the knees take the crouch)
-    plantFeet(dt, dazed || (style === 'spin' && want === 2) ? 0 : Math.max(stanceW, atkW * (1 - clamp(loco.spd / 1.2, 0, 1))), pose.step, Math.max(0, pose.foot));
+    plantFeet(dt, dazed || (pivoting && want === 1 && prog > .66) || (style === 'spin' && want === 2) ? 0 : Math.max(stanceW, atkW * (1 - clamp(loco.spd / 1.2, 0, 1))), pose.step, Math.max(0, pose.foot));
 
     // Head gaze counter-stabilization: demon mask stays locked onto the player even during torso twists
     if (B.Head && !dazed) {

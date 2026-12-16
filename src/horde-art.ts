@@ -1,3 +1,4 @@
+import { bossContact } from './boss-motion';
 import * as THREE from 'three';
 import { createSpider } from './spider-lords';
 import { createScorpion } from './scorpion-lords';
@@ -137,7 +138,8 @@ export function createHordeFoe(kind:HordeKind): EnemyModel {
       energy+=(wind-energy)*(1-Math.exp(-dt*(winding?16:23)));
       stagger+=((o.dazed?1:0)-stagger)*(1-Math.exp(-dt*12));
       const hit=o.hit?.weight??0, recoil=hit*(o.hit?.z??0);
-      const load=energy, attack=strike*(1-load);
+      const release=boss&&!rush?bossContact(o.state,p):0;
+      const load=energy*(1-release), attack=boss&&!rush?release:strike*(1-load);
       const smash=motion==='crush'?attack:0;
       const brace=motion==='crush'?load:0;
       const coil=motion==='vault'?load:0;
@@ -156,6 +158,20 @@ export function createHordeFoe(kind:HordeKind): EnemyModel {
       chest.rotation.set(.026*breath+.14*stagger-.12*recoil,twist*.43+.21*walk,side*.09*(load-attack));
       spine.rotation.x+=.36*coil+.43*smash-.32*brace-.22*vault;
       chest.rotation.z+=side*.36*drift;
+      const rest=boss?(1-move)*(1-load)*(1-attack)*(1-stagger):0;
+      const sway=rest*sin(t*(spirit?1.62:1.27));
+      if(boss){
+        const weight=side*(attack-load);
+        pelvis.position.x+=.072*sway+.087*weight;
+        pelvis.position.y-=.018*rest*(1+breath)+.052*attack;
+        pelvis.position.z+=.104*attack-.075*load;
+        pelvis.rotation.y+=.19*sway-.27*weight;
+        spine.rotation.z+=.114*sway+.18*weight;
+        spine.rotation.x+=.085*rest+.17*attack-.13*brace;
+        chest.rotation.y-=.26*sway+.3*weight;
+        neck.rotation.y=.11*sway+.38*weight;
+        neck.rotation.z=-.094*sway-.12*weight;
+      }
       neck.rotation.x=-bend*.66+.18*stagger;
       head.rotation.set(.046-bend*.25+.046*sin(t*3)+(cast?.11:-.18)*load+.16*attack,-twist*.78-walk*.21+.6*(o.look??0),-.038*breath);
       jaw.rotation.x=.025+.055*(1+breath)+.51*load+.31*attack;
@@ -177,12 +193,24 @@ export function createHordeFoe(kind:HordeKind): EnemyModel {
         arm.rotation.z+=s*(.73*drift-.24*smash);
         elbow.rotation.x-=.41*overhead;
         hand.rotation.set(.18+.14*sin(t*3+s)-.39*slash,s*.17,s*(.19+.11*breath));
+        if(boss){
+          const curl=sin(t*2.4-.79*s);
+          arm.rotation.x+=rest*(.17*s-.24+.118*curl)+(windArm?-.21:.65)*attack;
+          arm.rotation.z+=s*(rest*(.24+.12*curl)+.22*attack);
+          elbow.rotation.x-=rest*(.29+.149*sin(t*2.4-.79*s-.65))+.23*load;
+          hand.rotation.y+=.2*rest*sin(t*2.4-s-1.12)-s*.42*slash;
+        }
         if(!thigh) continue;
         const gait=s*walk, swing=Math.max(0,cos(stride)*s)*move;
         const flex=(feral?.49:brute?.36:.21)+.24*load+.28*stagger;
         thigh.rotation.set(-flex-.51*gait-.36*swing+.24*leap+(spirit?.33+.11*sin(t+s):0),s*.075,-s*.09);
         shin.rotation.x=flex*1.78+.56*swing+.63*leap+(spirit?.29:0);
         thigh.rotation.x-=(lead?1.26:.72)*vault+.47*coil+.35*smash;
+        if(boss){
+          thigh.rotation.x-=.07*s*sway+(lead?.39:-.23)*attack;
+          shin.rotation.x+=.12*attack;
+          thigh.rotation.z-=s*.093*rest;
+        }
         shin.rotation.x+=.6*vault+.64*coil+.57*smash;
         foot.rotation.x=spirit?.42:-.78*flex+.27*gait-.26*swing;
       }

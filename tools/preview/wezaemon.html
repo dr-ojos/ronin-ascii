@@ -88,11 +88,11 @@
     import * as T from 'three';
     import { createWezaemon } from '../../src/wezaemon.ts';
     import { wezaemonMoves as moves } from '../../src/wezaemon-moves.ts';
-    const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    import { renderer, scene } from '../../src/renderer.ts';
+    import { arena, clearStage, stepStage } from './wezaemon-stage.js';
     const canvas = renderer.domElement;
-    document.body.append(canvas);
-    const camera = new T.PerspectiveCamera(31, 1, 0.05, 50),
-      scene = new T.Scene(),
+    const camera = new T.PerspectiveCamera(31, 1, 0.05, 60);
+    const motes = arena(),
       model = createWezaemon();
     const sky = document.createElement('canvas');
     sky.width = 1024;
@@ -136,7 +136,8 @@
       mode = 0,
       elapsed = 0,
       previous = performance.now(),
-      paused = false;
+      paused = false,
+      slow = false;
     canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
     canvas.onpointermove = (e) => {
       if (canvas.hasPointerCapture(e.pointerId)) yaw -= e.movementX * 0.009;
@@ -148,21 +149,24 @@
       renderer.setSize(innerWidth, innerHeight);
     };
     onresize();
-    const labels = ['Guardia', 'Marcha', 'Doble corte', 'Cinco lunas', 'Tormenta', 'Fase III', 'Pausa'];
+    const labels = ['Guardia', 'Marcha', 'Doble corte', 'Cinco lunas', 'Tormenta', 'Fase III', 'Pausa', 'Cámara lenta'];
     const buttons = labels.map((label, i) => {
       const b = document.createElement('button');
       b.textContent = label;
       b.onclick = () => {
-        if (i === 6) {
+        if (i === 7) {
+          slow = !slow;
+        } else if (i === 6) {
           paused = !paused;
           b.textContent = paused ? 'Reanudar' : 'Pausa';
         } else {
+          clearStage();
           elapsed = 0;
           mode = i;
           paused = false;
           buttons[6].textContent = 'Pausa';
         }
-        buttons.forEach((btn, j) => btn.setAttribute('aria-pressed', String(j === mode || (j === 6 && paused))));
+        buttons.forEach((btn, j) => btn.setAttribute('aria-pressed', String(j === mode || (j === 6 && paused) || (j === 7 && slow))));
       };
       document.querySelector('nav').append(b);
       return b;
@@ -177,7 +181,7 @@
       [moves.wezaJudgment, moves.wezaJudgment.next, moves.wezaHalo],
     ];
     function frame(now) {
-      const dt = paused ? 0 : Math.min(0.05, (now - previous) * 0.001);
+      const dt = paused ? 0 : Math.min(0.05, (now - previous) * 0.001) * (slow ? 0.4 : 1);
       previous = now;
       elapsed += dt;
       let state = 'idle',
@@ -185,26 +189,61 @@
         progress = 0,
         time = elapsed - 0.38;
       const phase = mode === 5 ? 3 : mode >= 2 ? 2 : 1;
+      let advance = 0;
       for (const m of routines[mode]) {
         const w = Math.max(m.minWindup, m.windup * 0.76 * (phase === 3 ? 0.78 : 0.86)),
           d = m.duration ?? 0.24;
         if (time < 0) break;
         if (time < w + d) {
+          if (m.shape === 'charge') advance = T.MathUtils.smootherstep(time, w, w + d);
           move = m;
           state = time < w ? 'windup' : 'strike';
           progress = time < w ? time / w : (time - w) / d;
           break;
         }
+        if (m.shape === 'charge') advance = 1;
         time -= w + d;
       }
-      if (time > 1.1 && !move) elapsed = 0;
+      if (time > 1.45 && !move) {
+        elapsed = 0;
+        clearStage();
+      }
+      if (!move && time > 0) advance *= 1 - T.MathUtils.smootherstep(time, 0.5, 1.4);
+      const along = mode === 2 || mode === 5;
+      const retreat = along && !move && time > 0.5 ? Math.sin(Math.PI * T.MathUtils.smoothstep(time, 0.5, 1.4)) : 0;
+      const z = along ? -1.45 + advance * 2.91 : mode === 3 ? -0.78 : 0;
+      model.root.position.z = floor.position.z = z;
+      motes.rotation.y += dt * 0.027;
       const label = document.querySelector('aside');
       if (label.textContent !== (move?.title ?? '')) label.textContent = move?.title ?? '';
-      model.update(dt, { state, move, progress, moving: mode === 1 ? 1 : 0, speed: 4.6, fighting: mode > 1, phase });
-      const high = mode === 4 || mode === 5;
-      const distance = (high ? 8.65 : mode >= 2 ? 6.42 : 5.21) / zoom;
-      camera.position.set(Math.sin(yaw) * distance, high ? 1.97 : 1.38, Math.cos(yaw) * distance);
-      camera.lookAt(0, (high ? 1.61 : 0.98) + Math.min(0.69, (zoom - 1) * 0.73), 0);
+      model.update(dt, {
+        state,
+        move,
+        progress,
+        moving: mode === 1 ? 1 : retreat,
+        speed: retreat > 0 ? -14 : 4.6,
+        fighting: mode > 1,
+        phase,
+      });
+      const kick = stepStage(model.root, move, state, progress, phase, dt);
+      const high = mode >= 4,
+        action = mode >= 2;
+      const angle =
+        yaw + (mode === 2 ? 0.43 : mode === 3 ? -0.49 : mode === 5 ? 0.62 : 0) + (action ? 0.115 * Math.sin(elapsed * 2.1) : 0);
+      const fan = mode === 3 ? T.MathUtils.smoothstep(elapsed, 1.05, 1.85) * (1 - T.MathUtils.smoothstep(elapsed, 2.15, 2.87)) : 0;
+      const distance = (high ? 8.55 : action ? 7.12 + fan * 2.35 : 5.21) / zoom;
+      const focus = action ? (mode === 3 ? 1.71 - 0.92 * fan : high ? 1.66 : 1.37) : 0.98;
+      camera.position.set(
+        Math.sin(angle) * distance,
+        (mode === 3 ? 5.04 + 2.8 * fan : high ? 3.88 : action ? 2.83 : 1.45) + kick * 0.095 * Math.sin(elapsed * 122),
+        Math.cos(angle) * distance + z * 0.44
+      );
+      camera.lookAt(
+        0.055 * kick * Math.sin(elapsed * 93),
+        focus + Math.min(0.72, (zoom - 1) * 0.73),
+        mode === 3 ? 0.11 + 1.39 * fan : z * 0.57 + (high ? 0.34 : 0)
+      );
+      camera.fov = 31 - 1.35 * kick;
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
       requestAnimationFrame(frame);
