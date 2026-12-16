@@ -15,7 +15,8 @@ import { burst, impactRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { blastFront, blastSpray, comet } from './orb-art';
+import { blastFront, blastSpray, comet, wakeSpray, gatherSpray } from './orb-art';
+import { corona, cyclone } from './orb-currents';
 import { BLAST_RADIUS, blastContains, ORB_PITCH, orbLanding } from './orb-motion';
 import { collidersAt, roofBelow } from './physics';
 import { panOf, sfx } from './sfx';
@@ -30,10 +31,10 @@ import { impactFlash, screenSlash } from './cinematic';
 import { rnd } from './utils';
 import type { Enemy } from './types';
 import {
-  makeCrescentSlashMat, makeEnergyPillarMat, makeFireBladeMat, makeFresnelShellMat,
-  makeLiquidOrbMat, makePlasmaOrbMat, makeShockRingMat, makeSolarOrbMat, makeVortexFunnelMat,
-  makeWaterWaveBodyMat, makeWindGaleMat, mandalaTex, spawnCinematicBolt,
-  spawnFireOrbDetonation, spawnMiniArc, spawnWaterSplashCrown, spawnWindGaleBurst,
+  makeCrescentSlashMat, makeEnergyPillarMat,
+  makeLiquidOrbMat, makePlasmaOrbMat, makeShockRingMat, makeSolarOrbMat,
+  mandalaTex, spawnCinematicBolt,
+  spawnFireOrbDetonation, spawnMiniArc, spawnWaterSplashCrown,
 } from './vfx-art';
 
 export type OrbElement = 'fuego' | 'rayo' | 'agua' | 'viento';
@@ -60,27 +61,14 @@ export const ORB_INFO: Record<OrbElement, {
     color: 0x38c6ff, core: 0xe6faff, rim: 0x0b5eff, speed: 22, range: 25, dmg: 2.0, radius: 4.5 },
   viento: { name: 'Ciclón de Viento', short: 'Viento', kanji: 'V', cost: 2,
     desc: 'Ataque a distancia (Ñ · 3 cargas). Un ciclón de cuchillas atraviesa a todos los onis en línea recta.',
-    color: 0x7effc4, core: 0xf2fff8, rim: 0x1aa874, speed: 29, range: 29, dmg: 1.9, radius: 2.1 },
+    color: 0x49ffc1, core: 0xeaffcf, rim: 0x008981, speed: 29, range: 29, dmg: 1.9, radius: 2.1 },
 };
 
 // ------------------------------------------------------------ shared geometries & light
-const SPHERE = new THREE.SphereGeometry(1, 16, 12);
-const LIQUID_SPHERE = new THREE.SphereGeometry(1, 28, 20);
-const DROP_GEO = new THREE.SphereGeometry(1, 10, 8);
-const TORUS = new THREE.TorusGeometry(1, 0.09, 6, 28);
-const TORUS_THIN = new THREE.TorusGeometry(1, 0.045, 5, 28);
-const ARC = new THREE.RingGeometry(0.68, 1, 24, 1, 0, Math.PI * 0.88);
-const CONE = new THREE.ConeGeometry(0.28, 1, 5);
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-const FUNNEL = new THREE.CylinderGeometry(1,.23,1,40,10,true);
+const BODY = new THREE.SphereGeometry(1, 32, 24);
 const COLUMN = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true);
-const UP = new THREE.Vector3(0,1,0), FORWARD = new THREE.Vector3(0,0,1);
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
-
-const glowMat = (c: number, opacity = 1) => tagMat(new THREE.MeshBasicMaterial({
-  color: c, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
-}), CLS.fx);
 
 // single persistent dynamic light (no shader recompiles mid-fight)
 const orbLight = new THREE.PointLight(0xff6b2b, 0, 26, 1.5);
@@ -114,13 +102,6 @@ function addProp(obj: THREE.Object3D, mats: THREE.Material[], life: number, tick
 function removeProp(p: Prop) {
   scene.remove(p.obj);
   for (const m of p.mats) m.dispose();
-}
-
-function orient(m: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, w: number, h = w) {
-  const len = Math.max(0.01, a.distanceTo(b));
-  m.position.copy(a).lerp(b, 0.5);
-  m.lookAt(b);
-  m.scale.set(w, h, len);
 }
 
 const PLANE_2 = new THREE.PlaneGeometry(2, 2);
@@ -177,11 +158,11 @@ function buildSeal(color: number, coreColor: number, r = 1.25) {
   const spin = new THREE.Group();
   outer.add(spin);
   const mat = tagMat(new THREE.MeshBasicMaterial({
-    map: mandalaTex, color, transparent: true, opacity: 0.88,
+    map: mandalaTex, color, transparent: true, opacity: 0.58,
     depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
   }), CLS.fx);
   const coreMat = tagMat(new THREE.MeshBasicMaterial({
-    map: mandalaTex, color: coreColor, transparent: true, opacity: 0.65,
+    map: mandalaTex, color: coreColor, transparent: true, opacity: 0.39,
     depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
   }), CLS.fx);
   const outerDisc = new THREE.Mesh(PLANE_2, mat);
@@ -197,174 +178,39 @@ function buildSeal(color: number, coreColor: number, r = 1.25) {
 interface OrbVisual {
   root: THREE.Group;
   mats: THREE.Material[];
-  animate: (dt: number, t: number) => void;
+  animate: (dt: number) => void;
 }
 
 function buildOrbVisual(el: OrbElement): OrbVisual {
-  const info = ORB_INFO[el];
   const root = new THREE.Group();
-  const mats: THREE.Material[] = [];
-  const mk = (c: number, op = 1) => { const m = glowMat(c, op); mats.push(m); return m; };
-
-  const coreMat = mk(info.core, 0.98);
-  const bodyMat = mk(info.color, 0.72);
-  const rimMat = mk(info.rim, 0.55);
-
-  if (el === 'fuego') {
-    // Living vertex-displaced solar magma sphere + turbulent flame corona + counter-rotating fire rings + 6 flame fins
-    const solarMat = makeSolarOrbMat(0.96);
-    const flameMat = makeFireBladeMat(0xfff5c0, info.color, 0xc81a00, 0.88);
-    mats.push(solarMat, flameMat);
-
-    const solarBody = new THREE.Mesh(LIQUID_SPHERE, solarMat); solarBody.scale.setScalar(0.54); root.add(solarBody);
-    const ringA = new THREE.Mesh(TORUS, flameMat); ringA.scale.setScalar(0.8); root.add(ringA);
-    const ringB = new THREE.Mesh(TORUS_THIN, rimMat); ringB.scale.setScalar(0.98); root.add(ringB);
-    const fins = new THREE.Group();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const fin = new THREE.Mesh(CONE, flameMat);
-      fin.position.set(Math.cos(a) * 0.64, Math.sin(a) * 0.64, -0.2);
-      fin.rotation.set(-Math.PI * 0.35, 0, a - Math.PI / 2);
-      fin.scale.set(0.38, 0.72, 0.38);
-      fins.add(fin);
-    }
-    root.add(fins);
-    return {
-      root, mats,
-      animate(dt, t) {
-        const pulse = 1 + 0.09 * Math.sin(t * 24);
-        solarBody.scale.setScalar(0.54 * pulse);
-        solarBody.rotation.x += dt * 4.5; solarBody.rotation.y += dt * 6.5;
-        ringA.rotation.x += dt * 7; ringA.rotation.y += dt * 5;
-        ringB.rotation.y -= dt * 8.5; ringB.rotation.z += dt * 5.5;
-        fins.rotation.z += dt * 10;
-      },
-    };
+  let clock = 0;
+  if (el === 'viento') {
+    const vortex = cyclone();
+    const pivot = new THREE.Group();
+    root.add(pivot);
+    pivot.add(vortex.group);
+    vortex.group.scale.set(1.28,2.85,1.28);
+    vortex.group.position.y = -1.23;
+    return {root, mats:vortex.mats, animate(dt) {
+      clock += dt;
+      // Keep the throat upright while charging, then bank into the dive.
+      pivot.rotation.x = -root.rotation.x * .74;
+      vortex.update(clock);
+    }};
   }
 
-  if (el === 'rayo') {
-    // High-voltage vertex-displaced plasma core + crackling electric veins + 3 orbital rings + 5 snapping arcs
-    const plasmaMat = makePlasmaOrbMat(0.96);
-    mats.push(plasmaMat);
-    const core = new THREE.Mesh(SPHERE, coreMat); core.scale.setScalar(0.28); root.add(core);
-    const plasma = new THREE.Mesh(LIQUID_SPHERE, plasmaMat); plasma.scale.setScalar(0.56); root.add(plasma);
-    const arcs: THREE.Mesh[] = [];
-    for (let i = 0; i < 3; i++) {
-      const r = new THREE.Mesh(TORUS_THIN, i === 0 ? coreMat : bodyMat);
-      r.scale.setScalar(0.72 + i * 0.16);
-      r.rotation.set(i * 1.1, i * 0.8, 0);
-      root.add(r);
-      arcs.push(r);
-    }
-    const needles: THREE.Mesh[] = [];
-    for (let i = 0; i < 5; i++) {
-      const n = new THREE.Mesh(BOX, i % 2 ? coreMat : rimMat);
-      n.scale.set(0.045, 0.045, 1.48);
-      root.add(n);
-      needles.push(n);
-    }
-    return {
-      root, mats,
-      animate(dt, t) {
-        const snap = Math.sin(t * 62) > 0 ? 1.12 : 0.9;
-        core.scale.setScalar(0.28 * snap);
-        plasma.rotation.x += dt * 10; plasma.rotation.y -= dt * 8;
-        arcs.forEach((a, i) => {
-          a.rotation.x += dt * (13 + i * 5) * (i % 2 ? -1 : 1);
-          a.rotation.y += dt * (10 + i * 4);
-        });
-        for (const n of needles) {
-          if (Math.random() < 0.6) n.rotation.set(rnd(0, Math.PI), rnd(0, Math.PI), rnd(0, Math.PI));
-        }
-      },
-    };
-  }
-
-  if (el === 'agua') {
-    // Living vertex-displaced liquid water sphere + spiraling tidal ribbons + undulating teardrop droplets
-    const liquidMat = makeLiquidOrbMat(0.94);
-    const ribbonMat = makeWaterWaveBodyMat({ opacity: 0.88, seed: 2.1, fanFade: true });
-    mats.push(liquidMat, ribbonMat);
-
-    const hydroBody = new THREE.Mesh(LIQUID_SPHERE, liquidMat);
-    hydroBody.scale.setScalar(0.56);
-    root.add(hydroBody);
-
-    const innerGlow = new THREE.Mesh(SPHERE, coreMat);
-    innerGlow.scale.setScalar(0.24);
-    root.add(innerGlow);
-
-    const ribbons = new THREE.Group();
-    for (let i = 0; i < 2; i++) {
-      const arc = new THREE.Mesh(ARC, ribbonMat);
-      arc.scale.setScalar(0.96);
-      arc.rotation.set(Math.PI * 0.34 * (i ? -1 : 1), i * Math.PI, 0);
-      ribbons.add(arc);
-    }
-    root.add(ribbons);
-
-    const drops = new THREE.Group();
-    const dropMeshes: THREE.Mesh[] = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const d = new THREE.Mesh(DROP_GEO, i % 2 ? coreMat : bodyMat);
-      d.scale.set(0.095, 0.095, 0.18);
-      d.position.set(Math.cos(a) * 0.86, Math.sin(a * 2) * 0.28, Math.sin(a) * 0.86);
-      d.rotation.y = -a;
-      drops.add(d);
-      dropMeshes.push(d);
-    }
-    root.add(drops);
-
-    return {
-      root, mats,
-      animate(dt, t) {
-        // Organic liquid breathing & slosh wobble
-        hydroBody.scale.set(
-          0.56 * (1 + 0.07 * Math.sin(t * 11)),
-          0.56 * (1 + 0.07 * Math.cos(t * 13)),
-          0.56 * (1 + 0.06 * Math.sin(t * 9 + 1.2)),
-        );
-        hydroBody.rotation.y += dt * 3.2;
-        hydroBody.rotation.x += dt * 1.8;
-        innerGlow.scale.setScalar(0.24 * (1 + 0.12 * Math.sin(t * 16)));
-        ribbons.rotation.z += dt * 7.5;
-        ribbons.rotation.y += dt * 4.2;
-        drops.rotation.y -= dt * 6.5;
-        drops.rotation.x = Math.sin(t * 4.5) * 0.32;
-        for (let i = 0; i < dropMeshes.length; i++) {
-          dropMeshes[i].position.y = Math.sin(t * 9 + i * 1.1) * 0.32;
-        }
-      },
-    };
-  }
-
-  // viento: compressed aerodynamic emerald cyclone + 3 razor-sharp gale blades + spiral slipstream vortex
-  const windMat = makeWindGaleMat({ opacity: 0.94, seed: 1.7 });
-  const eyeMat = makeFresnelShellMat(0xf4fff9, info.color, 0.85, 1.8);
-  mats.push(windMat, eyeMat);
-  const core = new THREE.Mesh(SPHERE, eyeMat); core.scale.setScalar(0.38); root.add(core);
-  const vortex = new THREE.Mesh(TORUS_THIN, windMat); vortex.scale.setScalar(0.92); root.add(vortex);
-  const blades = new THREE.Group();
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const b = new THREE.Mesh(ARC, windMat);
-    b.scale.setScalar(1.06);
-    b.rotation.set(Math.PI / 2, 0, a);
-    blades.add(b);
-  }
-  root.add(blades);
-  const halo = new THREE.Mesh(TORUS_THIN, bodyMat); halo.scale.setScalar(0.66); halo.rotation.x = Math.PI / 2; root.add(halo);
-  return {
-    root, mats,
-    animate(dt, t) {
-      core.scale.setScalar(0.38 * (1 + 0.1 * Math.sin(t * 26)));
-      blades.rotation.y += dt * 20;
-      blades.rotation.z = Math.sin(t * 11) * 0.28;
-      vortex.rotation.x += dt * 11; vortex.rotation.y -= dt * 8;
-      halo.rotation.z -= dt * 15;
-    },
-  };
+  const skin = el === 'fuego' ? makeSolarOrbMat(.99) :
+    el === 'agua' ? makeLiquidOrbMat(.96) : makePlasmaOrbMat(.85);
+  const core = new THREE.Mesh(BODY, skin);
+  const flow = corona(el);
+  root.add(core,flow);
+  return {root, mats:[skin,flow.material], animate(dt) {
+    clock += dt;
+    flow.material.uniforms.clock.value = clock;
+    const pulse = el === 'rayo' ? .46+.055*Math.sin(clock*55) : .66+.042*Math.sin(clock*17);
+    core.scale.set(pulse,pulse,pulse+(el==='agua' ? .09*Math.cos(clock*13) : 0));
+    core.rotation.set(clock*2.5,clock*4,0);
+  }};
 }
 
 // ------------------------------------------------------------ active casts, projectiles & burns
@@ -466,6 +312,26 @@ function dealOrbDamage(e: Enemy, baseDmg: number, knockDir: THREE.Vector3, knock
 }
 
 // ------------------------------------------------------------ elemental impacts
+// Impact starts with a low outward gust. The rotating air then pulls up
+// into a column and unravels from the bottom while the leaves escape.
+function unwind(at: THREE.Vector3, aerial: boolean) {
+  const vortex = cyclone();
+  const root = vortex.group;
+  root.position.copy(at);
+  root.scale.setScalar(.01);
+  const height = aerial ? 6.1 : 3.8;
+  const radius = aerial ? 2.86 : 1.84;
+  addProp(root,vortex.mats,aerial ? 1.23 : .79,p=>{
+    const u = p.t / p.life;
+    const grow = 1 - (1 - Math.min(1,u*3.8))**3;
+    const lift = Math.max(0,(u-.52)/.48)**2;
+    const width = radius*(.49+.5*grow+.32*lift);
+    root.scale.set(width,height*(.11+.89*grow-.43*lift),width);
+    root.position.y=at.y+lift*height*.59;
+    vortex.update(p.t*1.24,1-lift);
+  });
+}
+
 // A direct ground hit has one radial damage event. The air cast never
 // runs the horizontal piercing and chain-hit logic on top of that event.
 function erupt(at: THREE.Vector3, el: OrbElement) {
@@ -473,33 +339,20 @@ function erupt(at: THREE.Vector3, el: OrbElement) {
   const radius = BLAST_RADIUS;
   state.shake = Math.max(state.shake,.63);
   sfx.taiko(.87);
-  spawnRing(at,info.core,radius*1.21,.56,.95);
-  spawnPillar(at,info.color,4.2,.86,.32,.68);
+  if (el==='rayo' || el==='fuego') spawnPillar(at,info.color,4.2,.86,.32,.52);
   const raised = at.y-surfaceY(at.x,at.z) > .55;
   if (el==='fuego' && !raised) spawnFireOrbDetonation(at,radius*.83);
   if (el==='agua' && !raised) spawnWaterSplashCrown(at,radius);
   if (el==='rayo') {
     spawnCinematicBolt(at, { coreColor: info.core, glowColor: info.color, outerColor: info.rim,
-      skyHeight: 12, life: .49, radius: .102, branches: 3, groundImpact: false, skyPortal: false });
+      skyHeight: 17, life: .51, radius: .045, branches: 5, groundImpact: false, skyPortal: false });
     for (let i=0; i<7; i++) {
       const a=i*2*Math.PI/7;
       const end=at.clone().add(new THREE.Vector3(Math.sin(a)*radius,.15,Math.cos(a)*radius));
       spawnMiniArc(at,end,info.core,info.rim,{steps:11,spread:.55,radius:.055,life:.5,fork:true});
     }
   }
-  if (el==='viento') {
-    const mat=makeVortexFunnelMat(info.core,info.rim,.8);
-    const vortex=new THREE.Mesh(FUNNEL,mat);
-    vortex.position.copy(at);
-    addProp(vortex,[mat],.88,p=>{
-      const u=p.t/p.life, height=4.8*Math.sin(Math.PI*Math.sqrt(u)), width=1.35+2.5*u;
-      vortex.scale.set(width,height,width);
-      vortex.position.y=at.y+height*.5;
-      vortex.rotation.y=-u*4.3;
-      mat.uniforms.uOpacity.value=.85*(1-u*u);
-    });
-    for (let i=0; i<4; i++) spawnCrescent(at.clone().setY(at.y+.65+i*.29),info.color,radius*.85,i*1.57,(i%2 ? 1 : -1)*.23,.52);
-  }
+  if (el==='viento') unwind(at,true);
   let healed=0;
   for (const e of enemies) {
     const p=e.g.position;
@@ -563,7 +416,7 @@ function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
     // Cinematic sky bolt on impact + chain lightning leaping to up to 2 nearby enemies + heavy stun
     spawnCinematicBolt(at, {
       coreColor: info.core, glowColor: info.color, outerColor: info.rim,
-      skyHeight: 22, life: 0.45, radius: 0.1, branches: 3, groundImpact: true, skyPortal: true,
+      skyHeight: 22, life: 0.45, radius: .04, branches: 4, groundImpact: true, skyPortal: true,
     });
     burst(at, info.core, 32, 8.5, 0.15);
     burst(at, info.color, 36, 7, 0.14);
@@ -616,10 +469,7 @@ function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
     return;
   }
 
-  // viento dissipation burst at end of path
-  spawnWindGaleBurst(at, orb.dir, 1.0);
-  spawnCrescent(at, info.core, 2.7, Math.atan2(orb.dir.x, orb.dir.z), 0.25, 0.36);
-  burst(at, info.color, 38, 8, 0.14);
+  unwind(groundAt,false);
 }
 
 // ------------------------------------------------------------ public API
@@ -702,27 +552,6 @@ export function tryElementalOrb(ascent = 0) {
   seal.outer.scale.setScalar(0.2);
   scene.add(markCombatFx(seal.outer));
 
-  // converging energy streaks rushing into the forming orb
-  for (let i = 0; i < 10; i++) {
-    const a = rnd(0, Math.PI * 2), rad = rnd(2.2, 4.2), h = rnd(0.2, 2.6);
-    const offset = new THREE.Vector3(Math.sin(a) * rad, h, Math.cos(a) * rad);
-    const sMat = glowMat(i % 2 ? info.color : info.core, 0.9);
-    const m = new THREE.Mesh(BOX, sMat);
-    m.scale.setScalar(0.001);
-    const delay = rnd(0, dur * 0.35);
-    addProp(m, [sMat], dur, p => {
-      const k = Math.min(1, Math.max(0, (p.t - delay) / (dur - delay)));
-      const e = k * k;
-      const center = tmpA.copy(visual.root.position);
-      const from = tmpB.copy(offset).applyAxisAngle(UP,k*1.6).add(player.pos);
-      const head = from.clone().lerp(center, e);
-      const tail = from.clone().lerp(center, Math.max(0, e - 0.38));
-      if (head.distanceTo(tail) < 0.02) tail.y -= 0.02;
-      orient(m, tail, head, .022+.019*k);
-      sMat.opacity = 0.9 * Math.min(1, k * 4) * (1 - k * 0.25);
-    });
-  }
-
   // Ground pulse under the launch, including on traversable roofs.
   const floor = Math.max(surfaceY(player.pos.x,player.pos.z),roofBelow(player.pos,player.pos.y));
   spawnRing(new THREE.Vector3(player.pos.x, floor+.09, player.pos.z), info.color, 2.1, dur+.22, .75);
@@ -749,7 +578,7 @@ function releaseChargedOrb(c: ChargingOrb) {
   // remove the summoning seal with a quick expanding muzzle ring
   scene.remove(c.seal.outer);
   for (const m of c.seal.mats) m.dispose();
-  spawnRing(start, info.core, 1.85, 0.3, 0.95, dir);
+  spawnRing(start, info.color, 1.43, .22, .46, dir);
   burst(start, info.color, 22, 6, 0.13);
   impactFlash(info.color, 0.22);
   state.shake = Math.max(state.shake, 0.26);
@@ -758,10 +587,10 @@ function releaseChargedOrb(c: ChargingOrb) {
   c.visual.root.position.copy(start);
   c.visual.root.name = landing ? 'orb-falling' : 'orb-flying';
   c.visual.root.scale.setScalar(landing ? 1.22 : 1.05);
-  c.visual.root.quaternion.setFromUnitVectors(FORWARD,dir);
+  // Preserve roll across release, especially when facing the negative Z axis.
+  c.visual.root.rotation.set(landing ? ORB_PITCH : 0,player.face,0,'YXZ');
   const trail = comet(c.el,info);
   c.visual.root.add(markCombatFx(trail));
-  c.visual.mats.push(trail.material);
 
   orbs.push({
     el: c.el,
@@ -802,7 +631,8 @@ export function updateElementalOrbs(dt: number) {
     c.visual.root.position.set(ox, oy, oz);
     c.visual.root.scale.setScalar(.16 + (c.drop ? 1.14 : .94)*ease);
     c.visual.root.rotation.set(c.drop ? ORB_PITCH : 0,player.face,0,'YXZ');
-    c.visual.animate(dt * (1 + k * 1.8), c.t);
+    c.visual.animate(dt * (.8+.55*k));
+    gatherSpray(c.visual.root.position, c.el, ORB_INFO[c.el], k, dt);
 
     if (c.drop) {
       c.seal.outer.quaternion.copy(c.visual.root.quaternion);
@@ -838,39 +668,20 @@ export function updateElementalOrbs(dt: number) {
       o.pos.y += (wantY - o.pos.y) * Math.min(1, flightDt * 10);
     } else if (o.traveled >= o.maxRange) o.pos.copy(o.landing);
     o.trail.visible = o.traveled > .02;
-    o.trail.scale.z = Math.min(4.8,o.traveled)/o.visual.root.scale.z;
+    o.trail.scale.z = Math.min(o.el==='viento' ? 6.4 : 5.2,o.traveled)/o.visual.root.scale.z;
     o.trail.material.uniforms.time.value = o.t;
 
     o.visual.root.position.copy(o.pos);
-    o.visual.animate(flightDt, o.t);
+    o.visual.animate(flightDt);
 
     // cinematic flight trail
     o.trailT -= flightDt;
     if (o.trailT <= 0) {
       o.trailT = o.el === 'rayo' ? 0.028 : 0.04;
-      spawnRing(o.pos, o.el === 'rayo' ? info.core : info.color, o.el === 'viento' ? 1.15 : 0.72, 0.22, 0.55, o.dir);
+      wakeSpray(o.pos,o.dir,o.el,info,o.t);
       if (o.el === 'rayo') {
-        const back = o.pos.clone().addScaledVector(o.dir, -1.6);
-        spawnArc(back, o.pos, info.color, info.core, 3, 0.32, 0.14);
-        burst(o.pos.clone(), info.core, 3, 3.2, 0.1);
-      } else if (o.el === 'agua') {
-        // Liquid spray droplets & ground water ripple wake trailing beneath the hydro-orb
-        burst(o.pos.clone(), 0x45d8ff, 5, 2.8, 0.12);
-        burst(o.pos.clone(), 0xf0fcff, 3, 2.1, 0.09);
-        const wakeAt = new THREE.Vector3(o.pos.x, surfaceY(o.pos.x, o.pos.z) + 0.09, o.pos.z);
-        if (!o.landing) spawnRing(wakeAt, info.color, 1.35, 0.34, 0.55);
-      } else if (o.el === 'fuego') {
-        // Blazing embers & glowing heat streaks trailing the solar fireball
-        burst(o.pos.clone(), 0xff7a1e, 5, 3.2, 0.14);
-        burst(o.pos.clone(), 0xfff0b8, 3, 2.4, 0.1);
-      } else {
-        // Emerald wind-shear streaks & razor slipstream
-        burst(o.pos.clone(), 0x7effc4, 4, 3.0, 0.11);
-        const streakMat = glowMat(info.core, 0.78);
-        const streak = new THREE.Mesh(BOX, streakMat);
-        const back = o.pos.clone().addScaledVector(o.dir, -1.5).add(new THREE.Vector3(rnd(-0.32, 0.32), rnd(-0.22, 0.22), rnd(-0.32, 0.32)));
-        orient(streak, back, o.pos, 0.055);
-        addProp(streak, [streakMat], 0.18, p => { streakMat.opacity = 0.78 * (1 - p.t / p.life); });
+        const back = o.pos.clone().addScaledVector(o.dir,-Math.min(2.3,o.traveled));
+        spawnArc(back,o.pos,info.color,info.core,5,.41,.12);
       }
     }
 
@@ -886,7 +697,10 @@ export function updateElementalOrbs(dt: number) {
         o.hitSet.add(e);
         const hitPos = new THREE.Vector3(e.g.position.x, e.g.position.y + 1.2 * e.scale, e.g.position.z);
         dealOrbDamage(e, info.dmg, o.dir, 11, 0.75, info.color);
-        spawnCrescent(hitPos, info.core, 2.2, Math.atan2(o.dir.x, o.dir.z), rnd(-0.4, 0.4), 0.3);
+        const yaw = Math.atan2(o.dir.x,o.dir.z);
+        spawnCrescent(hitPos,info.color,2.4,yaw,.55,.29);
+        spawnCrescent(hitPos,info.core,1.84,yaw,-.65,.21);
+        blastSpray(hitPos,'viento',info,false);
         flare(hitPos, info.color, { size: 0.85, life: 0.36 });
         screenSlash(screenAngle(player.pos, hitPos) + rnd(-12, 12), info.color);
         sfx.orbHit('viento', panOf(hitPos.x, hitPos.z));
@@ -904,6 +718,16 @@ export function updateElementalOrbs(dt: number) {
     }
 
     if (exploded) {
+      // Let the last few metres dissipate at the impact point.
+      const tail=o.trail;
+      scene.attach(tail);
+      const length=tail.scale.z;
+      addProp(tail,[tail.material],.19,(p,dt)=>{
+        const remaining=1-p.t/p.life;
+        tail.scale.z=length*remaining;
+        tail.material.uniforms.time.value+=dt;
+        tail.material.uniforms.opacity.value=remaining*remaining;
+      });
       scene.remove(o.visual.root);
       for (const m of o.visual.mats) m.dispose();
       orbs.splice(i, 1);
@@ -964,6 +788,7 @@ export function clearElementalOrbs() {
   }
   for (const o of orbs) {
     scene.remove(o.visual.root);
+    o.trail.material.dispose();
     for (const m of o.visual.mats) m.dispose();
   }
   orbs.length = 0;
