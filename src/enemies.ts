@@ -132,6 +132,22 @@ export const KINDS: Record<EnemyKind, KindDef> = {
             creature: 'azhrak', moves: ['stormLunge', 'boltLine', 'thunderFan', 'stormLunge'],
             boss: { aura: 0xa78bff, enraged: ['skyStep', 'boltLine', 'stormLunge', 'thunderFan', 'stormCross'],
                     phase3: ['heavenSplit', 'skyStep', 'stormCross', 'thunderCrown', 'stormLunge', 'boltLine'] } },
+  karvax: { name: 'Kárvax, Aguijón de la Caldera', scale: 1.8, hp: 78, speed: [3.6, 4.3], dmg: 27, tempo: .88, reach: 4.4, windup: 1, heavy: true, points: 2450, glyph: 'K',
+            creature: 'karvax', moves: ['carapaceRush', 'ironPincer', 'cinderSting', 'faultTeeth'],
+            boss: { aura: 0xff5016, enraged: ['burningClasp', 'faultTeeth', 'carapaceRush', 'cinderSting'],
+                    phase3: ['calderaMaul', 'faultTeeth', 'burningClasp', 'cinderSting'] } },
+  selyth: { name: 'Sélyth, Reina de las Dos Colas', scale: 1.67, hp: 68, speed: [4.4, 5.1], dmg: 24, tempo: .86, reach: 12, windup: 1.12, heavy: false, points: 2550, glyph: 'Y',
+            creature: 'selyth', ranged: true, moves: ['jadeSpines', 'queenKiss', 'queenScissors'],
+            boss: { aura: 0x48ffea, enraged: ['twinStings', 'broodDance', 'queenScissors', 'queenKiss'],
+                    phase3: ['hiveSentence', 'jadeSpines', 'twinStings', 'broodDance', 'queenScissors'] } },
+  morveth: { name: 'Mórveth, Viuda del Osario', scale: 1.76, hp: 76, speed: [4.1, 4.7], dmg: 26, tempo: .9, reach: 4.1, windup: 1.08, heavy: true, points: 2450, glyph: 'M',
+             creature: 'morveth', moves: ['widowLeap', 'widowBite', 'bloodShroud', 'widowBite'],
+             boss: { aura: 0xff293d, enraged: ['widowHunt', 'bloodShroud', 'widowLeap', 'widowBite'],
+                     phase3: ['widowFeast', 'bloodShroud', 'widowHunt', 'widowBite'] } },
+  nayra: { name: 'Náyra, Hilandera del Vacío', scale: 1.64, hp: 69, speed: [4.5, 5.3], dmg: 24, tempo: .88, reach: 13, windup: 1.12, heavy: false, points: 2550, glyph: 'N',
+           creature: 'nayra', ranged: true, moves: ['voidCocoon', 'silkStep', 'silkFan', 'abyssKnots'],
+           boss: { aura: 0xb178ff, enraged: ['silkDance', 'abyssKnots', 'voidCocoon', 'silkFan'],
+                   phase3: ['voidLoom', 'voidCocoon', 'silkDance', 'abyssKnots'] } },
   goblin: { name: 'goblin de zarzas', scale: 0.91, hp: 2, speed: [4.2, 4.8], dmg: 8, reach: 4.2, windup: 0.61, heavy: false, points: 125, glyph: 'z',
             creature: 'goblin', moves: ['thornLeap', 'thornClaw'] },
   chamanGoblin: { name: 'chamán goblin', scale: 1, hp: 3, speed: [3, 3.4], dmg: 10, reach: 10, windup: 1.14, heavy: false, points: 190, glyph: 'u', ranged: true,
@@ -432,7 +448,16 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
     if (def.tint) model.root.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) o.material.color.setHex(def.tint!); });
     return spawnAnimated(model, camp, kind, x, z);
   }
-  if (def.beast) return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
+  if (def.beast) {
+    // The brood matches its lord. Elsewhere both lineages occur in the wild.
+    const alternate = Math.floor(x*3 + z*5) % 2 === 0;
+    if (def.beast.species === 'spider') {
+      const weaver = camp.boss === 'nayra' || (camp.boss !== 'morveth' && alternate);
+      return spawnAnimated(createBeast(def.beast, weaver), camp, kind, x, z);
+    }
+    const twin = camp.boss === 'selyth' || (camp.boss !== 'karvax' && alternate);
+    return spawnAnimated(createBeast(def.beast, twin), camp, kind, x, z);
+  }
   if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020)), camp, kind, x, z);
   if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }), camp, kind, x, z);
   const { g, robeMat, maskMat } = proceduralOni(def);

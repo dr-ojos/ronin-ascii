@@ -139,9 +139,9 @@ test('Rest-pose geometry is shared but bones and materials are isolated', () => 
   assert.equal(b.rig.knee.rotation.y,0);
 });
 
-test('Six lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
-  assert.equal(HORDE_BOSSES.length,6);
-  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,6);
+test('Ten lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
+  assert.equal(HORDE_BOSSES.length,10);
+  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,10);
   for (const roll of [0,.3,.6,.99]) {
     assert.ok(['vorag','noctiluma'].includes(pickHordeBoss(.1,undefined,roll)));
     assert.equal(pickHordeBoss(.1,'vorag',roll),'noctiluma');
@@ -153,12 +153,12 @@ test('Six lords lead hordes: later ones only far from the shrine, never the same
     assert.notEqual(b,last);
     seen.add(last=b);
   }
-  assert.equal(seen.size,6);
+  assert.equal(seen.size,10);
   for (const b of HORDE_BOSSES) assert.ok(pickHordeBoss(HORDE_LORDS[b].tier,undefined,.999) && HORDE_LORDS[b].tier<=.5);
 });
 
 test('Each later lord escorts with its own caste and calls it from the second phase', () => {
-  for (const b of ['ulkra','grathul','hielmora','azhrak']) {
+  for (const b of ['ulkra','grathul','hielmora','azhrak','karvax','selyth','morveth','nayra']) {
     const h=planHorde(.6,1,b);
     while (h.reserves) nextWave(h,h.reserves,60);
     assert.equal(bossCall(h,0,2,60).at(-1),HORDE_LORDS[b].own);

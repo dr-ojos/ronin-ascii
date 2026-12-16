@@ -10,7 +10,7 @@
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
-import { HORDE_LORDS, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss } from './hordes';
+import { HORDE_LORDS, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
 import { burst, impactRing } from './fx';
@@ -37,7 +37,7 @@ import { activeWorldEvent, resetWorldEvents } from './world-events';
 import { resetDungeon } from './dungeon';
 import { player, state } from './state';
 import { rnd } from './utils';
-import type { Camp, EnemyKind, HordeKind } from './types';
+import type { Camp, EnemyKind } from './types';
 
 const SPAWN_R = 85;       // oni appear when you come this close to their group...
 const DESPAWN_R = 130;    // ...and vanish beyond this (if they are not fighting you)
@@ -348,7 +348,7 @@ function releaseWave(c: Camp, dt: number) {
   spawnPack(c, wave, h.released * 5, 1 - .06 * (h.released - 1));
   const final = h.released === h.waves.length;
   const name = HORDE_LORDS[h.boss].host;
-  const lines = ['¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
+  const lines = [HORDE_LORDS[h.boss].own === 'arana' ? '¡Te rodean las arañas!' : '¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
   sfx.waveStart(final);
   showMsg(`${name} · ${h.released}/${h.waves.length}\n${final ? KINDS[c.boss!].name : lines[h.released - 1] ?? lines[2]}`, 2.35);
 }
@@ -367,7 +367,7 @@ function callPack(c: Camp, dt: number) {
   showMsg(`${KINDS[h.boss].name.split(',')[0].toUpperCase()} LLAMA A LA HORDA\n+${pack.length} enemigos`, 1.6);
 }
 
-function spawnPack(c: Camp, kinds: HordeKind[], rotate: number, tempo: number) {
+function spawnPack(c: Camp, kinds: HordeMember[], rotate: number, tempo: number) {
   const h = c.massAttack!;
   const px = player.pos.x, pz = player.pos.z;
   // The ring was vetted before committing the encounter. Rotate the flanks
@@ -387,7 +387,7 @@ function spawnPack(c: Camp, kinds: HordeKind[], rotate: number, tempo: number) {
     enemy.t = rnd(.65,1.35) + i*.1;
     const boss = KINDS[kind].boss;
     if (!boss) enemy.tempo = (enemy.tempo ?? 1) * tempo;
-    const tint = boss?.aura ?? (kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
+    const tint = boss?.aura ?? (kind === 'arana' ? HORDE_LORDS[h.boss].aura : kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
       impactRing(enemy.g.position, tint, 5);

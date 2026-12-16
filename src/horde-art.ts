@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createSpider } from './spider-lords';
+import { createScorpion } from './scorpion-lords';
 import { handFire } from './demon-fire';
 import { demonSculpt } from './demon-sculpt';
 import type { EnemyModel, HordeKind } from './types';
@@ -30,10 +32,21 @@ function paint(name:string) {
 // Start HTTP transfers during the title screen and share the decoded maps.
 if (typeof document !== 'undefined') for (const name of ['spine','furnace','flayed','veil']) paint(name);
 
+export function createYoungScorpion(twin:boolean) {
+  return createScorpion(twin,paint(twin?'veil':'furnace'),paint('spine'),twin?0x46e9ff:0xff7128,true);
+}
+
+export function createSpiderBrood(weaver:boolean,young:boolean) {
+  const boss=weaver?'nayra':'morveth';
+  return createSpider(weaver,paint(weaver?'veil':'furnace'),paint(weaver?'veil':'flayed'),HORDE_LORDS[boss].aura,young);
+}
+
 export function createHordeFoe(kind:HordeKind): EnemyModel {
   const form=hordeForm(kind), lord=form==='lord', oracle=form==='oracle', brute=form==='brute';
   const spirit=oracle||form==='acolyte', feral=form==='feral', boss=isHordeBoss(kind);
   const look=LOOKS[kind], aura=boss?HORDE_LORDS[kind as keyof typeof HORDE_LORDS].aura:0xffffff;
+  if(form==='spider') return createSpiderBrood(kind==='nayra',false);
+  if(form==='scorpion') return createScorpion(kind==='selyth',paint(kind==='selyth'?'veil':'furnace'),paint('spine'),aura);
   const map=paint(spirit?'veil':feral?'flayed':'furnace');
   const basalt={value:brute?1:0};
   const ash={value:0}, pulse={value:1}, ice={value:spirit?1:0};

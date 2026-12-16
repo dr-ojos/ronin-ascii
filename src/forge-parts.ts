@@ -9,8 +9,8 @@ export type PartId = 'colmillo' | 'seda' | 'aguijon' | 'caparazon' | 'cuerno' | 
 export interface PartDef { name: string; plural: string; short: string; color: number; from: string }
 export const PARTS: Record<PartId, PartDef> = {
   colmillo:  { name: 'colmillo de lobo',       plural: 'colmillos de lobo',       short: 'Colmillo', color: 0xf0e2c4, from: 'lobos, desollados y el Raijū' },
-  seda:      { name: 'hilo de seda',           plural: 'hilos de seda',           short: 'Seda', color: 0xe4d4ff, from: 'arañas de seda y acólitos del velo' },
-  aguijon:   { name: 'aguijón de cristal',     plural: 'aguijones de cristal',    short: 'Aguijón', color: 0x7fe6ff, from: 'escorpiones de cristal' },
+  seda:      { name: 'hilo de seda',           plural: 'hilos de seda',           short: 'Seda', color: 0xe4d4ff, from: 'arañas de seda, acólitos del velo, Mórveth y Náyra' },
+  aguijon:   { name: 'aguijón de cristal',     plural: 'aguijones de cristal',    short: 'Aguijón', color: 0x7fe6ff, from: 'escorpiones de cristal, Kárvax y Sélyth' },
   caparazon: { name: 'caparazón de ónice',     plural: 'caparazones de ónice',    short: 'Caparazón', color: 0x9a7aff, from: 'escarabajos de ónice' },
   cuerno:    { name: 'cuerno de oni',          plural: 'cuernos de oni',          short: 'Cuerno', color: 0xff6a4a, from: 'brutos, verdugos y subjefes' },
   obsidiana: { name: 'esquirla de obsidiana',  plural: 'esquirlas de obsidiana',  short: 'Obsidiana', color: 0xc070ff, from: 'colosos de obsidiana y arietes de basalto' },
@@ -27,8 +27,12 @@ const DROPS: Partial<Record<EnemyKind, { part: PartId; chance: number; n?: [numb
   loboAlfa:  { part: 'colmillo', chance: 0.75, n: [1, 2] },
   raiju:     { part: 'colmillo', chance: 1, n: [2, 3] },
   oso:       { part: 'colmillo', chance: 0.6, n: [1, 2] },
+  morveth:   { part: 'seda', chance: 1, n: [2, 2] },
+  nayra:     { part: 'seda', chance: 1, n: [2, 2] },
   arana:     { part: 'seda', chance: 0.4 },
   escorpion: { part: 'aguijon', chance: 0.45 },
+  karvax:    { part: 'aguijon', chance: 1 },
+  selyth:    { part: 'aguijon', chance: 1, n: [2, 2] },
   kabuto:    { part: 'caparazon', chance: 0.4 },
   bruto:     { part: 'cuerno', chance: 0.3 },
   verdugo:   { part: 'cuerno', chance: 0.7, n: [1, 2] },

@@ -6,6 +6,8 @@ import { surfaceY } from './structures';
 import { foeWindup } from './progression';
 import type { Enemy, XZ } from './types';
 import { hordeMoves, lunarRing, specialLane } from './horde-moves';
+import { silkKnots, spiderMoves } from './spider-moves';
+import { pincerRows, scorpionMoves } from './scorpion-moves';
 import { minionMoves } from './horde-minions';
 import { isHordeBoss } from './hordes';
 import { attackLanes, shidenTechniques } from './shiden-techniques';
@@ -26,7 +28,7 @@ export type Move = {
   | { shape: 'charge'; length: number; width: number; duration?: number }
   /** Waves thrown at once, spread radians apart, each with its own ground mark. */
   | { shape: 'wave'; length: number; width: number; fan?: number; spread?: number }
-  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross' | 'ring'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
+  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross' | 'ring' | 'pincers' | 'silk'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
   | { shape: 'volley'; arrows: number; angle: number }
 );
 
@@ -34,6 +36,8 @@ const MOVES = {
   ...shidenTechniques,
   ...roninTechniques,
   ...hordeMoves,
+  ...scorpionMoves,
+  ...spiderMoves,
   ...minionMoves,
   thornLeap:  { shape: 'charge', range: 4.2, length: 4.9, width: 0.68, duration: 0.32, windup: 0.61, recovery: 1.05, power: 1, color: 0xffac48 },
   thornClaw:  { shape: 'arc', range: 1.65, radius: 2.15, angle: 1.16, windup: 0.54, recovery: 0.94, power: 0.9, color: 0xffac48 },
@@ -276,7 +280,9 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
       return outline;
     });
   } else if (move.shape === 'zones') {
-    if (move.layout === 'ring') zones.push(...lunarRing(target, yaw, move.radius));
+    if (move.layout === 'silk') zones.push(...silkKnots(target, yaw, move.radius));
+    else if (move.layout === 'pincers') zones.push(...pincerRows(target, yaw, move.radius));
+    else if (move.layout === 'ring') zones.push(...lunarRing(target, yaw, move.radius));
     else zones.push({ x: target.x, z: target.z });
     const gap = move.radius * 1.75;
     if (move.layout === 'line' || move.layout === 'cross') {

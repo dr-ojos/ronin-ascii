@@ -8,6 +8,7 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
+import { shardVolley, silkWeb } from './arachnid-fx';
 import { spray } from './particles';
 import { dashStrokes, lairStrokes } from './combat-strokes';
 import { hurtPlayer } from './damage';
@@ -101,7 +102,21 @@ const ARROW = new THREE.CylinderGeometry(0.025, 0.025, 0.9, 4).rotateX(Math.PI /
 const arrowMat = tagMat(new THREE.MeshBasicMaterial({ color: 0xffe2a0 }), CLS.fx);
 const CRESCENT = new THREE.RingGeometry(1.32, 1.58, 32, 1, -2.55, 1.96).rotateX(-Math.PI / 2).translate(0, 0, -0.93);
 const crescentMat = tagMat(new THREE.MeshBasicMaterial({ color: 0x9aeaff, transparent: true, opacity: 0.86, side: THREE.DoubleSide, depthWrite: false }), CLS.fx);
-const projectiles: { m: THREE.Mesh; v: THREE.Vector3; life: number; dmg: number; waveWidth?: number; shiden?: ShidenElement; ink?: ElementInk }[] = [];
+// A strand is cancelled with its warning until the hit commits. Afterwards
+// only a fading web remains, with no collision or extra snare ticks.
+const webs = new Map<EnemyAttack, { owner: Enemy; fx: ReturnType<typeof silkWeb>; age: number }>();
+function updateWebs(dt: number) {
+  for (const [attack, web] of webs) {
+    const winding = web.age < 0;
+    if (winding && web.owner.attack === attack && web.owner.hp > 0) web.age = -Math.max(.0001, web.owner.t);
+    else if (!winding) web.age += dt;
+    else web.age = Infinity;
+    if (web.age > 1.04) { web.fx.dispose(); webs.delete(attack); }
+    else web.fx.update(web.age);
+  }
+}
+
+const projectiles: { m: THREE.Mesh; crystalLane?: THREE.Vector3; v: THREE.Vector3; life: number; dmg: number; waveWidth?: number; shiden?: ShidenElement; ink?: ElementInk }[] = [];
 function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
   const from = new THREE.Vector3(en.g.position.x, en.g.position.y + 1.4 * en.scale, en.g.position.z);
   // aim where you will be (a little), at chest height
@@ -115,20 +130,18 @@ function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const lastMove = new THREE.Vector3(), prevPos = new THREE.Vector3();
-function castCrescent(attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes'][number], width: number, dmg: number, crystal: boolean, shiden?: ShidenElement, ink?: ElementInk) {
+function castCrescent(attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes'][number], width: number, dmg: number, tip?: THREE.Vector3, shiden?: ShidenElement, ink?: ElementInk) {
   if (length <= 0) return;
-  const v = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(crystal ? 13.5 : 10.5);
-  const m = shiden ? shidenWave(shiden, width) : ink ? bossWave(ink, width) : new THREE.Mesh(CRESCENT, crescentMat);
-  m.position.copy(attack.origin); m.position.y += crystal ? 1.25 : 0.55;
+  const v = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(tip ? 13.5 : 10.5);
+  const m = tip ? shardVolley(width) : shiden ? shidenWave(shiden, width) : ink ? bossWave(ink, width) : new THREE.Mesh(CRESCENT, crescentMat);
+  m.position.copy(tip ?? attack.origin); if (!tip) m.position.y += 0.55;
   m.rotation.y = yaw;
-  if (!shiden && !ink) m.scale.x = width / 1.32;
+  if (!tip && !shiden && !ink) m.scale.x = width / 1.32;
   scene.add(markCombatFx(m));
-  projectiles.push({ m, v, life: length / v.length(), dmg, waveWidth: width, shiden, ink });
+  projectiles.push({ m, v, life: length / v.length(), dmg, waveWidth: width, crystalLane: tip ? attack.origin.clone() : undefined, shiden, ink });
   const pan = panOf(m.position.x, m.position.z);
-  if (crystal) {
-    // Launch burst right at the elevated overhead scorpion stinger tip!
-    const tip = attack.origin.clone().add(new THREE.Vector3(Math.sin(attack.yaw) * 0.9, 1.35, Math.cos(attack.yaw) * 0.9));
-    burst(tip, 0x7ef8ff, 34, 6.5, 0.14);
+  if (tip) {
+    spray('streak', tip, 0x61e7ff, 24, 4.4, .117, { life: .31, color2: 0xf3ffff, drift: v.clone().multiplyScalar(.43) });
     sfx.crystalShard(pan);
   }
 }
@@ -138,8 +151,9 @@ function updateProjectiles(dt: number) {
   const comps = getActiveCompanionTargets();
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const a = projectiles[i];
-    a.m.position.addScaledVector(a.v, dt); a.life -= dt;
-    const p = a.m.position, dx = p.x - player.pos.x, dz = p.z - player.pos.z, dy = p.y - (player.pos.y + 1.1);
+    const p = a.crystalLane ?? a.m.position;
+    p.addScaledVector(a.v, dt); a.life -= dt;
+    const dx = p.x - player.pos.x, dz = p.z - player.pos.z, dy = p.y - (player.pos.y + 1.1);
     let gone = a.life <= 0 || p.y < surfaceY(p.x, p.z);
     let hits = dx * dx + dz * dz < 0.5 && Math.abs(dy) < 1.1;
     if (a.waveWidth) {
@@ -148,6 +162,12 @@ function updateProjectiles(dt: number) {
       const speed = a.v.length(), forward = (dx * a.v.x + dz * a.v.z) / speed, side = (dx * a.v.z - dz * a.v.x) / speed;
       gone = a.life <= 0;
       hits = Math.abs(forward) < 0.65 && Math.abs(side) < a.waveWidth;
+      if (a.crystalLane) {
+        // The visual starts at the raised stinger. The hit test stays on the original lane.
+        a.m.position.addScaledVector(a.v, dt).lerp(p, 1 - Math.exp(-21 * dt));
+        if (dt > 0) spray('streak', a.m.position, 0x40aaff, Math.ceil(dt * 90), 1.3, .097, { life: .24, jitter: .24, color2: 0xafffff });
+        if (gone || hits) spray('glow', p, 0x57eaff, 18, 4, .132, { life: .34, color2: 0xffffff });
+      }
       if (!gone) {
         for (const comp of comps) {
           if (comp.flying && comp.altitude >= 2.2) continue;
@@ -181,6 +201,8 @@ function updateProjectiles(dt: number) {
 }
 export function clearEnemyHazards() {
   clearOniFalls();
+  for (const web of webs.values()) web.fx.dispose();
+  webs.clear();
   for (const a of projectiles) scene.remove(a.m); projectiles.length = 0;
   for (const k of marks) { scene.remove(k.m); k.m.material.dispose(); }
   marks.length = 0;
@@ -346,6 +368,8 @@ function finishMove(en: Enemy, attack: EnemyAttack) {
   en.t = attack.move.recovery * (en.phase === 3 ? 0.86 : en.enraged ? 0.92 : 1) * (en.tempo ?? 1) * foeRecovery();
 }
 
+const isSpider = (en: Enemy) => en.kind === 'arana' || en.kind === 'morveth' || en.kind === 'nayra';
+
 function executeMove(en: Enemy, attack: EnemyAttack) {
   const { move, origin, yaw, target, zones } = attack, dmg = moveDamage(en, attack);
   if (!attack.skipTurn && !attack.followUp && move !== moveDef('counterCut')) en.swings++;
@@ -353,6 +377,16 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   if (ink) bossStrike(en, attack, ink);
   en.strikeT = 0.24;
   shidenFlourish(en, attack);
+  const scorpion = en.kind === 'escorpion';
+  let tip: THREE.Vector3 | undefined;
+  const spider = isSpider(en);
+  if (scorpion || (spider && (move.shape === 'arc' || move.shape === 'zones'))) {
+    // Sample the exact release pose, even on a frame that skipped the end of the windup.
+    en.model?.update(0, { moving: 0, speed: 0, state: 'windup', progress: 1, style: move.shape === 'arc' ? 'overhead' : 'cast' });
+    tip = en.g.getObjectByName(scorpion ? 'crystal-sting' : 'silk-fang')?.getWorldPosition(new THREE.Vector3());
+    const web = webs.get(attack);
+    if (web) web.age = 0;
+  }
   if (move.shape === 'charge') {
     en.state = 'charge';
     en.t = move.duration ?? CHARGE_T;
@@ -362,7 +396,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   }
   if (move.shape === 'wave') {
     const waveInk = en.kind === 'arieteBasalto' ? bossInk('vorag') : ink;
-    for (const lane of attack.lanes) castCrescent(attack, lane, move.width, dmg, en.kind === 'escorpion', shidenElement(en.kind), waveInk);
+    for (const lane of attack.lanes) castCrescent(attack, lane, move.width, dmg, tip, shidenElement(en.kind), waveInk);
     if (move.motion === 'crush') {
       impactRing(origin, move.color, 2.2);
       spray('ember', origin, move.color, 28, 4, .16, { life: .48, lift: 1, gravity: 4 });
@@ -395,7 +429,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
         hurtCompanion(comp.slot, dmg, origin);
       }
     }
-    const edge = origin.clone().add(new THREE.Vector3(Math.sin(yaw), en.kind === 'escorpion' ? 0.95 : 0.24, Math.cos(yaw)).multiplyScalar(move.angle < Math.PI ? move.radius * 0.55 : 1));
+    const edge = origin.clone().add(new THREE.Vector3(Math.sin(yaw), 0.24, Math.cos(yaw)).multiplyScalar(move.angle < Math.PI ? move.radius * 0.55 : 1));
     if (move.motion === 'crush') {
       spray('streak', origin, move.color, 42, 9, .23, { life: .45, lift: .4, color2: 0xffdd88 });
       spray('smoke', origin, 0x834538, 16, 5, .8, { life: .72, gravity: -1, grow: 1.6 });
@@ -408,18 +442,22 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     } else if (en.kind === 'kabuto' || en.kind === 'goblin') {
       lairStrokes(edge, yaw, move.color, en.kind);
       burst(edge, move.color, 23, 4, .09);
+    } else if (tip) {
+      const tint = scorpion ? 0x52eaff : en.kind === 'arana' ? 0xff4724 : move.color;
+      spray('streak', tip, tint, 27, 5.4, .13, {life: .34, lift: .8, color2: scorpion ? 0xffffff : 0xffbd62});
+      // A fan of short splinters carries the impact out to the edge of the telegraphed sector.
+      for (let i = -4; i <= 4; i++) {
+        const a = yaw + move.angle * i * .224;
+        const v = new THREE.Vector3(Math.sin(a), .11, Math.cos(a)).multiplyScalar(move.radius * 2.85);
+        spray('streak', tip, tint, 2, .6, .13, {life: .27, drift: v, gravity: 3, color2: 0xfff4dd});
+      }
     } else if (!ink) burst(edge, move.color, 80, 8, 0.16);
-    if (en.kind === 'escorpion') {
-      // Overhead stinger slash trail bursting forward from the crystal tail tip
-      const tip = origin.clone().add(new THREE.Vector3(Math.sin(yaw) * 1.4, 1.32, Math.cos(yaw) * 1.4));
-      burst(tip, 0xd8ffff, 42, 7.5, 0.15);
-    }
     state.shake = Math.max(state.shake, move.angle === Math.PI ? 0.6 : 0.3);
     const p = panOf(origin.x, origin.z);
     if (en.kind === 'desollado') sfx.hit({heavy:false,pan:p});
     else if (en.kind === 'goblin') sfx.swing({ power: 0.7, pan: p });
-    else if (en.kind === 'arana') sfx.spiderBite(p);
-    else if (en.kind === 'escorpion') sfx.scorpionSting(p);
+    else if (spider) sfx.spiderBite(p);
+    else if (en.kind === 'escorpion' || en.kind === 'selyth' || en.kind === 'karvax') sfx.scorpionSting(p);
     else sfx.taiko(0.7);
   } else {
     const centers = zones.map(({ x, z }) => new THREE.Vector3(x, surfaceY(x, z) + 0.12, z));
@@ -429,6 +467,9 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
         if (!ink) impactRing(p, move.color, move.radius);
       }
       if (ink) bossZone(p, move, ink, p === centers[0]);
+      else if (en.kind === 'arana' && move.effect === 'web') {
+        spray('glow', p, 0xe5c8ff, 23, 4.2, .095, {life: .45, lift: 1.2, color2: 0xffedcf});
+      }
       else if (move.effect === 'thunder') bolt(p);
       else burst(p, move.color, 54, 8, 0.18);
     }
@@ -445,12 +486,13 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       en.attack = undefined;   // the fire keeps its own ground marker until it expires
     }
     if (move.effect === 'thunder') { skyFlash(0.35); sfx.thunder(panOf(target.x, target.z), en.enraged); }
+    else if (en.kind === 'karvax' || en.kind === 'selyth') sfx.scorpionSting(panOf(target.x,target.z));
     else if (hordeSpirit(en.kind)) sfx.orbHit(en.kind === 'hielmora' ? 'agua' : 'viento', panOf(target.x,target.z));
     else if (en.kind === 'chamanGoblin') {
       for (const p of centers) lairStrokes(p, yaw, move.color, en.kind);
       sfx.orbHit('viento', panOf(target.x, target.z));
     }
-    else if (move.effect === 'web') sfx.spiderWeb(panOf(target.x, target.z));
+    else if (move.effect === 'web' || spider) sfx.spiderWeb(panOf(target.x, target.z));
     else sfx.taiko(0.45);
   }
   finishMove(en, attack);
@@ -547,6 +589,7 @@ function detour(en: Enemy, d: number, shootRange: number, goal: THREE.Vector3) {
 export function updateEnemies(dt: number) {
   updateOniFalls(dt);
   updateProjectiles(dt);
+  updateWebs(dt);
   updateMarks(dt);
   updateFire(dt);
   for (let i = enemies.length - 1; i >= 0; i--) {
@@ -648,15 +691,23 @@ export function updateEnemies(dt: number) {
       const cycle = en.phase === 3 && phase3 ? phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
       if (en.kind === 'sombra' && d > 5 && d < 12 && en.cd <= 0) blink(en, true);
       else if (cycle) {
-        const planned = moveDef(cycle[en.swings % cycle.length]);
+        // In a swarm, most spiderlings rush in to bite. Only two can
+        // telegraph silk at once, leaving space to read the queen's warning.
+        const brood = en.kind === 'arana' && (camp.massAttack || camp.boss === 'morveth' || camp.boss === 'nayra');
+        const planned = brood ? moveDef((en.swings + Math.floor(en.seed)) % 3 ? 'bite' : 'web')
+          : moveDef(cycle[en.swings % cycle.length]);
         const move = planned.shape === 'arc' && planned.heal
           && !enemies.some(ally => rallyTarget(en, ally, g.position, planned.radius)) ? moveDef('staffStrike') : planned;
         const pack = camp.wildlife === 'lobos' && camp.roster.length > 1;
         const waiting = pack && enemies.some(o => o !== en && o.camp === camp && (o.state === 'windup' || o.state === 'charge'));
-        const turn = takeTurn(en);
+        const blockedSilk = brood && move.shape === 'zones' && enemies.filter(other =>
+          other.camp === camp && other.kind === 'arana' && other.attack?.move.shape === 'zones').length >= 2;
+        const turn = !blockedSilk && takeTurn(en);
         if (d <= move.range && en.t <= 0 && !waiting && turn) {
           beginMove(en, move, goal);
-          if (en.kind === 'desollado' || (isHordeBoss(en.kind) && !hordeSpirit(en.kind))) sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
+          if (en.kind === 'morveth' || en.kind === 'nayra') sfx.spiderHiss(panOf(g.position.x,g.position.z));
+          else if (en.kind === 'karvax' || en.kind === 'selyth') sfx.scorpionChitter(panOf(g.position.x,g.position.z));
+          else if (en.kind === 'desollado' || (isHordeBoss(en.kind) && !hordeSpirit(en.kind))) sfx.growl(panOf(g.position.x,g.position.z), !!def.boss);
           else if (hordeSpirit(en.kind)) sfx.orbCharge(en.kind === 'hielmora' ? 'agua' : 'viento');
           else if (en.kind === 'kabuto' || en.kind === 'arieteBasalto') sfx.growl(panOf(g.position.x, g.position.z), true);
           else if (en.kind === 'chamanGoblin') sfx.orbCharge('viento');
@@ -791,6 +842,16 @@ export function updateEnemies(dt: number) {
       g.rotation.z = 0;
       if (hit) { g.rotation.x += hit.z * hit.weight * 0.28; g.rotation.z -= hit.x * hit.weight * 0.32; }
     }
+    if (wind && en.attack && en.t <= .27 && isSpider(en) && !webs.has(en.attack)) {
+      const { move, zones } = en.attack;
+      if (move.shape === 'zones' && move.effect === 'web') {
+        const start = g.getObjectByName('silk-fang')!.getWorldPosition(new THREE.Vector3());
+        const { x, z } = zones[0];
+        const fx = silkWeb(start, new THREE.Vector3(x, surfaceY(x, z), z), move.radius, surfaceY);
+        fx.update(-en.t); scene.add(fx.root);
+        webs.set(en.attack, { owner: en, age: -en.t, fx });
+      }
+    }
     // the ground mark: shown only for the last second before the blow
     if (en.attack && wind) updateEnemyWarning(en.attack, dt);
     else if (en.attack) setWarning(en.attack.warning, 0);
@@ -813,7 +874,11 @@ function kill(en: Enemy, i: number, gy: number) {
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
-  else {
+  else if (en.kind === 'escorpion' || en.kind === 'arana') {
+    const crystal = en.kind === 'escorpion';
+    spray('streak', c, crystal ? 0x36cdfb : 0xcc362c, 38, 5, .17, {life: .63, color2: crystal ? 0xcbffff : 0xffbd65, lift: 1.7});
+    spray('smoke', c, crystal ? 0x4a8bba : 0x7a3550, 9, 1.7, .41, {life: .75, gravity: -1, grow: 1.35});
+  } else {
     const lunar = hordeSpirit(en.kind), lord = isHordeBoss(en.kind) && en.kind !== 'vorag' && en.kind !== 'noctiluma' ? HORDE_LORDS[en.kind] : undefined;
     if (lunar || lord) spray('petal', c, lord?.aura ?? 0x66ffee, 26, 4, .18, {life:1.3, color2:lord?.accent ?? 0xbf81ff, flutter:2.3, gravity:4});
     burst(c, lord?.aura ?? (lunar || en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a), en.big ? 160 : 70, en.big ? 10 : 7);

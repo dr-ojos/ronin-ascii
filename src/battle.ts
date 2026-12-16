@@ -6,7 +6,7 @@
 //  - reinforcements: a boss that loses half its life calls more of its own to the fight
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
-import { isHordeBoss } from './hordes';
+import { HORDE_LORDS, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS } from './enemies';
 import { resetBossMechanics, summon, updateBossMechanics } from './boss-mechanics';
@@ -32,6 +32,8 @@ const SUMMARY_DELAY = 2.4;     // the summary waits for the camp's own message
 
 /** who a boss calls when it is enraged */
 const REINFORCE: Partial<Record<EnemyKind, EnemyKind[]>> = {
+  morveth: ['arana'], nayra: ['arana'],
+  karvax: ['escorpion', 'desollado', 'arieteBasalto'], selyth: ['escorpion', 'desollado', 'acolitoVelo'],
   vorag: ['desollado', 'arieteBasalto', 'desollado'], noctiluma: ['desollado', 'acolitoVelo', 'desollado'],
   ulkra: ['desollado', 'desollado', 'desollado'], grathul: ['desollado', 'arieteBasalto', 'desollado'],
   hielmora: ['desollado', 'acolitoVelo', 'desollado'], azhrak: ['desollado', 'acolitoVelo', 'arieteBasalto'],
@@ -71,6 +73,7 @@ const engagedNow = () => enemies.filter(e => e.hp > 0 && e.state !== 'idle' && e
 
 /** bosses, guardians, beasts and shooters do not wait for a turn */
 export function freeAgent(en: Enemy) {
+  if (en.kind === 'arana' && en.camp.massAttack) return false;
   const def = KINDS[en.kind];
   return !!(def.boss || def.elite || def.beast || def.ranged || en.camp.wildlife) || en.reach > 6;
 }
@@ -163,7 +166,9 @@ export function onEnrage(boss: Enemy) {
     boss.swings = 0;
     const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
     // each phase opens with a pack of its own, bigger in the last one
-    summon(boss, REINFORCE[boss.kind]!, Math.min(boss.phase === 3 ? 7 : 5, Math.max(0, 16-left)));
+    const own = HORDE_LORDS[boss.kind].own;
+    if (boss.camp.dungeonRoom && (own === 'escorpion' || own === 'arana')) summon(boss, [own], Math.min(2, Math.max(0, 4-left)));
+    else summon(boss, REINFORCE[boss.kind]!, Math.min(boss.phase === 3 ? 7 : 5, Math.max(0, 16-left)));
     sfx.waveStart(true);
     return;
   }

@@ -1,10 +1,12 @@
 import type { HordeKind } from './types';
 
+export type HordeMember = HordeKind | 'escorpion' | 'arana';
+
 /** the body plan a horde demon is sculpted from (demon-sculpt.ts) */
-export type HordeForm = 'lord' | 'oracle' | 'brute' | 'feral' | 'acolyte';
+export type HordeForm = 'lord' | 'oracle' | 'brute' | 'feral' | 'acolyte' | 'scorpion' | 'spider';
 export interface HordeLord {
   /** the escort that marches with it and answers its call */
-  own: HordeKind;
+  own: HordeMember;
   form: HordeForm;
   /** the banner of its host and the colour of its fire, with a paler accent for sparks and petals */
   host: string;
@@ -14,14 +16,18 @@ export interface HordeLord {
   tier: number;
 }
 
-// Vórag and Noctiluma opened the hosts; the other four reuse the same sculpt,
-// paint sheets and wave plan, each with its own body, fire and escort.
+// The two founding hosts can appear near the shrine. Regional lords and
+// their broods enter the rotation as the player travels farther out.
 export const HORDE_LORDS = {
   vorag:     { own: 'arieteBasalto', form: 'lord',   host: 'HORDA DE LA CALDERA',  aura: 0xff571c, accent: 0xffc562, tier: 0 },
   noctiluma: { own: 'acolitoVelo',   form: 'oracle', host: 'HORDA DEL VELO',       aura: 0x58ffea, accent: 0xbb78ff, tier: 0 },
   ulkra:     { own: 'desollado',     form: 'feral',  host: 'HORDA DE LA JAURÍA',   aura: 0x9dff3c, accent: 0xe6ff9a, tier: .3 },
   grathul:   { own: 'arieteBasalto', form: 'brute',  host: 'HORDA DEL BASALTO',    aura: 0xffa22a, accent: 0xffe0a0, tier: .38 },
   hielmora:  { own: 'acolitoVelo',   form: 'oracle', host: 'HORDA DE LA ESCARCHA', aura: 0x9fe6ff, accent: 0xffffff, tier: .44 },
+  karvax:    { own: 'escorpion', form: 'scorpion', host: 'HORDA DEL AGUIJÓN', aura: 0xff5016, accent: 0xffc66b, tier: .34 },
+  selyth:    { own: 'escorpion', form: 'scorpion', host: 'HORDA DE LA COLMENA', aura: 0x48ffea, accent: 0xe1ffff, tier: .45 },
+  morveth:   { own: 'arana', form: 'spider', host: 'HORDA DEL OSARIO', aura: 0xff293d, accent: 0xffbb84, tier: .28 },
+  nayra:     { own: 'arana', form: 'spider', host: 'HORDA DE LA SEDA', aura: 0xb178ff, accent: 0xafffff, tier: .43 },
   azhrak:    { own: 'acolitoVelo',   form: 'lord',   host: 'HORDA DE LA TORMENTA', aura: 0xa78bff, accent: 0xe4dcff, tier: .5 }
 } as const satisfies Record<string, HordeLord>;
 export type HordeBoss = keyof typeof HORDE_LORDS;
@@ -43,7 +49,7 @@ export function pickHordeBoss(tier: number, last: HordeBoss | undefined, roll: n
 }
 export interface Horde {
   boss: HordeBoss;
-  waves: HordeKind[][];
+  waves: HordeMember[][];
   released: number;
   elapsed: number;
   reserves: number;
@@ -63,18 +69,18 @@ export const CALL_LIMIT = 48;
 // the stragglers of the one before, so the pressure never really drops.
 export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   const extra = Math.min(8, Math.floor(tier*5) + rank);
-  const hounds = (n: number): HordeKind[] => Array(n).fill('desollado');
-  const own: HordeKind = HORDE_LORDS[boss].own;
+  const own: HordeMember = HORDE_LORDS[boss].own;
+  const swarm = (n: number): HordeMember[] => Array(n).fill(own === 'arana' ? own : 'desollado');
   // Every wave mixes castes so no single answer clears it: braseros to
   // step away from, heralds to cut down first, weavers to chase and
   // executioners whose guard only a heavy cut breaks.
-  const waves: HordeKind[][] = [
-    [...hounds(8+extra), 'brasero', 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
-    ['arieteBasalto', 'acolitoVelo', ...hounds(7+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
+  const waves: HordeMember[][] = [
+    [...swarm(8+extra), 'brasero', 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
+    ['arieteBasalto', 'acolitoVelo', ...swarm(7+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
       ...(extra >= 3 ? ['tejedorGrieta', 'arieteBasalto'] as const : [])],
-    ['verdugoInfernal', ...hounds(6+extra), 'arieteBasalto', 'arieteBasalto', 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero', 'brasero',
+    ['verdugoInfernal', ...swarm(6+extra), 'arieteBasalto', 'arieteBasalto', 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero', 'brasero',
       ...(extra >= 3 ? ['verdugoInfernal' as const] : []), ...(own === 'arieteBasalto' ? [own] : [])],
-    [boss, ...hounds(5+Math.floor(extra/2)), own, 'verdugoInfernal', 'verdugoInfernal', 'brasero', 'brasero', 'heraldo']
+    [boss, ...swarm(5+Math.floor(extra/2)), own, 'verdugoInfernal', 'verdugoInfernal', 'brasero', 'brasero', 'heraldo']
   ];
   return {boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0};
 }
@@ -98,7 +104,7 @@ export function nextWave(h: Horde, survivors: number, dt: number) {
 
 /** Once the boss is on the field it keeps howling for packs: sooner and
  *  bigger in each phase, while its escort is thin and its call lasts. */
-export function bossCall(h: Horde, escorts: number, phase: number, dt: number): HordeKind[] | undefined {
+export function bossCall(h: Horde, escorts: number, phase: number, dt: number): HordeMember[] | undefined {
   if (h.reserves || h.released < h.waves.length || h.called >= CALL_LIMIT) return;
   h.call += dt;
   const every = phase >= 3 ? 7 : phase === 2 ? 10 : 13;
@@ -106,8 +112,12 @@ export function bossCall(h: Horde, escorts: number, phase: number, dt: number): 
   if (h.call < every || room < 2) return;
   h.call = 0;
   const size = Math.min(room, 3 + phase);
-  const own: HordeKind = HORDE_LORDS[h.boss].own;
-  const pack = Array.from({length: size}, (_, i): HordeKind =>
+  const own: HordeMember = HORDE_LORDS[h.boss].own;
+  if (own === 'arana') {
+    h.called += size;
+    return Array<HordeMember>(size).fill(own);
+  }
+  const pack = Array.from({length: size}, (_, i): HordeMember =>
     phase >= 2 && i === size - 1 ? own : i === 1 ? 'brasero'
       : i === 2 && phase >= 2 ? (phase >= 3 ? 'verdugoInfernal' : 'tejedorGrieta') : i === 3 && phase >= 3 ? 'heraldo' : 'desollado');
   h.called += pack.length;

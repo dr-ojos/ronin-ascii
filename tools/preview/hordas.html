@@ -11,7 +11,9 @@
   body>canvas{display:none!important}
   header,small,button{font:600 12px/1.5 monospace;color:#d8b278;letter-spacing:.13em;text-transform:uppercase}
   h1{font-weight:400;font-size:clamp(26px,4vw,48px);margin:.25em 0 .55em}
-  main{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1240px;width:94vw;margin:0 auto}
+  main{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:1440px;width:94vw;margin:0 auto}
+  @media(max-width:1080px){main{grid-template-columns:repeat(2,1fr)}}
+  @media(min-width:701px){main.pair{grid-template-columns:repeat(2,1fr);max-width:1152px}}
   article{border:1px solid #39323a;background:radial-gradient(ellipse at 50% 40%,var(--fog),transparent 69%),#11131f;overflow:hidden;padding:0 0 21px}
   h2{font-weight:400;font-size:clamp(18px,2vw,26px);margin:.2em auto .3em}
   canvas{width:100%;display:block;cursor:grab;touch-action:pan-y}
@@ -39,6 +41,8 @@ import { createHordeFoe } from '../../src/horde-art.ts';
 import { HORDE_BOSSES, HORDE_LORDS } from '../../src/hordes.ts';
 // names and wind-ups as in enemies.ts KINDS (importing it would start the whole game)
 const KINDS={
+  morveth:{name:'Mórveth, Viuda del Osario',windup:1.08}, nayra:{name:'Náyra, Hilandera del Vacío',windup:1.12},
+  karvax:{name:'Kárvax, Aguijón de la Caldera',windup:1}, selyth:{name:'Sélyth, Reina de las Dos Colas',windup:1.12},
   vorag:{name:'Vórag, Señor de la Caldera',windup:.86}, noctiluma:{name:'Noctiluma, Oráculo del Velo',windup:1.1},
   ulkra:{name:'Ulkra, Madre de la Jauría',windup:.8}, grathul:{name:'Grathul, Coloso de Basalto',windup:1.1},
   hielmora:{name:'Hielmora, Reina de la Escarcha',windup:1.12}, azhrak:{name:'Azhrak, Heraldo de la Tormenta',windup:.9}
@@ -53,7 +57,13 @@ for(const [x,y,z,c,k] of [[-2,4,3,0xffe2b2,2.6],[3,2,-2,0x9cceff,3.5],[0,0,4,0xf
   const l=new T.DirectionalLight(c,k); l.position.set(x,y,z);scene.add(l);
 }
 const hex=n=>'#'+n.toString(16).padStart(6,'0');
-const foes=HORDE_BOSSES.map((id,i)=>{
+const family=new URLSearchParams(location.search).get('familia');
+const pair=family==='aranas'?'spider':family==='escorpiones'?'scorpion':null;
+if(pair){
+  document.querySelector('h1').textContent=pair==='spider'?'Matriarcas de la seda':'Escorpiones del abismo';
+  document.querySelector('main').classList.add('pair');
+}
+const foes=HORDE_BOSSES.filter(id=>!pair||HORDE_LORDS[id].form===pair).map(id=>{
   const lord=HORDE_LORDS[id], [name,title]=KINDS[id].name.split(', ');
   const article=document.createElement('article');
   article.style.setProperty('--fog',hex(lord.aura)+'22');
@@ -63,10 +73,10 @@ const foes=HORDE_BOSSES.map((id,i)=>{
   document.querySelector('main').appendChild(article);
   const c=article.firstChild, ctx=c.getContext('2d'), model=createHordeFoe(id);
   let last;
-  model.root.rotation.y=.35;
+  model.root.rotation.y=id==='selyth'||id==='nayra'?-.36:.35;
   c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);last=e.clientX};
   c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){model.root.rotation.y+=(e.clientX-last)*.012;last=e.clientX}};
-  return {model,ctx,cast:lord.form==='oracle',wind:KINDS[id].windup};
+  return {model,ctx,wide:lord.form==='scorpion'||lord.form==='spider',spider:lord.form==='spider',cast:lord.form==='oracle'||id==='selyth'||id==='nayra',wind:KINDS[id].windup};
 });
 let mode=0, phase=1, t=0;
 const buttons=[...document.querySelectorAll('button')];
@@ -79,16 +89,17 @@ const clock=new T.Clock();
 function frame(){
   const dt=Math.min(clock.getDelta(),.05);
   t+=dt;
-  foes.forEach(({model,ctx,cast,wind})=>{
+  foes.forEach(({model,ctx,cast,wind,wide,spider})=>{
     const age=t%3, hit=.28;
     const state=mode!==2?'idle':age<wind?'windup':age<wind+hit?'strike':'idle';
     const progress=state==='windup'?age/wind:state==='strike'?(age-wind)/hit:0;
-    model.update(dt,{moving:mode===1?1:0,speed:4,state,progress,style:cast?'cast':'charge',fighting:mode===2,phase});
-    camera.position.set(0,1.55,6);camera.lookAt(0,1.08,0);
+    model.update(dt,{moving:mode===1?1:0,speed:4,state,progress,style:cast?'cast':wide?'overhead':'charge',fighting:mode===2,phase});
+    camera.zoom=spider?.514:wide?.555:1;
+    camera.position.set(0,wide?4.22:1.55,6);camera.lookAt(0,wide?.9:1.08,0);
     camera.updateProjectionMatrix();
     scene.add(model.root);renderer.render(scene,camera);scene.remove(model.root);
     ctx.clearRect(0,0,640,640);
-    ctx.save();ctx.translate(320,598);ctx.scale(1,.19);
+    ctx.save();ctx.translate(320,wide?446:598);ctx.scale(wide?1.46:1,wide?.57:.19);
     const shade=ctx.createRadialGradient(0,0,0,0,0,190);
     shade.addColorStop(0,'#000b');shade.addColorStop(1,'#0000');
     ctx.fillStyle=shade;ctx.fillRect(-260,-260,520,520);ctx.restore();

@@ -18,6 +18,7 @@ import { state } from './state';
 import type { Enemy, EnemyKind } from './types';
 
 const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
+  karvax: 'fuego', selyth: 'viento', morveth: 'fuego', nayra: 'rayo',
   noctiluma: 'viento', vorag: 'fuego', ulkra: 'viento', grathul: 'fuego', hielmora: 'hielo', azhrak: 'rayo',
   guardianViento: 'viento', tenguMayor: 'viento', tengu: 'viento', senorBosque: 'viento',
   orochiVeneno: 'viento', yamauba: 'viento', daimyoHueso: 'viento', hannya: 'viento',
@@ -173,6 +174,30 @@ export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const def = KINDS[en.kind];
   if (def.human?.shiden) return;
   const { move } = attack;
+  if (move.shape === 'zones' && (en.kind === 'karvax' || en.kind === 'selyth' || move.layout === 'silk')) {
+    // Emit from the animated sockets towards the same locked sites that deal damage.
+    const sockets = move.layout === 'silk' ? ['silk-fang', 'silk-fang-right']
+      : en.kind === 'karvax' ? ['venom0'] : ['venom-1', 'venom1'];
+    const tips = sockets.map(name => en.g.getObjectByName(name)!);
+    const targets = attack.zones.map(({x,z}) => new THREE.Vector3(x, surfaceY(x,z) + .12, z));
+    let last = -1;
+    attack.animateWarning = progress => {
+      const t = (progress - .58) / .42;
+      if (t < 0 || Math.floor(t*30) === last) return;
+      last = Math.floor(t*30);
+      tips.forEach((tip, i) => {
+        const from = tip.getWorldPosition(new THREE.Vector3());
+        targets.forEach((to, j) => {
+          if (move.layout === 'pincers' && Math.floor(j/3) !== i) return;
+          if (move.layout !== 'pincers' && targets.length > 1 && j % tips.length !== i) return;
+          point.lerpVectors(from,to,t);
+          point.y += t*(1-t)*4;
+          spray('glow',point,move.color,1,.26,.39,{life:.16,gravity:0,color2:ink.edge});
+          spray('streak',point,move.color,2,1.3,.08,{life:.23,gravity:5,color2:ink.edge});
+        });
+      });
+    };
+  }
   if (move.shape === 'arc' && move.heal) return;
   const weapon = def.look?.weapon;
   const bladed = weapon === 'sword' || weapon === 'scythe' || weapon === 'spear' || !!def.human;

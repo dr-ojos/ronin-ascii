@@ -236,8 +236,8 @@ const ARCHETYPE_CATACUMBAS: DungeonArchetype = {
   ],
   roomSpecs: [
     { id: 'ecos', name: 'Cripta de los Ecos', lx: 40, lz: -24, r: 12, kinds: ['escudero', 'ashigaru', 'oni', 'arquero', 'espectro'], chest: { lx: 40, lz: -24, ry: 0, kind: 'guarida', sealed: true } },
-    { id: 'aracnida', name: 'Guarida Arácnida', lx: 36, lz: -82, r: 13, kinds: ['arana', 'arana', 'arana', 'sombra', 'acechador'], chest: { lx: 36, lz: -82, ry: -Math.PI / 2, kind: 'guarida', sealed: true } },
-    { id: 'escorpiones', name: 'Caverna de los Escorpiones', lx: -38, lz: -86, r: 13, kinds: ['escorpion', 'escorpion', 'arana', 'hechicero', 'bruto'], chest: { lx: -38, lz: -86, ry: Math.PI / 2, kind: 'guarida', sealed: true } },
+    { id: 'aracnida', bossKind: 'morveth', name: 'Guarida Arácnida', lx: 36, lz: -82, r: 13, kinds: ['arana', 'arana', 'arana'] },
+    { id: 'escorpiones', bossKind: 'karvax', name: 'Caverna de los Escorpiones', lx: -38, lz: -86, r: 13, kinds: ['escorpion', 'escorpion'] },
     { id: 'armeria_cat', name: 'Armería de los Caídos', lx: -40, lz: -152, r: 13, kinds: ['kensei', 'duelista', 'escudero', 'guadanero'], chest: { lx: -40, lz: -152, ry: 0, kind: 'guardian', sealed: true }, eliteKind: 'kensei' },
     { id: 'tambores', name: 'Salón de los Tambores', lx: 36, lz: -164, r: 14, kinds: ['tambor', 'bruto', 'oni', 'piromante', 'escudero'], chest: { lx: 36, lz: -164, ry: 0, kind: 'guarida', sealed: true } },
     { id: 'lago_cris', name: 'Lago de Cristales', lx: 32, lz: -234, r: 13, kinds: ['escorpion', 'escorpion', 'arana', 'hechicero', 'sombra'], chest: { lx: 32, lz: -234, ry: -Math.PI / 2, kind: 'guardian', sealed: true } },
@@ -313,8 +313,8 @@ const ARCHETYPE_CAVERNAS: DungeonArchetype = {
   roomSpecs: [
     { id: 'gruta_lum', name: 'Gruta Luminosa', lx: 0, lz: -40, r: 15, kinds: ['arana', 'arana', 'escorpion', 'acechador', 'hechicero'], chest: { lx: 0, lz: -40, ry: 0, kind: 'guarida', sealed: true } },
     { id: 'isla_hub', name: 'Isla del Abismo Central', lx: 0, lz: -104, r: 13, kinds: ['bruto', 'escorpion', 'arana', 'sombra', 'duelista'], chest: { lx: 0, lz: -104, ry: 0, kind: 'guarida', sealed: true } },
-    { id: 'abismo_seda', name: 'Abismo de Seda', lx: -56, lz: -108, r: 13, kinds: ['arana', 'arana', 'arana', 'arana', 'sombra'], chest: { lx: -56, lz: -108, ry: Math.PI / 2, kind: 'guardian', sealed: true } },
-    { id: 'colmena', name: 'Colmena de Escorpiones', lx: 56, lz: -108, r: 13, kinds: ['escorpion', 'escorpion', 'escorpion', 'hechicero', 'piromante'], chest: { lx: 56, lz: -108, ry: -Math.PI / 2, kind: 'guardian', sealed: true } },
+    { id: 'abismo_seda', bossKind: 'nayra', name: 'Abismo de Seda', lx: -56, lz: -108, r: 13, kinds: ['arana', 'arana', 'arana'] },
+    { id: 'colmena', bossKind: 'selyth', name: 'Colmena de Escorpiones', lx: 56, lz: -108, r: 13, kinds: ['escorpion', 'escorpion'] },
     { id: 'ciudadela', name: 'Ciudadela Hundida', lx: 0, lz: -168, r: 15, kinds: ['escudero', 'ashigaru', 'guadanero', 'duelista', 'arquero'], chest: { lx: 0, lz: -168, ry: 0, kind: 'guarida', sealed: true } },
     { id: 'cuartel', name: 'Cuartel Subterráneo', lx: -46, lz: -202, r: 12, kinds: ['kensei', 'escudero', 'oni', 'tambor'], chest: { lx: -46, lz: -202, ry: Math.PI / 2, kind: 'guardian', sealed: true }, eliteKind: 'kensei' },
     { id: 'templo_sum', name: 'Templo Sumergido', lx: 46, lz: -202, r: 12, kinds: ['tengu', 'espectro', 'hechicero', 'piromante'], chest: { lx: 46, lz: -202, ry: -Math.PI / 2, kind: 'guardian', sealed: true }, eliteKind: 'tengu' },
@@ -871,6 +871,11 @@ function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossP
     return { kinds: [boss.kind, ...boss.escort, ...extras] };
   }
 
+  // Wing bosses keep their own brood, including red portal reinforcements.
+  if (sp.bossKind && (sp.kinds[0] === 'escorpion' || sp.kinds[0] === 'arana')) {
+    return { kinds: [sp.bossKind, ...sp.kinds, ...Array<EnemyKind>(extraFoes).fill(sp.kinds[0])] };
+  }
+
   const depth = Math.min(1, Math.abs(sp.lz) / 340);
   const targetCount = Math.round(7 + depth * 4 + Math.random() * 2) + extraFoes;
 
@@ -1051,7 +1056,7 @@ export function onDungeonCampCleared(camp: Camp): boolean {
   }
 
   const cleared = run.camps.filter(c => c.roster.length === 0).length;
-  const bossCleared = camp.boss ? `\n✦ Jefe de ala derrotado: ${KINDS[camp.boss].name} · Cofre de jefe abierto` : '';
+  const bossCleared = camp.boss ? `\n✦ Jefe de ala derrotado: ${KINDS[camp.boss].name}${camp.chest ? ' · Cofre de jefe abierto' : ''}` : '';
   showMsg(
     `— ${camp.name?.toUpperCase() ?? 'SALA'} DESPEJADA —${bossCleared}\nSalas ${cleared}/${run.camps.length}`,
     camp.boss ? 3.4 : 2.6
