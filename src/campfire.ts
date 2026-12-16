@@ -286,11 +286,16 @@ export function campfire(g: THREE.Object3D, wx: number, wy: number, wz: number, 
     log.rotation.set(Math.PI / 2 - 0.08, a, 0);
     log.position.set(0, 0.1 + i * 0.12, 0); f.add(log);
   }
+  addFlames(f, seed);
+  addCollider({ x: wx, z: wz, r: 1.25 * k });
+  addLight({ x: wx, y: wy + 1.04 * k, z: wz, color, intensity: 36 * k, distance: 14, decay: 1.65, flicker: 1 });
+  return f;
+}
+
+/** A free-standing plume for hearths and raised braziers. */
+export function addFlames(f: THREE.Group, seed: number) {
   const flame = new THREE.Mesh(plume, flameMat);
   flame.userData.noShadow = true; flame.renderOrder = 2;
   f.add(flame, particles(114, sparkMat, seed, 4));
   f.add(particles(22, smokeMat, seed + 7, 9));
-  addCollider({ x: wx, z: wz, r: 1.25 * k });
-  addLight({ x: wx, y: wy + 1.04 * k, z: wz, color, intensity: 36 * k, distance: 14, decay: 1.65, flicker: 1 });
-  return f;
 }

@@ -5,6 +5,7 @@ import { surfaceMaterial } from './surfaces';
 
 const tau = Math.PI * 2;
 const houses = {
+  castilloKuro: { dye: '#63151a', metal: '#bf9459', light: 0xff7838, stone: 0x635f5a, rays: 12 },
   fortaleza: { dye: '#922219', metal: '#eeb259', light: 0xff923d, stone: 0x67615e, rays: 8 },
   catacumbas: { dye: '#483062', metal: '#e0cdb9', light: 0xc39aff, stone: 0x625e6a, rays: 3 },
   cavernas: { dye: '#084853', metal: '#7cddd1', light: 0x57efff, stone: 0x546e78, rays: 6 }
@@ -52,13 +53,22 @@ function seal(style: DungeonStyle) {
   }
   c.beginPath(); c.arc(0, 0, 177, 0, tau); c.fillStyle = dye; c.fill();
   c.fillStyle = metal;
-  const motif = new Path2D(style === 'fortaleza'
+  const motif = new Path2D(style === 'castilloKuro'
+    ? 'M0 -172 L23 -87 L0 -52 L-23 -87 Z M0 -140 L-8 -89 L0 -78 L8 -89 Z'
+    : style === 'fortaleza'
     ? 'M0 -171 L36 -104 L0 -63 L-36 -104 Z M0 -143 L-12 -106 L0 -89 L12 -106 Z'
     : style === 'catacumbas'
       ? 'M-151 52 C-179 -56 -71 -187 5 -135 C65 -92 9 -10 -43 -55 C-76 -79 -136 -46 -151 52 Z'
       : 'M0 -169 L39 -93 L0 -31 L-39 -93 Z M0 -142 L-24 -93 L0 -52 Z');
   for (let i = 0; i < rays; i++) { c.fill(motif, 'evenodd'); c.rotate(tau / rays); }
   c.beginPath(); c.arc(0, 0, rays === 8 ? 52 : 16, 0, tau); c.fill();
+  if (style === 'castilloKuro') {
+    c.beginPath(); c.arc(0, -7, 44, 0, tau); c.fillStyle = '#150e10'; c.fill();
+    for (let i = 0; i < 6200; i++) {
+      c.fillStyle = rand() > .4 ? '#170e11a6' : '#76947b66';
+      c.fillRect(rand()*768-384,rand()*768-384,1+rand()*8,1+rand()*3);
+    }
+  }
   return c;
 }
 
@@ -86,9 +96,24 @@ function brocade(style: DungeonStyle, mark: CanvasRenderingContext2D, banner: bo
     for (let i = 0; i <= 8; i++) fold.addColorStop(i / 8, i % 2 ? '#1b081000' : '#0a051066');
     c.fillStyle = fold; c.fillRect(0, 0, 256, 512);
   }
+  if (style === 'castilloKuro') {
+    const rand = seeded(720);
+    for (let i=0; i<4500; i++) {
+      c.fillStyle = i%4 ? '#1a0e0d59' : '#c0936c38';
+      c.fillRect(rand()*256,rand()*512,rand()*4,1+rand()*13);
+    }
+    if (banner) {
+      c.globalCompositeOperation = 'destination-out';
+      c.fillStyle = '#000';
+      for (let i=0; i<96; i++) {
+        const x = i*2.7, h = 8+Math.abs(x-128)*.5+rand()**5*75;
+        c.beginPath(); c.moveTo(x-4,512); c.lineTo(x+5,512); c.lineTo(x,512-h); c.fill();
+      }
+    }
+  }
   const map = texture(c);
   return tagMat(surfaceMaterial(M(0xffffff, { map, side: THREE.DoubleSide,
-    emissiveMap: map, emissive: 0xffedde, emissiveIntensity: banner ? .44 : .16 }), 'cloth'), CLS.wood);
+    emissiveMap: map, emissive: 0xffedde, alphaTest: banner && style === 'castilloKuro' ? .46 : 0, emissiveIntensity: banner ? .44 : .16 }), 'cloth'), CLS.wood);
 }
 
 // Tileable basalt field. Clip each slab by the bisectors of its neighbouring seeds.
@@ -158,7 +183,8 @@ function dressedStone(name: 'slate' | 'rock_01', color: number) {
 // the same atlas as the panes so the whole gallery shares one material.
 function stainedGlass(style: DungeonStyle) {
   const { light, rays } = houses[style], c = canvas(384), rng = seeded(2719);
-  const palette = style==='fortaleza' ? ['#ec6421','#ffbc5b','#a22810','#ffdb89']
+  const palette = style==='castilloKuro' ? ['#a22016','#ff8037','#5e1315','#ffd395']
+    : style==='fortaleza' ? ['#ec6421','#ffbc5b','#a22810','#ffdb89']
     : style==='catacumbas' ? ['#8c6bb7','#979feb','#695891','#e4ceff']
     : ['#348da2','#92e7d3','#487284','#adfbff'];
   c.translate(192,192);
@@ -218,8 +244,8 @@ function finishes(style: DungeonStyle) {
   const lamp = tagMat(M(light, { emissive: light, emissiveIntensity: 2.6 }), CLS.light);
   const lacquer = tagMat(surfaceMaterial(M(dye), 'wood'), CLS.wood);
   const floor = tagMat(surfaceMaterial(M(stone, { roughness: .72 }), style === 'catacumbas' ? 'cryptPaving' : 'keepPaving'), CLS.ground);
-  const wall = dressedStone('slate', style === 'cavernas' ? 0x859ca7 : style === 'catacumbas' ? 0x9b98a1 : 0xa59c92);
-  const carving = dressedStone('rock_01', style === 'cavernas' ? 0x98cace : style === 'catacumbas' ? 0xd4cdd3 : 0xe4d3b8);
+  const wall = dressedStone('slate', style === 'castilloKuro' ? 0xadaba6 : style === 'cavernas' ? 0x859ca7 : style === 'catacumbas' ? 0x9b98a1 : 0xa59c92);
+  const carving = dressedStone('rock_01', style === 'castilloKuro' ? 0xc9bda8 : style === 'cavernas' ? 0x98cace : style === 'catacumbas' ? 0xd4cdd3 : 0xe4d3b8);
   return { style, light, lamp, crest, mosaic, lacquer, floor, wall, carving, glass: stainedGlass(style),
     fretwork: fretwork ??= engravedBronze(),
     runner: brocade(style, mark, false), banner: brocade(style, mark, true) };

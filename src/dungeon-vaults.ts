@@ -105,6 +105,7 @@ function turning(g: THREE.Group, f: DungeonFinish, profile: Profile, n: number, 
   const geo = new THREE.LatheGeometry(points,n);
   const { position, uv } = geo.attributes;
   const shades: number[] = [];
+  const kuro = f.style === 'castilloKuro';
   const repeats = Math.max(1,Math.round(points[0].x*pi));
   const distance = [0];
   for (let k=1; k<points.length; k++) distance.push(distance[k-1]+points[k].distanceTo(points[k-1]));
@@ -112,10 +113,13 @@ function turning(g: THREE.Group, f: DungeonFinish, profile: Profile, n: number, 
     const j = i%points.length, u = uv.getX(i), p = points[j];
     const flute = grooves ? .5+.5*Math.cos(u*2*pi*grooves) : 0;
     const wear = Math.sin(37*u*2*pi+7*p.y)*.009;
-    const factor = 1 - .085*flute + wear;
+    // Break the exposed lips of old drums, leaving the beds between courses intact.
+    const chip = kuro && (j===1 || j===points.length-2)
+      ? Math.max(0,Math.sin(13*u*2*pi+p.y*5)+.53*Math.cos(7*u*2*pi)-.72) : 0;
+    const factor = 1 - .085*flute + wear - chip*.115;
     position.setXYZ(i,position.getX(i)*factor,p.y,position.getZ(i)*factor);
     uv.setXY(i,u*repeats,(distance[j]+points[0].y)*.53);
-    const c = tint*1.22*(1-.45*flute)*(j===0 || j===points.length-1 ? .49 : 1);
+    const c = tint*1.22*(1-.45*flute-.58*chip)*(j===0 || j===points.length-1 ? .49 : 1);
     shades.push(c,c,c);
   }
   if (grooves) geo.computeVertexNormals();
@@ -323,7 +327,7 @@ function niche(g: THREE.Group, f: DungeonFinish, spring: number, seed: number) {
 // The clerestory sits behind the lower arcade. Vary the roof line and
 // collapse some of the upper arches, leaving the springing stones behind.
 function gallery(g: THREE.Group, f: DungeonFinish, y: number, seed: number) {
-  const broken = Math.sin((seed+1)*3.17) < -.17;
+  const broken = (f.style==='castilloKuro' && seed%4 !== 0) || Math.sin((seed+1)*3.17) < -.17;
   for (const s of [-1,1]) {
     const h = broken ? .28+.34*(1+Math.sin(seed*s)) : 1.13;
     const p = turning(g,f,[[.36,0],[.36,.16],[.24,.23],[.21,h],[broken ? .2 : .32,h+.14],[.005,h+.14]],8,.8);

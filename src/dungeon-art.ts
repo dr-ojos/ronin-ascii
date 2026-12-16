@@ -331,7 +331,7 @@ const carpetTex = buildCarpetTex();
 
 export const DM = {
   stoneFloor: tagMat(surfaceMaterial(M(0x949cb2, { map: castleFloorTex.map, bumpMap: castleFloorTex.bump, bumpScale: 0.11, roughnessMap: castleFloorTex.rough, roughness: 0.9, metalness: 0.08 }), 'throne'), CLS.ground),
-  kuroFloor: tagMat(surfaceMaterial(M(0x535962, { roughness: 0.92 }), 'keepPaving'), CLS.ground),
+  kuroFloor: tagMat(surfaceMaterial(M(0x535962, { roughness: 0.92 }), 'kuroHall'), CLS.ground),
   caveFloor: tagMat(surfaceMaterial(M(0x84809c, { map: caveTex.map, bumpMap: caveTex.bump, bumpScale: 0.16, roughnessMap: caveTex.rough, roughness: 0.95, flatShading: true }), 'cavern'), CLS.ground),
   bossFloor: tagMat(surfaceMaterial(M(0xa494c4, { map: obsidianTex.map, bumpMap: obsidianTex.bump, bumpScale: 0.09, roughnessMap: obsidianTex.rough, roughness: 0.62, metalness: 0.28 }), 'throne'), CLS.ground),
   castleWall: tagMat(M(0x9aa2b8, { map: castleWallTex.map, bumpMap: castleWallTex.bump, bumpScale: 0.15, roughnessMap: castleWallTex.rough, roughness: 0.92 }), CLS.ground),

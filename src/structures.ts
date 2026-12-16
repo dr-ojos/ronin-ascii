@@ -16,6 +16,9 @@ import { groundY, lakeLevel } from './terrain';
 import { riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
 import { ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
+import { reclaimYard } from './kuro-yard';
+import { keepWindows, courtPiers, gatehouse, keepFacade, kuroMasonry, kuroWall, rampart } from './kuro-exterior';
+import { dungeonFinishes } from './dungeon-finishes';
 import { KURO_TORII_Z } from './kuro-castle';
 
 const TAU = Math.PI * 2;
@@ -582,6 +585,7 @@ function buildVillage() {
 const KURO_OUTER_WALL = 50;
 const kuroCastleSite = place('castillo');
 const kuroGatehouseCanopy = new THREE.Group();
+let courtyardGate: THREE.Group | undefined;
 
 /** When the low courtyard camera crosses the outer gate, keep its overhead eaves out of the shot. */
 export function updateKuroGatehouseView(camera: THREE.Vector3, target: THREE.Vector3) {
@@ -590,45 +594,61 @@ export function updateKuroGatehouseView(camera: THREE.Vector3, target: THREE.Vec
   const cameraNearArch = Math.abs(camera.z - z - KURO_OUTER_WALL) < 8
     && Math.abs(camera.x - x) < 10.6 && camera.y < level! + 12;
   kuroGatehouseCanopy.visible = !(beyondArch && cameraNearArch);
+  if (!courtyardGate) return;
+  // Cut away the foreground span when the camera backs through a pier.
+  const gateZ = z + KURO_TORII_Z;
+  const t = (gateZ-target.z) / (camera.z-target.z || .001);
+  const u = THREE.MathUtils.clamp(t,0,1);
+  const dx = Math.abs(THREE.MathUtils.lerp(target.x,camera.x,u)-x);
+  const dy = THREE.MathUtils.lerp(target.y,camera.y,u)-level!;
+  const near = Math.abs(THREE.MathUtils.lerp(target.z,camera.z,u)-gateZ)<.86;
+  const pier = Math.abs(dx-3.174)<.94;
+  const lintel = dy>4.07 && dx<4.97;
+  courtyardGate.visible = !(near && dy<7.1 && (pier || lintel));
 }
 
 function buildCastle() {
   const pl = kuroCastleSite, y = pl.level!, cx = pl.x, cz = pl.z, g = new THREE.Group(); g.position.set(cx, y, cz);
-  const paving = tagMat(surfaceMaterial(M(0x626973, { roughness: 0.89 }), 'wornPaving'), CLS.ground);
+  const paving = tagMat(surfaceMaterial(M(0x777570, { roughness: .89 }), 'kuroPath'), CLS.ground);
+  const fabric = dungeonFinishes('castilloKuro').banner;
   const darkLacquer = tagMat(surfaceMaterial(M(0x482b2e, { roughness: 0.72 }), 'wood'), CLS.wood);
   // outer stone wall (gate to the south, where the road arrives), corner towers
   const H = KURO_OUTER_WALL, wallH = 4.2, th = 2.2, gate = 6;
   const wall = (x0: number, z0: number, x1: number, z1: number) => {
     const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0);
-    box(g, th, wallH, len, MT.stoneD, (x0 + x1) / 2, 0, (z0 + z1) / 2, ang);
-    box(g, th + 0.5, 0.5, len, MT.roof, (x0 + x1) / 2, wallH, (z0 + z1) / 2, ang);
-    box(g, th - 0.6, 0.8, len, MT.plaster, (x0 + x1) / 2, wallH - 0.3, (z0 + z1) / 2, ang);
+    kuroWall(g, th, wallH, len, (x0 + x1) / 2, 0, (z0 + z1) / 2, ang);
+    rampart(g, (x0 + x1) / 2, (z0 + z1) / 2, ang, len);
+    box(g, th + 0.5, 0.5, len, MT.stoneD, (x0 + x1) / 2, wallH, (z0 + z1) / 2, ang);
     addCollider({ seg: [cx + x0, cz + z0, cx + x1, cz + z1], r: th / 2, top: y + wallH + 0.5 });
   };
   wall(-H, -H, H, -H); wall(-H, -H, -H, H); wall(H, -H, H, H);
   wall(-H, H, -gate, H); wall(gate, H, H, H);
   for (const sx of [-H, H]) for (const sz of [-H, H]) {
-    box(g, 7, 5, 7, MT.stoneD, sx, 0, sz); box(g, 6, 3.2, 6, MT.plaster, sx, 5, sz); pyr(g, 8.4, 2.8, 8.4, MT.roof, sx, 8.1, sz);
+    kuroWall(g, 7, 5, 7, sx, 0, sz); kuroWall(g, 6, 3.2, 6, sx, 5, sz); pyr(g, 8.4, 2.8, 8.4, MT.roof, sx, 8.1, sz);
     solidBox(cx + sx, cz + sz, 7, 7, 0, true);
   }
   // gatehouse
-  for (const s of [-1, 1]) { box(g, 3, 6, 4, MT.stoneD, s * (gate + 1.2), 0, H); }
+  for (const s of [-1, 1]) { kuroWall(g, 3, 6, 4, s * (gate + 1.2), 0, H); }
   g.add(kuroGatehouseCanopy);
-  box(kuroGatehouseCanopy, gate * 2 + 5, 2.2, 4.4, MT.plaster, 0, 6, H);
+  kuroWall(kuroGatehouseCanopy, gate * 2 + 5, 2.2, 4.4, 0, 6, H);
+  gatehouse(kuroGatehouseCanopy, H);
   pyr(kuroGatehouseCanopy, gate * 2 + 8, 2.4, 7, MT.roof, 0, 8.1, H);
-  for (const s of [-1, 1]) { hangingLantern(g, s * 3.2, 4.4, H + 2.4, 0.8); addLight({ x: cx + s * 3.2, y: y + 4.4, z: cz + H + 2.6, color: 0xff8a3a, intensity: 6, distance: 15, decay: 1.4 }); }
+  for (const s of [-1, 1]) {
+    hangingLantern(kuroGatehouseCanopy, s * 3.2, 4.4, H + 2.4, .8);
+    post(kuroGatehouseCanopy, .026, 1.14, MT.black, s * 3.2, 4.69, H + 2.4);
+    addLight({ x: cx + s * 3.2, y: y + 4.4, z: cz + H + 2.6, color: 0xff8a3a, intensity: 6, distance: 15, decay: 1.4 });
+  }
   // ishigaki: the sloped stone base of the keep
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(15 * Math.SQRT2, 19 * Math.SQRT2, 8, 4, 1).rotateY(Math.PI / 4), MT.stoneD);
-  base.position.set(0, 4, -8); g.add(base);
+  kuroMasonry(g, new THREE.CylinderGeometry(15 * Math.SQRT2, 19 * Math.SQRT2, 8, 4, 1).rotateY(Math.PI / 4), 0, 4, -8);
   solidBox(cx - 9.5, cz - 8, 19, 38, 0, false); solidBox(cx + 9.5, cz - 8, 19, 38, 0, false);
   FOOTPRINTS.rects.push([cx, cz - 8, 40, 40, 0]);
-  // the keep: three white tiers, dark roofs, golden fish on the ridge, lit windows
+  // the keep: three slate tiers, dark roofs, golden fish on the ridge, lit windows
   const tiers = [[24, 6.5, 22], [18, 5.5, 16], [12, 5, 10]];
   let ty = 8;
   tiers.forEach(([w, h, d], i) => {
-    box(g, w, h, d, MT.plaster, 0, ty, -8);
+    kuroWall(g, w, h, d, 0, ty, -8);
     box(g, w + 0.3, 0.6, d + 0.3, MT.black, 0, ty, -8);
-    for (let k = 0; k < 4; k++) add(g, G.plane, k % 2 ? MT.shoji : MT.shojiDark, (k - 1.5) * w / 4.6, ty + h * 0.55, -8 + d / 2 + 0.02, 1.4, 1.6, 1);
+    keepWindows(g, w, h, ty, -8 + d / 2);
     pyr(g, w + 5, i === 2 ? 4.5 : 2.6, d + 5, MT.roof, 0, ty + h - 0.2, -8);
     box(g, w + 5.2, 0.25, d + 5.2, MT.roofL, 0, ty + h - 0.35, -8);
     ty += h + (i === 2 ? 0 : 1.6);
@@ -649,33 +669,17 @@ function buildCastle() {
     treads.unshift({ xLimit: (width + 0.14) / 2, z: cz + z + 0.04, height: y + height + 0.055 });
   }
   floors.push((x, z) => treads.find(t => Math.abs(x - cx) < t.xLimit && Math.abs(z - t.z) < 0.565)?.height ?? null);
-  // Crimson-gold gate frame & eaves
-  const brazierFlame = tagMat(M(0xff8a30, { emissive: 0xff5218, emissiveIntensity: 2.6 }), CLS.light);
+  keepFacade(g, doorZ);
   for (const s of [-1, 1]) {
-    box(g, 0.95, 5.4, 1.3, MT.black, s * 2.7, 0, doorZ + 0.3);
-    box(g, 0.35, 5.0, 1.35, MT.vermilion, s * 2.15, 0, doorZ + 0.35);
-    // Slightly ajar crimson-lacquered fortress doors
-    const leaf = box(g, 1.85, 4.4, 0.24, MT.red, s * 1.45, 0.4, doorZ + 0.25);
-    leaf.rotation.y = s * 0.52;
-    box(g, 0.22, 4.4, 0.28, MT.gold, s * 2.05, 0.4, doorZ + 0.48);
-    // Flanking iron braziers with roaring crimson-amber fire
-    add(g, G.cyl, MT.black, s * 3.9, 0.55, doorZ + 1.8, 0.72, 1.1, 0.72);
-    add(g, G.sphere, brazierFlame, s * 3.9, 1.32, doorZ + 1.8, 0.48, 0.72, 0.48);
     addCollider({ x: cx + s * 3.9, z: cz + doorZ + 1.8, r: 0.55 });
-    addLight({ x: cx + s * 3.9, y: y + 1.8, z: cz + doorZ + 2.0, color: 0xffad51, intensity: 9.4, distance: 11, decay: 1.35, flicker: 0.65 });
+    addLight({ x: cx + s * 3.9, y: y + 1.8, z: cz + doorZ + 2.0, color: 0xffad51, intensity: 21, distance: 11, decay: 1.35, flicker: 0.65 });
   }
-  box(g, 7.6, 0.75, 1.8, MT.black, 0, 5.2, doorZ + 0.35);
-  box(g, 7.2, 0.24, 1.9, MT.gold, 0, 5.05, doorZ + 0.35);
-  pyr(g, 9.2, 1.6, 3.6, MT.roof, 0, 5.95, doorZ + 0.4);
-  // Warm crimson interior glow beckoning the player inside
-  const portalGlow = tagMat(M(0x77351b, { emissive: 0xcb622b, emissiveIntensity: 0.85, transparent: true, opacity: 0.48 }), CLS.light);
-  add(g, G.plane, portalGlow, 0, 2.55, doorZ + 0.15, 3.2, 4.4, 1);
   addLight({ x: cx, y: y + 2.6, z: cz + doorZ + 1.5, color: 0xffac58, intensity: 7, distance: 13, decay: 1.4, flicker: 0.3 });
 
   // Courtyard fortifications: West & East Guardhouses (Barracks & Forge Yard) and war banners
   for (const s of [-1, 1]) {
     const bx = s * 32, bz = 14;
-    box(g, 11, 3.4, 8, MT.plaster, bx, 0, bz);
+    kuroWall(g, 11, 3.4, 8, bx, 0, bz);
     box(g, 11.4, 0.5, 8.4, MT.black, bx, 0, bz);
     pyr(g, 13.8, 2.2, 10.6, MT.roof, bx, 3.3, bz);
     solidBox(cx + bx, cz + bz, 11.4, 8.4, 0, true, y + 3.3);
@@ -687,8 +691,8 @@ function buildCastle() {
     for (const lz of [22, 32, 40]) {
       const lx = s * 11.5;
       post(g, 0.08, 5.2, MT.black, lx, 0, lz);
-      const ban = add(g, G.plane, MT.banner[(lz + (s > 0 ? 1 : 0)) % 3], lx, 3.2, lz, 0.95, 3.4, 1, Math.PI / 2);
-      ban.position.x += s * 0.5;
+      const ban = add(g, G.plane, fabric, lx, 3.2, lz, 0.95, 3.4, 1, -s * .73);
+      ban.position.x += s * .36; ban.position.z += .33;
       addCollider({ x: cx + lx, z: cz + lz, r: 0.25 });
     }
   }
@@ -697,7 +701,7 @@ function buildCastle() {
   for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
     const lz = H + 6 + i * 7, lx = s * 5.5;
     post(g, 0.07, 5, MT.black, lx, 0, lz);
-    const ban = add(g, G.plane, MT.banner[(i + (s > 0 ? 1 : 0)) % 3], lx, 3.1, lz, 0.9, 3.2, 1, Math.PI / 2); ban.position.x += s * 0.5;
+    const ban = add(g, G.plane, fabric, lx, 3.1, lz, 0.9, 3.2, 1, -s * .73); ban.position.x += s * .36; ban.position.z += .33;
     addCollider({ x: cx + lx, z: cz + lz, r: 0.2 });
   }
   for (const s of [-1, 1]) stoneLantern(g, s * 6.5, 0, 16, cx + s * 6.5, cz + 16, 1.2);
@@ -705,20 +709,23 @@ function buildCastle() {
   const gateScale = 1.38;
   const courtGate = torii(g, 0, 0, KURO_TORII_Z, 0, gateScale, darkLacquer);
   courtGate.name = 'kuro-courtyard-torii';
+  courtPiers(courtGate);
+  courtyardGate = courtGate;
   for (const s of [-1, 1]) {
-    add(courtGate, G.cyl, MT.foundation, s * 2.3, 0.25, 0, 0.84, 0.5, 0.84);
-    add(courtGate, G.cyl, MT.black, s * 2.3, 0.53, 0, 0.63, 0.23, 0.63);
     const eave = box(courtGate, 0.86, 0.25, 0.58, MT.black, s * 3.40, 4.47, 0);
     eave.rotation.z = s * 0.19;
     addCollider({ x: cx + s * 2.3 * gateScale, z: cz + KURO_TORII_Z, r: 0.51 });
     stoneLantern(g, s * 4.2, 0, KURO_TORII_Z - 2, cx + s * 4.2, cz + KURO_TORII_Z - 2, 0.83);
   }
-  const quietGravel = tagMat(surfaceMaterial(M(0x363941, { roughness: 0.96 }), 'stone'), CLS.ground);
-  const court = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), quietGravel);
+  courtGate.traverse(o => { o.raycast = () => {}; });
+  const cobbles = tagMat(surfaceMaterial(M(0x514c42,{vertexColors:true}), 'kuroYard'), CLS.ground);
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(36, 30, 144, 120), cobbles);
   court.rotation.x = -Math.PI / 2;
   court.position.set(0, 0.027, 26);
   g.add(court);
   box(g, 5.4, 0.052, 29, paving, 0, 0, 26).name = 'kuro-courtyard-paving';
+  court.raycast = () => {};
+  reclaimYard(g, court.geometry);
   pavedRect([cx, cz + 26, 36, 30, 0]);
   site(g, cx, cz, 75);
 }

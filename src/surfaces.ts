@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { KEEP_PAVING, CRYPT_PAVING, OBSIDIAN, BASALT_POOLS, WALL_SEEPAGE } from './dungeon-surfaces';
+import { KURO_HALL, KURO_PATH, KURO_YARD } from './kuro-surfaces';
 import { seeded } from './map';
 import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
 
@@ -254,6 +255,9 @@ const finishes = {
   cavern: { scale: .28, stretch: 1, bump: .027, height: 'mineral', color: '', roughness: .68, shader: flagstone + BASALT_POOLS },
   throne: { scale: .35, stretch: 1, bump: .016, height: 'mineral', color: '', roughness: .54, metalness: .25, shader: OBSIDIAN },
   keepWall: { scale: .43, stretch: 1, bump: .021, height: 'mineral', color: '', roughness: .84, shader: WALL_SEEPAGE },
+  kuroHall: { scale: .37, stretch: 1, bump: .045, height: 'mineral', color: '', roughness: .83, shader: KEEP_PAVING + KURO_HALL },
+  kuroPath: { scale: .48, stretch: 1, bump: .046, height: 'mineral', color: '', roughness: .85, shader: KURO_PATH },
+  kuroYard: { scale: .59, stretch: 1, bump: .042, height: 'mineral', color: '', roughness: .92, shader: PAVERS + KURO_YARD },
   wornPaving: { scale: 0.41, stretch: 1, bump: 0.013, height: 'mineral', color: '', roughness: 0.82, shader: wornPaving },
   tiles: { scale: 0.45, stretch: 1, bump: 0.016, height: 'mineral', color: '', roughness: 0.42, metalness: 0.22, sunGlow: 0.65, shader: TILES },
   sweptTiles: { scale: 0.45, stretch: 1, bump: 0.018, height: 'mineral', color: '', roughness: 0.40, metalness: 0.24, sunGlow: 0.68, shader: SWEPT_TILES },
@@ -278,9 +282,9 @@ const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
 
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
   const finish: FinishSpec = finishes[style], compile = mat.onBeforeCompile, cacheKey = mat.customProgramCacheKey();
-  const stone = ['ruinStone','stone','flagstone','pavers','wornPaving','masonry','boulder','gravel','lane'].includes(style);
+  const stone = ['ruinStone','stone','flagstone','pavers','kuroPath','kuroYard','wornPaving','masonry','boulder','gravel','lane'].includes(style);
   const exposed = stone || ['boards','wood','tiles','sweptTiles','terrain'].includes(style);
-  const photos = style === 'pavers' ? groundTextures('stone')
+  const photos = style === 'pavers' || style === 'kuroYard' ? groundTextures('stone')
     : style === 'terrain' || style === 'track' || style === 'lane' ? groundTextures('forest') : undefined;
   const pattern = finish.shader ?? '', ascii = asciiFinishes[style] ?? '';
   const sunGlow = finish.sunGlow ?? 0;
@@ -288,7 +292,7 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
   const finishVarying = style === 'sweptTiles' ? 'varying vec2 vRoofPanelPosition;\n'
     : style === 'bark' ? 'varying float vBarkHeight;\n'
     : style === 'leafBlade' ? 'varying vec2 vBambooUv;\n'
-    : style === 'wornPaving' ? 'varying float vPavingCentre;\n' : '';
+    : style === 'wornPaving' || style === 'kuroPath' ? 'varying float vPavingCentre;\n' : '';
   mat.onBeforeCompile = (sh, renderer) => {
     compile.call(mat, sh, renderer);
     if (style === 'terrain') {
@@ -317,7 +321,7 @@ ${style === 'bark' ? 'attribute float aBarkHeight;\n' : ''}` + sh.vertexShader
         ${style === 'sweptTiles' ? 'vRoofPanelPosition = position.xz;' : ''}
         ${style === 'bark' ? 'vBarkHeight = aBarkHeight;' : ''}
         ${style === 'leafBlade' ? 'vBambooUv = uv;' : ''}
-        ${style === 'wornPaving' ? 'vPavingCentre = modelMatrix[3].x;' : ''}
+        ${style === 'wornPaving' || style === 'kuroPath' ? 'vPavingCentre = modelMatrix[3].x;' : ''}
         vSurfacePosition = vec3(0.0);
         if (uDetailedSurfaces > 0.5 || ${ascii ? 'true' : 'false'}) {
           vec4 surfacePosition = vec4(position, 1.0);
@@ -390,6 +394,7 @@ ${ascii ? ASCII_HELPERS : ''}
       ${style === 'terrain' ? `photoWeight *= 1.0 - smoothstep(0.1, 0.75, vRock);
       groundColor = mix(groundColor * vec3(0.52, 0.69, 0.49), diffuseColor.rgb, 0.67);`
         : style === 'pavers' ? 'groundColor *= 0.84 + 0.24 * stain;'
+        : style === 'kuroYard' ? 'groundColor *= .48; photoWeight *= .63*(1.-burial);'
         : style === 'track' ? 'photoWeight *= 0.27 * (1.0 - laidStone);' : 'photoWeight *= 0.38;'}
       diffuseColor.rgb = mix(diffuseColor.rgb, groundColor, photoWeight);
       relief = mix(relief, groundDetail.r, photoWeight);
