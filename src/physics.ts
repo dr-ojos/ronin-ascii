@@ -50,11 +50,62 @@ export function isFree(x: number, z: number, gap: number) {
   return true;
 }
 
-export function collide(p: XZ, r: number) {
+// Sloped canopies are one-way floors. Keep their overhangs out of the solid
+// collider grid used by wildlife, vegetation placement and the camera.
+type Roof = (x: number, z: number) => number | null;
+const roofs = new Map<number, Roof[]>();
+export function addRoof(x: number, z: number, w: number, d: number, yaw: number, height: Roof) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw), radius = Math.hypot(w, d) / 2;
+  const sample: Roof = (wx, wz) => {
+    const u = (wx - x) * cs - (wz - z) * sn, v = (wz - z) * cs + (wx - x) * sn;
+    return Math.abs(u) <= w / 2 && Math.abs(v) <= d / 2 ? height(u, v) : null;
+  };
+  for (let i = Math.floor((x - radius) / CELL); i <= Math.floor((x + radius) / CELL); i++)
+    for (let j = Math.floor((z - radius) / CELL); j <= Math.floor((z + radius) / CELL); j++) {
+      const k = key(i, j), cell = roofs.get(k) ?? [];
+      cell.push(sample);
+      roofs.set(k, cell);
+    }
+}
+
+/** Follow the same slope across a step, even uphill. Never pull someone up from below it. */
+export function roofBelow(p: XZ, feet: number, fromX = p.x, fromZ = p.z) {
+  let floor = -Infinity;
+  const cell = roofs.get(key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
+  if (cell) for (const sample of cell) {
+    const y = sample(p.x, p.z);
+    if (y === null || y <= floor) continue;
+    if (feet >= Math.min(y, sample(fromX, fromZ) ?? y) - 1e-5) floor = y;
+  }
+  return floor;
+}
+
+// On a second impulse, wait at the lip until the feet clear it. Otherwise a
+// running jump from close range can slide underneath a perfectly reachable eave.
+export function meetsEave(p: XZ, fromX: number, fromZ: number, feet: number, peak: number) {
+  const cell = roofs.get(key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
+  if (cell) for (const sample of cell) {
+    const to = sample(p.x, p.z);
+    if (to === null) continue;
+    const from = sample(fromX, fromZ);
+    if (from !== null && from >= to) continue;
+    const edge = from ?? to;
+    if (edge > feet && edge <= peak) return true;
+  }
+  return false;
+}
+
+/** With feet supplied, also return the highest cleared obstacle under the actor. */
+export function collide(p: XZ, r: number, feet = -Infinity) {
+  let floor = -Infinity;
   for (const c of collidersAt(p.x, p.z)) {
+    const top = feet === -Infinity || c.top === undefined ? Infinity :
+      typeof c.top === 'number' ? c.top : c.top(p.x, p.z);
+    const cleared = feet >= top - 1e-5;
     if (c.rect) {
       const [x0, x1, z0, z1] = c.rect;
       if (p.x > x0 - r && p.x < x1 + r && p.z > z0 - r && p.z < z1 + r) {
+        if (cleared) { floor = Math.max(floor, top); continue; }
         const d = [p.x - (x0 - r), (x1 + r) - p.x, p.z - (z0 - r), (z1 + r) - p.z], m = Math.min(...d);
         if (m === d[0]) p.x = x0 - r; else if (m === d[1]) p.x = x1 + r; else if (m === d[2]) p.z = z0 - r; else p.z = z1 + r;
       }
@@ -63,6 +114,7 @@ export function collide(p: XZ, r: number) {
       const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / l2)) : 0;
       const qx = x0 + dx * t, qz = z0 + dz * t, ex = p.x - qx, ez = p.z - qz, d = Math.hypot(ex, ez), m = c.r + r;
       if (d < m) {
+        if (cleared) { floor = Math.max(floor, top); continue; }
         if (d > 1e-4) { p.x = qx + ex / d * m; p.z = qz + ez / d * m; }
         else { const n = Math.hypot(dx, dz) || 1; p.x = qx - dz / n * m; p.z = qz + dx / n * m; }
       }
@@ -71,12 +123,14 @@ export function collide(p: XZ, r: number) {
       if (d < R && d > 1e-4) { p.x = l.x + ex / d * R; p.z = l.z + ez / d * R; }
     } else {
       const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r;
+      if (d < m && cleared) { floor = Math.max(floor, top); continue; }
       if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
     }
   }
   if (!state.inDungeon) {
     const d = Math.hypot(p.x, p.z); if (d > WORLD_R) { p.x *= WORLD_R / d; p.z *= WORLD_R / d; }
   }
+  return floor;
 }
 
 for (const l of LAKES) addCollider({ lake: l });

@@ -20,7 +20,7 @@ import { burst, dashGhost, dashRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { collide } from './physics';
+import { collide, roofBelow } from './physics';
 import { panOf, sfx } from './sfx';
 import { specialDamage } from './special-damage';
 import { player, state } from './state';
@@ -306,8 +306,8 @@ function startIai() {
     const k = Math.min(1, t / IAI_TIME), ease = 1 - (1 - k) ** 3;
     before.copy(player.pos);
     player.pos.lerpVectors(from, to, ease);
-    collide(player.pos, 0.45);
-    player.pos.y = surfaceY(player.pos.x, player.pos.z);
+    const floor = collide(player.pos, 0.45, before.y);
+    player.pos.y = Math.max(floor, roofBelow(player.pos, before.y, before.x, before.z), surfaceY(player.pos.x, player.pos.z));
     ghost -= Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
     while (ghost <= 0) { ghost += 0.45; dashGhost(player.pos, player.face, 0.9); }
     burst(lift(player.pos, rnd(0.3, 1.6)), k > 0.5 ? c : 0xffffff, 2, 2, 0.1);

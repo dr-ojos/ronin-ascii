@@ -322,7 +322,7 @@ function pullPlayer(dx: number, dz: number, distance: number, strength: number) 
   for (let i = 0; i < steps; i++) {
     player.pos.x -= dx / distance * shift / steps;
     player.pos.z -= dz / distance * shift / steps;
-    collide(player.pos, 0.45);
+    collide(player.pos, 0.45, player.pos.y);
   }
 }
 

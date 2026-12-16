@@ -67,7 +67,7 @@ const C = (p: THREE.Object3D, r: number, h: number, m: THREE.Material, x: number
 // counter, with a blade laid out on a cloth
 B(room, 3.8, 0.95, 0.6, W.wood, 0, FY, -25.0); B(room, 4.0, 0.07, 0.75, W.dark, 0, FY + 0.95, -25.0);
 B(room, 1.6, 0.01, 0.4, W.cord, -0.6, FY + 1.02, -25.0); B(room, 1.2, 0.03, 0.05, W.steel, -0.55, FY + 1.03, -25.0); B(room, 0.28, 0.05, 0.06, W.black, -1.3, FY + 1.03, -25.0);
-addCollider({ seg: [-1.9, -25.0, 1.9, -25.0], r: 0.35 });
+addCollider({ seg: [-1.9, -25.0, 1.9, -25.0], r: 0.35, top: FY + 1.02 });
 // the rack on the back wall: blades of every length, and two spears
 const rackX = 1.29;
 const rackSteel = tagMat(M(0x9299a1, { metalness: 0.69, roughness: 0.44, emissive: 0x343137, emissiveIntensity: 0.22 }), CLS.wood);
@@ -96,7 +96,7 @@ function stand(x: number, z: number, ry: number, lac: number, trim: number, horn
   const shikoro = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.25, 0.12, 14, 1, true), lacM); shikoro.position.y = 1.36; g.add(shikoro);
   if (horns) for (const s of [-1, 1]) { const h = B(g, 0.03, 0.3, 0.02, W.gold, s * 0.08, 1.45, 0.16); h.rotation.z = -s * 0.45; }
   else B(g, 0.06, 0.1, 0.02, W.gold, 0, 1.47, 0.17);
-  addCollider({ x, z, r: 0.42 });
+  addCollider({ x, z, r: 0.42, top: FY + 1.7 });
 }
 stand(-3.25, -22.6, Math.PI / 2, 0x5a3e28, 0x2a1a10, false);      // ashigaru
 stand(-3.25, -24.3, Math.PI / 2, 0xe8e4dc, 0xb3261e, false);      // fox
@@ -123,7 +123,7 @@ stand(3.25, -24.3, -Math.PI / 2, 0x22336e, 0xffd060, true);       // the general
   const board = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.1), tagMat(new THREE.MeshStandardMaterial({ map: t, roughness: 1, side: THREE.DoubleSide }), CLS.wood));
   board.position.set(0, 1.0, 0.05); sign.add(board);
   B(sign, 0.8, 0.06, 0.12, W.dark, 0, 1.58, 0);
-  addCollider({ x: 2.3, z: -18.7, r: 0.4 });
+  addCollider({ x: 2.3, z: -18.7, r: 0.4, top: 1.7 });
 }
 shadowTree(room); hot.castShadow = false;
 scene.add(room);
@@ -141,7 +141,7 @@ let face = 0, beat = 0, greeted = false;
 const anvil = new THREE.Vector3(1.25, FY + 0.78, -25.85);
 /** every frame while playing: hammer, or turn to you at the counter; the roof; the "press E" hint */
 export function updateShop(dt: number) {
-  state.indoors = inRoom(player.pos.x, player.pos.z);
+  state.indoors = player.pos.y < 3.45 && inRoom(player.pos.x, player.pos.z);
   shrineRoof.visible = !state.indoors;
   const dx = player.pos.x - smithPos.x, dz = player.pos.z - smithPos.z, d = Math.hypot(dx, dz);
   const vis = d < 160; smith.visible = room.visible = vis;
@@ -176,7 +176,7 @@ export function updateShop(dt: number) {
   elbowL.rotation.x = -0.27 + Math.sin(t * 1.2) * 0.042;
   body.position.y = Math.sin(t * 2) * 0.007;
   hotMat.emissiveIntensity = 1.8 + Math.sin(t * 5) * 0.4;
-  if (d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] hablar con ${SMITH_NAME}: armas y armaduras`;
+  if (state.indoors && d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] hablar con ${SMITH_NAME}: armas y armaduras`;
   if (state.indoors && !greeted) { greeted = true; showMsg(`${SMITH_NAME}, el armero:\n«¿Buscas acero, ${cls().address}?»`, 2.4); }
   if (d > 30) greeted = false;
 }
@@ -437,7 +437,7 @@ export function openShop(at = 1) {
 /** E pressed: talk to Masa if you are at his counter (true when you were) */
 export function tryTalk() {
   if (!state.playing || state.dead || state.menu) return false;
-  if (Math.hypot(player.pos.x - smithPos.x, player.pos.z - smithPos.z) > TALK_R) return false;
+  if (!state.indoors || Math.hypot(player.pos.x - smithPos.x, player.pos.z - smithPos.z) > TALK_R) return false;
   const rows = shopRows();
   let at = rows.findIndex(r => r.cost !== undefined && !r.disabled);
   if (at < 0) at = rows.findIndex(r => r.cost !== undefined);

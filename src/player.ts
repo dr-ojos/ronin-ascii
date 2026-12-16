@@ -22,7 +22,7 @@ import { kiFromHit } from './ki';
 import { hitChests, chestInReach } from './loot';
 import { burst, dashGhost, dashRing, impactRing } from './fx';
 import { sfx, panOf } from './sfx';
-import { collide } from './physics';
+import { collide, meetsEave, roofBelow } from './physics';
 import { surfaceY, wadeDepth } from './structures';
 import { ripple, splash, wader, WADE_SINK } from './water';
 import { rimLight } from './world';
@@ -37,12 +37,18 @@ import { stepTravel } from './attack-timing';
 import type { AttackKind, Enemy } from './types';
 import { moves, plunge, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
 
-const JUMP_VEL = 9.4;
+const JUMP_VEL = 9.8;
 const GRAVITY = 26;
 
-function doJump(groundBase: number) {
+const DOUBLE_TAP_MS = 320;
+let secondUntil = -Infinity, doublePeak = 0, boosted = false;
+
+function doJump(groundBase: number, now = performance.now()) {
   player.vy = JUMP_VEL * (1 - 0.15 * depth);
-  player.jumpY = Math.max(player.jumpY, 0.01);
+  boosted = false;
+  secondUntil = now + DOUBLE_TAP_MS;
+  doublePeak = groundBase + player.vy ** 2 / GRAVITY;
+  player.jumpY = 0.01;
   player.jumpBuf = 0;
   player.landT = 0;
   player.airDashUsed = false;
@@ -55,11 +61,18 @@ function doJump(groundBase: number) {
   }
 }
 
-export function tryJump() {
+export function tryJump(now = performance.now()) {
   if (!state.playing || state.dead || player.stunT > 0 || player.dancing || (plunging() && !player.hitDone)) return;
-  if (player.jumpY <= 0.02 && player.vy <= 0) {
-    const groundBase = surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK;
-    doJump(groundBase);
+  if (player.jumpY === 0 && player.vy <= 0) {
+    doJump(player.pos.y, now);
+  } else if (now <= secondUntil && player.vy > 0) {
+    // Aim for twice the original apex, independent of how fast the second tap was.
+    secondUntil = -Infinity;
+    boosted = true;
+    player.vy = Math.sqrt(2 * GRAVITY * Math.max(0, doublePeak - player.pos.y));
+    player.jumpBuf = 0;
+    sfx.jump();
+    burst(player.pos.clone(), 0x96e7ff, 16, 3.2, 0.12);
   } else {
     player.jumpBuf = 0.14;
   }
@@ -106,6 +119,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   player.attackDur = move.duration * (combined ? THREE.MathUtils.clamp(weaponSpeed(w), .9, 1.12) : weaponSpeed(w));
   if (combined) {
     launchHeight = player.jumpY;
+    secondUntil = -Infinity;
     player.dashT = 0;
     player.jumpBuf = 0;
     player.vy = 0;
@@ -167,6 +181,7 @@ export function updatePlayer(dt: number) {
     player.melee = false;
     player.attackKind = 'light';
   }
+  const { x: fromX, z: fromZ, y: feet } = player.pos;
   const leap = plunging() && !player.hitDone;
   const mv = state.kiCharging || leap || player.stunT > 0 ? new THREE.Vector3() : moveInput();   // a calamity's shockwave stuns you (calamity-ward.ts)   // focusing Ki (ki.ts) roots you
   const airborne = player.jumpY > 0.02 || player.vy > 0;
@@ -200,21 +215,34 @@ export function updatePlayer(dt: number) {
     player.pos.addScaledVector(mv, speed * dt);
     if (player.attackT < 0) player.face += angDiff(Math.atan2(mv.x, mv.z), player.face) * Math.min(1, dt * 12);
   }
-  collide(player.pos, 0.45);
+  if (boosted && player.vy > 0 && !leap && meetsEave(player.pos, fromX, fromZ, feet, doublePeak)) {
+    player.pos.x = fromX;
+    player.pos.z = fromZ;
+  }
+  const obstacle = collide(player.pos, 0.45, feet);
+  const roof = roofBelow(player.pos, feet, fromX, fromZ);
   // in the river the feet sink into the bed, so the water comes up to the knees
   const want = wadeDepth(player.pos.x, player.pos.z);
   depth += (want - depth) * Math.min(1, dt * 8);
-  const groundBase = surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK;
-  if (!leap && (player.jumpY > 0 || player.vy > 0)) {
+  const groundBase = Math.max(surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK, obstacle, roof);
+  // Keep the airborne trajectory in world space. Walking off an edge starts
+  // a fall, but walking down a sloped roof or an ordinary step stays grounded.
+  const stepDown = roof === groundBase ? Math.max(.4, 1.35 * Math.hypot(player.pos.x - fromX, player.pos.z - fromZ)) : .4;
+  const falling = feet - groundBase > stepDown;
+  if (dt > 0 && !leap && !player.dancing && (player.jumpY > 0 || player.vy > 0 || falling)) {
+    let y = feet;
     if (player.dashT > 0) {
       player.vy = 0;
     } else {
       const g = player.attackT >= 0 ? GRAVITY * 0.55 : player.vy < 0 ? GRAVITY * 1.15 : GRAVITY;
+      y += (player.vy - 0.5 * g * dt) * dt;
       player.vy -= g * dt;
     }
-    player.jumpY += player.vy * dt;
+    player.jumpY = y - groundBase;
     if (player.jumpY <= 0) {
-      const impact = Math.min(1, -player.vy / 12);
+      boosted = false;
+      secondUntil = -Infinity;
+      const impact = THREE.MathUtils.clamp(-player.vy / 12, 0, 1);
       player.jumpY = 0; player.vy = 0; player.airDashUsed = false; player.landT = 0.16;
       sfx.land(impact);
       if (depth > 0.1) {
@@ -252,7 +280,7 @@ export function updatePlayer(dt: number) {
     if (travel > 0 && !combined && !player.dancing && !sweep) {
       player.pos.x += Math.sin(player.face) * travel;
       player.pos.z += Math.cos(player.face) * travel;
-      collide(player.pos, 0.45);
+      collide(player.pos, 0.45, player.pos.y);
     }
     if (!player.hitDone) {
       for (const [i, strike] of move.strikes.entries()) {

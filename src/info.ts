@@ -11,6 +11,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Moverse', 'W A S D'],
     ['Correr', 'SHIFT'],
     ['Saltar', 'ESPACIO'],
+    ['Doble salto · subir a los tejados', 'ESPACIO ×2 rápido'],
     ['Esquivar', 'clic der. / V'],
     ['Acercar o alejar la cámara', 'rueda']
   ]],

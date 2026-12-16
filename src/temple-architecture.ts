@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addRoof } from './physics';
 import { CLS, M, tagMat } from './materials';
 import { add, box, G, MT, post } from './structures';
 import { surfaceMaterial } from './surfaces';
@@ -24,7 +25,7 @@ const stud = new THREE.CircleGeometry(.5, 6);
 const axis = new THREE.Vector3(0, 1, 0);
 
 // Merge only static, indexed parts in local space. Keep the monk and curved tile panels separate.
-function batch(g: Group) {
+export function batchTemple(g: Group) {
   g.updateMatrixWorld(true);
   const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
   g.traverse(o => {
@@ -52,7 +53,14 @@ function rod(g: Group, a: THREE.Vector3, b: THREE.Vector3, radius: number, mat: 
 
 // A hip consists of four panels. X stays parallel to the eave on each side so tile courses
 // remain straight as the corners sweep upwards. Both panels meet along the same hip curve.
-function roofTier(g: Group, panels: Group, f: Finish, y: number, rise: number, w: number, d: number, topW: number, topD: number, lift: number) {
+function roofTier(temple: TemplePlace, g: Group, panels: Group, f: Finish, y: number, rise: number, w: number, d: number, topW: number, topD: number, lift: number) {
+  // Invert the four trapezoidal panels to sample the same curled eaves underfoot.
+  addRoof(temple.x, temple.z, w * 2, d * 2, temple.facing, (x, z) => {
+    const tx = (w - Math.abs(x)) / (w - topW), tz = (d - Math.abs(z)) / (d - topD);
+    const t = Math.min(1, tx, tz);
+    const s = tx < tz ? z / (d + (topD - d) * t) : x / (w + (topW - w) * t);
+    return temple.level! + y + rise * (.32 * t + .68 * t * t) + lift * s ** 6 * (1 - t) ** 3;
+  });
   for (let face = 0; face < 4; face++) {
     const yaw = face * Math.PI / 2;
     const a = face % 2 ? d : w, b = face % 2 ? w : d;
@@ -141,12 +149,13 @@ function shimenawa(g: Group, span: number, y: number, z: number) {
   }
 }
 
-function canopy(f: Finish, school: TemplePlace['orb']) {
+function canopy(f: Finish, temple: TemplePlace) {
+  const school = temple.orb;
   const g = new THREE.Group(), panels = new THREE.Group();
   const lift = { viento: .96, fuego: .76, agua: .57, rayo: .88 }[school];
   const peak = { viento: 8.46, fuego: 8.92, agua: 8.22, rayo: 9.33 }[school];
   box(g, 10.7, .22, 9.55, timber, 0, 3.98, 0);
-  roofTier(g, panels, f, 4.18, 1.47, 7.24, 5.92, 3.52, 2.45, lift);
+  roofTier(temple, g, panels, f, 4.18, 1.47, 7.24, 5.92, 3.52, 2.45, lift);
   box(g, 7.12, 1.14, 4.99, MT.siding, 0, 5.53, 0);
   for (const s of [-1, 1]) {
     box(g, 7.43, .17, 5.2, iron, 0, 6.03 + s * .43, 0);
@@ -162,7 +171,7 @@ function canopy(f: Finish, school: TemplePlace['orb']) {
     for (let j = -9; j <= 9; j++) box(g, .14, .19, 1.32, timber, j * .56, 3.96, s * 5.14);
   }
   const ridge = school === 'agua' ? 2.65 : 1.92;
-  roofTier(g, panels, f, 6.61, peak - 6.61, 4.99, 3.87, ridge, .13, lift * .8);
+  roofTier(temple, g, panels, f, 6.61, peak - 6.61, 4.99, 3.87, ridge, .13, lift * .8);
   box(g, 2 * ridge + .62, .38, .46, iron, 0, peak - .18, 0);
   box(g, 2 * ridge + .73, .057, .48, bronze, 0, peak + .09, 0);
   for (const s of [-1, 1]) {
@@ -171,7 +180,7 @@ function canopy(f: Finish, school: TemplePlace['orb']) {
   post(g, .41, .39, iron, 0, peak, 0);
   for (let i = 0; i < 5; i++) post(g, .41 - i * .05, .073, bronze, 0, peak + .38 + i * .155, 0);
   add(g, tip, bronze, 0, peak + 1.03, 0, .41, 1.78, .41);
-  return batch(g).add(panels);
+  return batchTemple(g).add(panels);
 }
 
 function prayerHall(g: Group, f: Finish) {
@@ -322,5 +331,5 @@ export function templeArchitecture(temple: TemplePlace, f: Finish) {
   gate(fixed, lintel, f);
   for (const s of [-1, 1]) for (const [x, z] of courtLamps) toro(fixed, s * x, z, f);
   add(fixed, roundel, f.mosaic, 0, .064, 14, 2.12, 2.12, 1).rotation.x = -Math.PI / 2;
-  return { hall: batch(fixed), roof: canopy(f, temple.orb), gate: batch(lintel) };
+  return { hall: batchTemple(fixed), roof: canopy(f, temple), gate: batchTemple(lintel) };
 }

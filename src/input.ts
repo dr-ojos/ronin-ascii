@@ -111,7 +111,7 @@ addEventListener('keydown', e => {
     if (e.code === 'Space') e.preventDefault();
     return;
   }
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(e.timeStamp); }
   if (!e.repeat && e.code === 'KeyV') tryDash();
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
