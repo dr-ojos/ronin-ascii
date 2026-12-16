@@ -23,7 +23,7 @@ import { resetArmor } from './armor';
 import { dressUp } from './outfit';
 import { sfx } from './sfx';
 import { showMsg, overlay } from './hud';
-import { state, keys } from './state';
+import { player, state, keys } from './state';
 import { resetMinimap, zoomBigMap } from './minimap';
 import { toggleLevelMenu } from './level-menu';
 import { startRun } from './progression';
@@ -109,6 +109,11 @@ addEventListener('keydown', e => {
   }
   if ((e.target === inventoryButton || e.target === elementButton) && (e.code === 'Enter' || e.code === 'Space')) return;
   keys[e.code] = true;
+  // stunned by a calamity's shockwave (calamity-ward.ts): no blows, dodges, techniques or escapes until it passes
+  if (player.stunT > 0 && state.playing && !state.dead && ['Space', 'KeyV', 'KeyK', 'KeyL', 'KeyJ', 'KeyZ', 'KeyX', 'KeyO', 'KeyP', 'KeyR', 'KeyC', 'KeyB', 'Semicolon'].includes(e.code)) {
+    if (e.code === 'Space') e.preventDefault();
+    return;
+  }
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(); }
   if (!e.repeat && e.code === 'KeyV') tryDash();
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
@@ -170,7 +175,7 @@ addEventListener('keyup', e => {
 // camera is fixed: the mouse no longer rotates the view
 addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
-  if (!state.playing || state.dead || state.menu) return;
+  if (!state.playing || state.dead || state.menu || player.stunT > 0) return;
   if (e.button === 0) tryAttack();
   else if (e.button === 2) tryDash();
 });

@@ -1096,6 +1096,7 @@ function startInteriorSession(isKuro: boolean) {
   player.attackT = -1;
   player.dashT = 0;
   player.snareT = 0;
+  player.stunT = 0;
   player.jumpY = 0;
   player.vy = 0;
   player.airDashUsed = false;
@@ -1149,6 +1150,7 @@ export function exitDungeon(silent = false, targetPos?: THREE.Vector3) {
   player.attackT = -1;
   player.dashT = 0;
   player.snareT = 0;
+  player.stunT = 0;
   player.jumpY = 0;
   player.vy = 0;
   player.airDashUsed = false;

@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { type LightAnchor } from './lights';
 import { buildCalamityArena, type CalamityArena } from './calamity-arena';
 import { enemies, spawnEnemy, despawn } from './enemies';
-import { summon } from './boss-mechanics';
+import { phaseBreak, summon } from './boss-mechanics';
+import { calamityPhaseBreak, clearCalamityWards, updateCalamityWards } from './calamity-ward';
 import { camps } from './encounters';
 import { collide, isFree } from './physics';
 import { WORLD_R, PLACES, RIVER, inLake, lineDist } from './map';
@@ -375,6 +376,9 @@ export function onWorldEventBossPhase(boss: Enemy, phase: 2 | 3) {
   // a smaller wave than the list names: the titan is the show, its servants only spice it up
   const wave = (phase === 3 ? def.phase3Wave : def.phase2Wave).slice(0, phase === 3 ? 4 : 3);
   summon(boss, wave, wave.length);
+  // its element bursts out in a stunning shockwave and wraps it in a ward that must be broken:
+  // only then does it stagger (and shed its rice balls) and its life move on toward the next phase
+  calamityPhaseBreak(boss, def.id, phase, () => phaseBreak(boss));
   impactRing(new THREE.Vector3(p.x, p.y + 0.14, p.z), def.color, phase === 3 ? 12 : 9.5);
   burst(new THREE.Vector3(p.x, p.y + 2.6, p.z), def.color, phase === 3 ? 160 : 110, phase === 3 ? 11 : 8.5, 0.2);
   if (def.storm || phase === 3) bolt(p.clone());
@@ -384,7 +388,7 @@ export function onWorldEventBossPhase(boss: Enemy, phase: 2 | 3) {
   sfx.waveStart(true);
   sfx.taiko(phase === 3 ? 1.45 : 1.35);
   bossEventBanner({
-    eyebrow: phase === 3 ? `FASE III · IRA FINAL (+${wave.length} ENEMIGOS)` : `FASE II · DESPERTAR COLOSAL (+${wave.length} ENEMIGOS)`,
+    eyebrow: phase === 3 ? `FASE III · IRA FINAL (+${wave.length} ENEMIGOS) · ROMPE SU ESCUDO` : `FASE II · DESPERTAR COLOSAL (+${wave.length} ENEMIGOS) · ROMPE SU ESCUDO`,
     kanji: def.kanji,
     title: def.bossTitle,
     subtitle: phase === 3 ? def.phase3Sub : def.phase2Sub,
@@ -460,6 +464,7 @@ function expireEvent() {
 
 export function updateWorldEvents(dt: number) {
   if (!state.playing || state.dead) return;
+  updateCalamityWards(dt);
   if (!active) {
     if (camps.some(c => c.massAttack && c.active && c.roster.length)) return;
     // Only tick down the timer while roaming outside the starting clearing
@@ -508,6 +513,7 @@ export function updateWorldEvents(dt: number) {
 }
 
 export function resetWorldEvents() {
+  clearCalamityWards();
   if (active) {
     const { camp } = active;
     for (let i = enemies.length - 1; i >= 0; i--) {

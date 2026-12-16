@@ -71,6 +71,8 @@
   #hud[data-mode="t"] .th-mult{font-size:9.5px;font-weight:800;color:#fff;background:linear-gradient(135deg,#ff5a4a,#c92a2a);padding:0 4px;border-radius:3px}
   #hud[data-mode="t"] .th-flag{font-size:9.5px;font-weight:800;letter-spacing:.06em}
   #hud[data-mode="t"] .th-snare{color:#ff6a5c}
+  #hud[data-mode="t"] .th-stun{color:#ffd27a;animation:th-stun-blink .35s steps(2) infinite}
+  @keyframes th-stun-blink{50%{opacity:.35}}
   #hud[data-mode="t"] .th-mute{color:#8490a8}
   #hud[data-mode="t"] .th-gain{font-size:11px;font-weight:700;color:#ffd27a;letter-spacing:.03em;text-shadow:0 1px 3px #000,0 0 8px rgba(255,190,80,.4);
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -161,6 +163,9 @@
     border:1px solid rgba(255,123,107,.5);background:rgba(20,6,8,.7);text-shadow:none}
   #hud[data-mode="t"] progress.th-bhp{height:9px;--fill:linear-gradient(90deg,#8f1515,#ff4d40);box-shadow:inset 0 0 0 1px rgba(255,160,140,.28),0 2px 10px rgba(0,0,0,.6)}
   #hud[data-mode="t"] .th-stagger-row{margin:3px auto 0;width:72%}
+  #hud[data-mode="t"] .th-ward-row{--w:#8fe2ff;margin:4px auto 0;width:86%}
+  #hud[data-mode="t"] .th-ward-name{display:block;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:var(--w);margin-bottom:2px}
+  #hud[data-mode="t"] progress.th-bward{height:6px;--fill:linear-gradient(90deg,color-mix(in srgb,var(--w) 55%,#fff),var(--w));box-shadow:0 0 10px color-mix(in srgb,var(--w) 60%,transparent),inset 0 0 0 1px rgba(255,255,255,.3)}
   #hud[data-mode="t"] progress.th-bstg{height:3px;--fill:linear-gradient(90deg,#d99a26,#ffe28a)}
   #hud[data-mode="t"] .th-boss-affix{margin-top:4px;font-size:10px;color:#b4bfd3}
   #hud[data-mode="t"] .th-boss-affix[data-warn="1"]{color:#ffb347;font-weight:800;letter-spacing:.08em}

@@ -26,6 +26,7 @@ import { foeRecovery, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
 import { affixLabel, phaseBreak } from './boss-mechanics';
+import { guardWard } from './calamity-ward';
 import { onTownCampCleared, startTownMission } from './liberation';
 import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
@@ -546,6 +547,7 @@ export function updateEnemies(dt: number) {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const en = enemies[i], g = en.g, camp = en.camp, def = KINDS[en.kind];
     unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
+    guardWard(en);      // a calamity titan's elemental ward takes the blows meant for it (calamity-ward.ts)
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
     const ranged = !!def.ranged;
     const goal = chooseTargetPos(en, ranged);
@@ -564,17 +566,16 @@ export function updateEnemies(dt: number) {
           burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), def.boss.aura, 90, 7, 0.16);
           if (en.aura) en.aura.intensity = 7.2;
           sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
+          // a calamity titan staggers only once its new ward is broken (world-events.ts)
           if (camp.worldEvent) onWorldEventBossPhase(en, 2);
-          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE II !`, 2); }
-          phaseBreak(en);
+          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE II !`, 2); phaseBreak(en); }
         } else if (curPhase < 3 && en.hp <= en.maxHp * 0.33) {
           en.phase = 3; en.enraged = true;
           burst(g.position.clone().add(new THREE.Vector3(0, 1.35 * en.scale, 0)), def.boss.aura, 130, 9, 0.2);
           if (en.aura) en.aura.intensity = 9.5;
           sfx.roar({ big: true, pan: panOf(g.position.x, g.position.z) });
           if (camp.worldEvent) onWorldEventBossPhase(en, 3);
-          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); }
-          phaseBreak(en);
+          else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); phaseBreak(en); }
         }
       } else if (!en.enraged && en.hp <= en.maxHp * 0.5) {
         en.phase = 2; en.enraged = true;

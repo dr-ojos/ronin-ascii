@@ -56,7 +56,7 @@ function doJump(groundBase: number) {
 }
 
 export function tryJump() {
-  if (!state.playing || state.dead || player.dancing || (plunging() && !player.hitDone)) return;
+  if (!state.playing || state.dead || player.stunT > 0 || player.dancing || (plunging() && !player.hitDone)) return;
   if (player.jumpY <= 0.02 && player.vy <= 0) {
     const groundBase = surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK;
     doJump(groundBase);
@@ -83,7 +83,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   const combined = kind === 'combined';
   const heavy = combined || kind === 'heavy';
   const sweep = kind === 'sweep';
-  if (player.dancing) return;
+  if (player.dancing || player.stunT > 0) return;
   const w = weapon();
   if (player.attackT >= 0) {
     const current = currentMove(w);
@@ -131,7 +131,7 @@ function dashColor() {
 }
 
 export function tryDash() {
-  if (!state.playing || state.dead || player.dashCd > 0 || player.dancing || (plunging() && !player.hitDone)) return;
+  if (!state.playing || state.dead || player.stunT > 0 || player.dashCd > 0 || player.dancing || (plunging() && !player.hitDone)) return;
   const airborne = player.jumpY > 0.05;
   if (airborne && player.airDashUsed) return;
   const mv = moveInput();
@@ -159,6 +159,7 @@ export function updatePlayer(dt: number) {
   player.invuln = Math.max(0, player.invuln - dt);
   player.dashCd = Math.max(0, player.dashCd - dt);
   player.snareT = Math.max(0, player.snareT - dt);
+  player.stunT = Math.max(0, player.stunT - dt);
   player.jumpBuf = Math.max(0, player.jumpBuf - dt);
   player.landT = Math.max(0, player.landT - dt);
   // Techniques borrow the attack timer with hitDone already set.
@@ -167,7 +168,7 @@ export function updatePlayer(dt: number) {
     player.attackKind = 'light';
   }
   const leap = plunging() && !player.hitDone;
-  const mv = state.kiCharging || leap ? new THREE.Vector3() : moveInput();   // focusing Ki (ki.ts) roots you
+  const mv = state.kiCharging || leap || player.stunT > 0 ? new THREE.Vector3() : moveInput();   // a calamity's shockwave stuns you (calamity-ward.ts)   // focusing Ki (ki.ts) roots you
   const airborne = player.jumpY > 0.02 || player.vy > 0;
   // Shift: run (to cross the open world); attacking slows you down
   let speed = (keys.ShiftLeft || keys.ShiftRight ? 10 : 5.6) * runMult();
@@ -233,6 +234,7 @@ export function updatePlayer(dt: number) {
   }
   sam.root.position.copy(player.pos);
   sam.root.rotation.y = player.face;
+  if (player.stunT > 0) sam.root.rotation.z = Math.sin(state.time * 7) * 0.07 * Math.min(1, player.stunT);   // reeling
   rimLight.position.set(player.pos.x - Math.sin(state.yaw) * 8, player.pos.y + 5, player.pos.z - Math.cos(state.yaw) * 8); rimLight.target.position.copy(player.pos);
 
   if (player.attackT <= 0 || player.dancing) {

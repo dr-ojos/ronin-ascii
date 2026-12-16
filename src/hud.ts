@@ -1,6 +1,7 @@
 // HUD text, centre-screen messages and the title / death overlay.
 import { battleStatus } from './battle';
 import { affixLabel } from './boss-mechanics';
+import { wardInfo } from './calamity-ward';
 import { liberationStatus, liberatedCount } from './liberation';
 import { dungeonStatus } from './dungeon';
 import { activeWorldEvent } from './world-events';
@@ -52,7 +53,7 @@ type THudRefs = {
   crest: HTMLElement; name: HTMLElement; lv: HTMLElement; pts: HTMLElement;
   vital: HTMLElement; hpNum: HTMLElement; hpBar: HTMLProgressElement;
   kiRow: HTMLElement; kiBar: HTMLProgressElement; kiVal: HTMLElement;
-  snare: HTMLElement; mute: HTMLElement;
+  snare: HTMLElement; stun: HTMLElement; mute: HTMLElement;
   score: HTMLElement; mult: HTMLElement; mon: HTMLElement; jade: HTMLElement; gain: HTMLElement;
   slot1: Skill; slot2: Skill; comp1: Skill; comp2: Skill; shadow: Skill; potion: Skill; orb: Skill; dash: Skill;
   xpLv: HTMLElement; xpBar: HTMLProgressElement; xpTxt: HTMLElement;
@@ -62,6 +63,7 @@ type THudRefs = {
   battleCard: HTMLElement; bCombo: HTMLElement; bSpirit: HTMLElement; bInfo: HTMLElement;
   bossCard: HTMLElement; bossName: HTMLElement; bossPhase: HTMLElement; bossAffix: HTMLElement;
   bossHp: HTMLProgressElement; bossStgRow: HTMLElement; bossStg: HTMLProgressElement; bossDazed: HTMLElement;
+  bossWardRow: HTMLElement; bossWard: HTMLProgressElement; bossWardName: HTMLElement;
 };
 
 let tRefs: THudRefs | null = null;
@@ -89,6 +91,7 @@ function mountTHud(): THudRefs {
         `<span class="th-coin th-mon" title="Mon">${ICON_MON}<b data-r="mon">0</b></span>` +
         `<span class="th-coin th-jade" title="Jade">${ICON_JADE}<b data-r="jade">0</b></span>` +
         `<span class="th-flag th-snare" data-r="snare" hidden>TELARAÑA</span>` +
+        `<span class="th-flag th-stun" data-r="stun" hidden>ATURDIDO</span>` +
         `<span class="th-flag th-mute" data-r="mute" hidden>SIN SONIDO</span>` +
       `</div>` +
       `<div class="th-gain" data-r="gain" hidden></div>` +
@@ -115,6 +118,7 @@ function mountTHud(): THudRefs {
     `<section class="th-boss" data-r="bossCard" hidden>` +
       `<div class="th-boss-head"><span class="th-boss-name" data-r="bossName"></span><span class="th-boss-phase" data-r="bossPhase"></span></div>` +
       `<progress class="th-bar th-bhp" data-r="bossHp" max="100" value="100" aria-label="Vida del jefe"></progress>` +
+      `<div class="th-ward-row" data-r="bossWardRow" hidden><span class="th-ward-name" data-r="bossWardName"></span><progress class="th-bar th-bward" data-r="bossWard" max="1" value="1" aria-label="Escudo del titán"></progress></div>` +
       `<div class="th-stagger-row" data-r="bossStgRow"><progress class="th-bar th-bstg" data-r="bossStg" max="100" value="0" aria-label="Aturdimiento"></progress></div>` +
       `<div class="th-boss-affix" data-r="bossAffix"></div>` +
       `<div class="th-dazed" data-r="bossDazed" hidden>¡ ATURDIDO ! · VULNERABLE</div>` +
@@ -144,7 +148,7 @@ function mountTHud(): THudRefs {
     crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'),
     vital: q('vital'), hpNum: q('hpNum'), hpBar: q('hpBar'),
     kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
-    snare: q('snare'), mute: q('mute'),
+    snare: q('snare'), stun: q('stun'), mute: q('mute'),
     score: q('score'), mult: q('mult'), mon: q('mon'), jade: q('jade'), gain: q('gain'),
     slot1: sk('slot1'), slot2: sk('slot2'), comp1: sk('comp1'), comp2: sk('comp2'), shadow: sk('shadow'),
     potion: sk('potion'), orb: sk('orb'), dash: sk('dash'),
@@ -154,7 +158,8 @@ function mountTHud(): THudRefs {
     eventCard: q('eventCard'), evKanji: q('evKanji'), evTitle: q('evTitle'), evBoss: q('evBoss'), evWhere: q('evWhere'), evPrize: q('evPrize'),
     battleCard: q('battleCard'), bCombo: q('bCombo'), bSpirit: q('bSpirit'), bInfo: q('bInfo'),
     bossCard: q('bossCard'), bossName: q('bossName'), bossPhase: q('bossPhase'), bossAffix: q('bossAffix'),
-    bossHp: q('bossHp'), bossStgRow: q('bossStgRow'), bossStg: q('bossStg'), bossDazed: q('bossDazed')
+    bossHp: q('bossHp'), bossStgRow: q('bossStgRow'), bossStg: q('bossStg'), bossDazed: q('bossDazed'),
+    bossWardRow: q('bossWardRow'), bossWard: q('bossWard'), bossWardName: q('bossWardName')
   };
 }
 
@@ -240,6 +245,7 @@ function updateTHud() {
     r.gain.style.opacity = Math.min(1, state.gainT).toFixed(2);
   }
   r.snare.hidden = player.snareT <= 0;
+  r.stun.hidden = player.stunT <= 0;
   r.mute.hidden = !sfx.muted;
 
   // ---- action bar (bottom centre)
@@ -373,8 +379,15 @@ function updateTHud() {
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';
     r.bossHp.max = Math.max(1, foe.maxHp);
-    r.bossHp.value = Math.max(0, foe.hp);
-    const hasStagger = !!(foe.staggerNeed && foe.staggerNeed > 0);
+    const ward = wardInfo(foe);
+    r.bossHp.value = Math.max(0, ward ? ward.lock : foe.hp);
+    r.bossWardRow.hidden = !ward;
+    if (ward) {
+      r.bossWardRow.style.setProperty('--w', ward.color);
+      r.bossWardName.textContent = `${ward.name.toUpperCase()} · ROMPE EL ESCUDO`;
+      r.bossWard.value = ward.frac;
+    }
+    const hasStagger = !!(foe.staggerNeed && foe.staggerNeed > 0) && !ward;
     const dazed = (foe.dazedT ?? 0) > 0;
     r.bossStgRow.hidden = !hasStagger || dazed;
     r.bossDazed.hidden = !dazed;
