@@ -1,11 +1,10 @@
-// Two technique slots, each with its own charge: P spends the first, J the second. Raijin's bolts also serve
+// Two technique slots, each with its own charge: O spends the first, P the second. Raijin's bolts also serve
 // the thunder oni. Every class starts with two techniques of its own (classes.ts); the lightning is won at the
 // Templo del Rayo, the rest are taught at the temples for jade seals. The newer ones live in arts.ts.
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
-import { burst } from './fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { dmgMult } from './upgrades';
@@ -63,23 +62,24 @@ export function bolt(to: THREE.Vector3, star = 0) {
   spawnCinematicBolt(to, {
     coreColor: 0xffffff,
     glowColor: 0x8cc4ff,
-    outerColor: 0x3b6dff,
+    outerColor: star ? 0x563aff : 0x3b6dff,
     skyHeight: 32,
-    life: star > 0 ? 0.78 : 0.58,
-    radius: star > 0 ? 0.15 * Math.max(1, star * 0.85) : 0.12,
-    branches: star > 0 ? 5 : 3,
+    life: star ? .46 : .29,
+    radius: star ? .026 + .008 * star : .021,
+    branches: star ? 5 : 2,
+    leaders: star > 0,
     groundImpact: true,
-    skyPortal: true,
+    skyPortal: star >= 1,
   });
-  burst(to.clone(), 0x9fd0ff, 58, 9.5, 0.22);
-  burst(to.clone(), 0xffffff, 28, 6.2, 0.28);
   if (star) {
-    flare(to, TECHNIQUES.rayo.color, { size: star, life: 0.55 });
-    // white-hot sparks that bounce and skitter, a blue static haze, and smoke rising from the scorched ground
-    spray('ember', to, 0xffffff, Math.round(60 * star), 11, 0.07, { gravity: 14, life: 1.1, drag: 0.97, color2: 0x8fc8ff });
-    spray('glow', to, 0xbfe0ff, 30, 4, 0.18, { gravity: -0.5, life: 0.9, drag: 0.92, flutter: 1.2, color2: 0x4a7dff });
-    const gy = surfaceY(to.x, to.z);
-    spray('smoke', new THREE.Vector3(to.x, gy + 0.4, to.z), 0x262a33, 5, 1.2, 1.0, { gravity: -1.4, life: 2.4, drag: 0.94, grow: 1, jitter: 0.5, color2: 0x454b58 });
+    flare(to, TECHNIQUES.rayo.color, { size: .62 * star, life: .32 });
+    spray('streak', to, 0xeaffff, Math.round(18 * star), 9, .018,
+      { gravity: 16, life: .58, drag: .97, color2: 0x60aaff });
+    spray('glow', to, 0xbdefff, 15, 3.8, .09,
+      { gravity: -1, life: .85, drag: .93, flutter: .85, color2: 0x5366f5 });
+    const ground = new THREE.Vector3(to.x, surfaceY(to.x,to.z) + .3, to.z);
+    spray('smoke', ground, 0x546784, 3, .85, .58,
+      { gravity: -1.2, life: 1.55, drag: .95, grow: 1.3, jitter: .4, color2: 0x272b42 });
   }
 }
 
@@ -117,7 +117,7 @@ export function trySpecial(slot: Slot = 1) {
   player.invuln = Math.max(player.invuln, GATHER + 0.7);
   Object.assign(player, { combo: 3, attackT: 0, attackDur: 1.2, hitDone: true });
   chargeAura(id, GATHER);
-  sfx.taiko(0.7);
+  sfx.technique(id, 'gather');
   pending.push({ t: GATHER, fn: () => {
     player.dancing = false;
     state.casting = id;   // its rank sets the damage (progression.ts)
@@ -150,7 +150,7 @@ const inReach = (max: number) => enemies
 /** aviso then thunderbolt on one oni, `t` seconds from now */
 function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; knock: number; star: number; first?: boolean; finale?: boolean }) {
   // aviso: pulsing electric targeting seal + ionization beam on the oni, then the thunderbolt
-  flare(e.g.position, TECHNIQUES.rayo.color, { pre: t, life: 0, lift: 1.1 * e.scale, follow: true });
+  flare(e.g.position, TECHNIQUES.rayo.color, { pre: t, life: 0, size: .55, lift: 1.1 * e.scale, follow: true });
   spawnLightningTelegraph(e.g.position, t, TECHNIQUES.rayo.color);
   pending.push({ t, fn: () => {
     if (!enemies.includes(e)) return;
@@ -166,19 +166,19 @@ function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; kn
     if (e.state !== 'return') staggerEnemy(e, o.stagger);
     crackle(e, o.finale ? 6 : 4);
     sfx.thunder(panOf(p.x, p.z), !!(o.first || o.finale));
-    flashT = Math.max(flashT, o.first || o.finale ? 0.55 : 0.3);
-    if (o.first) impactFlash(TECHNIQUES.rayo.color, 0.58);
-    else if (o.finale) impactFlash(TECHNIQUES.rayo.color, 0.5);
-    else impactFlash(TECHNIQUES.rayo.color, 0.22);
+    flashT = Math.max(flashT, o.first || o.finale ? 0.36 : 0.16);
+    if (o.first) impactFlash(TECHNIQUES.rayo.color, .31);
+    else if (o.finale) impactFlash(TECHNIQUES.rayo.color, .32);
+    else impactFlash(TECHNIQUES.rayo.color, .095);
   } });
 }
 
 function castLightning() {
-  state.hitStop = 0.12; state.shake = 0.9; flashT = 0.65;
+  state.hitStop = 0.12; state.shake = .38; flashT = .26;
   spawnStormCanopy(player.pos.clone(), STORM, TECHNIQUES.rayo.color);
   // Raijin's seal turns under your feet while the storm lasts
-  spawnGroundSeal(player.pos, mandalaTex, TECHNIQUES.rayo.color, { life: STORM, size: 8, spin: 1.1, opacity: 0.7, follow: player.pos });
-  spray('glow', player.pos.clone().setY(player.pos.y + 1), 0xdff0ff, 70, 7, 0.12, { gravity: 2, life: 1, drag: 0.94, color2: 0x6a9cff });
+  spawnGroundSeal(player.pos, mandalaTex, TECHNIQUES.rayo.color, { life: STORM, size: 5.6, spin: .82, opacity: .49, follow: player.pos });
+  spray('glow', player.pos.clone().setY(player.pos.y + 1), 0xdff0ff, 38, 5, .075, { gravity: 2, life: 1, drag: 0.94, color2: 0x6a9cff });
   // sheet lightning crawls across the clouds the whole time
   for (let t = 0.1; t < STORM - 0.4; t += rnd(0.1, 0.22)) pending.push({ t, fn: () => {
     spawnCanopyArc(player.pos, 0x9fd0ff);
@@ -198,13 +198,13 @@ function castLightning() {
     if (near) strikeOni(near.e, 0.45, { damage: 4, stagger: 1.6, knock: 1.3, star: 1.7, finale: true });
   } });
   // more bolts crash around you all through the storm, for show (more if nobody is near)
-  const ambient = Math.max(6, 11 - targets.length);
+  const ambient = Math.max(3, 8 - targets.length);
   for (let i = 0; i < ambient; i++) pending.push({ t: i === 0 ? 0.08 : rnd(0.1, STORM - 0.5), fn: () => {
     const a = rnd(0, Math.PI * 2), r = rnd(3.5, 12), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r;
     bolt(new THREE.Vector3(x, surfaceY(x, z), z), i === 0 && !targets.length ? 1.05 : Math.random() < 0.4 ? 0.7 : 0);
     flashT = Math.max(flashT, 0.18);
     if (i === 0 && !targets.length) { sfx.thunder(0, true); impactFlash(TECHNIQUES.rayo.color, 0.42); }
-    else if (Math.random() < 0.5) sfx.thunder(panOf(x, z), false);
+    else sfx.technique('rayo', 'strike', panOf(x, z), .46);
   } });
   if (!targets.length) showMsg('el rayo cae sobre la tierra vacía', 1.2);
 }
@@ -225,7 +225,7 @@ export function updateSpecial(dt: number) {
   for (let i = pending.length - 1; i >= 0; i--) { const p = pending[i]; if ((p.t -= dt) <= 0) { pending.splice(i, 1); p.fn(); } }
   flashT = Math.max(0, flashT - dt);
   flash.position.set(player.pos.x, player.pos.y + 14, player.pos.z);
-  flash.intensity = flashT > 0 ? 150 * flashT * (Math.random() < 0.72 ? 1 : 0.38) : 0;
+  flash.intensity = flashT > 0 ? 120 * flashT * (.9 + .1 * Math.cos(60 * flashT)) : 0;
 }
 
 export function resetSpecial() {

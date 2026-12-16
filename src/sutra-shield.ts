@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
-import { burst } from './fx';
+import { orbitWake } from './technique-shapes';
+import { preserveInk, strokeMaterial } from './technique-finish';
+import { fragments } from './technique-art';
 import { flare } from './flare';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { sfx } from './sfx';
@@ -17,22 +19,29 @@ import { spray } from './particles';
 import { mandalaTex, spawnGroundSeal } from './vfx-art';
 const _mote = new THREE.Vector3();
 
-const COUNT = 6, DURATION = 12, RADIUS = 1.25, BURST_R = 4;
+const COUNT = 6, DURATION = 12, RADIUS = 1.64, BURST_R = 4;
 
 const ring = new THREE.Group();
 ring.visible = false;
 scene.add(ring);
 const color = new THREE.Color(TECHNIQUES.sutras.color);
+const thread = new THREE.Mesh(orbitWake(RADIUS, .92, 0xff8629, 0xffdb64), strokeMaterial(.86));
 const slips = Array.from({ length: COUNT }, (_, i) => {
   // an ornate glowing ofuda talisman with crisp calligraphy, border frame, seal stamp & soft golden aura
   const g = new THREE.Group();
   const fx = (o: THREE.MeshBasicMaterialParameters) => tagMat(new THREE.MeshBasicMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, ...o }), CLS.fx);
-  const tex = makeTalismanTex(i);
+  const tex = makeTalismanTex(i, true);
   const aura = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.18), fx({ map: softGlowTex, color: 0xffc860, opacity: 0.42 }));
-  const core = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.72), fx({ map: tex, color: color.clone().multiplyScalar(1.35) }));
+  const core = new THREE.Mesh(new THREE.PlaneGeometry(.5, .98), fx({
+    map: tex, color, blending: THREE.NormalBlending, forceSinglePass: true
+  }));
+  preserveInk(core.material, .04);
+  preserveInk(aura.material);
   aura.position.z = -0.01;
-  g.add(aura, core);
+  const cord = thread.clone();
+  cord.rotation.y = Math.PI/2;
+  g.add(aura, core, cord);
   ring.add(markCombatFx(g));
   return g;
 });
@@ -44,12 +53,12 @@ export function startSutras() {
   left = COUNT; timeLeft = DURATION;
   slips.forEach(s => { s.visible = true; s.scale.setScalar(0.01); });
   ring.visible = true;
-  burst(player.pos.clone().setY(player.pos.y + 1), TECHNIQUES.sutras.color, 50, 4, 0.15);
+  fragments('sutras', player.pos.clone().setY(player.pos.y + 1), TECHNIQUES.sutras.color, 50, 4, 0.15);
   flare(player.pos.clone().setY(player.pos.y + 1), TECHNIQUES.sutras.color, { size: 1.1, life: 0.6 });
   // a golden mandala turns at your feet for as long as the scripture guards you
   spawnGroundSeal(player.pos, mandalaTex, 0xffe2a0, { life: DURATION, size: 3.6, spin: 0.7, opacity: 0.45, follow: player.pos });
   spray('glow', player.pos.clone().setY(player.pos.y + 1), 0xfff0b8, 50, 3, 0.1, { gravity: -0.8, life: 1.6, drag: 0.94, flutter: 0.6, jitter: 0.8, color2: 0xffc860 });
-  sfx.chime(false);
+  sfx.technique('sutras', 'cast');
 }
 
 /** a blow is coming: a sutra takes it instead and bursts against the oni nearby */
@@ -61,7 +70,7 @@ export function absorbHit() {
     slip.visible = false;
     const at = slip.getWorldPosition(new THREE.Vector3());
     flare(at, TECHNIQUES.sutras.color, { size: 0.9, life: 0.45 });
-    burst(at, 0xfff0b8, 30, 5, 0.13);
+    fragments('sutras', at, 0xfff0b8, 30, 5, 0.13);
     // the paper burns away: glowing scraps flutter off and ash drifts up
     spray('petal', at, 0xfff0c8, 26, 4, 0.12, { gravity: 0.6, life: 1.8, drag: 0.93, flutter: 1.2, spin: 9, color2: 0xffc860 });
     spray('ember', at, 0xffd089, 30, 5, 0.07, { gravity: -1, life: 1.4, drag: 0.94, flutter: 0.8, color2: 0xff7a20 });
@@ -76,7 +85,7 @@ export function absorbHit() {
   }
   player.invuln = Math.max(player.invuln, 0.45);
   state.shake = Math.max(state.shake, 0.25);
-  sfx.coin(true);
+  sfx.technique('sutras', 'strike');
   if (!left) end();
   return true;
 }
@@ -87,17 +96,18 @@ function end() {
 export function updateSutras(dt: number) {
   if (!ring.visible) return;
   timeLeft -= dt;
-  if (timeLeft <= 0 || state.dead) { burst(player.pos.clone().setY(player.pos.y + 1), 0xfff0b8, 20, 3, 0.1); end(); return; }
-  const t = state.time, fade = Math.min(1, timeLeft / 1.2);
+  if (timeLeft <= 0 || state.dead) { fragments('sutras', player.pos.clone().setY(player.pos.y + 1), 0xfff0b8, 20, 3, 0.1); end(); return; }
+  const t = DURATION - timeLeft, fade = Math.min(1, timeLeft / 1.2);
   ring.position.copy(player.pos);
   slips.forEach((s, i) => {
-    const a = t * 1.7 + (i / COUNT) * Math.PI * 2;
+    const a = t * 1.7 + (i / COUNT) * Math.PI * 2 + 1.2*Math.min(1,t/.46);
+    const grow = THREE.MathUtils.smoothstep(t-i*.026, 0, .26);
     s.position.set(Math.sin(a) * RADIUS, 1.05 + Math.sin(t * 2.2 + i * 1.3) * 0.22, Math.cos(a) * RADIUS);
     // each sutra leaves a faint trail of golden motes as it circles
     if (s.visible && Math.random() < 0.25) spray('glow', _mote.copy(s.position).add(player.pos), 0xffe2a0, 1, 0.2, 0.08,
       { gravity: -0.4, life: 0.9, jitter: 0.1, color2: 0xffffff });
-    s.rotation.y = a;                                    // the scripture faces outwards
-    const grow = Math.min(1, s.scale.x + dt * 4);
+    s.rotation.set(.15*Math.sin(t*4+i),a,.14*Math.cos(t*3+i), 'YXZ');
+
     s.scale.setScalar(grow * (0.92 + 0.08 * Math.sin(t * 9 + i)) * (0.4 + 0.6 * fade));
   });
 }

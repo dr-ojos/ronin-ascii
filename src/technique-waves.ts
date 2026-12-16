@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { enemies } from './enemies';
-import { burst, impactRing } from './fx';
+import { preserveInk, strokeMaterial } from './technique-finish';
+import { corolla } from './technique-shapes';
+import { fragments } from './technique-art';
+import { impactRing } from './fx';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { scene } from './renderer';
 import { addLight, removeLights, type LightAnchor } from './lights';
@@ -16,7 +19,7 @@ import { flare } from './flare';
 import { impactFlash } from './cinematic';
 import { spray } from './particles';
 import {
-  bellSealTex, fireSealTex, makeAcousticWaveMat, makeFireRingGroundMat, makeFireRingWallMat, makeFireTongueMat,
+  addVfxProp, bellSealTex, fireSealTex, makeAcousticWaveMat, makeFireRingGroundMat, makeFireRingWallMat, makeFireTongueMat,
   makePetalVortexMat, makeShockRingMat, makeWaterGroundMat, makeWaterSplashPlumeMat,
   makeWaterWaveBodyMat, makeWindGaleMat, petalSkinTex, sakuraSealTex, spawnFireRingIgnition, spawnGroundSeal,
   spawnPhantomBell, spawnWaterSplashCrown, spawnWindGaleBurst, tideSealTex,
@@ -51,12 +54,12 @@ const FIRE_TONGUES = 48;
 
 const WATER_FADE = 0.7;
 const WATER_SEGMENTS = 64;
-const WATER_WALL_ROWS = 7;
+const WATER_WALL_ROWS = 12;
 const WATER_GROUND_ROWS = 5;
 const WATER_PLUMES = 22;
 
 const WIND_SEGMENTS = 56;
-const WIND_ROWS = 5;
+const WIND_ROWS = 8;
 const WIND_SWIRLS = 16;
 
 const BELL_SEGMENTS = 72;
@@ -66,6 +69,7 @@ const PETAL_FADE = 0.7;
 const PETAL_SEGMENTS = 80;
 const PETAL_ROWS = 6;
 const PETAL_COUNT = 120;
+const SAKURA = corolla(5, 0x9a0750, 0xff67aa, 0xffebf1);
 /** how often (per second) a living wave throws its embers, smoke or petals into the particle pool */
 const EMIT_HZ = 40;
 
@@ -257,7 +261,7 @@ function makeFireRingFx(): FireRingFx {
   const groundGeo = makeDynamicRingGeo(FIRE_SEGMENTS, FIRE_GROUND_ROWS);
 
   const outerMat = makeFireRingWallMat({ opacity: 0.96, seed: 0, coreBoost: 1.0, speed: 1.05 });
-  const innerMat = makeFireRingWallMat({ opacity: 0.92, seed: 6.7, coreBoost: 1.28, speed: 1.38 });
+  const innerMat = makeFireRingWallMat({ opacity: 0.92, seed: 6.7, coreBoost: .85, speed: 1.38 });
   const groundMat = makeFireRingGroundMat(0.92);
   const tongueMat = makeFireTongueMat(0.94);
 
@@ -318,7 +322,8 @@ function drawFireRing(wave: Wave, radius: number, fade: number) {
     const gy = surfaceY(bx, bz);
 
     // Outer flame curtain: leans slightly inward at the top (wind shear from outward rush)
-    const crestBoost = 1 + 0.22 * Math.sin(ang * 9 + time * 18) + 0.14 * Math.sin(ang * 17 - time * 24);
+    const crestBoost = .76 + .31*Math.sin(ang*7 + time*6*wave.spin)
+      + .19*Math.sin(ang*17 - time*12) + .12*Math.cos(ang*25 + time*9);
     for (let row = 0; row < FIRE_WALL_ROWS; row++) {
       const v = row / (FIRE_WALL_ROWS - 1);
       // Slight belly outward near bottom, swept back near top
@@ -357,7 +362,7 @@ function drawFireRing(wave: Wave, radius: number, fade: number) {
   const tongueScale = (0.45 + 0.72 * surge) * settle;
   for (let i = 0; i < FIRE_TONGUES; i++) {
     const s = fire.tongueSeeds[i];
-    const ang = s.angle + time * 0.35 * wave.spin; // gentle fire vortex rotation (alternating per surge)
+    const ang = s.angle + time * .64 * wave.spin; // gentle fire vortex rotation (alternating per surge)
     const r = Math.max(0.2, radius + s.radialOff * expandK);
     const x = origin.x + Math.cos(ang) * r;
     const z = origin.z + Math.sin(ang) * r;
@@ -365,17 +370,17 @@ function drawFireRing(wave: Wave, radius: number, fade: number) {
     _dummy.position.set(x, y, z);
     // Face outward radially + staggered yaw tilt so flames look full and volumetric from any viewing angle
     _dummy.rotation.set(0, -ang + Math.PI * 0.5 + s.tilt, 0);
-    _dummy.scale.set(s.width * (0.6 + 0.55 * expandK), s.height * tongueScale * wave.scale, 1);
+    _dummy.scale.set(s.width * (.36 + .49 * expandK), s.height * tongueScale * wave.scale * (1+.26*Math.sin(time*9+i)), 1);
     _dummy.updateMatrix();
     fire.tongues.setMatrixAt(i, _dummy.matrix);
   }
   fire.tongues.instanceMatrix.needsUpdate = true;
 
   // Smooth fire opacity fade (wall & tongues fade slightly faster, molten ground coals linger a beat longer)
-  fire.outerMat.uniforms.uOpacity.value = 0.96 * fade;
-  fire.innerMat.uniforms.uOpacity.value = 0.92 * fade * fade;
-  fire.tongueMat.uniforms.uOpacity.value = 0.94 * fade;
-  fire.groundMat.uniforms.uOpacity.value = 0.92 * Math.pow(fade, 0.72);
+  fire.outerMat.uniforms.uOpacity.value = .81 * fade;
+  fire.innerMat.uniforms.uOpacity.value = .44 * fade * fade;
+  fire.tongueMat.uniforms.uOpacity.value = .67 * fade;
+  fire.groundMat.uniforms.uOpacity.value = .72 * Math.pow(fade, 0.72);
 }
 
 // ------------------------------------------------------------ Marea Lunar: 3D breaking tsunami wave
@@ -436,7 +441,7 @@ function drawWaterWave(wave: Wave, radius: number, fade: number) {
   const collapse = 0.26 + 0.74 * fade * fade;
   const peakH = (1.55 + 1.35 * surge) * collapse;
   // Breaking lip overhang intensifies as the wave advances
-  const curlAmt = (0.45 + 0.85 * expandK) * (0.4 + 0.6 * fade);
+  const curlAmt = (.58 + 1.18 * expandK) * (0.4 + 0.6 * fade);
 
   const cPos = water.crestGeo.attributes.position as THREE.BufferAttribute;
   const iPos = water.innerGeo.attributes.position as THREE.BufferAttribute;
@@ -454,10 +459,12 @@ function drawWaterWave(wave: Wave, radius: number, fade: number) {
     const sa = Math.sin(a), ca = Math.cos(a);
 
     // Travelling oceanic swells undulating across the breaking arc
-    const swellWave = 0.24 * Math.sin(a * 7 - time * 14) + 0.14 * Math.cos(a * 13 + time * 19);
+    const swellWave = .33*Math.sin(a*7 - time*9) + .19*Math.cos(a*13 + time*14);
+    const breaking = .5 + .5*Math.sin(a*11 + time*7);
+    const height = peakH * (.28 + .72*falloff) * (.82 + .37*breaking);
     const rFront = Math.max(0.25, radius + swellWave * expandK);
 
-    // Main 7-row sculpted breaking tsunami profile (concave face rising into a curling forward lip)
+    // Main sculpted breaking tsunami profile (concave face rising into a curling forward lip)
     for (let row = 0; row < WATER_WALL_ROWS; row++) {
       const v = row / (WATER_WALL_ROWS - 1); // 0 = base trough, 0.72 = crest apex, 1.0 = curling breaking lip
       // Sweeps smoothly back at the base, rises steeply, then curls FORWARD over the leading edge!
@@ -468,8 +475,8 @@ function drawWaterWave(wave: Wave, radius: number, fade: number) {
       const x = origin.x + forward.x * ahead + forward.z * side;
       const z = origin.z + forward.z * ahead - forward.x * side;
       // Height peaks around v = 0.76, then hooks slightly downward at v = 1.0 like a real breaking barrel!
-      const yProf = v < 0.76 ? Math.sin((v / 0.76) * Math.PI * 0.5) : 1.0 - Math.pow((v - 0.76) / 0.24, 1.7) * 0.22;
-      const y = surfaceY(x, z) + 0.06 + yProf * peakH * (0.28 + 0.72 * falloff) * (1 + 0.16 * Math.sin(a * 9 - time * 16));
+      const yProf = v < 0.76 ? Math.sin((v / 0.76) * Math.PI * 0.5) : 1 - Math.pow((v - .76) / .24, 1.7) * (.21 + .39*breaking);
+      const y = surfaceY(x, z) + 0.06 + yProf * height;
       cPos.setXYZ(i * WATER_WALL_ROWS + row, x, y, z);
     }
 
@@ -507,24 +514,23 @@ function drawWaterWave(wave: Wave, radius: number, fade: number) {
   const plumeScale = (0.45 + 0.75 * surge) * collapse;
   for (let i = 0; i < WATER_PLUMES; i++) {
     const s = water.plumeSeeds[i];
-    const a = s.t * halfArc;
-    const falloff = Math.pow(Math.max(0, 1 - s.t * s.t), 0.72);
-    const r = Math.max(0.3, radius + curlAmt * 0.55 + s.rOff);
-    const side = Math.sin(a) * r, ahead = Math.cos(a) * r;
-    const x = origin.x + forward.x * ahead + forward.z * side;
-    const z = origin.z + forward.z * ahead - forward.x * side;
-    const crestY = surfaceY(x, z) + 0.06 + peakH * 0.62 * (0.28 + 0.72 * falloff);
-    _dummy.position.set(x, crestY, z);
-    // Face outward along the fan direction and pitch forward as the wave breaks
-    _dummy.rotation.set(s.pitch + expandK * 0.48, baseYaw - a, 0, 'YXZ');
-    _dummy.scale.set(s.width * (0.55 + 0.6 * expandK), s.height * plumeScale, 1);
+    // Attach each jet to the actual breaking lip. The tips peel off, then fall into the surf.
+    const column = Math.round((s.t+1)*.5*WATER_SEGMENTS);
+    const v = column*WATER_WALL_ROWS + WATER_WALL_ROWS-4;
+    const a = baseYaw + s.t*halfArc;
+    const phase = (time*2.45 + i*.618) % 1;
+    const travel = phase*(.73+s.rOff);
+    _dummy.position.set(cPos.getX(v) + Math.sin(a)*travel,
+      cPos.getY(v) + (.96*phase - 1.52*phase*phase)*collapse, cPos.getZ(v) + Math.cos(a)*travel);
+    _dummy.rotation.set(s.pitch + phase*.95, a, .27*Math.sin(i), 'YXZ');
+    _dummy.scale.set(s.width*(.58+.66*phase), s.height*plumeScale*Math.sin(phase*Math.PI), 1);
     _dummy.updateMatrix();
     water.plumes.setMatrixAt(i, _dummy.matrix);
   }
   water.plumes.instanceMatrix.needsUpdate = true;
 
   water.crestMat.uniforms.uOpacity.value = 0.95 * fade;
-  water.innerMat.uniforms.uOpacity.value = 0.72 * fade * fade;
+  water.innerMat.uniforms.uOpacity.value = .52 * fade * fade;
   water.plumeMat.uniforms.uOpacity.value = 0.92 * fade;
   water.groundMat.uniforms.uOpacity.value = 0.88 * Math.pow(fade, 0.72);
 }
@@ -571,16 +577,17 @@ function drawWindSlash(wave: Wave, radius: number, fade: number) {
     const falloff = Math.max(0, 1 - t * t);
     const flutter = Math.sin(t * 9 - time * 26) * 0.12;
     const side = t * width;
-    const leadAhead = radius - 1.65 * t * t;
+    const leadAhead = radius - (1.78 + .42*wave.index)*t*t;
+    const tilt = wave.index === 2 ? .24*(1-2*t*t) : t*wave.spin*.81;
 
-    // Swept forward-leaning aerodynamic crescent blade (5 rows from trailing edge to razor front)
+    // Swept forward-leaning aerodynamic crescent blade (from trailing edge to razor front)
     for (let row = 0; row < WIND_ROWS; row++) {
       const v = row / (WIND_ROWS - 1);
       const ahead = leadAhead - (1 - v) * (2.6 * falloff + 0.5);
       const x = origin.x + forward.x * ahead + forward.z * side;
       const z = origin.z + forward.z * ahead - forward.x * side;
       // Tilted aerodynamic wing profile: dips at leading razor, arches over the middle
-      const yOff = 0.85 + Math.sin(v * Math.PI) * 0.65 * falloff + (v - 0.5) * 0.35 + flutter;
+      const yOff = 1.08 + tilt + Math.sin(v*Math.PI)*.4*falloff + (v-.5)*.23 + flutter;
       bPos.setXYZ(i * WIND_ROWS + row, x, surfaceY(x, z) + yOff, z);
     }
 
@@ -596,6 +603,7 @@ function drawWindSlash(wave: Wave, radius: number, fade: number) {
   bPos.needsUpdate = true;
   wPos.needsUpdate = true;
   wind.bladeGeo.computeVertexNormals();
+  wind.wakeGeo.computeVertexNormals();
 
   // Position 16 swirling emerald wind ribbons whipping in the slipstream
   const yaw = Math.atan2(forward.x, forward.z);
@@ -615,8 +623,8 @@ function drawWindSlash(wave: Wave, radius: number, fade: number) {
 
   const ghost = wave.echo ? 0.45 : 1;   // the trailing gusts are thinner than the cut itself
   wind.bladeMat.uniforms.uOpacity.value = 0.96 * fade * ghost;
-  wind.wakeMat.uniforms.uOpacity.value = 0.65 * fade * ghost;
-  wind.swirlMat.uniforms.uOpacity.value = 0.88 * fade * ghost;
+  wind.wakeMat.uniforms.uOpacity.value = .42 * fade * ghost;
+  wind.swirlMat.uniforms.uOpacity.value = .65 * fade * ghost;
 }
 
 // ------------------------------------------------------------ Campana del Templo: bronze acoustic shockwave
@@ -733,11 +741,14 @@ function drawPetalStorm(wave: Wave, radius: number, fade: number) {
   // Whirl the sculpted 3D sakura petals around the expanding tempest, spiralling upward
   for (let i = 0; i < PETAL_COUNT; i++) {
     const s = ps.petalSeeds[i];
-    const ang = s.angle + time * 4.2 * wave.spin;
-    const r = Math.max(0.25, radius + s.rOff * expandK);
+    const lane = (i % 5)*2*Math.PI/5;
+    const stream = (s.angle/Math.PI - 1);
+    const ang = lane + stream*.62 + time*wave.spin*(2.45 + s.h*.33);
+    const r = Math.max(.25, radius*(.92 + stream*.17) + s.rOff*expandK);
     const x = origin.x + Math.cos(ang) * r;
     const z = origin.z + Math.sin(ang) * r;
-    const y = surfaceY(x, z) + (s.h + time * 0.6 * (s.h / 2.6)) * wave.scale + Math.sin(time * 7 + i) * 0.28;
+    const y = surfaceY(x,z) + .16 + (s.h + .9*Math.sin(Math.PI*expandK)*(1-stream*stream))
+      * wave.scale*(.24+.76*fade) + Math.sin(time*7+i)*.16;
     _dummy.position.set(x, y, z);
     _dummy.rotation.set(time * s.spinX + i, time * s.spinY, time * s.spinZ);
     _dummy.scale.setScalar(s.scale * (0.45 + 0.55 * fade) * wave.scale);
@@ -773,6 +784,9 @@ function addWave(id: WaveTechniqueId, o: WaveOpts = {}): Wave {
   else if (id === 'campana') { wave.bell = makeBellWaveFx(wave.echo ?? false); group = wave.bell.group; drawBellWave(wave, 0.4, 1); }
   else { wave.petal = makePetalStormFx(); group = wave.petal.group; drawPetalStorm(wave, 0.4, 1); }
   group.visible = delay <= 0;
+  group.traverse(child => {
+    if (child instanceof THREE.Mesh) preserveInk(child.material, id === 'viento' ? .1 : 0);
+  });
   waves.push(wave);
   scene.add(markCombatFx(group));
   return wave;
@@ -788,35 +802,41 @@ function openFireSurge(wave: Wave) {
   const coreAt = _at.copy(origin).setY(origin.y + 0.7);
   // a white-gold heart, a fountain of embers that rise and drift, a spray of sparks, and a collar of soot
   spray('glow', coreAt, 0xfff2be, 50, 8.5, 0.16, { gravity: 6, life: 0.8, color2: 0xffb050 });
-  spray('ember', coreAt, 0xffe08a, Math.round(150 * scale), 9, 0.1, { gravity: -1.5, life: 2.2, drag: 0.95, lift: 0.8, flutter: 1.2, color2: 0xff3c00 });
-  spray('streak', coreAt, 0xffbb51, 92, 16, .032, { gravity: 16, life: 1.15, drag: .975, color2: 0xff3608 });
+  spray('ember', coreAt, 0xffe08a, Math.round(96 * scale), 9, 0.1, { gravity: -1.5, life: 2.2, drag: 0.95, lift: 0.8, flutter: 1.2, color2: 0xff3c00 });
+  spray('streak', coreAt, 0xffbb51, 52, 16, .032, { gravity: 16, life: 1.15, drag: .975, color2: 0xff3608 });
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2;
     _drift.set(Math.cos(a) * 4.5, 0.6, Math.sin(a) * 4.5);
     spray('smoke', _at.set(origin.x + Math.cos(a) * 1.2, origin.y + 0.5, origin.z + Math.sin(a) * 1.2), 0x2b211c, 1, 0.6, 1.1,
       { gravity: -1.1, life: 2.4, drag: 0.94, grow: 0.9, drift: _drift, color2: 0x4d3a2e });
   }
-  burst(_at.copy(origin).setY(origin.y + 0.7), 0xff7a1e, 40, 7.2, 0.19);
+  fragments('fuego', _at.copy(origin).setY(origin.y + 0.7), 0xff7a1e, 40, 7.2, 0.19);
   flare(_at.copy(origin).setY(origin.y + 2.25), 0xffaa38, { size: 1.4 * scale, life: 0.62 });
   impactRing(origin, 0xff8a30, WAVES.fuego.range * 0.95 * scale);
   state.shake = Math.max(state.shake, index === 2 ? 0.6 : 0.44);
-  sfx.swing({ power: 1.65, pan: 0 });
-  sfx.taiko(index === 2 ? 0.85 : 0.65);
+  sfx.technique('fuego', index === 2 ? 'finish' : 'cast');
 }
 
 /** Tormenta de Pétalos: one surge of the whirlwind of blossoms */
 function openPetalSurge(wave: Wave) {
   const { origin, index, scale } = wave;
+  const silk = strokeMaterial(.96, false), flower = new THREE.Mesh(SAKURA, silk);
+  flower.position.copy(origin).y += .13;
+  addVfxProp(markCombatFx(flower), [silk], .93, p => {
+    const u = p.t/p.life, r = (1-(1-u)**3)*scale;
+    flower.rotation.y = wave.spin*u*1.24;
+    flower.scale.set(4.7*r, 4.2*r*(1-u), 4.7*r);
+    silk.opacity = .95*(1-u*u);
+  });
   const at = _at.copy(origin).setY(origin.y + 1);
-  spray('petal', at, 0xffc6dc, Math.round(140 * scale), 8, 0.17, { gravity: 1.4, life: 2.6, drag: 0.94, lift: 0.6, flutter: 1.5, spin: 7, color2: 0xffffff });
+  spray('petal', at, 0xffc6dc, Math.round(96 * scale), 8, 0.17, { gravity: 1.4, life: 2.6, drag: 0.94, lift: 0.6, flutter: 1.5, spin: 7, color2: 0xffffff });
   spray('glow', at, 0xffd6e8, 60, 7, 0.1, { gravity: 0.5, life: 1.1, drag: 0.95, color2: 0xffffff });
-  burst(_at.copy(origin).setY(origin.y + 0.6), 0xffffff, 30, 5, 0.12);
+  fragments('petalos', _at.copy(origin).setY(origin.y + 0.6), 0xffb3dd, 30, 5, 0.12);
   flare(_at.copy(origin).setY(origin.y + 2.3), TECHNIQUES.petalos.color, { size: 1.25 * scale, life: 0.6 });
   impactRing(origin, TECHNIQUES.petalos.color, WAVES.petalos.range * 0.95 * scale);
   if (index === 0) player.invuln = Math.max(player.invuln, 1);
   state.shake = Math.max(state.shake, index === 2 ? 0.4 : 0.25);
-  sfx.chime(false);
-  sfx.swing({ power: index === 2 ? 1.3 : 1.1, pan: 0 });
+  sfx.technique('petalos', 'cast', 0, scale);
 }
 
 /** Corte del Vendaval: one gale crescent torn loose from the hero's blade (the third is the finale) */
@@ -824,8 +844,8 @@ function openWindSurge(wave: Wave) {
   const { origin, forward, index, scale } = wave, finale = index === 2;
   const launch = origin.clone().addScaledVector(forward, 1.2);
   spawnWindGaleBurst(launch, forward, 1.15 * scale);
-  burst(_at.copy(launch).setY(origin.y + 0.8), TECHNIQUES.viento.color, Math.round(42 * scale), 6 * scale, 0.17);
-  burst(_at.copy(launch).setY(origin.y + 1), 0xf0fff8, Math.round(20 * scale), 5, 0.11);
+  fragments('viento', _at.copy(launch).setY(origin.y + 0.8), TECHNIQUES.viento.color, Math.round(42 * scale), 6 * scale, 0.17);
+  fragments('viento', _at.copy(launch).setY(origin.y + 1), 0xf0fff8, Math.round(20 * scale), 5, 0.11);
   flare(_at.copy(origin).addScaledVector(forward, 2.4).setY(origin.y + 1.7), TECHNIQUES.viento.color, { size: scale, life: 0.5 });
   impactRing(origin, TECHNIQUES.viento.color, 4.5 * scale);
   // leaves torn off the ground and grit flung down the cut's path
@@ -839,8 +859,7 @@ function openWindSurge(wave: Wave) {
     Object.assign(player, { combo: index % 2 ? 1 : 0, attackT: 0, attackDur: 0.45, hitDone: true });
   if (finale) impactFlash(TECHNIQUES.viento.color, 0.28);
   state.shake = Math.max(state.shake, finale ? 0.5 : 0.3);
-  sfx.swing({ power: finale ? 1.7 : 1.25, pan: 0 });
-  if (finale) sfx.taiko(0.7);
+  sfx.technique('viento', finale ? 'finish' : 'cast');
 }
 
 /** the techniques that come in three surges: all three are laid out now, the later two wait their turn */
@@ -874,17 +893,16 @@ export function startTechniqueWave(id: WaveTechniqueId) {
     _drift.copy(forward).multiplyScalar(5);
     spray('glow', up, 0xf0fcff, 90, 7, 0.11, { gravity: 12, life: 1.2, drag: 0.97, lift: 0.8, drift: _drift, color2: 0x45d8ff });
     spray('smoke', up, 0xd8f4ff, 10, 2, 1.2, { gravity: -0.4, life: 1.8, drag: 0.92, grow: 1.1, jitter: 0.8, drift: _drift, color2: 0x8fd8ff });
-    burst(launchAt.clone().add(new THREE.Vector3(0, 0.9, 0)), 0x45d8ff, 52, 7.2, 0.16);
-    burst(launchAt.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xf0fcff, 34, 6.4, 0.13);
+    fragments('agua', launchAt.clone().add(new THREE.Vector3(0, 0.9, 0)), 0x45d8ff, 52, 7.2, .16, _drift);
+    fragments('agua', launchAt.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xf0fcff, 34, 6.4, .13, _drift);
     const star = origin.clone().addScaledVector(forward, 2.4).add(new THREE.Vector3(0, 1.85, 0));
     flare(star, TECHNIQUES.agua.color, { size: 1.2, life: 0.55 });
     state.shake = Math.max(state.shake, 0.32);
-    sfx.splash({ power: 1.45, pan: 0 });
-    sfx.swing({ power: 1.15, pan: 0 });
+    sfx.technique('agua', 'cast');
     return;
   }
   const at = origin.clone().addScaledVector(forward, round ? 0 : 1.2).add(new THREE.Vector3(0, 0.8, 0));
-  burst(at, TECHNIQUES[id].color, round ? 75 : 42, 6, 0.17);
+  fragments(id, at, TECHNIQUES[id].color, round ? 75 : 42, 6, 0.17);
   // the star opens above the ronin's head (ahead of him for the waves that travel), so his own figure never hides its core
   const star = origin.clone().addScaledVector(forward, round ? 0 : 2.4).add(new THREE.Vector3(0, round ? 2.3 : 1.7, 0));
   flare(star, TECHNIQUES[id].color, { size: round ? 1.25 : 1, life: round ? 0.6 : 0.5 });
@@ -894,7 +912,7 @@ export function startTechniqueWave(id: WaveTechniqueId) {
     spawnPhantomBell(origin);
     addWave(id, { delay: 0.22, echo: true }); addWave(id, { delay: 0.46, echo: true }); addWave(id, { delay: 0.74, echo: true });
     spawnGroundSeal(origin, bellSealTex, TECHNIQUES.campana.color, { life: 1.9, size: 7.5, spin: 0.5, opacity: 0.75 });
-    burst(origin.clone().setY(origin.y + 0.2), 0xffcf6e, 48, 6, 0.18);
+    fragments(id, origin.clone().setY(origin.y + 0.2), 0xffcf6e, 48, 6, 0.18);
     // the stroke shakes dust from the ground and bronze motes hang in the air, trembling with the note
     for (let k = 0; k < 14; k++) {
       const a = (k / 14) * Math.PI * 2;
@@ -904,11 +922,9 @@ export function startTechniqueWave(id: WaveTechniqueId) {
     }
     spray('glow', _at.copy(origin).setY(origin.y + 1.2), 0xffe2a0, 70, 4, 0.09, { gravity: -0.6, life: 2.2, drag: 0.94, flutter: 0.8, jitter: 2.5, color2: 0xffb347 });
     state.shake = Math.max(state.shake, 0.55);
-    sfx.templeBell();
-    sfx.taiko(0.9);
+    sfx.technique('campana', 'finish');
     return;
   }
-  sfx.swing({ power: 1.1, pan: 0 });
 }
 
 /** the wind cut: leaves and grit whipped along in its slipstream */
@@ -1010,28 +1026,27 @@ function hitEnemies(wave: Wave, before: number, radius: number) {
     enemy.knock.multiplyScalar(effect.knock / (enemy.big ? 2.6 : 1));
     strike.set(p.x, p.y + 1.1 * enemy.scale, p.z);
     if (id === 'fuego') {
-      burst(strike, 0xff6e1a, 22, 6.2, 0.17);
+      fragments(id, strike, 0xff6e1a, 22, 6.2, 0.17);
       spray('ember', strike, 0xfff0b0, 34, 6.5, 0.09, { gravity: 1.5, life: 1.4, drag: 0.96, lift: 0.6, flutter: 0.8, color2: 0xff4a00 });
       spray('smoke', strike, 0x2b211c, 3, 1, 0.8, { gravity: -1.2, life: 1.6, drag: 0.94, grow: 1, jitter: 0.3, color2: 0x4d3a2e });
     } else if (id === 'petalos') {
-      burst(strike, TECHNIQUES.petalos.color, 18, 5, 0.14);
+      fragments(id, strike, TECHNIQUES.petalos.color, 18, 5, 0.14);
       spray('petal', strike, 0xffc2da, 26, 5.5, 0.15, { gravity: 1.6, life: 1.9, drag: 0.94, flutter: 1.3, spin: 8, color2: 0xffffff });
     } else if (id === 'agua') {
-      burst(strike, 0x3ecfff, 30, 6.4, 0.16);
-      burst(strike, 0xf2fcff, 18, 5.2, 0.12);
-      sfx.splash({ power: 0.85, pan: panOf(p.x, p.z) });
+      fragments(id, strike, 0x3ecfff, 30, 6.4, 0.16);
+      fragments(id, strike, 0xf2fcff, 18, 5.2, 0.12);
     } else {
-      burst(strike, TECHNIQUES[id].color, 25, 5, 0.14);
+      fragments(id, strike, TECHNIQUES[id].color, 25, 5, 0.14);
     }
     if (id === 'agua' || id === 'petalos') {
       const heal = id === 'agua' ? Math.min(8, 24 - wave.healed, player.maxHp - player.hp) : Math.min(wave.index ? 2 : 4, player.maxHp - player.hp);
       wave.healed += heal; player.hp += heal;
-      if (heal > 0) burst(player.pos.clone().setY(player.pos.y + 0.8), 0xa3ffd7, 12, 3, 0.12);
+      if (heal > 0) fragments(id, player.pos.clone().setY(player.pos.y + 0.8), 0xa3ffd7, 12, 3, 0.12);
     }
     hits++; pan += panOf(p.x, p.z);
   }
   if (hits) {
-    sfx.hit({ heavy: ROUND(id), pan: pan / hits, count: hits });
+    sfx.technique(id, 'strike', pan / hits, .72);
     state.shake = Math.max(state.shake, ROUND(id) ? 0.45 : 0.23);
   }
 }
@@ -1128,7 +1143,7 @@ export function updateTechniqueWaves(dt: number) {
         const ahead = Math.max(0.2, radius - 1.2 * (side / WIND_WIDTH) ** 2);
         const x = wave.origin.x + wave.forward.x * ahead + wave.forward.z * side;
         const z = wave.origin.z + wave.forward.z * ahead - wave.forward.x * side;
-        burst(new THREE.Vector3(x, surfaceY(x, z) + 0.5 + Math.random() * 1.1, z), k === 0 ? 0xf0fff8 : 0x5effbe, 3, 3.2, 0.11);
+        fragments('viento', new THREE.Vector3(x, surfaceY(x, z) + 0.5 + Math.random() * 1.1, z), k === 0 ? 0xf0fff8 : 0x5effbe, 3, 3.2, 0.11);
       }
     }
     // the fire ring throws embers and soot, the petal storm blossoms and glints, at a steady rate

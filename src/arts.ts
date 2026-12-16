@@ -1,4 +1,4 @@
-// The newer techniques, staged like film shots. Every class has a second one of its own, on J from the first run:
+// The newer techniques, staged like film shots. Every class has a second one of its own, in the second slot from the first run:
 //   Iaijutsu del Relámpago (ronin)  one flash across 12 m; a beat of stillness; the cut opens on everyone in the way
 //   Rueda del Dharma (sōhei)        a golden dharma wheel rises behind him, the staff spins and drags the onis in
 //   Palma del Buda (xiákè)          a mandala opens in the sky and a golden palm crashes down through it
@@ -11,11 +11,14 @@
 // The gathering before each one (chargeAura) is in special.ts, the flashes in cinematic.ts, the title card in announce.ts.
 // All damage goes through specialDamage (its cap per enemy and cast keeps the katana needed).
 import * as THREE from 'three';
+import { corolla, cutWake, cyclone, faultRocks, quills } from './technique-shapes';
+import { gilded, preserveInk, strokeMaterial } from './technique-finish';
 import { camera, scene } from './renderer';
 import { frostCluster, frostMaterial, frozenGround } from './impact-art';
 import { sam } from './avatar';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
+import { fragments, gathering } from './technique-art';
 import { burst, dashGhost, dashRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
@@ -49,11 +52,33 @@ const PLANE_2 = new THREE.PlaneGeometry(2, 2);
 const TORUS = new THREE.TorusGeometry(1, 0.07, 8, 36);
 const ROCK = new THREE.IcosahedronGeometry(1, 0);
 const ICE = new THREE.OctahedronGeometry(1, 0);
-const FANG = new THREE.ConeGeometry(0.42, 1.9, 5);
+const FANG = faultRocks();
+const strata = preserveInk(tagMat(new THREE.MeshBasicMaterial({
+  vertexColors: true, side: THREE.DoubleSide, toneMapped: false
+}), CLS.fx), .106);
+const DRAW = cutWake(true);
+const VORTEX = cyclone();
+const LOTUS = corolla(8, 0xff6f13, 0xffbc35, 0xfff6af);
+const DHARMA = corolla(8, 0x7e220b, 0xe56a0b, 0xffe499).rotateX(Math.PI / 2);
+const FLETCHING = quills();
+const ARROW_BLOOM = corolla(5, 0xde1260, 0xff78a2, 0xffd0e3);
+const ARROWHEAD = new THREE.OctahedronGeometry(1);
 const DOME = new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
 const COLUMN = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true);
 const BEAM_CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 8, 1, true).rotateX(Math.PI / 2);
 const FUNNEL = new THREE.CylinderGeometry(2.6, 0.45, 5.8, 28, 1, true);
+const METEOR_TRAILS = (() => {
+  const shards: number[] = [];
+  const v = new THREE.Vector3(), p = ROCK.attributes.position;
+  for (let i = 0; i < 18; i++) {
+    const r = .86+.54*Math.sin(i*4.1)**2;
+    for (let j = 0; j < p.count; j++) {
+      v.fromBufferAttribute(p,j);
+      shards.push(v.x*.075 + r*Math.sin(i*2.4),v.y*.054 + r*Math.cos(i*2.4),v.z*(.17+.46*Math.sin(i)**2)-i*.36);
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(shards,3));
+})();
 const REENTRY_CONE = new THREE.ConeGeometry(1.4, 3.6, 20, 1, true).rotateX(Math.PI / 2);
 const CAPSULE = new THREE.CapsuleGeometry(0.5, 1.0, 6, 12);
 const SPHERE_HI = new THREE.SphereGeometry(1, 16, 12);
@@ -244,32 +269,23 @@ function screenAngle(a: V3, b: V3) {
 }
 
 // ------------------------------------------------------------ the gathering (special.ts, every technique)
-/** the power gathers round the warrior while time crawls: a magic circle at his feet, streaks of light
- *  rushing into him, a thin column rising, his own light swelling */
+/** The ribbons converge during the windup and shed their tails as the cast opens. */
 export function chargeAura(id: TechniqueId, time: number) {
-  const c = TECHNIQUES[id].color, at = player.pos.clone();
-  runeCircle(lift(at, 0.08), c, 2.6, time + 0.35, 0.8, 4, () => lift(player.pos, 0.08));
-  pillar(at, c, 9, 0.9, time + 0.25, 0.35);
-  impactLight(at, c, 45, time + 0.2);
-  for (let i = 0; i < 14; i++) {
-    const a = rnd(0, Math.PI * 2), r = rnd(3.5, 6), h = rnd(0.2, 3.2);
-    const from = new THREE.Vector3(at.x + Math.sin(a) * r, at.y + h, at.z + Math.cos(a) * r);
-    const mat = glow(i % 3 ? c : 0xffffff, 0.9), m = new THREE.Mesh(BOX, mat);
-    const delay = rnd(0, time * 0.4), to = new THREE.Vector3(), head = new THREE.Vector3(), tail = new THREE.Vector3();
-    m.scale.setScalar(0.001);
-    addProp(m, [mat], time + 0.05, p => {
-      const k = Math.min(1, Math.max(0, (p.t - delay) / (time - delay))), e = k * k;
-      to.set(player.pos.x, player.pos.y + 1.1, player.pos.z);
-      head.copy(from).lerp(to, e); tail.copy(from).lerp(to, Math.max(0, e - 0.35));
-      if (head.distanceTo(tail) < 0.02) tail.y -= 0.02;
-      orient(m, tail, head, 0.05);
-      mat.opacity = 0.9 * Math.min(1, k * 4) * (1 - k * 0.3);
-    });
-  }
-  burst(lift(at, 0.2), c, 30, 3, 0.12);
+  const c = TECHNIQUES[id].color;
+  runeCircle(lift(player.pos, .08), c, 2.25, time + .25, .65, 3, () => lift(player.pos, .08));
+  impactLight(player.pos, c, 28, time + .16);
+  const ribbons = gathering(id);
+  ribbons.position.copy(player.pos);
+  addProp(ribbons, [ribbons.material], time * 1.48, p => {
+    ribbons.position.copy(player.pos);
+    const progress = p.t / time;
+    ribbons.material.uniforms.travel.value = 1.2 * progress;
+    ribbons.rotation.y = player.face + .48 * progress;
+  }, undefined, ribbons.geometry);
+  fragments(id, lift(player.pos, .32), c, 32, 3.2, .13);
 }
 
-/** P or J with one of these equipped (special.ts) */
+/** O or P with one of these equipped (special.ts) */
 export function startArt(id: ArtId) {
   // the body's motion: a cut, a thrust or the heavy blow (the blade itself does no harm: hitDone)
   const combo = { iai: 2, rueda: 0, palma: 2, flechas: 1, tornado: 0, meteoro: 2, hielo: 1, tierra: 3 }[id];
@@ -298,7 +314,7 @@ function startIai() {
   player.invuln = Math.max(player.invuln, IAI_TIME + IAI_SHEATH + 0.3);
   // the draw: a white crescent at the hip, a ring of wind under the feet
   crescent(lift(from, 1.1), 0xffffff, 1.8, player.face, 0.25, 0.22);
-  dashRing(from); dust(from, 24, 4); sfx.dash();
+  dashRing(from); dust(from, 24, 4); sfx.technique('iai', 'cast');
   let t = 0, ghost = 0;
   const before = new THREE.Vector3();
   actives.push(dt => {
@@ -310,7 +326,7 @@ function startIai() {
     player.pos.y = Math.max(floor, roofBelow(player.pos, before.y, before.x, before.z), surfaceY(player.pos.x, player.pos.z));
     ghost -= Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
     while (ghost <= 0) { ghost += 0.45; dashGhost(player.pos, player.face, 0.9); }
-    burst(lift(player.pos, rnd(0.3, 1.6)), k > 0.5 ? c : 0xffffff, 2, 2, 0.1);
+    fragments('iai', lift(player.pos, rnd(0.3, 1.6)), k > 0.5 ? c : 0xffffff, 2, 2, 0.1);
     // white-hot sparks and lightning motes shed along the flash, hanging in the air behind it
     spray('ember', lift(player.pos, rnd(0.4, 1.5)), 0xffffff, 4, 2.5, 0.07, { gravity: 4, life: 0.9, drag: 0.93, color2: c });
     spray('glow', lift(player.pos, rnd(0.6, 1.6)), 0xfff4d6, 2, 0.6, 0.12, { gravity: -0.3, life: 1.2, flutter: 0.4, jitter: 0.3, color2: 0x9fd0ff });
@@ -327,28 +343,36 @@ function sheath(a: V3, b: V3) {
   // the path stays drawn in the air: a white-hot core in a volumetric halo + crackling lightning arcs along the cut
   const coreMat = makeVolumetricBeamMat(0xffffff, c, 1), haloMat = makeVolumetricBeamMat(c, 0x88b8ff, 0.55), g = new THREE.Group();
   const core = new THREE.Mesh(BEAM_CYL, coreMat), halo = new THREE.Mesh(BEAM_CYL, haloMat);
-  core.scale.set(0.11, 0.11, len); halo.scale.set(0.75, 0.28, len * 1.04); g.add(core, halo);
+  core.scale.set(.055, .055, len); halo.scale.set(.42, .18, len); g.add(core, halo);
+  const silk = strokeMaterial(), sweep = new THREE.Mesh(DRAW, silk);
+  sweep.scale.z = len;
+  g.add(sweep);
   g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 1.1, (a.z + b.z) / 2); g.rotation.y = yaw;
-  addProp(g, [coreMat, haloMat], IAI_SHEATH + 0.5, p => {
-    if (p.t < IAI_SHEATH) { haloMat.uniforms.uOpacity.value = 0.55 * (0.7 + 0.3 * Math.sin(p.t * 60)); return; }
+  addProp(g, [coreMat, haloMat, silk], IAI_SHEATH + 0.5, p => {
+    const hold = Math.min(1, p.t / IAI_SHEATH);
+    const burst = Math.max(0, (p.t - IAI_SHEATH) * 2);
+    sweep.rotation.z = hold*2.1 + burst*1.7;
+    sweep.scale.x = sweep.scale.y = 1.38 - .99*hold + 3.1*burst;
+    silk.opacity = 1 - burst;
+    if (p.t < IAI_SHEATH) { haloMat.uniforms.uOpacity.value = .34 * (.7 + .3 * Math.sin(p.t * 60)); return; }
     const k = (p.t - IAI_SHEATH) / (p.life - IAI_SHEATH);
-    core.scale.y = 0.11 + k * 2.1; halo.scale.y = 0.28 + k * 3.8;
+    core.scale.y = .055 + k*.54; halo.scale.y = .18 + k*1.55;
     coreMat.uniforms.uOpacity.value = 1 - k; haloMat.uniforms.uOpacity.value = 0.55 * (1 - k);
   });
   // Crackling electric filament along the Iaijutsu dash line
-  spawnMiniArc(lift(a, 1.1), lift(b, 1.1), 0xffffff, c, { steps: 10, spread: 0.45, radius: 0.055, life: IAI_SHEATH + 0.2, fork: true });
+  spawnMiniArc(lift(a, 1.1), lift(b, 1.1), 0xffffff, c, { steps: 10, spread: .27, radius: .022, life: IAI_SHEATH + 0.2, fork: true });
   const victims = enemies.filter(e => {
     if (e.hp <= 0) return false;
     const p = e.g.position, s = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (len * len)));
     return Math.hypot(p.x - a.x - dx * s, p.z - a.z - dz * s) < 2 + 0.4 * e.scale;
   });
   for (const e of victims.slice(0, 6)) flare(e.g.position, c, { pre: IAI_SHEATH, life: 0, lift: 1.1 * e.scale, follow: true });
-  sfx.swing({ power: 1.7, pan: 0 });
+  sfx.technique('iai', 'cast', 0, .65);
   // the stillness before the click
   after(IAI_SHEATH, () => {
     // the click of the guard against the scabbard: everyone in the way is cut at once, and the screen with them
     screenSlash(screenAngle(a, b), c);
-    impactFlash(0xffffff, victims.length ? 0.75 : 0.35);
+    impactFlash(0xffffff, victims.length ? .45 : .26);
     impactLight(a.clone().lerp(b, 0.5), 0xffffff, 110, 0.35);
     // the whole line bursts into motes of light that drift up and fade
     for (let i = 0; i <= 12; i++) spray('glow', lift(a.clone().lerp(b, i / 12), 1.1), i % 2 ? c : 0xffffff, 4, 1.5, 0.1,
@@ -364,7 +388,7 @@ function sheath(a: V3, b: V3) {
       const cutMat = glow(0xffffff, 1), cut = new THREE.Mesh(BOX, cutMat);
       cut.position.copy(at); cut.rotation.set(0, yaw + Math.PI / 2, 0.75); cut.scale.set(2.6 * e.scale, 0.04, 0.04);
       addProp(cut, [cutMat], 0.4, p2 => { const k = p2.t / p2.life; cut.scale.y = 0.04 + k * 0.5; cutMat.opacity = 1 - k; });
-      burst(at, 0xffffff, 34, 6, 0.14); burst(at, 0xff2a1e, 26, 5, 0.13); sparkBurst(at, 14, 7);
+      fragments('iai', at, 0xffffff, 34, 6, 0.14); fragments('iai', at, 0xff2a1e, 26, 5, 0.13); sparkBurst(at, 14, 7);
       // the cut sprays a fan of sparks along the blade's line, and the wound smoulders red a moment
       _drift.set(dz, 0, -dx).normalize().multiplyScalar(6 * side);
       spray('ember', at, 0xffffff, 40, 7, 0.07, { gravity: 10, life: 1, drag: 0.96, drift: _drift, color2: 0xfff4d6 });
@@ -372,8 +396,8 @@ function sheath(a: V3, b: V3) {
       flare(at, c, { size: 1, life: 0.5 });
       hits++;
     }
-    if (hits) { sfx.hit({ heavy: true, pan: 0, count: hits }); state.hitStop = Math.max(state.hitStop, 0.16); state.shake = Math.max(state.shake, 0.6); }
-    else sfx.rings(0);
+    if (hits) { sfx.technique('iai', 'finish'); state.hitStop = Math.max(state.hitStop, 0.16); state.shake = Math.max(state.shake, 0.6); }
+    else sfx.technique('iai', 'cast');
   });
 }
 
@@ -397,16 +421,21 @@ function dharmaWheel(mat: THREE.Material, hub: THREE.Material) {
 function startRueda() {
   const c = color('rueda');
   // the great wheel rises behind his back
-  const wMat = glow(c, 0.9), hubMat = glow(0xffffff, 0.9), wheelBack = dharmaWheel(wMat, hubMat), spinner = new THREE.Group();
-  spinner.add(wheelBack); spinner.scale.setScalar(0.01);
-  addProp(spinner, [wMat, hubMat], WHEEL_TIME + 0.2, (p, dt) => {
+  const wMat = glow(0xff9520, .72), hubMat = glow(0xffeda0, .78), wheelBack = dharmaWheel(wMat, hubMat), spinner = new THREE.Group();
+  const inlay = preserveInk(strokeMaterial(.92, false)), petals = new THREE.Mesh(DHARMA, inlay);
+  petals.scale.setScalar(1.46);
+  preserveInk(wMat); preserveInk(hubMat);
+  spinner.add(wheelBack, petals); spinner.scale.setScalar(0.01);
+  addProp(spinner, [wMat, hubMat, inlay], WHEEL_TIME + 0.2, (p, dt) => {
     const back = ahead().multiplyScalar(-0.9);
     spinner.position.set(player.pos.x + back.x, player.pos.y + 2.5 + Math.sin(p.t * 3) * 0.08, player.pos.z + back.z);
     spinner.rotation.y = player.face;
-    wheelBack.rotation.z -= dt * 5;
+    wheelBack.rotation.z -= dt * 3.6; petals.rotation.z += dt * 1.65;
     const open = Math.min(1, p.t / 0.25), close = p.t > WHEEL_TIME ? 1 - (p.t - WHEEL_TIME) / 0.2 : 1;
     spinner.scale.setScalar(1.3 * (1 - (1 - open) ** 3) * (0.6 + 0.4 * close) + (p.t > WHEEL_TIME ? (p.t - WHEEL_TIME) * 6 : 0) + 0.01);
-    wMat.opacity = 0.9 * close; hubMat.opacity = 0.9 * close;
+    wMat.opacity = .64 * close; hubMat.opacity = .78 * close;
+    inlay.opacity = .91 * close;
+    petals.scale.setScalar(1.38 + .12*Math.cos(p.t*2*Math.PI/WHEEL_PULSE));
   });
   // the staff spun so fast it is a wheel of light at the waist
   const blurMat = glow(c, 0.7), blur = new THREE.Group();
@@ -424,7 +453,7 @@ function startRueda() {
   runeCircle(lift(player.pos, 0.08), c, WHEEL_PULL, WHEEL_TIME, 0.4, -1.4, () => lift(player.pos, 0.08));
   impactLight(player.pos, c, 60, WHEEL_TIME);
   spawnGroundSeal(player.pos, mandalaTex, 0xffd28a, { life: WHEEL_TIME + 0.4, size: 4.2, spin: 3, opacity: 0.6, follow: player.pos });
-  sfx.rings(0);
+  sfx.technique('rueda', 'cast');
   let t = 0, next = 0, swing = 0;
   actives.push(dt => {
     t += dt;
@@ -432,7 +461,7 @@ function startRueda() {
     if ((swing -= dt) <= 0 && t < WHEEL_TIME) {
       swing = 0.45;
       Object.assign(player, { combo: Math.floor(Math.random() * 3), attackT: 0, attackDur: 0.45, hitDone: true });
-      sfx.swing({ power: 0.8, pan: rnd(-0.3, 0.3) });
+      sfx.technique('rueda', 'cast', rnd(-.3, .3), .48);
     }
     while (t >= next && next < WHEEL_TIME) { next += WHEEL_PULSE; wheelPulse(c); }
     // golden motes and dust spiral in from the edge of the wheel's reach
@@ -448,18 +477,18 @@ function startRueda() {
     let hits = 0;
     for (const e of near(player.pos.x, player.pos.z, WHEEL_PULL)) {
       strike('rueda', e, 3.5, 1.6, new THREE.Vector3(e.g.position.x - player.pos.x, 0, e.g.position.z - player.pos.z), 12);
-      burst(chest(e), c, 18, 5, 0.14); hits++;
+      fragments('rueda', chest(e), c, 18, 5, 0.14); hits++;
     }
     const at = player.pos.clone();
     dome(at, c, WHEEL_PULL + 1, 0.5); groundRing(at, c, WHEEL_PULL + 2, 0.55); groundRing(at, 0xffffff, WHEEL_PULL * 0.6, 0.35);
     pillar(at, c, 14, 1.6, 0.5, 0.6);
     debris(at, 10, 9); dust(at, 60, 8);
-    burst(lift(at, 1), c, 80, 8, 0.17);
+    fragments('rueda', lift(at, 1), c, 80, 8, 0.17);
     spray('ember', lift(at, 1), 0xfff0c0, 160, 12, 0.08, { gravity: 6, life: 1.6, drag: 0.96, color2: c });
     spray('glow', lift(at, 1.5), c, 60, 5, 0.14, { gravity: -0.5, life: 1.8, drag: 0.94, flutter: 0.8, jitter: 1.5, color2: 0xffffff });
     flare(lift(at, 2.3), c, { size: 1.3, life: 0.6 });
     impactLight(at, c, 120, 0.45); impactFlash(c, 0.55);
-    sfx.taiko(1.2); if (hits) sfx.hit({ heavy: true, pan: 0, count: hits });
+    sfx.technique('rueda', 'finish', 0, hits ? 1 : .7);
     state.shake = Math.max(state.shake, 0.7); state.hitStop = Math.max(state.hitStop, 0.08);
     return false;
   });
@@ -477,11 +506,11 @@ function wheelPulse(c: number) {
     provoke(e);
     if (d < WHEEL_HIT + 0.4 * e.scale) {
       strike('rueda', e, 1.3, 0.45);
-      burst(chest(e), c, 10, 4, 0.12); sparkBurst(chest(e), 6, 4);
+      fragments('rueda', chest(e), c, 10, 4, 0.12); sparkBurst(chest(e), 6, 4);
       hits++; pan += panOf(p.x, p.z);
     }
   }
-  if (hits) { sfx.hit({ heavy: false, pan: pan / hits, count: hits }); state.shake = Math.max(state.shake, 0.15); }
+  if (hits) { sfx.technique('rueda', 'strike', pan / hits); state.shake = Math.max(state.shake, 0.15); }
 }
 
 // ------------------------------------------------------------ Palma del Buda
@@ -515,11 +544,11 @@ function palmMesh(mat: THREE.Material, sealMat?: THREE.Material) {
   thumb.scale.set(0.7, 0.95, 0.5);
   thumb.position.set(2.05, -0.02, 0.72);
   g.add(thumb);
-  // Glowing lotus dharma seal embossed on the underside of the palm
+  // Glowing lotus dharma seal embossed on the back of the hand
   if (sealMat) {
     const seal = new THREE.Mesh(PLANE_2, sealMat);
-    seal.rotation.x = Math.PI / 2;
-    seal.position.set(0, -0.46, 0.1);
+    seal.rotation.x = -Math.PI / 2;
+    seal.position.set(0, .46, .1);
     seal.scale.setScalar(1.35);
     g.add(seal);
   }
@@ -544,21 +573,23 @@ function startPalma() {
   runeCircle(lift(at, 0.08), c, PALM_R, PALM_FALL + 0.1, 0.55, -2.5);
   pillar(at, c, PALM_SKY, 0.25, PALM_FALL, 0.8);
   flare(at, c, { pre: PALM_FALL, life: 0, lift: 0.3 });
-  const mat = makeFresnelShellMat(0xfff8dc, c, 0.92, 1.65);
-  const halo = makeFresnelShellMat(0xffffff, c, 0.42, 2.6);
+  const mat = gilded(false);
+  const halo = makeFresnelShellMat(0xffbb39, c, .19, 3.6);
   const sealMat = tagMat(new THREE.MeshBasicMaterial({
     map: mandalaTex, color: 0xffffff, transparent: true, opacity: 0.95,
     depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
   }), CLS.fx);
   const palm = palmMesh(mat, sealMat), shine = palmMesh(halo);
-  shine.scale.setScalar(1.14); palm.add(shine);
+  shine.scale.setScalar(1.055); palm.add(shine);
   palm.rotation.y = player.face;
   palm.position.set(at.x, at.y + PALM_SKY, at.z); palm.scale.setScalar(0.6);
   let trail = 0;
   addProp(palm, [mat, halo, sealMat], PALM_FALL + 1.4, (p, dt) => {
     if (p.t < PALM_FALL) {
       const k = p.t / PALM_FALL;
-      palm.position.y = at.y + 0.35 + PALM_SKY * (1 - k * k);
+      palm.position.y = at.y + .4 + PALM_SKY * (1 - k)**1.65;
+      palm.rotation.order = 'YXZ';
+      palm.rotation.x = -.76 * (1 - k*k);
       palm.scale.setScalar(0.6 + 0.42 * k);
       if ((trail -= dt) <= 0) {   // streaks of speed above it
         trail = 0.03;
@@ -569,45 +600,53 @@ function startPalma() {
     }
     // pressed into the earth a moment, then it rises and fades
     const k = (p.t - PALM_FALL) / 1.4;
-    palm.scale.setScalar(1.02);
+    palm.scale.setScalar(1.02); palm.rotation.x = 0;
     palm.position.y = at.y + 0.35 + Math.max(0, k - 0.45) * 5;
     // golden light seeps from between the fingers while it rests on the earth
     if (k < 0.6 && Math.random() < 0.6) spray('glow', _sp.set(at.x + rnd(-2.2, 2.2), at.y + 0.5, at.z + rnd(-2.2, 2.2)), 0xffe08a, 2, 0.6, 0.12,
       { gravity: -1.2, life: 1.3, drag: 0.95, flutter: 0.5, color2: 0xffffff });
     mat.uniforms.uOpacity.value = 0.92 * (1 - k);
-    halo.uniforms.uOpacity.value = 0.42 * (1 - k);
+    halo.uniforms.uOpacity.value = .19 * (1 - k);
     sealMat.opacity = 0.95 * (1 - k);
   });
-  sfx.swing({ power: 1.4, pan: 0 });
+  sfx.technique('palma', 'cast');
   after(PALM_FALL, () => {
     let hits = 0;
     for (const e of near(at.x, at.z, PALM_R)) {
       strike('palma', e, 9, 2, new THREE.Vector3(e.g.position.x - at.x, 0, e.g.position.z - at.z), 10);
-      burst(chest(e), c, 22, 5, 0.14); hits++;
+      fragments('palma', chest(e), c, 22, 5, 0.14); hits++;
     }
-    dome(at, c, PALM_R + 1.5, 0.55, 0.6); groundRing(at, c, PALM_R + 2.5, 0.6); groundRing(at, 0xffffff, PALM_R, 0.35);
+    const gold = preserveInk(strokeMaterial(.82,false)), bloom = new THREE.Mesh(LOTUS, gold);
+    bloom.position.copy(lift(at,.1));
+    addProp(bloom, [gold], 1.26, p => {
+      const t = p.t/p.life, r = PALM_R * (1 - (1-t)**5);
+      bloom.scale.set(r, r*(1-t)*.76, r);
+      bloom.rotation.y = t*.58;
+      gold.opacity = .82*(1-t*t);
+    });
+    dome(at, c, PALM_R + 1.5, .55, .28); groundRing(at, c, PALM_R + 2.5, 0.6); groundRing(at, 0xffffff, PALM_R, 0.35);
     // the earth cracks out from under the palm
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * Math.PI * 2 + rnd(-0.15, 0.15), r = rnd(3, PALM_R + 1.5);
       const p0 = ground(at.x + Math.sin(a) * 1.6, at.z + Math.cos(a) * 1.6), p1 = ground(at.x + Math.sin(a) * r, at.z + Math.cos(a) * r);
-      beam(lift(p0, 0.06), lift(p1, 0.06), c, 0.12, 0.9, 0.9);
+      beam(lift(p0, 0.06), lift(p1, 0.06), c, .037, .6, .63);
     }
     debris(at, 16, 11); dust(at, 80, 9);
-    burst(lift(at, 0.5), c, 120, 9, 0.18);
+    fragments('palma', lift(at, 0.5), c, 120, 9, 0.18);
     // the handprint stays burnt into the ground as a dharma seal, and golden lotus petals drift down on it
     spawnGroundSeal(at, mandalaTex, c, { life: 2.8, size: PALM_R * 2, spin: 0.25, opacity: 0.8 });
     spray('petal', lift(at, 6), 0xffe08a, 90, 4, 0.18, { gravity: 0.9, life: 3.2, drag: 0.93, flutter: 1.3, spin: 5, jitter: 3, color2: 0xfff6d8 });
     spray('ember', lift(at, 0.6), 0xfff0c0, 120, 13, 0.08, { gravity: 10, life: 1.3, drag: 0.97, color2: c });
-    flare(lift(at, 1), c, { size: 1.5, life: 0.6 });
-    impactLight(at, c, 150, 0.5); impactFlash(c, 0.7);
-    sfx.taiko(1.3); if (hits) sfx.hit({ heavy: true, pan: panOf(at.x, at.z), count: hits });
+    flare(lift(at, 1), c, { size: .8, life: .28 });
+    impactLight(at, c, 82, .39); impactFlash(c, .36);
+    sfx.technique('palma', 'finish', panOf(at.x, at.z), hits ? 1 : .8);
     state.shake = Math.max(state.shake, 1); state.hitStop = Math.max(state.hitStop, 0.1);
   });
 }
 
 // ------------------------------------------------------------ Lluvia de Flechas
 const VOLLEY_TIME = 3.2, VOLLEY_EVERY = 0.055, VOLLEY_R = 4.5, VOLLEY_SKY = 14;
-const arrowMat = fixedGlow(0xfff0f6, 0.95), arrowHeadMat = fixedGlow(TECHNIQUES.flechas.color, 1), arrowTrailMat = fixedGlow(TECHNIQUES.flechas.color, 0.3);
+const arrowMat = fixedGlow(0xfff0f6, 0.95), arrowHeadMat = fixedGlow(TECHNIQUES.flechas.color, 1), arrowTrailMat = strokeMaterial(.94);
 
 function startFlechas() {
   const c = color('flechas'), centre = player.pos.clone().addScaledVector(ahead(), 8);
@@ -625,7 +664,7 @@ function startFlechas() {
     const to = from.clone().add(new THREE.Vector3(Math.sin(a) * 3, 16, Math.cos(a) * 3));
     after(i * 0.025, () => beam(from, to, i % 2 ? c : 0xffffff, 0.05, 0.3, 0.9));
   }
-  sfx.arrow(-0.3); after(0.06, () => sfx.arrow(0.3));
+  sfx.technique('flechas', 'cast');
   // a ring opens over the onis, the arrows come out of it
   const sky = () => ground(centre.x, centre.z).setY(surfaceY(centre.x, centre.z) + VOLLEY_SKY);
   const floor = () => ground(centre.x, centre.z).setY(surfaceY(centre.x, centre.z) + 0.08);
@@ -652,9 +691,9 @@ function startFlechas() {
 function arrow(to: V3, slant: V3, loud: boolean, size: number) {
   const big = size > 1, c = color('flechas');
   const start = to.clone().add(slant).setY(to.y + VOLLEY_SKY), fall = big ? 0.42 : 0.3;
-  const g = new THREE.Group(), shaft = new THREE.Mesh(BOX, arrowMat), head = new THREE.Mesh(BOX, arrowHeadMat), trail = new THREE.Mesh(BOX, arrowTrailMat);
-  shaft.scale.set(0.035, 0.035, 1.05); head.scale.set(0.09, 0.09, 0.2); head.position.z = 0.55;
-  trail.scale.set(0.12, 0.12, 2.6); trail.position.z = -1.6;
+  const g = new THREE.Group(), shaft = new THREE.Mesh(BOX, arrowMat), head = new THREE.Mesh(ARROWHEAD, arrowHeadMat), trail = new THREE.Mesh(FLETCHING, arrowTrailMat);
+  shaft.scale.set(.045, .045, 1.05); head.scale.set(.137, .137, .28); head.position.z = 0.55;
+  trail.rotation.z = to.x + to.z;
   g.add(shaft, head, trail);
   g.scale.setScalar(size);
   g.position.copy(start); g.lookAt(to);
@@ -665,21 +704,34 @@ function arrow(to: V3, slant: V3, loud: boolean, size: number) {
       if (big || Math.random() < 0.3) spray('glow', g.position, c, big ? 3 : 1, 0.3, big ? 0.16 : 0.08, { gravity: -0.2, life: 0.5, color2: 0xffffff });
       return;
     }
-    trail.visible = false;
+    // The light recedes toward the nock on contact.
+    trail.scale.z = Math.max(.01,1-(p.t-fall)*7);
+    trail.visible = trail.scale.z > .01;
     g.position.copy(to).addScaledVector(flight, -0.28 * size / flight.length());   // stuck in the ground
     g.scale.setScalar(size * Math.max(0.01, 1 - Math.max(0, p.t - fall - (big ? 1.5 : 1)) / 0.3));
   });
-  if (loud) sfx.arrow(panOf(to.x, to.z));
+  if (loud) sfx.technique('flechas', 'cast', panOf(to.x, to.z));
   after(fall, () => {
     if (!big) {
-      burst(lift(to, 0.15), Math.random() < 0.5 ? 0xffb0d0 : 0xd8c8b0, 3, 2, 0.1);
+      fragments('flechas', lift(to, 0.15), Math.random() < 0.5 ? 0xffb0d0 : 0xd8c8b0, 3, 2, 0.1);
+      // Petal-shaped marks briefly pinpoint the falling volley.
+      if (loud) {
+        const ink = strokeMaterial(), petals = new THREE.Mesh(ARROW_BLOOM, ink);
+        petals.position.copy(lift(to,.11));
+        addProp(petals, [ink], .56, p => {
+          const u = p.t/p.life;
+          petals.scale.setScalar(1.24*(1-(1-u)**4));
+          petals.rotation.y = u*1.46;
+          ink.opacity = 1-u;
+        });
+      }
       // each arrow kicks up a little dust and a sprinkle of blossom light
       spray('ember', lift(to, 0.15), 0x9a8a70, 6, 3, 0.05, { gravity: 14, life: 0.6, color2: 0x655a48 });
       if (Math.random() < 0.4) spray('smoke', lift(to, 0.2), 0x9a8a70, 1, 0.5, 0.6, { gravity: -0.2, life: 1, drag: 0.93, grow: 1, color2: 0x655a48 });
       spray('petal', lift(to, 0.4), 0xffc2da, 2, 2.5, 0.11, { gravity: 2, life: 1.2, flutter: 0.9, spin: 6, color2: 0xffffff });
       let hits = 0;
-      for (const e of near(to.x, to.z, 1.25)) { strike('flechas', e, 1.15, 0.35, flight, 2.5); burst(chest(e), c, 8, 3, 0.12); hits++; }
-      if (hits) sfx.hit({ heavy: false, pan: panOf(to.x, to.z), count: 1 });
+      for (const e of near(to.x, to.z, 1.25)) { strike('flechas', e, 1.15, 0.35, flight, 2.5); fragments('flechas', chest(e), c, 8, 3, 0.12); hits++; }
+      if (hits) sfx.technique('flechas', 'strike', panOf(to.x, to.z));
       return;
     }
     let hits = 0;
@@ -689,11 +741,11 @@ function arrow(to: V3, slant: V3, loud: boolean, size: number) {
     }
     dome(to, c, 4.5, 0.45); groundRing(to, c, 5.5, 0.5); pillar(to, 0xffffff, 10, 0.6, 0.35, 0.7);
     debris(to, 8, 8); dust(to, 50, 7);
-    burst(lift(to, 0.6), 0xffb0d0, 90, 8, 0.16);
+    fragments('flechas', lift(to, 0.6), 0xffb0d0, 90, 8, 0.16);
     spray('petal', lift(to, 1), 0xffc2da, 80, 7, 0.16, { gravity: 1.4, life: 2.6, drag: 0.94, flutter: 1.4, spin: 7, color2: 0xffffff });
     flare(lift(to, 1), c, { size: 1.3, life: 0.55 });
     impactLight(to, c, 110, 0.4); impactFlash(c, 0.5);
-    sfx.taiko(1.1); if (hits) sfx.hit({ heavy: true, pan: panOf(to.x, to.z), count: hits });
+    sfx.technique('flechas', 'finish', panOf(to.x, to.z), hits ? 1 : .8);
     state.shake = Math.max(state.shake, 0.7);
   });
 }
@@ -704,10 +756,13 @@ const TWISTER_TIME = 4.5, TWISTER_SPEED = 5, TWISTER_PULL = 6.5, TWISTER_HIT = 2
 function startTornado() {
   const c = color('tornado'), dir = ahead(), pos = player.pos.clone().addScaledVector(dir, 2);
   const g = new THREE.Group();
-  const funnelMat = makeVortexFunnelMat(0xffffff, c, 0.76);
-  const innerFunnelMat = makeVortexFunnelMat(c, 0x26b88e, 0.48);
+  const funnelMat = makeVortexFunnelMat(0x94ffea, 0x00729b, .56);
+  const innerFunnelMat = makeVortexFunnelMat(c, 0x06625b, .48);
   const baseMat = makeShockRingMat(0xffffff, c, 0.72);
-  const mats: THREE.Material[] = [funnelMat, innerFunnelMat, baseMat, glow(c, 0.45)];
+  const threads = preserveInk(strokeMaterial(.95, false));
+  preserveInk(funnelMat);
+  preserveInk(innerFunnelMat);
+  const mats = [funnelMat, innerFunnelMat, baseMat, threads];
   // Smooth volumetric helical wind funnels (outer + counter-spinning inner core)
   const funnel = new THREE.Mesh(FUNNEL, funnelMat);
   funnel.position.y = 2.9;
@@ -716,13 +771,8 @@ function startTornado() {
   innerFunnel.position.y = 2.75;
   innerFunnel.scale.set(0.6, 0.95, 0.6);
   g.add(innerFunnel);
-  // Whirling wind rings for layered depth
-  const rings: THREE.Mesh[] = [];
-  for (let i = 0; i < 7; i++) {
-    const ring = new THREE.Mesh(TORUS, mats[3]);
-    ring.rotation.x = Math.PI / 2; ring.position.y = 0.25 + i * 0.8; ring.scale.setScalar(0.5 + i * 0.34);
-    g.add(ring); rings.push(ring);
-  }
+  const gusts = new THREE.Mesh(VORTEX, threads);
+  g.add(gusts);
   // what it has swallowed: stones and leaves whirling round it
   const leafMat = fixedGlow(0x9dffb0, 0.9);
   const caught: { m: THREE.Mesh; a: number; h: number; w: number }[] = [];
@@ -737,21 +787,22 @@ function startTornado() {
     g.position.set(pos.x, surfaceY(pos.x, pos.z), pos.z);
     g.rotation.y += dt * 9;
     innerFunnel.rotation.y -= dt * 15;
-    rings.forEach((r, i) => { r.position.x = Math.sin(p.t * 6 + i * 0.9) * 0.14 * i; r.position.z = Math.cos(p.t * 5 + i) * 0.11 * i; });
+    gusts.rotation.y = -p.t*3.8;
+    gusts.scale.x = 1 + .09*Math.sin(p.t*8);
     for (const s of caught) {
       s.a += dt * s.w; s.h = (s.h + dt * 1.7) % 5.4;
       const r = 0.55 + s.h * 0.36;
       s.m.position.set(Math.sin(s.a) * r, s.h, Math.cos(s.a) * r); s.m.rotation.x += dt * 8; s.m.rotation.z += dt * 6;
     }
     const k = p.t > TWISTER_TIME ? 1 - (p.t - TWISTER_TIME) / 0.35 : Math.min(1, p.t / 0.2), wide = p.t > TWISTER_TIME ? 2 - k : 1;
-    funnelMat.uniforms.uOpacity.value = 0.76 * k;
+    funnelMat.uniforms.uOpacity.value = .56 * k;
     innerFunnelMat.uniforms.uOpacity.value = 0.48 * k;
     baseMat.uniforms.uOpacity.value = 0.72 * k;
-    (mats[3] as THREE.MeshBasicMaterial).opacity = 0.45 * k;
+    threads.opacity = .95 * k;
     g.scale.set(wide, 0.3 + 0.7 * k, wide);
   });
   flare(lift(pos, 2.5), c, { size: 1.1, life: 0.5 });
-  sfx.swing({ power: 1.5, pan: 0 });
+  sfx.technique('tornado', 'cast');
   let t = 0, next = 0, whoosh = 0;
   actives.push(dt => {
     t += dt;
@@ -776,7 +827,7 @@ function startTornado() {
       spray('smoke', _sp.set(pos.x + Math.cos(a) * 1.2, gy + 0.3, pos.z + Math.sin(a) * 1.2), 0x9a8a70, 1, 0.4, 1,
         { gravity: -0.4, life: 1.4, drag: 0.93, grow: 1.2, drift: _drift, color2: 0x655a48 });
     }
-    if ((whoosh -= dt) <= 0) { whoosh = 0.5; sfx.swing({ power: 0.7, pan: panOf(pos.x, pos.z) }); }
+    if ((whoosh -= dt) <= 0) { whoosh = 0.5; sfx.technique('tornado', 'cast', panOf(pos.x, pos.z), .7); }
     while (t >= next && next < TWISTER_TIME) {
       next += TWISTER_EVERY;
       let hits = 0;
@@ -784,9 +835,9 @@ function startTornado() {
         const d = flatDist(e, pos.x, pos.z);
         provoke(e);
         if (d > 1) e.knock.set(pos.x - e.g.position.x, 0, pos.z - e.g.position.z).normalize().multiplyScalar(e.big ? 3 : 8);
-        if (d < TWISTER_HIT + 0.4 * e.scale) { strike('tornado', e, 1.2, 0.5); burst(chest(e), c, 8, 3, 0.12); hits++; }
+        if (d < TWISTER_HIT + 0.4 * e.scale) { strike('tornado', e, 1.2, 0.5); fragments('tornado', chest(e), c, 8, 3, 0.12); hits++; }
       }
-      if (hits) sfx.hit({ heavy: false, pan: panOf(pos.x, pos.z), count: hits });
+      if (hits) sfx.technique('tornado', 'strike', panOf(pos.x, pos.z));
     }
     if (t < TWISTER_TIME) return true;
     // it bursts: everything it carried flies out
@@ -797,11 +848,11 @@ function startTornado() {
     }
     dome(at, c, 5.5, 0.4); groundRing(at, c, 6.5, 0.5);
     debris(lift(at, 2), 12, 10); debris(lift(at, 2), 8, 9, leafMat, 0.14, BOX);
-    burst(lift(at, 2), c, 90, 9, 0.15);
+    fragments('tornado', lift(at, 2), c, 90, 9, 0.15);
     spray('petal', lift(at, 2.5), 0x9dffb0, 120, 11, 0.14, { gravity: 1.5, life: 2.6, drag: 0.94, flutter: 1.4, spin: 10, color2: 0x4fae5c });
     dust(at, 70, 9);
     impactLight(at, c, 90, 0.35); impactFlash(c, 0.35);
-    sfx.taiko(0.9); if (hits) sfx.hit({ heavy: true, pan: panOf(at.x, at.z), count: hits });
+    sfx.technique('tornado', 'finish', panOf(at.x, at.z), hits ? 1 : .75);
     state.shake = Math.max(state.shake, 0.45);
     return false;
   });
@@ -834,7 +885,7 @@ function startMeteoro() {
       meteor(at, sky, i === 0);
     });
   }
-  sfx.taiko(0.8);
+  sfx.technique('meteoro', 'cast');
   state.shake = Math.max(state.shake, 0.3);
 }
 
@@ -842,21 +893,33 @@ function meteor(at: V3, sky: V3, first: boolean) {
   const c = color('meteoro');
   flare(at, c, { pre: METEOR_FALL, life: 0, lift: 0.3 });
   runeCircle(lift(at, 0.08), c, METEOR_R, METEOR_FALL, 0.52, 3);
-  const core = makeFresnelShellMat(0xfff8d0, 0xff9a38, 1.0, 1.4);
-  const fire = makeFireBladeMat(0xfff4c0, c, 0xcc1a00, 0.85);
+  const core = tagMat(new THREE.MeshStandardMaterial({
+    color: 0x331722, emissive: 0x440e03, flatShading: true, roughness: .8
+  }), CLS.fx);
+  const fire = preserveInk(makeFireBladeMat(0xffc339, 0xff4104, 0x9b0700, .72));
   const g = new THREE.Group();
-  const rock = new THREE.Mesh(ROCK, core); rock.scale.setScalar(0.85);
-  const cone = new THREE.Mesh(REENTRY_CONE, fire); cone.position.z = -1.6;
-  const tail = new THREE.Mesh(REENTRY_CONE, fire); tail.scale.set(0.7, 0.7, 2.2); tail.position.z = -4.2;
+  const rock = new THREE.Mesh(ROCK, core); rock.scale.setScalar(.95);
+  const magma = new THREE.Mesh(ROCK, fixedGlow(0xff4506,.67));
+  magma.scale.setScalar(.92);
+  magma.rotation.set(.31,.78,.94);
+  rock.add(magma);
+  const cone = new THREE.Mesh(REENTRY_CONE, fire);
+  cone.rotation.y = Math.PI; cone.position.z = -2.36; cone.scale.set(.76,.76,1);
+  const tail = new THREE.Mesh(REENTRY_CONE, fire);
+  tail.rotation.y = Math.PI; tail.scale.set(.53, .53, 2.2); tail.position.z = -4.2;
   g.add(rock, cone, tail);
+  const cinders = new THREE.Mesh(METEOR_TRAILS, fixedGlow(0xff6510,.86));
+  g.add(cinders);
   const start = sky.clone().add(new THREE.Vector3(rnd(-6, 6), 0, rnd(-6, 6)));
   g.position.copy(start); g.lookAt(at);
   addProp(g, [core, fire], METEOR_FALL, (p, dt) => {
     const k = p.t / p.life;
-    g.position.lerpVectors(start, at, k * k);
+    // Atmospheric braking gives the low-altitude trail time to read before impact.
+    g.position.lerpVectors(start, at, k + .48*k*(1-k));
+    cinders.rotation.z += dt*4;
     rock.rotation.x += dt * 9; cone.rotation.z += dt * 11;
-    tail.scale.z = 1.8 + 2.4 * k;
-    burst(g.position.clone(), Math.random() < 0.5 ? c : 0xffd089, 3, 2.5, 0.22);
+    tail.scale.z = 1.6 + 1.2 * k; tail.position.z = -.85 - 1.8*tail.scale.z;
+    fragments('meteoro', g.position.clone(), Math.random() < 0.5 ? c : 0xffd089, 3, 2.5, 0.22);
     // it sheds burning fragments and leaves a long trail of smoke across the sky
     spray('ember', g.position, 0xffe08a, 5, 3, 0.1, { gravity: 3, life: 0.9, drag: 0.95, jitter: 0.5, color2: 0xff3c00 });
     spray('smoke', g.position, 0x3a2e28, 1, 0.5, 1.4, { gravity: -0.3, life: 2, drag: 0.95, grow: 1, jitter: 0.4, noFloor: true, color2: 0x5a4a40 });
@@ -868,8 +931,8 @@ function meteor(at: V3, sky: V3, first: boolean) {
       if (e.hp > 0) burning.set(e, { ticks: BURN_TICKS, t: BURN_EVERY });
       hits++;
     }
-    pillar(at, c, 10, 1.6, 0.45, 0.85);
-    dome(at, c, METEOR_R + 1.2, 0.45, 0.68); groundRing(at, c, METEOR_R + 1.8, 0.55);
+    pillar(at, 0xff4708, 7, .87, .32, .51);
+    dome(at, 0xff571c, METEOR_R + 1.2, .45, .46); groundRing(at, c, METEOR_R + 1.8, 0.55);
     // the crater: a charred cracked decal with a cooling ring of embers
     const scorch = new THREE.Mesh(PLANE_2, scorchMat);
     scorch.rotation.x = -Math.PI / 2; scorch.rotation.z = rnd(0, Math.PI * 2);
@@ -879,8 +942,8 @@ function meteor(at: V3, sky: V3, first: boolean) {
     ember.rotation.x = -Math.PI / 2; ember.position.set(at.x, at.y + 0.08, at.z); ember.scale.setScalar(METEOR_R * 0.82);
     addProp(ember, [emberMat], 3.2, p => { emberMat.uniforms.uOpacity.value = 0.82 * (1 - p.t / p.life) * (0.75 + 0.25 * Math.sin(p.t * 17)); });
     debris(at, 9, 10); dust(at, 40, 7);
-    burst(lift(at, 0.5), c, 90, 9, 0.2);
-    burst(lift(at, 0.4), 0xffd089, 40, 6, 0.16);
+    fragments('meteoro', lift(at, 0.5), c, 90, 9, 0.2);
+    fragments('meteoro', lift(at, 0.4), 0xffd089, 40, 6, 0.16);
     spray('ember', lift(at, 0.5), 0xffe08a, 120, 12, 0.09, { gravity: 9, life: 1.5, drag: 0.97, color2: 0xff3c00 });
     // the crater keeps smoking and spitting embers for a while
     for (let k = 0; k < 10; k++) after(0.15 + k * 0.25, () => {
@@ -890,7 +953,7 @@ function meteor(at: V3, sky: V3, first: boolean) {
     });
     flare(lift(at, 0.6), c, { size: 1.2, life: 0.5 });
     impactLight(at, c, 130, 0.4); impactFlash(c, first ? 0.5 : 0.22);
-    sfx.taiko(1.2); if (hits) sfx.hit({ heavy: true, pan: panOf(at.x, at.z), count: hits });
+    sfx.technique('meteoro', first ? 'finish' : 'strike', panOf(at.x, at.z), hits ? 1 : .85);
     state.shake = Math.max(state.shake, 0.65);
   });
 }
@@ -898,23 +961,25 @@ function meteor(at: V3, sky: V3, first: boolean) {
 // ------------------------------------------------------------ Aliento Glacial
 const FROST_RANGE = 11, FROST_HALF = 0.9, FROST_TIME = 0.6, FROZEN = 3, FROZEN_BIG = 1.3;
 const iceMat = makeFresnelShellMat(0xffffff, TECHNIQUES.hielo.color, 0.72, 1.7);
-const iceShards = frostCluster(), glacial = frostMaterial(false), iceWhite = frostMaterial(true);
+const iceShards = frostCluster(), glacial = preserveInk(frostMaterial(false)), iceWhite = preserveInk(frostMaterial(true));
 
 function startHielo() {
   const c = color('hielo'), origin = player.pos.clone(), dir = ahead(), face = player.face, cos = Math.cos(FROST_HALF);
   const hit = new Set<Enemy>();
   const mouth = lift(origin.clone().addScaledVector(dir, 0.8), 1.4);
-  burst(mouth, c, 50, 6, 0.15);
+  fragments('hielo', mouth, c, 50, 6, 0.15);
   flare(lift(origin.clone().addScaledVector(dir, 2), 1.6), c, { size: 1.1, life: 0.5 });
   const frost = frozenGround(origin,face,FROST_RANGE,FROST_HALF,frostTex);
+  preserveInk(frost.material);
   addProp(frost, [frost.material], 3.6, p => {
     frost.material.uniforms.reach.value = .14 + .92*Math.min(1,p.t/FROST_TIME);
     frost.material.uniforms.fade.value = Math.min(1,p.life-p.t);
   }, undefined, frost.geometry);
   impactLight(mouth, c, 70, 0.6);
-  sfx.swing({ power: 1.2, pan: 0 }); sfx.rings(0);
+  sfx.technique('hielo', 'cast');
   let t = 0, nextSpike = 1.4;
   actives.push(dt => {
+    const mist = state.viewMode === 'hybrid' ? .57 : 1;
     const before = Math.min(1, t / FROST_TIME) * FROST_RANGE;
     t += dt;
     const r = Math.min(1, t / FROST_TIME) * FROST_RANGE;
@@ -929,7 +994,7 @@ function startHielo() {
       _drift.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(4);
       // snow flurrying off the front, and an icy mist rolling low behind it
       spray('glow', _sp.set(x, gy + rnd(0.2, 1.8), z), k % 3 ? 0xffffff : c, 3, 1.5, 0.08, { gravity: 0.8, life: 2.2, drag: 0.94, flutter: 0.9, drift: _drift, color2: 0xd8f6ff });
-      if (k < 2) spray('smoke', _sp.set(x, gy + 0.3, z), 0xe2f6ff, 1, 0.5, 1.2, { gravity: -0.1, life: 2.4, drag: 0.92, grow: 0.9, drift: _drift.multiplyScalar(0.4), color2: 0xb0e4ff });
+      if (k < 2) spray('smoke', _sp.set(x, gy + 0.3, z), 0xe2f6ff, 1, 0.5, 1.2*mist, { gravity: -0.1, life: 2.4, drag: 0.92, grow: .9*mist, drift: _drift.multiplyScalar(0.4), color2: 0xb0e4ff });
     }
     // spikes of ice rise behind the front
     while (nextSpike < r) {
@@ -947,7 +1012,7 @@ function startHielo() {
       hit.add(e); freeze(e);
     }
     if (t < FROST_TIME) return true;
-    if (hit.size) { sfx.hit({ heavy: true, pan: 0, count: hit.size }); impactFlash(c, 0.35); }
+    if (hit.size) { sfx.technique('hielo', 'strike'); impactFlash(c, 0.35); }
     return false;
   });
 }
@@ -970,16 +1035,17 @@ function freeze(e: Enemy) {
   strike('hielo', e, 3, hold / (e.big ? 0.45 : 1));
   e.knock.set(0, 0, 0);
   // a cluster of Fresnel-glowing crystals locks it in
-  const mat = makeFresnelShellMat(0xffffff, c, 0.68, 1.7), edge = makeFresnelShellMat(0xffffff, 0x9be8ff, 0.45, 2.4), g = new THREE.Group();
+  const mat = makeFresnelShellMat(0x249bd2, 0x93fcff, .5, 1.7), edge = makeFresnelShellMat(0x3cacfc, 0x9be8ff, .32, 2.4), g = new THREE.Group();
+  preserveInk(mat); preserveInk(edge);
   const shell = new THREE.Mesh(ICE, mat), rime = new THREE.Mesh(ICE, edge);
   shell.scale.set(0.8, 1.3, 0.8); rime.scale.set(0.88, 1.42, 0.88); rime.rotation.y = 0.5; g.add(shell, rime);
   for (let i = 0; i < 5; i++) {
-    const s = new THREE.Mesh(ICE, mat), a = i / 5 * Math.PI * 2;
+    const s = new THREE.Mesh(iceShards, glacial), a = i / 5 * Math.PI * 2;
     s.position.set(Math.sin(a) * 0.55, rnd(-0.6, 0.4), Math.cos(a) * 0.55);
-    s.rotation.set(Math.cos(a) * 0.7, 0, -Math.sin(a) * 0.7); s.scale.set(0.2, rnd(0.5, 0.8), 0.2); g.add(s);
+    s.rotation.set(Math.cos(a) * 0.7, 0, -Math.sin(a) * 0.7); s.scale.set(.22, rnd(.61, .96), .22); g.add(s);
   }
   g.position.copy(chest(e)); g.scale.setScalar(0.01);
-  burst(chest(e), 0xffffff, 20, 4, 0.12);
+  fragments('hielo', chest(e), 0xffffff, 20, 4, 0.12);
   addProp(g, [mat, edge], hold, p => {
     if (!alive(e)) { p.t = p.life; return; }
     // a faint cold vapour curls off the crystal while it holds
@@ -987,16 +1053,17 @@ function freeze(e: Enemy) {
     if (Math.random() < 0.2) spray('glow', g.position, 0xffffff, 1, 0.4, 0.07, { gravity: 0.4, life: 0.8, jitter: 0.6 * e.scale, color2: c });
     g.position.set(e.g.position.x, e.g.position.y + 1.05 * e.scale, e.g.position.z);
     g.scale.setScalar(e.scale * Math.min(1, p.t / 0.12 + 0.01));
-    mat.uniforms.uOpacity.value = 0.68 + 0.12 * Math.sin(p.t * 9);
+    // The edges brighten in the last quarter-second before the shell fractures.
+    mat.uniforms.uOpacity.value = .4 + .09*Math.sin(p.t*9) + .34*THREE.MathUtils.smoothstep(p.t,hold-.25,hold);
   }, () => {
     // the ice shatters and cuts once more
     const at = g.position.clone();
-    burst(at, 0xffffff, 40, 6, 0.14); burst(at, c, 30, 5, 0.12);
+    fragments('hielo', at, 0xffffff, 40, 6, 0.14); fragments('hielo', at, c, 30, 5, 0.12);
     debris(at, 8, 7, iceMat, 0.16, ICE);
     // glittering ice dust and a puff of cold vapour
     spray('ember', at, 0xffffff, 60, 7, 0.06, { gravity: 9, life: 1.3, drag: 0.96, color2: c });
     spray('smoke', at, 0xe2f6ff, 4, 1.5, 1, { gravity: -0.3, life: 1.6, drag: 0.92, grow: 1.1, jitter: 0.4, color2: 0xb0e4ff });
-    if (alive(e)) { strike('hielo', e, 3, 0.3); sfx.hit({ heavy: false, pan: panOf(e.g.position.x, e.g.position.z), count: 1 }); }
+    if (alive(e)) { strike('hielo', e, 3, 0.3); sfx.technique('hielo', 'finish', panOf(e.g.position.x, e.g.position.z)); }
   });
 }
 
@@ -1010,7 +1077,7 @@ function startTierra() {
   groundRing(origin, c, 3, 0.4); dome(origin, c, 2.5, 0.3);
   debris(origin, 6, 7);
   impactLight(origin, c, 80, 0.4);
-  sfx.taiko(1.1);
+  sfx.technique('tierra', 'cast');
   state.shake = Math.max(state.shake, 0.5);
   let front = 0, nextFang = 1, crackAt = lift(origin, 0.06), along = 0, zig = 0, sparkT = 0;
   actives.push(dt => {
@@ -1051,11 +1118,11 @@ function startTierra() {
       const s = Math.sign(side) || 1;
       strike('tierra', e, 7, 1.4, new THREE.Vector3(dir.z * s + dir.x * 0.4, 0, -dir.x * s + dir.z * 0.4), 8);
       const at = chest(e);
-      burst(at, c, 20, 6, 0.15); sparkBurst(at, 14, 6);
+      fragments('tierra', at, c, 20, 6, 0.15); sparkBurst(at, 14, 6);
       flare(at, 0xffe2a0, { size: 0.8, life: 0.4 });
       hits++;
     }
-    if (hits) { sfx.hit({ heavy: true, pan: 0, count: hits }); state.shake = Math.max(state.shake, 0.35); }
+    if (hits) { sfx.technique('tierra', 'strike'); state.shake = Math.max(state.shake, 0.35); }
     if (front < CRACK_LEN) return true;
     // the end of the crack: one great fang bursts out
     const end = ground(origin.x + dir.x * CRACK_LEN, origin.z + dir.z * CRACK_LEN);
@@ -1066,7 +1133,7 @@ function startTierra() {
     spray('glow', lift(end, 1.5), 0xbfe0ff, 40, 6, 0.12, { gravity: 2, life: 0.9, drag: 0.93, color2: 0x7ab0ff });
     impactLight(end, c, 120, 0.4); impactFlash(c, 0.45);
     for (const e of near(end.x, end.z, 3.5)) if (!hit.has(e)) strike('tierra', e, 7, 1.4, new THREE.Vector3(e.g.position.x - end.x, 0, e.g.position.z - end.z), 9);
-    sfx.taiko(1.3);
+    sfx.technique('tierra', 'finish');
     state.shake = Math.max(state.shake, 0.8);
     return false;
   });
@@ -1096,16 +1163,16 @@ function crackLine(a: V3, b: V3, c: number) {
 }
 
 function fang(at: V3, c: number, size: number) {
-  const m = new THREE.Mesh(FANG, stone), s = rnd(0.8, 1.35) * size;
-  m.scale.setScalar(s); m.rotation.set(rnd(-0.25, 0.25), rnd(0, Math.PI), rnd(-0.25, 0.25));
-  const top = at.y + 0.85 * s, low = at.y - 1.2 * s;
+  const m = new THREE.Mesh(FANG, strata), s = rnd(0.8, 1.35) * size;
+  m.scale.set(.86*s, s, .86*s); m.rotation.set(rnd(-.45, .45), rnd(0, Math.PI), rnd(-.45, .45));
+  const top = at.y + .63 * s, low = at.y - 1.2 * s;
   m.position.set(at.x, low, at.z);
   addProp(m, [], 1.1 + (size > 1 ? 0.6 : 0), p => {
     const end = p.life - 0.3, k = p.t < 0.08 ? p.t / 0.08 : p.t > end ? 1 - (p.t - end) / 0.3 : 1;
     m.position.y = low + (top - low) * k;
   });
   dust(at, 8 * size, 4);
-  burst(lift(at, 0.6), c, Math.round(6 * size), 5, 0.1);
+  fragments('tierra', lift(at, 0.6), c, Math.round(6 * size), 5, 0.1);
   if (Math.random() < 0.5 || size > 1) debris(lift(at, 0.4), Math.round(2 * size), 6 * Math.sqrt(size), stone, 0.15 * size);
 }
 
@@ -1125,7 +1192,7 @@ export function updateArts(dt: number) {
     b.t += BURN_EVERY; b.ticks--;
     state.casting = 'meteoro';
     specialDamage(e, 1 * dmgMult()); e.flash = 0.6;
-    burst(chest(e), color('meteoro'), 8, 2.5, 0.14);
+    fragments('meteoro', chest(e), color('meteoro'), 8, 2.5, 0.14);
     if (b.ticks <= 0) burning.delete(e);
   }
   lightT = Math.max(0, lightT - dt);

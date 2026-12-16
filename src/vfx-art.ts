@@ -3,12 +3,14 @@
 // 100% compatible with the ASCII pass via tagMat(..., CLS.fx).
 import * as THREE from 'three';
 import { scene } from './renderer';
+import { state } from './state';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { combustion, impactScar } from './impact-art';
 import { spray } from './particles';
 import { addLight, removeLights } from './lights';
+import { gilded } from './technique-finish';
 import { drawEmblem, drawMark } from './emblem';
 
 // ------------------------------------------------------------ procedural textures (generated once)
@@ -241,7 +243,7 @@ export const scorchTex = makeCanvasTex(256, 256, (ctx, w, h) => {
 });
 
 /** Ornate calligraphic ofuda talisman texture for Escudo de Sutras */
-export function makeTalismanTex(variant = 0) {
+export function makeTalismanTex(variant = 0, lacquer = false) {
   return makeCanvasTex(128, 256, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
     // Soft glowing parchment body
@@ -249,7 +251,7 @@ export function makeTalismanTex(variant = 0) {
     bg.addColorStop(0, 'rgba(255,244,205,0.42)');
     bg.addColorStop(0.5, 'rgba(255,232,165,0.55)');
     bg.addColorStop(1, 'rgba(255,210,120,0.34)');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = lacquer ? '#752330' : bg;
     ctx.fillRect(8, 8, w - 16, h - 16);
 
     // Double ornate border
@@ -882,11 +884,11 @@ export function makeFireBladeMat(coreColor: THREE.ColorRepresentation, midColor:
         float n1 = vnoise(vPos.xz * 2.4 - vec2(0.0, uTime * 9.0));
         float n2 = vnoise(vPos.xz * 5.2 + vec2(uTime * 3.5, -uTime * 13.0));
         float flame = n1 * 0.65 + n2 * 0.35;
-        float heat = clamp(flame * 1.25 + 0.15, 0.0, 1.0);
+        float heat = clamp(flame * 1.34 - .086, 0.0, 1.0);
         vec3 col = mix(uEdge, uMid, smoothstep(0.15, 0.62, heat));
         col = mix(col, uCore, smoothstep(0.62, 0.96, heat));
         float a = smoothstep(0.08, 0.55, flame) * uOpacity;
-        gl_FragColor = vec4(col * 1.45 * a, a);
+        gl_FragColor = vec4(col * 1.12, a);
       }
     `,
     transparent: true,
@@ -936,7 +938,8 @@ export function makeFireRingWallMat(opts: { opacity?: number; seed?: number; cor
         float fbm = n1 * 0.52 + n2 * 0.32 + n3 * 0.16;
 
         // Tapered licking flame silhouette: solid molten base, ragged dancing tongues near the top
-        float shape = (1.0 - y) * 1.12 + (fbm - 0.43) * (0.62 + y * 0.88);
+        float channels = pnoise(vec2(uWarp*25.+t*.65, y*1.5-t*2.),25.);
+        float shape = (1.-y)*.94 + (fbm-.5)*(.87+y*.92) + (channels-.44)*.63;
         float body = smoothstep(0.16, 0.46, shape);
 
         // Detached flickering flame wisps & embers breaking off above the main crown
@@ -961,23 +964,24 @@ export function makeFireRingWallMat(opts: { opacity?: number; seed?: number; cor
         float baseHot = exp(-pow((y - 0.085) / 0.065, 2.0)) * (0.75 + 0.35 * n2);
 
         // Physical blackbody fire color ramp: deep crimson -> blazing orange -> solar gold -> white-hot core
-        float heat = clamp(shape * 0.82 + (1.0 - y) * 0.34 + baseHot * 0.48 + n3 * 0.16 - 0.14, 0.0, 1.0);
+        float heat = clamp(shape * .61 + (1.0 - y) * .18 + baseHot * .34 + n3 * .22 - .19, 0.0, 1.0);
         heat = clamp(heat * uCoreBoost, 0.0, 1.0);
         vec3 col = mix(vec3(0.78, 0.06, 0.01), vec3(1.62, 0.34, 0.04), smoothstep(0.05, 0.38, heat));
-        col = mix(col, vec3(2.15, 1.02, 0.18), smoothstep(0.36, 0.72, heat));
-        col = mix(col, vec3(2.65, 2.38, 1.65), smoothstep(0.70, 0.98, heat));
+        col = mix(col, vec3(2.15, .69, .075), smoothstep(0.36, 0.72, heat));
+        col = mix(col, vec3(2.65, 1.85, .78), smoothstep(0.70, 0.98, heat));
 
         // Subtle high-frequency combustion flicker
         float flicker = 0.90 + 0.16 * sin(t * 26.0 + vUv.x * 25.1327 + uSeed * 3.1);
         col = mix(col, vec3(2.8, 2.2, 1.2), clamp(spark, 0.0, 1.0));
         float a = clamp(mask * uOpacity, 0.0, 1.0);
-        gl_FragColor = vec4(col * flicker * a, a);
+        // Preserve saturated reds where the two walls cross.
+        gl_FragColor = vec4(col * vec3(.95,.67,.42) * flicker, a);
       }
     `,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending, forceSinglePass: true,
     toneMapped: false,
   });
   return tagMat(mat, CLS.fx);
@@ -1254,7 +1258,7 @@ function leaveScar(at: THREE.Vector3, radius: number, electric: boolean) {
     distance: radius*2.6, decay: 1.56, intensity: 0, owner: scar, flicker: electric ? 0 : .72 });
   addVfxProp(scar, [scar.material], electric ? 2.1 : 3.2, p => {
     scar.material.uniforms.progress.value = p.t/p.life;
-    light.intensity = electric ? 68*Math.exp(-6*p.t) : 42*Math.exp(-2.75*p.t);
+    light.intensity = electric ? 36*Math.exp(-9*p.t) : 42*Math.exp(-2.75*p.t);
   }, [scar.geometry]).cleanup = () => removeLights(scar);
 }
 
@@ -1425,65 +1429,86 @@ export function spawnJinComboCut(origin: THREE.Vector3, yaw: number, combo: numb
   });
 }
 
-/** Midpoint-displacement jagged lightning polyline between `a` and `b` */
+// Subdivide the previous bend, so fine kinks follow the larger path and both ends stay anchored.
 function jaggedPath(a: THREE.Vector3, b: THREE.Vector3, steps: number, spread: number) {
-  const pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const k = i / steps;
-    const p = a.clone().lerp(b, k);
-    if (i > 0 && i < steps) {
-      // Envelope peaks in the middle, stays anchored at sky & target
-      const env = Math.sin(k * Math.PI) * spread;
-      const kink = (i % 3 === 0 ? 1.35 : 0.8);
-      p.x += rnd(-env, env) * kink;
-      p.y += rnd(-env * 0.18, env * 0.18);
-      p.z += rnd(-env, env) * kink;
-    }
-    pts.push(p);
+  const pts = new Array<THREE.Vector3>(steps + 1);
+  pts[0] = a; pts[steps] = b;
+  function split(lo: number, hi: number, amp: number) {
+    if (hi - lo < 2) return;
+    const mid = (lo + hi) >> 1;
+    const p = pts[mid] = pts[lo].clone().lerp(pts[hi], (mid - lo) / (hi - lo));
+    p.x += rnd(-amp, amp); p.z += rnd(-amp, amp); p.y += rnd(-amp, amp) * .32;
+    split(lo, mid, amp * .615); split(mid, hi, amp * .615);
   }
+  split(0, steps, spread);
   return pts;
 }
 
-// Batch all branches by material. Even a many-forked bolt uses just
-// three draws for the trunk, halo and corona, plus two for ground arcs.
+// One camera-facing strip per segment, with the filament and both falloffs in a single pass.
+// Keep a subpixel fork visible at game zoom, but cap the width as the storm crosses the camera.
 class BoltChains {
-  private readonly layers = new Map<THREE.Material, THREE.Matrix4[]>();
+  private readonly transforms: THREE.Matrix4[] = [];
 
-  segment(mat: THREE.Material, r: number, length: number) {
-    let layer = this.layers.get(mat);
-    if (!layer) this.layers.set(mat, layer = []);
-    layer.push(new THREE.Matrix4().compose(_mid, _q, _boltScale.set(r,length,r)));
-  }
-
-  show(life: number, tick: VfxProp['tick']) {
-    const group = new THREE.Group();
-    const batches: THREE.InstancedMesh[] = [];
-    for (const [mat, transforms] of this.layers) {
-      const batch = new THREE.InstancedMesh(BOLT_SEG, mat, transforms.length);
-      transforms.forEach((m,i) => batch.setMatrixAt(i,m));
-      batches.push(batch);
-      group.add(batch);
+  add(pts: THREE.Vector3[], radius: number, taper: number) {
+    for (let i = 1; i < pts.length; ++i) {
+      _d.subVectors(pts[i], pts[i-1]);
+      const len = _d.length();
+      if (len < .005) continue;
+      const r = radius * THREE.MathUtils.lerp(1, taper, (i-1) / Math.max(1,pts.length-2));
+      _mid.copy(pts[i-1]).addScaledVector(_d, .5);
+      _q.setFromUnitVectors(UP, _d.normalize());
+      this.transforms.push(new THREE.Matrix4().compose(_mid, _q, _d.set(r, len, r)));
     }
-    addVfxProp(group, [...this.layers.keys()], life, tick).cleanup = () => {
-      for (const batch of batches) batch.dispose();
-    };
   }
-}
-const _boltScale = new THREE.Vector3();
 
-function addBoltChain(g: BoltChains, pts: THREE.Vector3[], baseRadius: number, taperEnd: number,
-  coreMat: THREE.Material, haloMat: THREE.Material, coronaMat?: THREE.Material) {
-  const n = pts.length - 1;
-  for (let i = 0; i < n; i++) {
-    _d.subVectors(pts[i+1], pts[i]);
-    const len = _d.length();
-    if (len < .005) continue;
-    _mid.copy(pts[i]).addScaledVector(_d,.5);
-    _q.setFromUnitVectors(UP,_d.normalize());
-    const r = THREE.MathUtils.lerp(baseRadius,baseRadius*taperEnd,i/Math.max(1,n-1));
-    g.segment(coreMat, r, len*1.06);
-    g.segment(haloMat, r*3.1, len*1.06);
-    if (coronaMat) g.segment(coronaMat, r*7.5, len*1.06);
+  show(core: number, glow: number, outer: number, life: number, storm = false) {
+    if (!this.transforms.length) return;
+    const mat = tagMat(new THREE.ShaderMaterial({
+      uniforms: {
+        core: { value: new THREE.Color(core) }, glow: { value: new THREE.Color(glow) },
+        outer: { value: new THREE.Color(outer) }, power: { value: 1 },
+        glyphs: { value: state.viewMode === 'hybrid' }
+      },
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      side: THREE.DoubleSide, forceSinglePass: true,
+      vertexShader: /* glsl */`
+        varying vec2 profile;
+        void main(){
+          mat4 mv = modelViewMatrix * instanceMatrix;
+          vec3 pos = mv[3].xyz + mv[1].xyz * position.y;
+          vec3 crossDir = cross(mv[1].xyz, mv[3].xyz);
+          vec3 side = crossDir / max(length(crossDir), .00001);
+          float pixel = max(.001, -pos.z * .00105);
+          float radius = length(mv[0].xyz);
+          float width = clamp(radius, .58 * pixel, 2.1 * pixel);
+          profile = vec2(position.x * 12., min(1., radius / width));
+          pos += side * profile.x * width;
+          pos += normalize(mv[1].xyz) * position.y * width * 1.5;
+          gl_Position = projectionMatrix * vec4(pos, 1.);
+        }`,
+      fragmentShader: /* glsl */`
+        uniform vec3 core, glow, outer;
+        uniform float power;
+        uniform bool glyphs;
+        varying vec2 profile;
+        void main(){
+          float d = profile.x * profile.x;
+          float edge = exp(-1.55*d);
+          // The character grid expands a hot pixel to a whole cell and adds its own glow.
+          vec3 col = glyphs
+            ? (.32*core + .55*glow)*edge + .32*outer*exp(-.38*d)
+            : 2.5*core*edge + .92*glow*exp(-.32*d) + .39*outer*exp(-.092*d);
+          gl_FragColor = vec4(col, power * profile.y);
+        }`
+    }), CLS.fx);
+    const batch = new THREE.InstancedMesh(PLANE, mat, this.transforms.length);
+    this.transforms.forEach((m,i) => batch.setMatrixAt(i,m));
+    addVfxProp(markCombatFx(batch), [mat], life, p => {
+      const u = p.t / life;
+      const echo = storm ? .85 * Math.exp(-(((u - .32) / .085) ** 2)) : 0;
+      mat.uniforms.glyphs.value = state.viewMode === 'hybrid';
+      mat.uniforms.power.value = Math.min(1, (1-u) ** (storm ? 3 : 1.4) + echo);
+    });
   }
 }
 
@@ -1495,80 +1520,72 @@ export interface BoltOpts {
   life?: number;
   radius?: number;
   branches?: number;
+  leaders?: boolean;
   groundImpact?: boolean;
   skyPortal?: boolean;
 }
 
-/** Spawns a cinematic, film-grade fractal lightning bolt from the sky to `to`:
- *  - Swirling storm portal overhead
- *  - 20-segment fractal main trunk with 3-tier volumetric plasma glow (white core + electric halo + wide soft aura)
- *  - Recursive primary forks & fine secondary twigs
- *  - Realistic double-strike flicker & re-ionization pulse
- *  - Ground impact: electromagnetic dome, double shockwave rings, jagged electric ground tendrils, scorch decal */
+/** A branching return stroke, a dimmer second pulse and a short discharge along the ground. */
 export function spawnCinematicBolt(to: THREE.Vector3, opts: BoltOpts = {}) {
   const coreCol = opts.coreColor ?? 0xffffff;
   const glowCol = opts.glowColor ?? 0x76b8ff;
   const outerCol = opts.outerColor ?? 0x3b68ff;
   const skyH = opts.skyHeight ?? 32;
   const life = opts.life ?? 0.58;
-  const radius = opts.radius ?? 0.14;
+  const radius = Math.min(.048, opts.radius ?? .035);
   const branches = opts.branches ?? 4;
   const groundImpact = opts.groundImpact ?? true;
   const skyPortal = opts.skyPortal ?? true;
 
   const g = new BoltChains();
-  const coreMat = makeVolumetricBeamMat(coreCol, glowCol, 1.0);
-  const haloMat = makeVolumetricBeamMat(glowCol, outerCol, 0.62);
-  const coronaMat = makeVolumetricBeamMat(outerCol, 0x1e3599, 0.28);
-
   const top = new THREE.Vector3(to.x + rnd(-4.5, 4.5), to.y + skyH, to.z + rnd(-4.5, 4.5));
-  const trunk = jaggedPath(top, to, 18, 2.6);
-  addBoltChain(g, trunk, radius * 1.15, 0.65, coreMat, haloMat, coronaMat);
+  const trunk = jaggedPath(top, to, 64, 2.1 * skyH / 32);
+  g.add(trunk, radius, .76);
 
-  // Secondary parallel plasma filament hugging the main trunk for extra cinematic energy
-  const filament = jaggedPath(top.clone().add(new THREE.Vector3(rnd(-0.8, 0.8), 0, rnd(-0.8, 0.8))), to, 12, 1.4);
-  addBoltChain(g, filament, radius * 0.42, 0.3, coreMat, haloMat);
+  // Short luminous leaders break away from the lower bends, inside the gameplay camera.
+  if (opts.leaders) {
+    for (let i = 0; i < 4; i++) {
+      const root = trunk[trunk.length - 5 - i*2];
+      const a = i*2.4 + to.x;
+      const tip = new THREE.Vector3(root.x + Math.cos(a)*(1.1+i*.32),
+        to.y + .16 + .34*i, root.z + Math.sin(a)*(1.1+i*.32));
+      const fork = jaggedPath(root, tip, 11, .41);
+      g.add(fork, radius*.51, .21);
+      tip.x += Math.sin(a)*.85;
+      tip.z -= Math.cos(a)*.85;
+      g.add(jaggedPath(fork[5],tip,6,.25), radius*.28, .09);
+    }
+  }
 
   // Recursive primary forks & fine secondary twigs off the upper/mid trunk
   for (let b = 0; b < branches; b++) {
-    const startIdx = Math.min(trunk.length - 4, 2 + Math.floor(rnd(0, trunk.length * 0.62)));
+    const startIdx = Math.min(trunk.length - 4, Math.floor(trunk.length * rnd(.32, .89)));
     const a = trunk[startIdx];
     const dirAngle = rnd(0, Math.PI * 2);
-    const reach = rnd(4.2, 8.8);
-    const drop = rnd(5.5, 11.5);
+    const reach = rnd(1.5, 4.2);
+    const drop = rnd(3.5, 8.5);
     const end = new THREE.Vector3(
       a.x + Math.cos(dirAngle) * reach,
       Math.max(to.y + 0.4, a.y - drop),
       a.z + Math.sin(dirAngle) * reach,
     );
-    const forkPts = jaggedPath(a, end, 6, 1.15);
-    addBoltChain(g, forkPts, radius * 0.52, 0.18, coreMat, haloMat);
+    const forkPts = jaggedPath(a, end, 16, .82);
+    g.add(forkPts, radius * .46, .14);
 
     // Sub-twig splitting off the fork
     if (b < 3) {
-      const subStart = forkPts[2];
+      const subStart = forkPts[7];
       const subA = dirAngle + rnd(-0.9, 0.9);
       const subEnd = new THREE.Vector3(
         subStart.x + Math.cos(subA) * rnd(2.2, 4.4),
         Math.max(to.y + 0.2, subStart.y - rnd(2.5, 5.2)),
         subStart.z + Math.sin(subA) * rnd(2.2, 4.4),
       );
-      addBoltChain(g, jaggedPath(subStart, subEnd, 4, 0.55), radius * 0.28, 0.12, coreMat, haloMat);
+      g.add(jaggedPath(subStart, subEnd, 8, .48), radius * .23, .1);
     }
   }
 
-  // Animate the bolt with realistic double-strike re-ionization flicker
-  g.show(life, p => {
-    const u = p.t / p.life;
-    // Intense initial flash, brief dip, dramatic secondary re-strike around u = 0.24, then crackling decay
-    const restrike = Math.exp(-Math.pow((u - 0.24) / 0.075, 2)) * 0.85;
-    const baseEnv = Math.pow(Math.max(0, 1 - u), 1.45) + restrike * (1 - u);
-    const crackle = .84 + .16 * Math.cos(p.t*98.);
-    const v = Math.min(1.35, baseEnv) * crackle;
-    coreMat.uniforms.uOpacity.value = v;
-    haloMat.uniforms.uOpacity.value = 0.34 * v;
-    coronaMat.uniforms.uOpacity.value = 0.095 * Math.pow(Math.max(0, 1 - u), 1.2);
-  });
+  g.show(coreCol, glowCol, outerCol, life, true);
 
   // Overhead swirling storm rift portal where the bolt rips through the clouds
   if (skyPortal) {
@@ -1586,59 +1603,28 @@ export function spawnCinematicBolt(to: THREE.Vector3, opts: BoltOpts = {}) {
     });
   }
 
-  // Ground impact spectacle: scorch, double shockwave, plasma dome, crawling ground tendrils
   if (groundImpact) {
-    const gy = surfaceY(to.x, to.z);
-    const groundAt = new THREE.Vector3(to.x, gy + 0.09, to.z);
-
-    leaveScar(groundAt, 3.4, true);
-    spray('streak', groundAt, 0x65aaff, 65, 16, .03,
-      { gravity: 21, drag: .965, life: .84, color2: 0xffd6ab, lift: .24 });
-
-    // 2. Double expanding electromagnetic shockwave rings
-    const ringMat1 = makeShockRingMat(coreCol, glowCol, 0.95);
-    const ring1 = new THREE.Mesh(PLANE, ringMat1);
-    ring1.rotation.x = -Math.PI / 2;
-    ring1.position.copy(groundAt);
-    addVfxProp(ring1, [ringMat1], 0.48, p => {
+    const groundAt = new THREE.Vector3(to.x, surfaceY(to.x, to.z) + .09, to.z);
+    const power = THREE.MathUtils.clamp(radius / .035, .6, 1.3);
+    leaveScar(groundAt, 2.1 * power, true);
+    spray('streak', groundAt, 0x64acff, Math.round(28 * power), 12, .022,
+      { gravity: 21, drag: .97, life: .64, color2: 0xdaf7ff, lift: .18 });
+    const mat = makeShockRingMat(coreCol, glowCol, .6);
+    const ring = new THREE.Mesh(PLANE, mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(groundAt);
+    addVfxProp(markCombatFx(ring), [mat], .34, p => {
       const u = p.t / p.life;
-      const s = 0.8 + 7.2 * (1 - (1 - u) ** 3);
-      ring1.scale.setScalar(s);
-      ringMat1.uniforms.uOpacity.value = 0.95 * (1 - u) ** 1.3;
+      ring.scale.setScalar(.6 + 5.2 * power * (1 - (1 - u) ** 3));
+      mat.uniforms.uOpacity.value = .6 * (1 - u) ** 1.6;
     });
-
-    const ringMat2 = makeShockRingMat(glowCol, outerCol, 0.7);
-    const ring2 = new THREE.Mesh(PLANE, ringMat2);
-    ring2.rotation.x = -Math.PI / 2;
-    ring2.position.set(to.x, gy + 0.13, to.z);
-    addVfxProp(ring2, [ringMat2], 0.65, p => {
-      const u = p.t / p.life;
-      const s = 0.5 + 10.5 * (1 - (1 - u) ** 2.4);
-      ring2.scale.setScalar(s);
-      ringMat2.uniforms.uOpacity.value = 0.7 * (1 - u) ** 1.6;
-    });
-
-    // 3. Expanding Fresnel electromagnetic plasma dome
-    const dMat = makeFresnelShellMat(coreCol, glowCol, 0.72, 2.2);
-    const domeMesh = new THREE.Mesh(DOME_GEO, dMat);
-    domeMesh.position.set(to.x, gy, to.z);
-    addVfxProp(domeMesh, [dMat], 0.42, p => {
-      const u = p.t / p.life, e = 1 - (1 - u) ** 3;
-      const r = 0.3 + 3.6 * e;
-      domeMesh.scale.set(r, r * (0.85 - 0.35 * u), r);
-      dMat.uniforms.uOpacity.value = 0.24 * (1 - u) ** 1.5;
-    });
-
-    // 4. Jagged electric tendrils racing outward along the terrain
-    spawnGroundTendrils(groundAt, coreCol, glowCol, 5, 3.8);
+    spawnGroundTendrils(groundAt, coreCol, glowCol, 4, 2.7 * power);
   }
 }
 
 /** Crawling electric tendrils radiating outward across the ground from an impact point */
 export function spawnGroundTendrils(at: THREE.Vector3, coreCol = 0xffffff, glowCol = 0x76b8ff, count = 5, maxReach = 3.8) {
   const g = new BoltChains();
-  const cMat = makeVolumetricBeamMat(coreCol, glowCol, 0.95);
-  const hMat = makeVolumetricBeamMat(glowCol, 0x3b68ff, 0.5);
   for (let i = 0; i < count; i++) {
     const baseAngle = (i / count) * Math.PI * 2 + rnd(-0.35, 0.35);
     const pts: THREE.Vector3[] = [at.clone()];
@@ -1652,14 +1638,9 @@ export function spawnGroundTendrils(at: THREE.Vector3, coreCol = 0xffffff, glowC
       cur = new THREE.Vector3(nx, surfaceY(nx, nz) + rnd(0.08, 0.28), nz);
       pts.push(cur);
     }
-    addBoltChain(g, pts, 0.055, 0.15, cMat, hMat);
+    g.add(pts, .024, .12);
   }
-  g.show(0.38, p => {
-    const u = p.t / p.life;
-    const flick = Math.random() < 0.75 ? 1 : 0.25;
-    cMat.uniforms.uOpacity.value = (1 - u) * flick;
-    hMat.uniforms.uOpacity.value = 0.5 * (1 - u) * flick;
-  });
+  g.show(coreCol, glowCol, 0x3b68ff, .31);
 }
 
 /** Volumetric jagged lightning arc between any two 3D points (chain lightning, fissures, iaijutsu trails) */
@@ -1671,22 +1652,15 @@ export function spawnMiniArc(
   opts: { steps?: number; spread?: number; radius?: number; life?: number; fork?: boolean } = {},
 ) {
   const g = new BoltChains();
-  const cMat = makeVolumetricBeamMat(coreCol, glowCol, 0.98);
-  const hMat = makeVolumetricBeamMat(glowCol, 0x3b68ff, 0.48);
   const pts = jaggedPath(a, b, opts.steps ?? 7, opts.spread ?? 0.55);
   const r = opts.radius ?? 0.05;
-  addBoltChain(g, pts, r, 0.65, cMat, hMat);
+  g.add(pts, r * .64, .65);
   if (opts.fork && pts.length > 4) {
     const mid = pts[Math.floor(pts.length * 0.45)];
     const off = new THREE.Vector3(rnd(-1.4, 1.4), rnd(-0.9, 1.1), rnd(-1.4, 1.4));
-    addBoltChain(g, jaggedPath(mid, mid.clone().add(off), 3, 0.35), r * 0.55, 0.2, cMat, hMat);
+    g.add(jaggedPath(mid, mid.clone().add(off), 4, .35), r * .32, .2);
   }
-  g.show(opts.life ?? 0.3, p => {
-    const u = p.t / p.life;
-    const flick = Math.random() < 0.8 ? 1 : 0.28;
-    cMat.uniforms.uOpacity.value = (1 - u) * flick;
-    hMat.uniforms.uOpacity.value = 0.48 * (1 - u) * flick;
-  });
+  g.show(coreCol, glowCol, 0x3b68ff, opts.life ?? .3);
 }
 
 /** Pulsing electric targeting seal + thin ionization beam on an enemy about to be struck by lightning */
@@ -1701,15 +1675,15 @@ export function spawnLightningTelegraph(targetPos: THREE.Vector3, duration: numb
   seal.position.set(targetPos.x, gy + 0.1, targetPos.z);
   seal.scale.setScalar(0.5);
 
-  const beamMat = makeEnergyPillarMat(0xffffff, color, 0.45);
+  const beamMat = makeEnergyPillarMat(0xffffff, color, .18);
   const ionBeam = new THREE.Mesh(BOLT_SEG, beamMat);
   ionBeam.position.set(targetPos.x, gy + 14, targetPos.z);
-  ionBeam.scale.set(0.14, 28, 0.14);
+  ionBeam.scale.set(.015, 28, .015);
 
   const group = new THREE.Group();
   group.add(seal, ionBeam);
 
-  addVfxProp(group, [sealMat, beamMat], duration, (p, dt) => {
+  addVfxProp(markCombatFx(group), [sealMat, beamMat], duration, (p, dt) => {
     const u = Math.min(1, p.t / p.life);
     const ty = surfaceY(targetPos.x, targetPos.z);
     seal.position.set(targetPos.x, ty + 0.1, targetPos.z);
@@ -1719,9 +1693,9 @@ export function spawnLightningTelegraph(targetPos: THREE.Vector3, duration: numb
     sealMat.opacity = (0.35 + 0.6 * u) * (0.85 + 0.15 * Math.sin(p.t * 45));
 
     ionBeam.position.set(targetPos.x, ty + 14, targetPos.z);
-    const bw = 0.08 + 0.16 * u * u;
+    const bw = .013 + .012 * u * u;
     ionBeam.scale.set(bw, 28, bw);
-    beamMat.uniforms.uOpacity.value = (0.2 + 0.65 * u) * (Math.random() < 0.85 ? 1 : 0.45);
+    beamMat.uniforms.uOpacity.value = .12 + .28 * u * u;
   });
 }
 
@@ -1898,8 +1872,8 @@ export function makeWaterWaveBodyMat(opts: { opacity?: number; seed?: number; fa
         float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 2.1);
 
         // Deep abyssal blue -> rich ocean cerulean -> luminous aqua -> frothy white sea-foam lip
-        vec3 deepCol = vec3(0.006, 0.065, 0.118);
-        vec3 midCol  = vec3(0.012, 0.32, 0.32);
+        vec3 deepCol = vec3(.004,.021,.132);
+        vec3 midCol  = vec3(.008,.15,.44);
         vec3 aquaCol = vec3(0.045, 0.78, 0.69);
         vec3 foamCol = vec3(0.95, 0.99, 1.00);
 
@@ -1914,7 +1888,9 @@ export function makeWaterWaveBodyMat(opts: { opacity?: number; seed?: number; fa
         // Churning lacy white sea-foam at the curling crest (vUv.y > 0.66) + subtle trough foam
         float foamNoise = detail * 0.44 + swell * 0.24 +
           .32*vnoise(flowUv*vec2(32.,43.)+vec2(swell*3.,detail*3.-t*9.));
-        float crestFoam = smoothstep(.71,.88,vUv.y+(foamNoise-.52)*.69);
+        float cells = vnoise(flowUv*vec2(52.,38.) + vec2(4.*swell,-t*6.));
+        float crestFoam = smoothstep(.65,.82,vUv.y+(foamNoise-.5)*.71);
+        crestFoam *= .42+.58*smoothstep(.21,.59,cells);
         float lace = smoothstep(0.46, 0.78, foamNoise) * smoothstep(0.32, 0.78, vUv.y);
         float foam = clamp(crestFoam + lace * 0.55, 0.0, 1.0);
         col = mix(col, foamCol, foam);
@@ -2293,18 +2269,19 @@ export function makeWindGaleMat(opts: { opacity?: number; seed?: number } = {}) 
         float fresnel = pow(1.0 - clamp(ndv, 0.0, 1.0), 1.8);
 
         // Razor-hot pressurized leading edge near vUv.y = 0.85, trailing emerald vacuum wake behind
-        float lead = exp(-pow((vUv.y - 0.85) / 0.08, 2.0));
+        float lead = exp(-pow(abs(vUv.y-.88)/.041,2.));
+        float filament = exp(-pow(abs(vUv.y-.64-.096*sin(vUv.x*13.+t*2.))/.023,2.));
         float fanMask = pow(sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265), 0.45);
         float trailFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.90, vUv.y);
 
-        vec3 deepJade = vec3(0.06, 0.62, 0.46);
-        vec3 mintWind = vec3(0.42, 1.00, 0.82);
+        vec3 deepJade = vec3(.006,.27,.19);
+        vec3 mintWind = vec3(.073, 1., .52);
         vec3 razorCol = vec3(0.95, 1.00, 0.98);
 
         vec3 col = mix(deepJade, mintWind, clamp(shear * 0.85 + vUv.y * 0.45, 0.0, 1.0));
-        col = mix(col, razorCol, clamp(lead * 1.25 + fresnel * 0.45, 0.0, 1.0));
+        col = mix(col, razorCol, clamp(lead * 1.25 + fresnel * .14 + filament*.26, 0.0, 1.0));
 
-        float a = clamp((trailFade * (0.35 + 0.65 * shear) + lead * 1.15) * fanMask * uOpacity, 0.0, 1.0);
+        float a = clamp((trailFade * (.1 + .72 * shear) + lead * 1.15 + .72*filament) * fanMask * uOpacity, 0.0, 1.0);
         if (a < 0.01) discard;
         gl_FragColor = vec4(col * (1.25 + 0.55 * lead) * a, a);
       }
@@ -2560,14 +2537,17 @@ export function makePlasmaOrbMat(opacity = 0.95) {
 }
 
 /** Majestic phantom Japanese temple bell (bonshō) that rings overhead during Campana del Templo */
-const BELL_BODY_GEO = new THREE.CylinderGeometry(0.62, 0.98, 1.85, 20, 1, true);
+const BELL_BODY_GEO = new THREE.LatheGeometry([
+  [1.07,-.92], [1.02,-.85], [.88,-.72], [.82,-.55], [.75,.48], [.71,.76], [.62,.92]
+].map(([r,h]) => new THREE.Vector2(r,h)), 40);
+const BELL_HANDLE = new THREE.TorusGeometry(.28,.08,8,20);
 const BELL_CROWN_GEO = new THREE.SphereGeometry(0.62, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
 const BELL_LIP_GEO = new THREE.TorusGeometry(0.98, 0.08, 8, 28);
 
 export function spawnPhantomBell(origin: THREE.Vector3) {
   const gy = surfaceY(origin.x, origin.z);
   const g = new THREE.Group();
-  const bodyMat = makeFresnelShellMat(0xfff6d2, 0xffb83c, 0.85, 1.7);
+  const bodyMat = gilded(true);
   const lipMat = makeAcousticWaveMat({ opacity: 0.95 });
 
   const body = new THREE.Mesh(BELL_BODY_GEO, bodyMat);
@@ -2588,11 +2568,13 @@ export function spawnPhantomBell(origin: THREE.Vector3) {
   halo.position.y = 0.08;
   halo.scale.setScalar(3.4);
 
-  g.add(body, crown, lip, halo);
+  const handle = new THREE.Mesh(BELL_HANDLE, bodyMat);
+  handle.position.y = 2.53;
+  g.add(body, crown, lip, halo, handle);
   g.position.set(origin.x, gy + 2.6, origin.z);
   g.scale.setScalar(0.2);
 
-  addVfxProp(g, [bodyMat, lipMat, haloMat], 1.15, (p, dt) => {
+  addVfxProp(markCombatFx(g), [bodyMat, lipMat, haloMat], 1.15, (p, dt) => {
     const u = p.t / p.life;
     const open = Math.min(1, p.t / 0.14);
     const fade = Math.min(1, (p.life - p.t) / 0.45);
@@ -2600,7 +2582,8 @@ export function spawnPhantomBell(origin: THREE.Vector3) {
     const vib = 1 + Math.sin(p.t * 48) * 0.04 * (1 - u);
     const sc = (0.2 + 1.05 * (1 - (1 - open) ** 3)) * vib;
     g.scale.setScalar(sc);
-    g.position.y = gy + 2.6 + u * 0.9;
+    g.position.y = gy + 2.42 + u * .9;
+    g.rotation.z = Math.sin(p.t*16)*.16*(1-u);
     halo.rotation.z += dt * 1.8;
     bodyMat.uniforms.uOpacity.value = 0.85 * fade;
     lipMat.uniforms.uOpacity.value = 0.95 * fade;

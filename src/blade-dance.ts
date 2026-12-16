@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { sam } from './avatar';
 import { enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
-import { burst, dashGhost, dashRing, impactRing } from './fx';
+import { fragments } from './technique-art';
+import { dashGhost, dashRing, impactRing } from './fx';
 import { spray } from './particles';
 const _side = new THREE.Vector3();
 import { sparkBurst } from './katana-fx';
@@ -22,7 +23,10 @@ import { flare } from './flare';
 import { weapon } from './weapons';
 import { weaponDmg } from './weapon-upgrades';
 import { impactFlash } from './cinematic';
-import { spawnMiniArc } from './vfx-art';
+import { addVfxProp } from './vfx-art';
+import { cutWake } from './technique-shapes';
+import { strokeMaterial } from './technique-finish';
+import { markCombatFx } from './materials';
 
 const RANGE = 13;          // metres: who the dance can reach
 const MAX_TARGETS = 6;
@@ -36,6 +40,7 @@ const LEFT_BIG = 0.3;      // ...or this much, the heavy ones
 const FINISH_DELAY = 0.22;
 const SPIN_R = 2.6;        // with nobody around, the flashes trace a star this wide
 const COLOR = TECHNIQUES.tajos.color;
+const SILVER = cutWake(false);
 
 interface Dance {
   targets: Enemy[];
@@ -69,7 +74,7 @@ export function startBladeDance() {
   player.invuln = Math.max(player.invuln, cuts * STEP + 0.5);
   state.hitStop = 0.06;
   dashRing(player.pos);
-  sfx.dash();
+  sfx.technique('tajos', 'cast');
   nextFlash(dance);
 }
 
@@ -92,19 +97,28 @@ function nextFlash(d: Dance) {
   player.face = Math.atan2(d.to.x - d.from.x, d.to.z - d.from.z);
   // the katana alternates cuts, and the last one is the wide finisher
   Object.assign(player, { combo: d.cut === d.cuts - 1 ? 2 : d.cut % 2, attackT: 0, attackDur: STEP * 1.7, hitDone: true });
-  sfx.swing({ power: d.cut === d.cuts - 1 ? 1.35 : 0.95, pan: d.cut % 2 ? 0.35 : -0.35 });
+  sfx.technique('tajos', 'cast', d.cut % 2 ? .35 : -.35);
 }
 
 /** cut every oni close to the segment the ronin just crossed */
 function cutAlong(d: Dance) {
   const ax = d.from.x, az = d.from.z, bx = player.pos.x, bz = player.pos.z;
   const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
-  // Luminous silver-blue slash arc tracing the flash through the air
-  spawnMiniArc(
-    new THREE.Vector3(ax, d.from.y + 1.15, az),
-    new THREE.Vector3(bx, player.pos.y + 1.15, bz),
-    0xffffff, COLOR, { steps: 6, spread: 0.18, radius: 0.042, life: 0.24 },
-  );
+  // Alternate the pitch of successive ribbons and peel them off the path after contact.
+  if (len2 > .01) {
+    const material = strokeMaterial();
+    const wake = new THREE.Mesh(SILVER, material);
+    wake.position.lerpVectors(d.from, player.pos, .5).y += 1.1;
+    const hand = d.cut % 2 ? -1 : 1;
+    wake.rotation.set(0, Math.atan2(dx,dz), hand*.63, 'YXZ');
+    wake.scale.z = Math.sqrt(len2);
+    addVfxProp(markCombatFx(wake), [material], .39, p => {
+      const t = p.t/p.life;
+      wake.rotation.z = hand * (.63 + .92*t);
+      wake.scale.x = 1 + t*.64;
+      material.opacity = (1-t)**1.4;
+    });
+  }
   const force = dmgMult() * weaponDmg(weapon());
   let hits = 0, pan = 0;
   for (const e of enemies) {
@@ -117,8 +131,8 @@ function cutAlong(d: Dance) {
     if (e.state !== 'return') staggerEnemy(e, 0.6);
     e.knock.set(dz, 0, -dx).normalize().multiplyScalar((d.cut % 2 ? 1 : -1) * (e.big ? 1.5 : 4));
     const at = new THREE.Vector3(p.x, p.y + 1.2 * e.scale, p.z);
-    burst(at, COLOR, 12, 5, 0.12);
-    burst(at, 0xff3a2a, 8, 3.5, 0.1);
+    fragments('tajos', at, COLOR, 12, 5, 0.12);
+    fragments('tajos', at, 0xff3a2a, 8, 3.5, 0.1);
     sparkBurst(at, 10, 5);
     _side.set(dz, 0, -dx).normalize().multiplyScalar((d.cut % 2 ? 1 : -1) * 5);
     spray('ember', at, 0xffffff, 22, 6, 0.06, { gravity: 9, life: 0.9, drag: 0.95, drift: _side, color2: COLOR });
@@ -126,7 +140,7 @@ function cutAlong(d: Dance) {
     hits++; pan += panOf(p.x, p.z);
   }
   if (hits) {
-    sfx.hit({ heavy: d.cut === d.cuts - 1, pan: pan / hits, count: hits });
+    sfx.technique('tajos', 'strike', pan / hits);
     state.hitStop = Math.max(state.hitStop, 0.03);
     state.shake = Math.max(state.shake, 0.18);
   }
@@ -146,8 +160,8 @@ function finishingBlow(d: Dance) {
     else if (!strong(e)) e.hp = Math.min(e.hp, Math.max(1, e.maxHp * (e.big ? LEFT_BIG : LEFT)));
     else specialDamage(e, FINISH * force);
     e.flash = 1;
-    burst(at, 0xffffff, doomed.has(e) ? 40 : 26, 6, 0.14);
-    burst(at, COLOR, 22, 4, 0.18);
+    fragments('tajos', at, 0xffffff, doomed.has(e) ? 40 : 26, 6, 0.14);
+    fragments('tajos', at, COLOR, 22, 4, 0.18);
     // the sheathing blow: a shower of steel sparks and silver motes that hang a moment and drift up
     spray('ember', at, 0xffffff, doomed.has(e) ? 70 : 40, 8, 0.07, { gravity: 9, life: 1.2, drag: 0.96, color2: COLOR });
     spray('glow', at, COLOR, 24, 2, 0.12, { gravity: -0.8, life: 1.6, drag: 0.93, flutter: 0.6, jitter: 0.4, color2: 0xffffff });
@@ -157,7 +171,7 @@ function finishingBlow(d: Dance) {
   }
   if (hits) {
     impactFlash(COLOR, doomed.size ? 0.55 : 0.32);
-    sfx.hit({ heavy: true, pan: 0, count: hits });
+    sfx.technique('tajos', 'finish');
     state.hitStop = doomed.size ? 0.22 : 0.1; state.shake = Math.max(state.shake, 0.5);
   }
 }

@@ -1,3 +1,4 @@
+import { techniqueAudio } from './technique-audio';
 import { enemySlots, enemyVoice, type EnemyCue } from './enemy-voices';
 import type { EnemyKind } from './types';
 
@@ -103,6 +104,7 @@ export function createAudio() {
   let ctx!: AudioContext, master!: GainNode, verb!: ConvolverNode, verbSend!: GainNode, noise!: AudioBuffer;
   let amb: Ambience | null = null, rainLevel = 0, muted = false, scale = 1, ready: Promise<Record<string, number>> | null = null;
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+  let playTechnique: ReturnType<typeof techniqueAudio>;
   const prefetch = prefetchSamples();
   const slots: Record<string, Slot> = {}; // name -> { buffers: AudioBuffer[], gain, wet, pitch, layer, loop, last }
 
@@ -127,6 +129,7 @@ export function createAudio() {
     verb.connect(verbSend).connect(master);
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    playTechnique = techniqueAudio(ctx, noise, out);
     startAmbience();
     // music bus: a gentle treble cut so the score sits under the swords instead of shrilling over them
     musicBus = ctx.createGain();
@@ -542,10 +545,6 @@ export function createAudio() {
     if (big) { taiko(1.2, end - t); taiko(1.3, end - t + 0.22); taiko(1.4, end - t + 0.44); }
     else taiko(1, end - t);
   }
-  function templeBell() { // the sōhei's Campana del Templo: a big bronze bell, struck once, humming long after
-    if (!ok()) return; const t = ctx.currentTime;
-    bell(t, 98, 0.32, 5.5); bell(t, 147, 0.16, 4); bell(t + 0.005, 392, 0.06, 2.2);
-  }
   function rings(pan = 0) { // the shakujō's loose rings jingling with a blow
     if (!ok()) return; const t = ctx.currentTime;
     for (let i = 0; i < 4; i++) {
@@ -575,13 +574,11 @@ export function createAudio() {
     const g2 = ctx.createGain(); env(g2, t, 0.03, 0.07, 0.4); n.connect(bp).connect(g2); out(g2, { wet: 0.25, pan });
   }
 
-  function thunder(pan = 0, big = true) { // a sharp crack, then (for the first bolt) a long rolling rumble
-    if (!ok()) return; const t = ctx.currentTime;
-    const c = noiseSrc(t, 0.25), hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200;
-    const g = ctx.createGain(); env(g, t, 0.002, 0.5, 0.22); c.connect(hp).connect(g); out(g, { wet: 0.5, pan });
-    if (!big) return;
-    const r = noiseSrc(t, 3.2, 0.5), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(400, t); lp.frequency.exponentialRampToValueAtTime(90, t + 3);
-    const g2 = ctx.createGain(); env(g2, t + 0.05, 0.08, 0.6, 3); r.connect(lp).connect(g2); out(g2, { wet: 0.7 });
+  function technique(...args: Parameters<typeof playTechnique>) {
+    if (ok()) playTechnique(...args);
+  }
+  function thunder(pan = 0, big = true) {
+    technique('rayo', big ? 'finish' : 'strike', pan);
   }
 
   // ------------------------------------------------------------ elemental orb (Ñ)
@@ -707,7 +704,7 @@ export function createAudio() {
   function setMuted(m: boolean) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05); }
 
   return {
-    init, swing, hit, taiko, waveStart, roar, howl, growl, foe, beastCry, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, templeBell, rings, coin, anvil, arrow, thunder, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
+    init, swing, hit, taiko, waveStart, roar, howl, growl, foe, beastCry, spiderHiss, spiderWeb, spiderBite, scorpionChitter, scorpionSting, crystalShard, crystalShatter, death, hurt, dash, jump, land, splash, warn, chime, levelUp, rings, coin, anvil, arrow, thunder, technique, orbCharge, orbCast, orbHit, setRain, setMusic, setMuted,
     get muted() { return muted; },
     /** what the music is doing (for the dev console) */
     get music() { return { mode: musicMode, playing: (Object.keys(MUSIC) as MusicTrack[]).filter(k => !musicEls[k].paused), ctx: ctx?.state ?? 'sin iniciar' }; },
