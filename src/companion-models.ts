@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { ACTOR_LAYER } from './ascii';
 import { predator } from './companion-beasts';
 import { batchSculpt, glowAt, spiritFinish } from './companion-shadow';
-import { COMPANION_FIRE, FIRE_CORE, SHADOW_RISE, summonSeal } from './summon-seal';
+import { SHADOW_RISE, summonSeal } from './summon-seal';
+import { aura } from './companion-aura';
+import { selectedElement } from './melee-elements';
 import { getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
 import { heightToNormalTex } from './class-armor';
 import { skeletonRig } from './skeleton-art';
@@ -203,14 +205,16 @@ export function finalizeCompanionRoot(root: THREE.Group, color: number, hpBarY: 
 
 // All five species share the seal, rim, flame, flash response and material lifecycle.
 function finishSpirit(root: THREE.Group, hpBarY: number, radius: number, flying = false) {
-  const spirit = spiritFinish(root, radius);
-  const ui = finalizeCompanionRoot(root, COMPANION_FIRE, hpBarY, radius);
+  const spirit = spiritFinish(root, radius, flying ? .83 : hpBarY, flying);
+  const ui = finalizeCompanionRoot(root, selectedElement.glow, hpBarY, radius);
+  aura.tint(ui.ring.material);
   spirit.mount();
   let age = 0;
   const seal = summonSeal(root, ui.ring, flying ? .36 : hpBarY * .72, radius, flying);
   return {
     root, ...ui, hpBarY, setFlash: spirit.setFlash,
     animate(dt: number, o: CompanionAnimInput) {
+      aura.sync(selectedElement);
       age += dt;
       const surge = seal.update(age, o.state === 'windup');
       spirit.update(dt, o, age, surge);
@@ -277,7 +281,7 @@ interface NeonRibbonTrail {
   width: number;
 }
 
-function createNeonRibbonTrail(segments: number, width: number, opacity: number, coreHex = FIRE_CORE, edgeHex = COMPANION_FIRE): NeonRibbonTrail {
+function createNeonRibbonTrail(segments: number, width: number, opacity: number): NeonRibbonTrail {
   const posArr = new Float32Array(segments * 2 * 3);
   const uvArr = new Float32Array(segments * 2 * 2);
   const idx: number[] = [];
@@ -300,8 +304,8 @@ function createNeonRibbonTrail(segments: number, width: number, opacity: number,
       uTime: { value: 0 },
       uBoost: { value: 1 },
       uOpacity: { value: opacity },
-      uCore: { value: new THREE.Color(coreHex) },
-      uEdge: { value: new THREE.Color(edgeHex) },
+      uCore: { value: aura.edge },
+      uEdge: { value: aura.glow },
     },
     vertexShader: /* glsl */`
       varying vec2 vUv;
@@ -367,7 +371,7 @@ function buildEagle(): CompanionModel {
   const tailMat = M(0x1a202c, { roughness: 0.85, metalness: 0.12, vertexColors: true, map: fTex, side: THREE.DoubleSide });
   const beakMat = M(0x4e8097, { roughness: 0.34, metalness: 0.48 });
   const clawMat = M(0x0d0f14, { roughness: 0.28, metalness: 0.25 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: FIRE_CORE, toneMapped: false });
+  const eyeMat = aura.tint(new THREE.MeshBasicMaterial({ toneMapped: false }), 'edge');
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0x050910 });
 
   body.userData.flame = bodyMat.userData.flame = true;
@@ -501,8 +505,8 @@ function buildEagle(): CompanionModel {
   const freeBatches = batchSculpt(root);
   const ui = finishSpirit(root, .96, .92, true);
   const wake = createNeonRibbonTrail(21, .32, .36);
-  const tipWakeL = createNeonRibbonTrail(22, 0.15, 0.48, FIRE_CORE, 0xff3104);
-  const tipWakeR = createNeonRibbonTrail(22, 0.15, 0.48, FIRE_CORE, 0xff3104);
+  const tipWakeL = createNeonRibbonTrail(22, 0.15, 0.48);
+  const tipWakeR = createNeonRibbonTrail(22, 0.15, 0.48);
   const trails = [wake, tipWakeL, tipWakeR];
   for (const tr of trails) root.add(tr.mesh);
 
@@ -730,7 +734,7 @@ function buildGolem(): CompanionModel {
   const rivetMat = M(0x638a9e, { roughness: 0.6, metalness: 0.3 });
   const chainMat = M(0x47647c, { roughness: 0.38, metalness: 0.85 });
   const clothMat = M(0x101929, { roughness: 1, side: THREE.DoubleSide });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: COMPANION_FIRE, toneMapped: false });
+  const eyeMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const geos: THREE.BufferGeometry[] = [];
   let seed = 1;
   const plate = (parent: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number,
@@ -949,7 +953,7 @@ function buildGolem(): CompanionModel {
       const heat = 1 + .08 * Math.sin(idleT * 2.2) + power * .38;
       core.rotation.y += dt * (1.34 + power * 5);
       core.scale.set(.104 * heat, .19 * heat, .094 * heat);
-      eyeMat.color.setRGB(1, .14 * heat + power*.33, .009 + .08*power);
+      eyeMat.color.copy(aura.glow).lerp(aura.edge, .08 + power * .54).multiplyScalar(heat);
       // ---- Bipedal run/walk leg kinematics (contact -> recoil -> push-off -> high-knee swing)
       const phL = stompT, phR = stompT + Math.PI;
       const strideAmp = (0.56 + runBlend * 0.36) * moveBlend;
@@ -1176,6 +1180,7 @@ function buildGolem(): CompanionModel {
 }
 
 export function createCompanionModel(kind: CompanionKind, member = 0): CompanionModel {
+  aura.sync(selectedElement);
   if (kind === 'lobo' || kind === 'leon') return buildPredator(kind === 'leon', member);
   if (kind === 'aguila') return buildEagle();
   if (kind === 'esqueleto') return buildSkeleton(member);

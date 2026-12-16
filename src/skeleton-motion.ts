@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { taperTube } from './beast-art';
 import type { CompanionAnimInput } from './companion-models';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { COMPANION_FIRE, FIRE_CORE } from './summon-seal';
+import { aura } from './companion-aura';
 import { softGlowTex } from './vfx-art';
 import { FRAME, type skeletonRig } from './skeleton-art';
 
@@ -71,7 +71,8 @@ function swordTrail(root: THREE.Group, blade: THREE.Group) {
         v.copy(base).addScaledVector(axis, width[j] * 1.005);
         p.setXYZ(k, v.x, v.y, v.z);
         const brightness = bands[j] * fade;
-        color.setXYZ(k, brightness, brightness * .23, brightness * .009);
+        const tint = j === 3 ? aura.edge : aura.glow;
+        color.setXYZ(k, brightness * tint.r, brightness * tint.g, brightness * tint.b);
       }
     }
     g.setDrawRange(0, segments * 24);
@@ -80,11 +81,10 @@ function swordTrail(root: THREE.Group, blade: THREE.Group) {
 }
 
 function soul(r: Rig) {
-  const flame = tagMat(new THREE.MeshBasicMaterial({ color: FIRE_CORE, toneMapped: false }), CLS.light);
+  const flame = tagMat(aura.tint(new THREE.MeshBasicMaterial({ toneMapped: false }), 'edge'), CLS.light);
   const glow = tagMat(
     new THREE.SpriteMaterial({
       map: softGlowTex,
-      color: COMPANION_FIRE,
       transparent: true,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
@@ -92,6 +92,7 @@ function soul(r: Rig) {
     }),
     CLS.fx
   );
+  aura.tint(glow);
   const dot = new THREE.SphereGeometry(1, 10, 8);
   for (const s of [-1, 1]) {
     const eye = new THREE.Mesh(dot, flame);
@@ -133,7 +134,6 @@ function soul(r: Rig) {
   r.blade.add(edge);
   const embers = tagMat(
     new THREE.MeshBasicMaterial({
-      color: COMPANION_FIRE,
       transparent: true,
       opacity: 0.8,
       blending: THREE.AdditiveBlending,
@@ -142,6 +142,7 @@ function soul(r: Rig) {
     }),
     CLS.fx
   );
+  aura.tint(embers);
   const sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(), embers, 18);
   sparks.frustumCulled = false;
   r.torso.add(markCombatFx(sparks));

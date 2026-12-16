@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import type { CompanionModel } from './companion-models';
 
-export const COMPANION_FIRE = 0xff610a;
-export const FIRE_CORE = 0xffdb77;
 export const SHADOW_RISE = 0.78;
 
 // Ground and altitude are in world units, the seal and the buried height in actor units.
@@ -31,11 +29,11 @@ export function summonSeal(root: THREE.Group, ring: CompanionModel['ring'], heig
   const shards = new THREE.InstancedMesh(
     shardGeo,
     new THREE.MeshBasicMaterial({
-      color: ring.material.color,
       toneMapped: false,
     }),
     24
   );
+  shards.material.color = ring.material.color;
   shards.frustumCulled = false;
   const shard = new THREE.Object3D();
   root.add(pool, shards);

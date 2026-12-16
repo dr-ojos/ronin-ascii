@@ -15,7 +15,6 @@ import { updateMinimap } from './minimap';
 import { updateCamera, updateLightDir } from './camera';
 import { updateHud } from './hud';
 import { updatePickupTags } from './loot';
-import { updateElementButton } from './element-picker';
 import { updateInventoryButton } from './inventory';
 import { updateInfoButton } from './info';
 import { updateTeleport } from './teleport';
@@ -64,7 +63,6 @@ function frame() {
   updateHud(dt);
   updatePickupTags();
   updateInventoryButton(dt);
-  updateElementButton();
   updateInfoButton();
   updateTeleport(dt);
   updateMinimap(dt);

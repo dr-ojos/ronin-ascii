@@ -10,6 +10,7 @@ import { UPGRADES, lvl, roman, type UpgradeId } from './upgrades';
 import { battle } from './battle';
 import { cinematicActive } from './cinematic';
 import { saveVault } from './vault';
+import { buyElement, elements, selectedElement, ELEMENT_COST, ELEMENT_PRICE } from './melee-elements';
 import { weaponNotices } from './weapon-rewards';
 import './weapon-rewards.css';
 import type { CompanionDef } from './companions';
@@ -41,6 +42,42 @@ function ownedWeapons() {
 
 /** the shadow swap waiting for its confirming second press */
 let swapArmed: { id: string; at: number } | undefined;
+
+function elementRows(): MenuRow[] {
+  const effects = {
+    fuego: 'Llamas y brasas doradas',
+    hielo: 'Cristales y niebla helada',
+    rayo: 'Descargas violetas',
+    agua: 'Olas y gotas luminosas',
+    viento: 'Espirales de viento verde'
+  };
+  const balance = state.mon - ELEMENT_COST;
+  const rows: MenuRow[] = [{
+    label: 'Elementos', kanji: selectedElement.glyph, head: true,
+    sub: `Activo · ${selectedElement.label}   ·   Cada cambio cuesta ${ELEMENT_PRICE}`
+  }];
+  for (const element of elements) {
+    const equipped = element === selectedElement;
+    rows.push({
+      label: element.label, kanji: element.glyph, accent: element.ink, sub: effects[element.id],
+      equipped, disabled: equipped || balance < 0,
+      cls: balance < 0 ? 'r' : 'y', value: equipped ? 'activo' : ELEMENT_PRICE,
+      desc: 'Da color y movimiento a tus golpes y al aura de tus compañeros. El orbe a distancia se elige por separado.',
+      note: equipped ? 'Este elemento queda guardado con tu guerrero.'
+        : balance < 0 ? `Te faltan ${(-balance).toLocaleString('es-CL')} mon.`
+        : `Al cambiar de ${selectedElement.label} a ${element.label} te quedarán ${balance.toLocaleString('es-CL')} mon.`,
+      cta: equipped ? 'Elemento activo' : balance < 0 ? 'Saldo insuficiente' : `Cambiar a ${element.label} · ${ELEMENT_PRICE}`,
+      confirmCta: `Confirmar pago de ${ELEMENT_PRICE}`,
+      act() {
+        if (!buyElement(element, state)) return;
+        saveVault();
+        sfx.chime(true);
+        menuStatus(`${element.label} equipado · −${ELEMENT_PRICE}`);
+      }
+    });
+  }
+  return rows;
+}
 
 function inventoryRows(): MenuRow[] {
   const eqW = weapon();
@@ -177,6 +214,8 @@ function inventoryRows(): MenuRow[] {
       }
     });
   }
+
+  rows.push(...elementRows());
 
   const chipsOf = (c: CompanionDef) => {
     const chips = [c.role];

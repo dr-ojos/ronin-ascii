@@ -11,7 +11,9 @@ import { resetCompanions } from './companions';
 import { TECHNIQUES, SLOT_KEY } from './techniques';
 import { player, state } from './state';
 import { baseHp, ensureMinMaxHp, level, loadProgress, xpFrac } from './progression';
-import { saveVault } from './vault';
+import { readVault, saveVault } from './vault';
+import { restoreElement } from './melee-elements';
+import { refreshElementPicker } from './element-picker';
 
 const pick = document.getElementById('class-pick')!;
 const desc = document.getElementById('class-desc')!;
@@ -24,6 +26,7 @@ function classLevel(id: ClassId) {
 }
 
 function render() {
+  refreshElementPicker();
   pick.innerHTML = CLASS_IDS.map(id => {
     const c = CLASSES[id], on = id === state.cls;
     return `<button type="button" class="cls${on ? ' on' : ''}" data-cls="${id}" role="radio" aria-checked="${on}">` +
@@ -50,6 +53,7 @@ function restoreRoninOnce() {
 
 /** arm and dress the avatar as the stored class (on load, and after a pick) */
 function outfitClass() {
+  restoreElement(readVault().meleeElement);
   loadProgress();
   loadLook();
   resetWeapons();

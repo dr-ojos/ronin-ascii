@@ -45,6 +45,8 @@ export interface MenuRow {
   fresh?: boolean;
   /** the detail panel's main button (defaults to the value) */
   cta?: string;
+  /** Expensive inventory actions require a second activation on the same item. */
+  confirmCta?: string;
   /** optional secondary action in the detail panel (e.g. upgrading a technique rank) */
   altAct?(): void;
   altCta?: string;
@@ -77,12 +79,14 @@ export interface MenuDef {
 
 const el = document.getElementById('menu')!;
 let cur: MenuDef | null = null, sel = 0, status = '', statusT = 0;
+let confirmRow: number | undefined;
 
 const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const catalogue = (id: MenuId) => id === 'shop' || id === 'inventory';
 const scrolls = (id: MenuId) => catalogue(id) || id === 'level';
 
 export function openMenu(def: MenuDef, at = 0) {
+  confirmRow = undefined;
   cur = def; sel = at; status = ''; statusT = 0; state.menu = def.id;
   el.dataset.menu = def.id;
   document.body.dataset.menu = def.id;
@@ -196,7 +200,7 @@ function picture(r: MenuRow, big: boolean) {
   const size = big ? 144 : 64;
   return r.image
     ? `<img src="${esc(r.image)}" alt="" width="${size}" height="${size}" ${big ? '' : 'loading="lazy" '}decoding="async">`
-    : `<span class="inv-glyph" aria-hidden="true">${esc(r.kanji ?? r.label.replace(/^✦\s*/, '').charAt(0))}</span>`;
+    : `<span class="inv-glyph" aria-hidden="true"${r.accent ? ` style="color:${esc(r.accent)}"` : ''}>${esc(r.kanji ?? r.label.replace(/^✦\s*/, '').charAt(0))}</span>`;
 }
 
 function statHtml(s: StatBar) {
@@ -213,9 +217,10 @@ function detailHtml(r: MenuRow | undefined, sec: Section) {
       `<p>Aún no tienes nada en <b>${esc(sec.label.toLowerCase())}</b>.</p><p class="inv-note">Explora, vence a los guardianes o visita a Masa.</p></aside>`;
   }
   const name = r.label.replace(/^✦\s*/, '');
+  const label = (confirmRow === sel && r.confirmCta) || r.cta || r.value || (r.equipped ? 'Equipado' : 'Usar');
   const cta = r.act
-    ? `<button class="inv-cta${r.equipped ? ' done' : ''}" type="button" data-f="cta"${r.equipped ? ' aria-disabled="true"' : ''}>` +
-      `<span>${esc(r.equipped ? (r.cta ?? r.value ?? 'Equipado') : (r.cta ?? r.value ?? 'Usar'))}</span>${r.equipped ? '' : '<kbd>E</kbd>'}</button>`
+    ? `<button class="inv-cta${r.equipped || r.disabled ? ' done' : ''}" type="button" data-f="cta"${r.disabled ? ' disabled' : r.equipped ? ' aria-disabled="true"' : ''}>` +
+      `<span>${esc(label)}</span>${r.equipped || r.disabled ? '' : '<kbd>E</kbd>'}</button>`
     : '';
   const altCta = r.altAct
     ? `<button class="inv-cta-alt${r.altDisabled ? ' dim' : ''}" type="button" data-f="alt"${r.altDisabled ? ' aria-disabled="true"' : ''}>` +
@@ -263,6 +268,7 @@ function renderCatalogue(def: MenuDef, revealSelection: boolean) {
   if ((rows[sel]?.head || !sec.items.includes(sel)) && sec.items.length) sel = sec.items[0];
   if (!sec.items.length) sel = Math.max(0, sec.start);
   tabPick[t] = sec.items.indexOf(sel);
+  if (confirmRow !== sel) confirmRow = undefined;
   const r = rows[sel];
   if (shop && revealSelection) { status = ''; statusT = 0; }
   r.preview?.();
@@ -337,6 +343,7 @@ function renderCatalogue(def: MenuDef, revealSelection: boolean) {
     || el.querySelector<HTMLElement>('.inv-item.on')
     || el.querySelector<HTMLElement>('.inv-tab.on');
   target?.focus({ preventScroll: true });
+  if (!shop && tabChanged) el.querySelector('.inv-tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function switchTab(d: number, absolute = false) {
@@ -369,6 +376,11 @@ function act(i = sel) {
   const def = cur, r = def?.rows()[i];
   if (!r || r.head || r.disabled) return;
   sel = i;
+  if (r.confirmCta && confirmRow !== i) {
+    confirmRow = i;
+    return render();
+  }
+  confirmRow = undefined;
   if (r.act) r.act(); else r.right?.();
   // Shop actions render via menuStatus or open another menu.
   if (def?.id !== 'shop') render();

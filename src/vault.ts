@@ -13,9 +13,11 @@ import type { OrbElement } from './elemental-orb';
 import { skeletonCount } from './skeleton-upgrades';
 import type { CompanionId } from './companions';
 import { mergeCompanions } from './shadow-bonds';
+import { elementById, equippedElementId, type MeleeElement } from './melee-elements';
 
 export interface Vault {
   weapons: string[]; armors: string[]; techniques: TechniqueId[];
+  meleeElement?: MeleeElement['id'];
   orbs?: OrbElement[]; rangedElement?: OrbElement;
   skeletonCount?: number;
   defeatedBosses?: string[];
@@ -55,6 +57,7 @@ export function parseVault(raw: string | null): Vault {
     const v = JSON.parse(raw || 'null');
     if (v && typeof v === 'object') return {
       weapons: strings(v.weapons), armors: strings(v.armors), techniques: strings(v.techniques) as TechniqueId[],
+      meleeElement: elementById(v.meleeElement)?.id,
       orbs: strings(v.orbs) as OrbElement[], rangedElement: str(v.rangedElement) as OrbElement | undefined,
       skeletonCount: skeletonCount(v.skeletonCount),
       defeatedBosses: strings(v.defeatedBosses),
@@ -112,6 +115,7 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
   return {
     newWeapons: mergeNewWeapons(a, b), legendWins, armorLevels, weaponMods,
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
+    meleeElement: b.meleeElement ?? a.meleeElement,
     orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
     defeatedBosses,
@@ -139,7 +143,7 @@ export function saveVault() {
     state.cls, state.owned, state.newWeapons, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
     state.skeletonCount, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', state.shadowFalls, state.fadedShadow ?? '',
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
-    state.jade, state.mon,
+    state.jade, state.mon, equippedElementId ?? '',
     JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
     JSON.stringify(state.armorLevels), JSON.stringify(state.parts), JSON.stringify(state.weaponMods)
   ].join('|');
@@ -147,6 +151,7 @@ export function saveVault() {
   lastSig = sig;
   const now: Vault = {
     weapons: state.owned.slice(), armors: state.ownedArmor.slice(), techniques: state.learnedTechniques.slice(),
+    meleeElement: equippedElementId,
     orbs: state.learnedOrbs.slice(), rangedElement: state.rangedElement ?? undefined,
     skeletonCount: state.skeletonCount,
     defeatedBosses: state.defeatedBosses.slice(),

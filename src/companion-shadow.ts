@@ -1,9 +1,10 @@
-// Companion bodies retain the relief of their fur, stone and bone under the boss shadow fire.
+// Companion bodies retain the relief of their fur, stone and bone under their elemental aura.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shadowShells, addShadowShells } from './shadow-fire';
 import { glyphShader } from './surface-glyphs';
-import { COMPANION_FIRE, FIRE_CORE } from './summon-seal';
+import { aura, elementalStreams } from './companion-aura';
+import { selectedElement } from './melee-elements';
 import { CLS, tagMat } from './materials';
 import { spray } from './particles';
 import { softGlowTex } from './vfx-art';
@@ -47,14 +48,15 @@ export function glowAt(parent: THREE.Group, x: number, y: number, z: number, dia
   parent.add(anchor);
 }
 
-export function spiritFinish(root: THREE.Group, radius: number) {
+export function spiritFinish(root: THREE.Group, radius: number, height: number, flying: boolean) {
+  const streams = elementalStreams(radius, height, flying, (root.id * .618034 % 1) * Math.PI * 2);
+  tagMat(streams.mesh.material, CLS.fx);
   const { outline, fire, fireGain, fireTime } = shadowShells(true);
   const shells: THREE.Mesh[] = [];
   const embers: THREE.Object3D[] = [];
   const glow = tagMat(
     new THREE.SpriteMaterial({
       map: softGlowTex,
-      color: COMPANION_FIRE,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -62,6 +64,7 @@ export function spiritFinish(root: THREE.Group, radius: number) {
     }),
     CLS.fx
   );
+  aura.tint(glow);
   const pulse = { value: 1 },
     flash = { value: 0 };
   const seen = new Set<THREE.Material>();
@@ -82,9 +85,11 @@ export function spiritFinish(root: THREE.Group, radius: number) {
     m.customProgramCacheKey = () => 'companion-umbra';
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uPulse = pulse;
+      sh.uniforms.uGlow = { value: aura.glow };
+      sh.uniforms.uEdge = { value: aura.edge };
       sh.uniforms.uHurt = flash;
       sh.fragmentShader =
-        'uniform float uPulse, uHurt;\n' +
+        'uniform vec3 uGlow, uEdge;\nuniform float uPulse, uHurt;\n' +
         sh.fragmentShader.replace(
           '#include <opaque_fragment>',
           `
@@ -93,9 +98,11 @@ export function spiritFinish(root: THREE.Group, radius: number) {
         float grazing = pow(1. - facing, 2.8);
         // Fill from the textured albedo keeps markings visible in shade. Roll off
         // highlights smoothly so sunlit bone and stone retain their surface detail.
-        vec3 detail = outgoingLight * vec3(1.08,.76,.55) + diffuseColor.rgb * vec3(.19,.13,.09);
+        vec3 bounce = vec3(.74) + uGlow * .34;
+        vec3 detail = (outgoingLight + diffuseColor.rgb * .18) * bounce;
         vec3 surface = vec3(.004,.0025,.004) + detail / (1. + detail * 7.);
-        outgoingLight = surface + vec3(1.,.11,.004) * uPulse * (.93 * edge + .082 * grazing);
+        outgoingLight = surface + uGlow * uPulse * (.95 * edge + .103 * grazing);
+        outgoingLight += uEdge * uPulse * .24 * edge * edge * edge;
         outgoingLight += vec3(.82,.34,.065) * uHurt;
         #include <opaque_fragment>`
         );
@@ -108,6 +115,7 @@ export function spiritFinish(root: THREE.Group, radius: number) {
     // Install after the shadow-map and actor-layer pass so FX never cast solid shadows.
     mount() {
       addShadowShells(shells, outline, fire);
+      root.add(streams.mesh);
     },
     update(dt: number, o: CompanionAnimInput, age: number, surge: number) {
       const charge = o.state === 'windup' ? 0.65 : o.state === 'idle' ? 0 : 1;
@@ -115,6 +123,9 @@ export function spiritFinish(root: THREE.Group, radius: number) {
       fireTime.value = age % 1000;
       fireGain.value = 0.9 + 0.08 * Math.sin(age * 5.3) + 0.46 * charge + surge;
       glow.opacity = 0.7 * pulse.value;
+      streams.mesh.visible = quality !== 'baja';
+      streams.clock.value = fireTime.value;
+      streams.gain.value = .84 + .22 * o.moving + .52 * charge + surge;
       // Sample animated joints so embers detach into world space as the pack moves.
       if (root.parent && root.visible && embers.length && quality !== 'baja') {
         shed += dt * (13 + 21 * surge + 13 * charge + 6 * o.moving);
@@ -127,16 +138,21 @@ export function spiritFinish(root: THREE.Group, radius: number) {
           at.x += r * Math.sin(a);
           at.z += r * Math.cos(a);
           at.y += 0.08 * root.scale.y;
-          spray(Math.random() < 0.72 ? 'flame' : 'vapor', at, COMPANION_FIRE, 1, 0.46, 0.14 * root.scale.y, {
-            gravity: -2.6,
-            life: 0.72,
-            drag: 0.93,
-            flutter: 0.48,
-            jitter: 0.08,
-            lift: 1.1,
-            color2: FIRE_CORE,
-            noFloor: true,
-          });
+          const { id, glow, edge } = selectedElement;
+          const size = root.scale.y;
+          if (id === 'fuego') {
+            spray(Math.random() < .72 ? 'flame' : 'ember', at, glow, 1, .56, .16 * size, {
+              gravity: -2.6, life: .72, drag: .93, flutter: .48, jitter: .08, lift: 1.1, color2: edge, noFloor: true
+            });
+          } else if (id === 'hielo') {
+            spray('vapor', at, edge, 1, .4, .115 * size, { gravity: -.45, life: .85, color2: glow, flutter: .35, noFloor: true });
+          } else if (id === 'rayo') {
+            spray('streak', at, glow, 2, 2.8, .033 * size, { gravity: 0, life: .19, color2: edge, noFloor: true });
+          } else if (id === 'agua') {
+            spray('glow', at, glow, 1, 1.42, .095 * size, { gravity: 7, lift: 1.2, life: .63, color2: edge, noFloor: true });
+          } else {
+            spray('petal', at, glow, 1, .92, .09 * size, { gravity: -.55, life: .75, flutter: 2, spin: 8, color2: edge, noFloor: true });
+          }
         }
       }
     },
@@ -144,6 +160,8 @@ export function spiritFinish(root: THREE.Group, radius: number) {
       flash.value = v;
     },
     dispose() {
+      root.remove(streams.mesh);
+      streams.mesh.material.dispose();
       glow.dispose();
       fire.dispose();
       outline.dispose();

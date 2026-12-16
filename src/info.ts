@@ -2,6 +2,7 @@
 // title screen (title.ts). It is a menu, so the fight pauses while it is open (game.ts).
 import { closeMenu, openMenu, type MenuRow } from './menu';
 import { state } from './state';
+import { ELEMENT_PRICE } from './melee-elements';
 import { preset, quality, QUALITIES } from './quality';
 import { setQuality } from './apply-quality';
 
@@ -22,7 +23,6 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Usar la técnica secundaria', 'P'],
     ['Cambiar técnica principal / secundaria', '⇧O / ⇧P'],
     ['Orbe elemental a distancia (3 cargas)', 'Ñ'],
-    ['Cambiar elemento de tus golpes', 'Y'],
     ['Cambiar orbe (fuego/rayo/agua/viento)', '⇧Ñ'],
     ['Beber poción de curación', 'X'],
     ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
@@ -38,6 +38,7 @@ const SECTIONS: [string, [string, string][]][] = [
   ]],
   ['TU GUERRERO', [
     ['Inventario', 'I'],
+    [`Cambiar elemento de golpes y compañeros · ${ELEMENT_PRICE}`, 'I → Elementos'],
     ['Nivel y atributos', 'U'],
     ['Ajustes y esta ayuda', 'H / (i)']
   ]],

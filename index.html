@@ -406,20 +406,20 @@
   #info-btn:is(:hover,:focus-visible){border-color:#ffd27a;background:#141c2c;outline:none}
   #info-btn[hidden],body[data-menu] #info-btn{display:none}
   #element-pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-  #element-pick button,#element-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
+  #element-pick button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
     border:1px solid #30394d;background:#0a0d15;color:#bbc4d7;font:700 13px "Courier New",monospace;cursor:pointer}
-  #element-pick span,#element-btn span{font:20px serif;color:var(--ink);text-shadow:0 0 12px var(--ink)}
-  #element-pick button[aria-pressed=true],#element-btn{border-color:var(--ink);color:var(--ink);
+  #element-pick span{font:20px serif;color:var(--ink);text-shadow:0 0 12px var(--ink)}
+  #element-pick button[aria-pressed=true]{border-color:var(--ink);color:var(--ink);
     background:linear-gradient(120deg,color-mix(in srgb,var(--ink) 16%,#080b12),#090c14)}
   #element-pick button[aria-pressed=true]{box-shadow:inset 0 -3px var(--ink)}
-  #element-pick button:hover,#element-btn:hover{color:white;border-color:white}
+  #element-hint{font-size:12px;color:#bbc4d7;line-height:1.4;margin:6px 0 0}
+  #element-pick button:disabled{cursor:default}
+  #element-pick button:disabled[aria-pressed=false]{opacity:.44}
+  #element-pick button:enabled:hover{color:white;border-color:white}
   @media(max-width:520px),(min-width:900px) and (max-width:1020px){
     #element-pick button{flex-direction:column;font-size:12px;gap:1px;padding:4px 0}
   }
   #combat-tools{position:fixed;left:70px;bottom:64px;z-index:4;display:flex;gap:8px}
-  #element-btn{padding:0 10px;box-shadow:0 0 12px #000}
-  #element-btn kbd{padding:1px 5px;border:1px solid #49536b;color:#cfd6e6;font:inherit}
-  #element-btn[hidden],body[data-menu] #element-btn{display:none}
   #teleport-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;
     background:#0a0d15;color:#87efbd;border:1px solid #3c6b5c;box-shadow:0 0 12px #000;font:700 13px "Courier New",monospace;cursor:pointer}
   #teleport-btn kbd{padding:1px 5px;border:1px solid #3c6b5c;color:#cfd6e6;font:inherit}
@@ -720,7 +720,7 @@
   @media(pointer:fine){
     #info-btn{width:34px;height:34px;bottom:52px;font-size:15px}
     #combat-tools{left:58px;bottom:52px;gap:6px}
-    #element-btn,#teleport-btn,#inventory-btn,#level-btn{min-height:34px;padding:0 10px;font-size:12px;gap:7px}
+    #teleport-btn,#inventory-btn,#level-btn{min-height:34px;padding:0 10px;font-size:12px;gap:7px}
     #level-btn{left:144px}
   }
   #prompt{bottom:max(16%,120px)}
@@ -740,7 +740,7 @@
 <div id="zone"></div>
 <canvas id="bigmap"></canvas>
 <div id="menu"></div>
-<div id="combat-tools"><button type="button" id="element-btn" aria-keyshortcuts="Y" title="Cambiar elemento de ataques cuerpo a cuerpo (Y)" hidden></button></div>
+<div id="combat-tools"></div>
 <button type="button" id="inventory-btn" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog" aria-keyshortcuts="I" hidden><kbd aria-hidden="true">I</kbd> Inventario</button>
 <div id="hint">H / (i) movimientos y teclas · I inventario · U nivel · B tienda · N mapa</div>
 <div id="overlay" data-step="pick">
@@ -780,8 +780,9 @@
       <h2 id="pick-title">ELIGE TU GUERRERO</h2>
       <div class="classes" id="class-pick" role="radiogroup" aria-labelledby="pick-title"></div>
       <div class="cdesc" id="class-desc"></div>
-      <h2 id="element-title">ELEMENTO DE TUS GOLPES</h2>
-      <div id="element-pick" role="group" aria-labelledby="element-title"></div>
+      <h2 id="element-title">ELEMENTO DE GOLPES Y COMPAÑEROS</h2>
+      <div id="element-pick" role="group" aria-labelledby="element-title" aria-describedby="element-hint"></div>
+      <p id="element-hint"></p>
       <div class="actions">
         <button type="button" class="tbtn primary big" id="go">▶ INICIAR JUEGO</button>
         <div class="row">

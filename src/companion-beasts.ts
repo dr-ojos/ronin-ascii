@@ -3,7 +3,7 @@ import { earGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-ar
 import { ribbonLock } from './companion-art';
 import { batchSculpt, glowAt } from './companion-shadow';
 import { M } from './materials';
-import { COMPANION_FIRE, FIRE_CORE } from './summon-seal';
+import { aura } from './companion-aura';
 import type { CompanionAnimInput } from './companion-models';
 
 type V = [number, number, number];
@@ -39,8 +39,8 @@ export function predator(lion: boolean, member: number) {
   const mane = M(0x1b2e48, { map: fur.map, bumpMap: fur.bump, bumpScale: 0.009 });
   const silver = M(0x506983, { map: fur.map });
   const obsidian = M(0x060b18, { roughness: 0.42 });
-  const neon = new THREE.MeshBasicMaterial({ color: COMPANION_FIRE, toneMapped: false });
-  const core = new THREE.MeshBasicMaterial({ color: FIRE_CORE, toneMapped: false });
+  const neon = aura.tint(new THREE.MeshBasicMaterial({ toneMapped: false }));
+  const core = aura.tint(new THREE.MeshBasicMaterial({ toneMapped: false }), 'edge');
   coat.userData.flame = true;
   head.userData.flame = true;
   const geometries = new Set<THREE.BufferGeometry>();

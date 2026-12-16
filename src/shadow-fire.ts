@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COMPANION_FIRE } from './summon-seal';
+import { aura } from './companion-aura';
 import { CLS, tagMat } from './materials';
 
 /** smooth 3D value noise in [0, 1] for the shadow fire */
@@ -15,7 +15,8 @@ float fireNoise(vec3 x) {
 
 export function shadowShells(ember = false) {
   // A back-face shell gives the silhouette a continuous edge even at gameplay distance.
-  const outline = new THREE.MeshBasicMaterial({ color: ember ? COMPANION_FIRE : 0x08dcff, side: THREE.BackSide, toneMapped: false });
+  const outline = new THREE.MeshBasicMaterial({ color: 0x08dcff, side: THREE.BackSide, toneMapped: false });
+  if (ember) aura.tint(outline);
   outline.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace(
       '#include <project_vertex>',
@@ -47,9 +48,12 @@ export function shadowShells(ember = false) {
   fire.customProgramCacheKey = () => (ember ? 'summon-fire' : 'shadow-fire');
   fire.onBeforeCompile = (sh) => {
     sh.uniforms.uFireTime = fireTime;
+    sh.uniforms.uStyle = ember ? aura.style : { value: 0 };
+    sh.uniforms.uGlow = { value: ember ? aura.glow : new THREE.Color(0., .48, 1.) };
+    sh.uniforms.uEdge = { value: ember ? aura.edge : new THREE.Color(.72, 1., 1.) };
     sh.uniforms.uFireGain = fireGain;
     sh.vertexShader =
-      'uniform float uFireTime, uFireGain;\nvarying float vFire;\nvarying vec3 vFirePos;\n' +
+      'uniform float uFireTime, uFireGain, uStyle;\nuniform vec3 uGlow, uEdge;\nvarying float vFire;\nvarying vec3 vFirePos;\n' +
       FIRE_NOISE +
       sh.vertexShader.replace(
         '#include <project_vertex>',
@@ -68,11 +72,22 @@ export function shadowShells(ember = false) {
         vec3 viewUp = normalize(mat3(viewMatrix) * vec3(0., 1., 0.));
         float reach = clamp(-mvPosition.z * .0042, .016, .075) * ${ember ? '1.4' : '1.'} * min(uFireGain, 1.4);
         float tongue = smoothstep(.3, .85, vFire);
-        mvPosition.xyz += fireNormal * reach * (.35 + .9 * tongue) + viewUp * reach * 1.8 * tongue * (.45 + .55 * max(fireNormal.y, 0.));
+        float lift = 1.8 * tongue;
+        if (uStyle == 1.) {
+          tongue = step(.54, climb) * smoothstep(.2, .8, lick);
+          lift = tongue * .48;
+        } else if (uStyle == 2.) {
+          tongue = step(.56, lick);
+          lift = 0.;
+        } else if (uStyle >= 3.) {
+          tongue = .48 + .34 * sin(fw.y * 9. - uFireTime * 6. + 4. * climb);
+          lift = uStyle == 3. ? .25 : .66;
+        }
+        mvPosition.xyz += fireNormal * reach * (.35 + .9 * tongue) + viewUp * reach * lift * (.45 + .55 * max(fireNormal.y, 0.));
         gl_Position = projectionMatrix * mvPosition;`
       );
     sh.fragmentShader =
-      'uniform float uFireTime, uFireGain;\nvarying float vFire;\nvarying vec3 vFirePos;\n' +
+      'uniform float uFireTime, uFireGain, uStyle;\nuniform vec3 uGlow, uEdge;\nvarying float vFire;\nvarying vec3 vFirePos;\n' +
       FIRE_NOISE +
       sh.fragmentShader.replace(
         '#include <color_fragment>',
@@ -82,7 +97,18 @@ export function shadowShells(ember = false) {
         float heat = vFire * .58 + flick * .55;
         float body = smoothstep(.4, .66, heat);
         float core = smoothstep(.62, .95, heat);
-        diffuseColor.rgb = mix(${ember ? 'vec3(1.,.035,.001), vec3(1.,.66,.052)' : 'vec3(0.,.48,1.), vec3(.72,1.,1.)'}, core) * (1.15 + 1.4 * core);
+        if (uStyle == 1.) {
+          body = .28 + .55 * step(.6, heat);
+          core = smoothstep(.72,.87,heat);
+        } else if (uStyle == 2.) {
+          core = 1. - smoothstep(.01,.06,abs(heat-.62));
+          body = .24 + .76 * core;
+        } else if (uStyle >= 3.) {
+          float crest = sin(vFirePos.y * 13. - uFireTime * 6. + heat * 6.);
+          core = smoothstep(.78,1.,crest);
+          body = smoothstep(-.75,.86,crest) * .75;
+        }
+        diffuseColor.rgb = mix(uGlow, uEdge, core) * (1.15 + 1.4 * core);
         diffuseColor.a = body * min(uFireGain, 1.6);
         if (diffuseColor.a < .02) discard;`
       );

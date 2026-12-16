@@ -22,7 +22,9 @@ import {
   SHADOW_PRICE_JADE, SHADOW_PRICE_MON, SHADOW_REGEN_FIGHT, SHADOW_REGEN_REST
 } from './shadow-bonds';
 import { createShadowModel } from './shadow-model';
-import { riseFromSeal, SHADOW_RISE, COMPANION_FIRE, FIRE_CORE } from './summon-seal';
+import { riseFromSeal, SHADOW_RISE } from './summon-seal';
+import { selectedElement } from './melee-elements';
+import { bladeFlecks, elementalImpact } from './melee-fx';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { addStagger, damageTaken } from './boss-mechanics';
 import { burst, dashGhost, impactRing } from './fx';
@@ -88,7 +90,7 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
   lobo: {
     id: 'lobo', name: 'Lobo Guardián', short: 'Lobo', kanji: '狼', role: 'Cazador ágil',
     desc: 'Una manada de 3 lobos rápidos y feroces que rodean y muerden a los enemigos.',
-    price: 2500, minLevel: 3, color: COMPANION_FIRE,
+    price: 2500, minLevel: 3, get color() { return selectedElement.glow; },
     hpRatio: 0.48, dmg: 1.35, speed: 9.8, reach: 2.1, windup: 0.22, attackCd: 0.95, rechargeTime: 20,
     scale: 0.73, radius: 0.40, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
   },
@@ -97,30 +99,30 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
     get desc() {
       const next = nextSkeletonTier(state.skeletonCount);
       const hint = next ? `Masa ofrece el siguiente refuerzo desde el nivel ${next.minLevel}.` : 'Escuadrón completo.';
-      return `Invocas a ${state.skeletonCount} guerreros con katana y fuego espiritual. ${hint}`;
+      return `Invocas a ${state.skeletonCount} guerreros con katana y aura de ${selectedElement.label.toLowerCase()}. ${hint}`;
     },
-    price: SKELETON_TIERS[0].price, minLevel: SKELETON_TIERS[0].minLevel, color: COMPANION_FIRE,
+    price: SKELETON_TIERS[0].price, minLevel: SKELETON_TIERS[0].minLevel, get color() { return selectedElement.glow; },
     hpRatio: 0.58, dmg: 1.65, speed: 7.5, reach: 2.45, windup: 0.28, attackCd: 1.0, rechargeTime: 24,
     scale: 1.0, radius: 0.55, stagger: 0.45, get packSize() { return state.skeletonCount; }, packDmg: 0.65, packHp: 0.75,
   },
   aguila: {
     id: 'aguila', name: 'Águila Imperial', short: 'Águila', kanji: '鷲', role: 'Ataque aéreo',
     desc: 'Vuela sobre el campo de batalla y se lanza en picada para desgarrar enemigos.',
-    price: 7500, minLevel: 14, color: COMPANION_FIRE,
+    price: 7500, minLevel: 14, get color() { return selectedElement.glow; },
     hpRatio: 0.38, dmg: 1.6, speed: 12.6, reach: 2.3, windup: 0.2, attackCd: 1.35, rechargeTime: 24,
     scale: 1.08, radius: 0.6, flying: true, flyHeight: 3.4, stagger: 0.4,
   },
   leon: {
     id: 'leon', name: 'León Dorado', short: 'León', kanji: '獅', role: 'Depredador',
     desc: 'Fuerte y valiente. Sus zarpazos y embestidas infligen gran daño en área y aturden.',
-    price: 11000, minLevel: 22, color: COMPANION_FIRE,
+    price: 11000, minLevel: 22, get color() { return selectedElement.glow; },
     hpRatio: 0.68, dmg: 2.2, speed: 8.8, reach: 2.55, windup: 0.30, attackCd: 1.15, rechargeTime: 28,
     scale: 1.08, radius: 0.68, aoeRadius: 2.35, stagger: 0.65,
   },
   golem: {
     id: 'golem', name: 'Gólem de Piedra', short: 'Gólem', kanji: '岩', role: 'Tanque colosal',
     desc: 'Misma resistencia que tú. Atrae la atención de los onis y golpea el suelo en área.',
-    price: 15500, minLevel: 30, color: COMPANION_FIRE,
+    price: 15500, minLevel: 30, get color() { return selectedElement.glow; },
     hpRatio: 1.0, dmg: 2.55, speed: 5.8, reach: 3.1, windup: 0.42, attackCd: 1.55, rechargeTime: 36,
     scale: 1.14, radius: 0.86, aoeRadius: 4.0, tauntRadius: 12.0, stagger: 1.0,
   },
@@ -913,11 +915,11 @@ function dealCompanionAttack(c: ActiveCompanion) {
       // Move 3: Leaping Twin-Fist Colossal Earthquake Smash!
       const slamPos = new THREE.Vector3(c.pos.x + fx * 1.3, gy + 0.18, c.pos.z + fz * 1.3);
       impactRing(slamPos, d.color, aoe);
-      impactRing(slamPos, FIRE_CORE, aoe * 0.62);
-      impactRing(slamPos, 0xff3206, aoe * 0.35);
+      impactRing(slamPos, selectedElement.edge, aoe * 0.62);
+      impactRing(slamPos, d.color, aoe * 0.35);
       burst(slamPos, d.color, 82, 10.5, 0.22);
-      burst(slamPos, 0xff3206, 48, 8.2, 0.18);
-      flare(slamPos.clone().setY(gy + 0.9), 0xffe7a3, { size: 1.2, life: 0.42 });
+      burst(slamPos, selectedElement.edge, 48, 8.2, 0.18);
+      flare(slamPos.clone().setY(gy + 0.9), selectedElement.edge, { size: 1.2, life: 0.42 });
       sfx.taiko(1.0);
       state.shake = Math.max(state.shake, 0.44);
     } else if (isChargeRam) {
@@ -932,7 +934,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
       const fistPos = new THREE.Vector3(c.pos.x + fx * 1.6, gy + (golemStyle === 1 ? 1.65 : 1.2), c.pos.z + fz * 1.6);
       impactRing(new THREE.Vector3(fistPos.x, gy + 0.14, fistPos.z), d.color, 2.6);
       burst(fistPos, d.color, 38, 7.2, 0.16);
-      burst(fistPos, 0xff3206, 22, 5.4, 0.14);
+      burst(fistPos, selectedElement.edge, 22, 5.4, 0.14);
       sfx.swing({ power: 1.3, pan });
       sfx.taiko(0.6);
       state.shake = Math.max(state.shake, 0.22);
@@ -974,7 +976,9 @@ function dealCompanionAttack(c: ActiveCompanion) {
     }
     const hitPos = new THREE.Vector3(e.g.position.x, e.g.position.y + 1.1 * e.scale, e.g.position.z);
     burst(hitPos, d.color, 18, 5.2, 0.13);
-    sparkBurst(hitPos, 6, 4.5);
+    if (d.shadow) sparkBurst(hitPos, 6, 4.5);
+    else if (!hits && !d.packSize) elementalImpact(hitPos, isSeismicFinisher, selectedElement);
+    else bladeFlecks(hitPos, new THREE.Vector3(fx, .22, fz), selectedElement);
     hits++;
     if (aoe === 0 && hits >= 2) break;
   }
@@ -1186,7 +1190,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   if (d.id === 'golem' && moving > 0.5 && sprinting > 0.5 && wd < 0.1) {
     if ((c.dustT -= dt) <= 0) {
       c.dustT = 0.18;
-      burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.12, c.pos.z), 0xff3206, 9, 2.5, 0.12);
+      burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.12, c.pos.z), selectedElement.glow, 9, 2.5, 0.12);
     }
   }
 
