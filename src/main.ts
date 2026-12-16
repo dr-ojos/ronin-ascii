@@ -9,6 +9,7 @@ import { animSamurai, sam } from './avatar';
 import { renderJinOutline } from './jin-outline';
 import { updateOutfit } from './outfit';
 import { updateSparks } from './katana-fx';
+import { clearInspection, frameDesign } from './dawn-stage';
 import { displayedWeapon } from './weapons';
 import { updateRain, updateWorld, updateSky, setSunsetLighting } from './world';
 import { updateMinimap } from './minimap';
@@ -58,7 +59,9 @@ function frame() {
   updateWorld();
   updateVillagers(state.menu || state.photo ? 0 : dt);
   updateRain(dt);
+  clearInspection(camera);
   updateCamera(dt, weapon.len);
+  if (weapon.design) frameDesign(camera, sam, state.menu === 'shop' && !state.photo);
   updateSky(camera.position);
   updateLightDir();
   updateHud(dt);

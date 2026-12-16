@@ -4,10 +4,12 @@
 import { state } from './state';
 import type { EnemyKind } from './types';
 
-export type PartId = 'colmillo' | 'seda' | 'aguijon' | 'caparazon' | 'cuerno' | 'obsidiana' | 'alma';
+export type PartId = 'hierro' | 'resina' | 'colmillo' | 'seda' | 'aguijon' | 'caparazon' | 'cuerno' | 'obsidiana' | 'alma';
 
 export interface PartDef { name: string; plural: string; short: string; color: number; from: string }
 export const PARTS: Record<PartId, PartDef> = {
+  hierro: { name: 'hierro lunar', plural: 'hierros lunares', short:'Hierro', color:0xa8cffa, from:'cofres de guaridas y tesoros' },
+  resina: { name: 'resina ámbar', plural: 'resinas ámbar', short:'Resina', color:0xffbd66, from:'cofres de guaridas y tesoros' },
   colmillo:  { name: 'colmillo de lobo',       plural: 'colmillos de lobo',       short: 'Colmillo', color: 0xf0e2c4, from: 'lobos, desollados y el Raijū' },
   seda:      { name: 'hilo de seda',           plural: 'hilos de seda',           short: 'Seda', color: 0xe4d4ff, from: 'arañas de seda, acólitos del velo, Mórveth y Náyra' },
   aguijon:   { name: 'aguijón de cristal',     plural: 'aguijones de cristal',    short: 'Aguijón', color: 0x7fe6ff, from: 'escorpiones de cristal, Kárvax y Sélyth' },

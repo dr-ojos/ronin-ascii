@@ -1,6 +1,9 @@
 // Blades sold by Masa, the smith of Kiri (shop.ts). Each one cuts differently: damage, reach, speed and
 // a gift of its own. The sōhei's staves are here too: each class only wields its own forms (classes.ts). Bought with mon, which are kept in the vault from run to run (vault.ts).
 // player.ts reads the current blade through the helpers below; applyWeapon() reshapes the katana mesh.
+import { CORES, FAMILIES, RUNES, commission, quoteDesign, designId, type Design } from './dawn-catalogue';
+import { resonance } from './dawn-effects';
+import { hasRecipe, spendRecipe } from './forge-parts';
 import { bladeMat, showWeaponModel } from './avatar';
 import { BLADE_PROFILE } from './samurai';
 import { player, state } from './state';
@@ -14,7 +17,7 @@ import { weaponNotices } from './weapon-rewards';
 import { LEGENDS, type Legend } from './legendary';
 import { HERO_BLADES, type Sigil } from './hero-blades';
 import { CLASS_ARSENAL } from './arsenal';
-import { LEVEL_REQ, levelOk } from './progression';
+import { LEVEL_REQ, level, levelOk } from './progression';
 import { readVault, saveVault, vaultReady } from './vault';
 import { weaponDmg, weaponLevel, weaponReach, weaponSpeed } from './weapon-upgrades';
 
@@ -22,6 +25,7 @@ export interface Weapon {
   id: string; name: string; desc: string; price: number; tier: number;
   /** exclusive relic dropped by defeating a major boss (not sold by Masa; wieldable by any class) */
   bossDrop?: boolean;
+  design?: Design;
   form?: WeaponForm;
   /** a sword from across the sea in the katana's slot (blade-looks.ts), a bespoke Japanese manga broadsword
    *  (manga-swords.ts), and the class it was forged for (classes.ts canWield) */
@@ -195,11 +199,13 @@ export const WEAPONS: Weapon[] = [
 // the rest of the sōhei's, the xiákè's and the hwarang's stock: 21 weapons to buy for every class (arsenal.ts)
 WEAPONS.push(...CLASS_ARSENAL, ...LEGENDS, ...HERO_BLADES);
 for (const w of WEAPONS) if (w.lv) LEVEL_REQ[w.id] = w.lv;
+const workshop = FAMILIES.flatMap(f => CORES.map(c => commission(f,c,0)));
+WEAPONS.push(...workshop);
 const byId = new Map(WEAPONS.map(w => [w.id, w]));
 export const weaponById = (id: string) => byId.get(id);
 export const weapon = () => byId.get(state.weapon) || byId.get(cls().weapon)!;
 /** what Masa can sell you: your class's non-relic weapons */
-export const forSale = () => WEAPONS.filter(w => !w.bossDrop && canWield(w)).sort((a, b) => a.price - b.price);
+export const forSale = () => WEAPONS.filter(w => !w.design && !w.bossDrop && canWield(w)).sort((a, b) => a.price - b.price);
 export const owns = (id: string) => state.owned.includes(id);
 /** a calamity's relic is in the vault: the proof Masa asks for before his supreme commissions */
 export const hasCalamityRelic = () => LEGENDS.some(l => l.bossDrop && owns(l.id));
@@ -224,7 +230,7 @@ export function weaponStats(w: Weapon) {
 
 export function buy(w: Weapon): 'ok' | 'poor' | 'owned' | 'locked' {
   if (owns(w.id)) return 'owned';
-  if (w.bossDrop || !levelOk(w.id) || !canWield(w) || (w.calamity && !hasCalamityRelic())) return 'locked';
+  if (w.design || w.bossDrop || !levelOk(w.id) || !canWield(w) || (w.calamity && !hasCalamityRelic())) return 'locked';
   if (state.mon < w.price || state.jade < (w.jade ?? 0)) return 'poor';
   state.mon -= w.price;
   state.jade -= w.jade ?? 0;
@@ -240,7 +246,7 @@ function acquireWeapon(w: Weapon, autoEquip: boolean) {
 /** award a special weapon (e.g. from defeating a major boss) and persist it to the vault */
 export function grantWeapon(id: string, autoEquip = true): Weapon | null {
   const w = byId.get(id);
-  if (!w) return null;
+  if (!w || w.design) return null;
   if (!owns(w.id)) {
     acquireWeapon(w, autoEquip);
     weaponNotices.enqueue(w.id);
@@ -249,6 +255,30 @@ export function grantWeapon(id: string, autoEquip = true): Weapon | null {
     saveVault();
   }
   return w;
+}
+const runeKey = (id: string, rune: number) => id + '.' + rune;
+export function orderDetails(d: Design) {
+  const id = designId(d.family,d.core), owned = owns(id);
+  const known = owned && state.learnedRunes.includes(runeKey(id,d.rune));
+  return { owned, known, ...quoteDesign(d, owned, known) };
+}
+
+/** Validate against the catalogue again at checkout. Preview never changes the owned weapon. */
+export function craft(d: Design) {
+  const w = byId.get(designId(d.family,d.core));
+  if (!w?.design || !canWield(w) || !Number.isInteger(d.rune) || !RUNES[d.rune]) return false;
+  const design = { ...w.design, rune:d.rune };
+  const q = orderDetails(design);
+  if (q.level > level() || !Number.isFinite(state.mon) || state.mon < q.cost || !hasRecipe(q.parts)) return false;
+  if (q.owned && w.design.rune === d.rune && w.id === state.weapon) return false;
+  state.mon -= q.cost;
+  spendRecipe(q.parts);
+  if (!q.known) state.learnedRunes.push(runeKey(w.id,d.rune));
+  state.activeRunes[w.id] = d.rune + 1;
+  Object.assign(w, commission(design.family,design.core,d.rune));
+  if (q.owned) { equip(w.id); saveVault(); }
+  else acquireWeapon(w,true);
+  return true;
 }
 export function equip(id: string) {
   if (!owns(id)) return;
@@ -262,6 +292,15 @@ export function resetWeapons() {
   const starter = spareWeapon ? [id, spareWeapon] : [id];
   state.owned = [...starter, ...v.weapons.filter(w => !starter.includes(w) && byId.has(w) && canWield(byId.get(w)!))];
   state.weapon = v.weapon && state.owned.includes(v.weapon) ? v.weapon : id;
+  resonance.reset();
+  state.learnedRunes = [...(v.learnedRunes ?? [])];
+  state.activeRunes = { ...v.activeRunes };
+  for (const w of workshop) {
+    const { family, core } = w.design;
+    const pick = (state.activeRunes[w.id] ?? 1) - 1;
+    const rune = RUNES[pick] && state.learnedRunes.includes(runeKey(w.id,pick)) ? pick : 0;
+    Object.assign(w, commission(family,core,rune));
+  }
   state.weaponLevels = { ...(v.weaponLevels ?? {}) };
   state.weaponXp = { ...(v.weaponXp ?? {}) };
   state.weaponMods = { ...(v.weaponMods ?? {}) };
@@ -278,10 +317,10 @@ export function resetWeapons() {
 let displayed = WEAPONS[0];
 export const displayedWeapon = () => displayed;
 /** katana-space z of the blade's tip (the trail and sparks follow it) */
-export const tipZ = (w: Weapon) => (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
+export const tipZ = (w: Weapon) => w.design?.family.tip ?? (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
 export function applyWeapon(w = weapon()) {
   displayed = w;
-  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil);
+  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil, w.design);
   bladeMat.color.set(w.steel); bladeMat.emissive.set(w.glow);
 }
 applyWeapon();

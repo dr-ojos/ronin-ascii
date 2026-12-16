@@ -37,6 +37,7 @@ export const state = {
   // weapon tempering / mastery progression (weapon-upgrades.ts): level (+0..+20) and XP per weapon id
   weaponLevels: {} as Record<string, number>, weaponXp: {} as Record<string, number>,
   // refinements bought from Masa (weapon-mods.ts): rank by "weaponId.modId"
+  learnedRunes: [] as string[], activeRunes: {} as Record<string, number>,
   weaponMods: {} as Record<string, number>,
   // forge parts dropped by certain foes (forge-parts.ts): awaken a +15 blade up to +20 together with mon
   parts: {} as Record<string, number>,

@@ -1,3 +1,5 @@
+import { dawnModel, disposeDawn } from './dawn-art';
+import type { Design } from './dawn-catalogue';
 import * as THREE from 'three';
 import { BLADE_PROFILE, CLEAVER_PROFILE, DUAL_PROFILE, MAT, ODACHI_PROFILE, RAPIER_PROFILE, bladeGeometry, grp, mesh, type BladeProfile } from './samurai';
 import type { Avatar, WeaponForm } from './types';
@@ -213,11 +215,29 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
       if (dual) attach(left, model.clone());
     }
   }
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil) => {
+  let crafted: THREE.Group | undefined, twin: THREE.Group | undefined, selected = '';
+  function showCrafted(d?: Design) {
+    const key = d ? [d.family.id,d.core.id,d.rune].join('.') : '';
+    if (selected === key) return;
+    if (crafted) { crafted.removeFromParent(); disposeDawn(crafted); crafted = undefined; }
+    twin?.removeFromParent(); twin = undefined;
+    selected = key;
+    if (!d) return;
+    crafted = dawnModel(d);
+    crafted.traverse(o => o.layers.enable(ACTOR_LAYER));
+    sam.katana.add(crafted);
+    crafted.userData.dawn = true;
+    if (d.family.form === 'dual') {
+      twin = crafted.clone();
+      sam.offhand.add(twin);
+    }
+  }
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design) => {
+    showCrafted(design);
     showSpecial(legend, sigil, form === 'dual');
     shortL.blade.material = aurora ? rose : steel;
     for (const key of Object.keys(models) as WeaponForm[]) {
-      models[key].visible = key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
+      models[key].visible = !design && key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
     }
     showLook(form === 'katana' && !manga ? look : undefined, length);
     showManga(manga, length, widthMult);
@@ -225,8 +245,8 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     // a longer staff: the shaft and its head stretch with the weapon's length
     if (form === 'staff') staff.scale.set(1, 1, length / 0.9);
     sam.offhand.visible = form === 'dual';
-    shortL.group.visible = form === 'dual' && !jinBlade && !legend && !sigil;
-    if (manga || jinBlade || legend || sigil) return;
+    shortL.group.visible = !design && form === 'dual' && !jinBlade && !legend && !sigil;
+    if (design || manga || jinBlade || legend || sigil) return;
     const layout = BLADE_LAYOUT[form];
     const tx = thickness[form] ?? 1;
     for (const blade of blades[form]) {

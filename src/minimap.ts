@@ -15,7 +15,7 @@ import { activeWorldEvent } from './world-events';
 import { activeDungeonPortal, dungeonMapData, dungeonZoneName } from './dungeon';
 import { POIS } from './landmarks';
 import { chests } from './loot';
-import { smithPos } from './shop';
+import { smithPos, eiraPos } from './shop-stage';
 import type { Camp, Wildlife } from './types';
 import { addPoints, POINTS } from './score';
 import { player, state } from './state';
@@ -261,6 +261,10 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
   }
   // Masa's shop, in the shrine at the start
   if (near(smithPos.x, smithPos.z, 400) && fogAt(smithPos.x, smithPos.z) >= 128) { ctx.fillStyle = '#8fb4ff'; text('†', smithPos.x, smithPos.z); }
+  if (near(eiraPos.x, eiraPos.z, 400) && fogAt(eiraPos.x, eiraPos.z) >= 128) {
+    const [x,z] = proj(eiraPos.x,eiraPos.z), [sx,sz] = proj(smithPos.x,smithPos.z);
+    if (Math.hypot(x-sx,z-sz) > fs*.74) { ctx.fillStyle = '#ffad49'; text('F',eiraPos.x,eiraPos.z); }
+  }
   // Dynamic dungeon portal (only drawn while open; disappears when sealed until a new one spawns)
   const dPortal = activeDungeonPortal();
   if (dPortal) {

@@ -829,7 +829,7 @@ const GRASS_KEEP = /* glsl */`
       float grassKeep(vec2 p, out float verge) {
         verge = 0.0;
         if (abs(p.x) < 1.55 && p.y > -16.0 && p.y < 7.0) return 0.0;                 // stone path
-        if (abs(p.x) < 12.3 && p.y < -14.7 && p.y > -31.3) return 0.0;               // shrine courtyard
+        if (p.x > -12.3 && p.x < 18.3 && p.y < -14.7 && p.y > -31.3) return 0.0;               // shrine courtyard
         if (length(p - vec2(${POND.x.toFixed(1)}, ${POND.z.toFixed(1)})) < ${(POND.r + 0.15).toFixed(2)}) return 0.0; // pond
         if (length(p) > ${(WORLD_R + 20).toFixed(1)}) return 0.0;                     // bare mountains
         vec4 m = groundCover(p);

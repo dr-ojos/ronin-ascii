@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderer, scene } from './renderer';
 import { M, CLS, tagMat, tagTree, shadowTree, box } from './materials';
+import { buildForgeHouse } from './forge-house';
 import { buildNature, fallingPetalMaterial } from './nature';
 import { preset } from './quality';
 import { addCollider, addRoof, isFree } from './physics';
@@ -375,7 +376,7 @@ export function setSunsetLighting(enabled: boolean) {
 }
 
 // layout helpers
-const inCompound = (x: number, z: number, m = 0) => Math.abs(x) < 12 + m && z < -15 + m && z > -31 - m;
+const inCompound = (x: number, z: number, m = 0) => x > -12 - m && x < 18 + m && z < -15 + m && z > -31 - m;
 const onPath = (x: number, z: number) => Math.abs(x) < 1.6 && z > -16 && z < 7;
 
 // ground: black soil under the grass, left blank by the ASCII pass (only the blades turn into
@@ -423,8 +424,8 @@ function wornFlagstone(width: number, depth: number, index: number) {
     addRoundedSurface(b, wornFlagstone(w, d, i));
     b.position.set(rnd(-0.12, 0.12), 0.04, z); b.rotation.y = rnd(-0.08, 0.08); b.receiveShadow = true; scene.add(b);
   }
-  const gravel = new THREE.Mesh(new THREE.PlaneGeometry(24, 16), MT.gravel);
-  gravel.rotation.x = -Math.PI / 2; gravel.position.set(0, 0.02, -23); gravel.receiveShadow = true; scene.add(gravel);
+  const gravel = new THREE.Mesh(new THREE.PlaneGeometry(30, 16), MT.gravel);
+  gravel.rotation.x = -Math.PI / 2; gravel.position.set(3, 0.02, -23); gravel.receiveShadow = true; scene.add(gravel);
 }
 
 // torii + stone lanterns
@@ -575,11 +576,13 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
     }
     addCollider({ top: 1.15, rect: [Math.min(x0, x1) - 0.1, Math.max(x0, x1) + 0.1, Math.min(z0, z1) - 0.1, Math.max(z0, z1) + 0.1] });
   };
-  run(-12, -15.2, -2.2, -15.2); run(2.2, -15.2, 12, -15.2);
-  run(-12, -15.2, -12, -31); run(12, -15.2, 12, -31); run(-12, -31, 12, -31);
+  run(-12, -15.2, -2.2, -15.2); run(2.2, -15.2, 18, -15.2);
+  run(-12, -15.2, -12, -31); run(18, -15.2, 18, -31); run(-12, -31, 18, -31);
   shadowTree(g); g.traverse(o => { if ((o as THREE.Mesh).material === capM) o.castShadow = false; });
   scene.add(g);
 }
+
+const updateForgeHouse = buildForgeHouse(scene);
 
 // trees, grass, bushes, flowers, pond, fireflies (nature.js)
 export const updateNature = buildNature(scene, { addCollider: c => addCollider(c), isFree, camBlockers, inCompound, onPath });
@@ -588,6 +591,7 @@ updateChunks(player.pos.x, player.pos.z, 99);
 
 /** per frame: stream forest chunks, hide far landmarks, hand the lantern lights to the nearest lanterns */
 export function updateWorld() {
+  updateForgeHouse(player.pos.x, player.pos.y, player.pos.z, state.time);
   const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 'kuro' : dungeonElev.style) : null;
   const nextKuroWeight = kuroOpeningLightWeight();
   const dusk = !wantAtmos && sunsetMode ? templeDusk(player.pos.x, player.pos.z) : 0;

@@ -37,7 +37,7 @@ function growLowShrubs(kit: Kit, i: number, j: number, abundance: number) {
       const turn = random() * Math.PI * 2, tint = random();
       if (Math.hypot(x, z) > WORLD_R || treeBlocked(x, z) || Math.max(...groundAt(x, z)) > 40) continue;
       // The starting shrine's flagstones, courtyard and wading pond also have hand-laid footprints.
-      if (Math.abs(x) < 2.6 && z > -17 && z < 8 || Math.abs(x) < 13 && z > -32 && z < -14) continue;
+      if (Math.abs(x) < 2.6 && z > -17 && z < 8 || x > -13 && x < 19 && z > -32 && z < -14) continue;
       if (Math.hypot(x - POND.x, z - POND.z) < POND.r * 1.15 + 1 || !isFree(x, z, spread * 0.65)) continue;
       kit.lowShrub(x, z, spread, height, turn, shade.clone().lerp(sun, tint));
     }

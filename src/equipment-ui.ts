@@ -1,4 +1,5 @@
 // Shared by Masa's catalogue and the player's inventory.
+import { RUNES } from './dawn-catalogue';
 import { MODS, MOD_IDS, modRank } from './weapon-mods';
 import { armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
 import type { CompanionDef } from './companions';
@@ -100,7 +101,8 @@ export function weaponStatBars(w: Weapon, eq: Weapon, isEq: boolean): StatBar[] 
 
 export function weaponChips(w: Weapon): string[] {
   const chips: string[] = [];
-  if (w.sigil) chips.push(w.form === 'dual' ? 'Espadas dobles' : 'Espada corta');
+  if (w.design) chips.push(w.design.family.label, w.design.core.name, 'Runa ' + RUNES[w.design.rune].name);
+  else if (w.sigil) chips.push(w.form === 'dual' ? 'Espadas dobles' : 'Espada corta');
   else if (w.form && FORM_LABEL[w.form]) chips.push(FORM_LABEL[w.form]);
   const heal = weaponHeal(w);
   if (heal) chips.push(`Cura +${heal} vida/golpe`);

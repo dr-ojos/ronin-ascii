@@ -290,7 +290,7 @@ function setWeaponFx(w: Weapon) {
   const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel || w.jinBlade || w.legend)
     ? scale * bladeSection(profile, 0.6).width / BLADE_PROFILE.width
     : scale;
-  const haloTight = w.sigil ? .46 : w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
+  const haloTight = w.design ? .32 : w.sigil ? .46 : w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
   const rise = bladeRise(w, 1);
   for (const glow of [halo, offhandHalo]) {
     const span = glow === offhandHalo && w.id === 'aurora-lumen' ? len * 0.56 : len;
@@ -490,7 +490,7 @@ function updateEdgeSparks(w: Weapon, heat: number, displaying: boolean) {
   const hasBlade = w.form !== 'staff' || Boolean(w.fx.sparks);
   const hiRes = state.viewMode === '3d';
   const active = hasBlade && !state.dead;
-  edgeSparks.visible = active && !w.jinBlade;
+  edgeSparks.visible = active && !w.jinBlade && (!w.design || heat > .05);
   offhandSparks.scale.z = w.id === 'aurora-lumen' ? 0.56 : 1;
   offhandSparks.position.z = (1 - offhandSparks.scale.z) * BLADE_LAYOUT.dual.base;
   offhandSparks.visible = edgeSparks.visible && w.form === 'dual';
@@ -1155,6 +1155,7 @@ export function updateSparks(dt: number, emit: boolean) {
   bladeMat.emissiveIntensity = (edgeGlow + 0.4 * (0.2 + 0.8 * calm) + swingF * 1.8 + bladeHeat * 0.5) * (0.92 + Math.random() * 0.16);
   bladeLight.position.lerpVectors(bladeBase, bladeTip, 0.6);
   bladeLight.intensity = (0.5 * (0.3 + 0.7 * calm) + swingF * (player.melee ? 10 : 4) + bladeHeat * 1.5) * fl * (0.8 + w.fx.halo * 0.4);
+  if (w.design && !cutting) bladeLight.intensity *= .15;
   // the halo breathes at rest and flares with the cut
   const hk = Math.min(1, swingF * 1.2 + bladeHeat * 0.5);
   if (w.sigil) lightHeroBlades(state.time, hk);
@@ -1163,10 +1164,10 @@ export function updateSparks(dt: number, emit: boolean) {
   if (w.fx.sparks) { haloMat.opacity *= 0.65; haloCore.opacity *= 0.45; }
   if (w.jinBlade) { haloMat.opacity *= hk; haloCore.opacity *= hk; }
   halo.scale.set(1 + hk * 0.25, 1 + hk * 0.25, 1);
-  halo.visible = sam.root.visible && (w.jinBlade ? rightCut > 0.05 : w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
+  halo.visible = sam.root.visible && (!w.design || cutting) && (w.jinBlade ? rightCut > 0.05 : w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
   offhandHalo.scale.copy(halo.scale);
   offhandHalo.visible = dual && (w.jinBlade ? sam.root.visible && leftCut > 0.05 : halo.visible);
-  const hasFlames = w.fx.extra === 'flames' && sam.root.visible && !state.dead;
+  const hasFlames = (!w.design || cutting) && w.fx.extra === 'flames' && sam.root.visible && !state.dead;
   bladeFlames.visible = hasFlames;
   offhandFlames.visible = dual && hasFlames;
   if (hasFlames) {

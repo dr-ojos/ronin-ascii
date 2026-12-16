@@ -165,16 +165,33 @@ function sculptHead(head: THREE.Group) {
   for (const side of [-1, 1]) oval(head, grey, [side * 0.088, 0.029, 0.004], [0.012, 0.027, 0.034]).rotation.x = -0.25;   // sideburns
 }
 
-export function createSmith() {
+function forgeMask(head: THREE.Group) {
+  const hood = M(0x1c363a), bronze = M(0xb27138, {roughness:.43, metalness:.59});
+  const glow = M(0xffb433, {emissive:0xff6700, emissiveIntensity:1.8});
+  oval(head, hood, [0,.019,-.032],[.148,.183,.142]);
+  oval(head, iron, [0,-.004,.067],[.113,.146,.076]);
+  for (const s of [-1,1]) {
+    tapered(head, bronze, [0,.036,.148],[.105*s,.073,.104],.018,.009);
+    tapered(head, glow,[.019*s,.01,.146],[.084*s,.031,.126],.008,.004);
+    tapered(head, bronze,[.095*s,.007,.109],[.046*s,-.114,.112],.013,.008);
+    tapered(head, brass,[.09*s,.074,.084],[.152*s,.192,.014],.034,.003);
+    for (let i=0;i<3;i++) tapered(head, binding,[s*(.016+i*.017),-.04,.142-i*.003],[s*(.014+i*.014),-.094,.129-i*.004],.005,.003);
+  }
+  oval(head, glow,[0,.088,.124],[.018,.034,.013]);
+}
+
+export function createSmith(workshop = false) {
   const root = new THREE.Group(), body = grp(root);
-  root.name = 'Masa';
+  root.name = workshop ? 'Eira' : 'Masa';
   const head = grp(body, 0, 1.722, 0.048);
-  sculptHead(head);
+  if (workshop) forgeMask(head); else sculptHead(head);
+  const tunic = workshop ? indigo.clone() : indigo;
+  if (workshop) tunic.color.setHex(0x2f645d);
   tapered(body, skin, [0, 1.52, 0.023], [0, 1.655, 0.042], 0.066, 0.05);   // a neck that fits the manga jaw
   // tenugui towel slung round the neck, its ends tucked into the shirt
   const tw = mesh(new THREE.TorusGeometry(0.093, 0.024, 8, 24), towel, body, 0, 1.57, 0.03); tw.rotation.x = Math.PI / 2 + 0.25; tw.scale.set(1, 0.86, 1);
   for (const side of [-1, 1]) tapered(body, towel, [side * 0.05, 1.55, 0.115], [side * 0.07, 1.42, 0.17], 0.022, 0.018);
-  profile(body, indigo, shirt, 0.665);
+  profile(body, tunic, shirt, 0.665);
   lapel(body, -0.079, 0.066, 1.37);
   lapel(body, 0.079, -0.028, 1.437);
   apron(body);
@@ -187,8 +204,8 @@ export function createSmith() {
     oval(body, leather, [x + side * 0.056, 0.047, z + 0.068], [0.069, 0.048, 0.126]);
 
     const arm = grp(body, side * 0.244, 1.464);
-    oval(arm, indigo, [side * 0.03, -0.07, 0], [0.09, 0.11, 0.09]);
-    tapered(arm, indigo, [side * 0.036, -0.05, 0], [side * 0.074, -0.237, -0.011], 0.085, 0.078);
+    oval(arm, tunic, [side * 0.03, -0.07, 0], [0.09, 0.11, 0.09]);
+    tapered(arm, tunic, [side * 0.036, -0.05, 0], [side * 0.074, -0.237, -0.011], 0.085, 0.078);
     tapered(arm, binding, [side * 0.071, -0.202, -0.01], [side * 0.076, -0.239, -0.008], 0.084, 0.081);
     const elbow = grp(arm, side * 0.074, -0.241, -0.009);
     oval(elbow, skin, [0, -0.026, 0.002], [0.063, 0.088, 0.063]);

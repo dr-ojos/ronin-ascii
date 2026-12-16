@@ -27,6 +27,7 @@ export interface MenuRow {
   jade?: number;
   /** forge parts asked on top of the mon (awakening a blade past +10, forge-parts.ts) */
   parts?: string;
+  choices?: { label: string; values: string[]; selected: number; choose(i: number): void }[];
   balance?: string;
   disabled?: boolean;
   /** heads: the tab's emblem · items: the glyph drawn when there is no picture */
@@ -256,18 +257,23 @@ function shopDetail(r: MenuRow, sec: Section) {
   const balance = r.balance ? `<span>Saldo restante <b>${esc(r.balance)}</b></span>` : '';
   const price = r.cost !== undefined
     ? `<div class="shop-price"><span>Precio <b>${esc(r.cost.toLocaleString('es-CL'))} mon</b>${r.jade ? ` + <b>${r.jade} ${r.jade === 1 ? 'sello' : 'sellos'} de jade</b>` : ''}${r.parts ? ` + <b>${esc(r.parts)}</b>` : ''}</span>${balance}</div>` : '';
+  const options = r.choices?.map((group,g) =>
+    `<div class="dawn-choices" role="group" aria-label="${esc(group.label)}"><span>${esc(group.label)}</span>` +
+    group.values.map((v,i) => `<button type="button" data-choice="${g}" data-value="${i}" data-f="option-${g}-${i}" aria-pressed="${group.selected === i}">${esc(v)}</button>`).join('') + '</div>'
+  ).join('') ?? '';
   const comparison = sec.sub && !r.equipped ? `Frente a ${sec.sub}` : 'Atributos';
-  return `<aside class="shop-detail" aria-label="Detalle de ${esc(r.label)}" style="--accent:${esc(r.accent ?? '#ffd27a')}">` +
+  return `<aside class="shop-detail${options ? ' dawn-detail' : ''}" aria-label="Detalle de ${esc(r.label)}" style="--accent:${esc(r.accent ?? '#ffd27a')}">` +
     `<div class="shop-info" tabindex="0" data-f="info">` +
       `<div class="shop-art">${picture(r, true)}</div>` +
       `<div class="shop-kind">${esc(r.tag ?? sec.label)}${sparksOf(r)}</div>` +
+      options +
       `<h3>${esc(r.label)}</h3><p>${esc(r.desc ?? '')}</p>` +
       (r.chips?.length ? `<div class="shop-traits">${esc(r.chips.join('  ·  '))}</div>` : '') +
       (r.note ? `<p class="shop-note">${esc(r.note)}</p>` : '') +
       (r.stats?.length ? `<div class="shop-compare">${esc(comparison)}</div>${r.stats.map(statHtml).join('')}` : '') +
     `</div><div class="shop-action">${price}` +
       `<button type="button" class="inv-cta" data-f="cta" ${r.disabled ? 'disabled' : ''}>` +
-        `${esc(r.cta ?? '')}${r.disabled ? '' : '<kbd>E</kbd>'}</button></div></aside>`;
+        `${esc((confirmRow === sel && r.confirmCta) || r.cta || '')}${r.disabled ? '' : '<kbd>E</kbd>'}</button></div></aside>`;
 }
 
 function renderCatalogue(def: MenuDef, revealSelection: boolean) {
@@ -321,7 +327,7 @@ function renderCatalogue(def: MenuDef, revealSelection: boolean) {
         `<div class="shop-purse">${def.sub?.() ?? ''}</div>` +
         `<button type="button" class="mclose" data-f="close" aria-label="Salir de la tienda"><kbd>Esc</kbd> Salir</button></header>` +
       `<div class="shop-body"><section class="shop-catalog">` +
-        `<div class="shop-count">Catálogo <span>${sec.items.indexOf(sel) + 1} / ${sec.items.length}</span></div>` +
+        `<div class="shop-count">${r.choices ? sec.items.length * r.choices[0].values.length + ' armas · ' + esc(r.choices[0].values[r.choices[0].selected]) : 'Catálogo'} <span>${sec.items.indexOf(sel) + 1} / ${sec.items.length}</span></div>` +
         `<div class="mrows inv-list" id="inv-list" role="tabpanel" aria-labelledby="inv-tab-${t}">${items}</div></section>` +
         shopDetail(r, sec) + `</div>` +
       `<footer class="shop-foot"><div class="shop-keys">${hints}</div><span>${esc(def.foot)}</span></footer>` +
@@ -419,7 +425,7 @@ export function menuKey(e: KeyboardEvent) {
       e.preventDefault();
     } else if (c === 'Tab') {
       // focus stays inside the dialog
-      const buttons = [...el.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled), .shop-info')];
+      const buttons = [...el.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled), .shop-info, .shop-stock summary')];
       const i = buttons.indexOf(focused as HTMLButtonElement);
       buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
       e.preventDefault();
@@ -456,6 +462,13 @@ el.addEventListener('click', e => {
   if (cur && catalogue(cur.id)) {
     const tab = t.closest<HTMLElement>('.inv-tab');
     if (tab) return switchTab(Number(tab.dataset.t), true);
+    const choice = t.closest<HTMLElement>('[data-choice]');
+    if (choice) {
+      confirmRow = undefined;
+      cur.rows()[sel]?.choices?.[Number(choice.dataset.choice)]?.choose(Number(choice.dataset.value));
+      status = '';
+      return render();
+    }
     if (t.closest('.inv-cta')) return act();
     if (t.closest('.inv-cta-alt')) return altAct();
     const item = t.closest<HTMLElement>('.inv-item');

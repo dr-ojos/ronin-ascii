@@ -17,8 +17,10 @@ import { openMenu, menuStatus, type MenuRow } from './menu';
 import { openCustom } from './custom';
 import { dressUp } from './outfit';
 import { createSmith } from './smith';
-import { SHOP_FLOOR as FY, shopRoninPos, shopStageActive, smithPos } from './shop-stage';
-import { WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon, hasCalamityRelic } from './weapons';
+import { inWorkshop } from './forge-house';
+import { eiraPos, setWorkshopStage, SHOP_FLOOR as FY, shopRoninPos, shopStageActive, smithPos } from './shop-stage';
+import { FAMILIES, CORES, RUNES, commission } from './dawn-catalogue';
+import { craft, orderDetails, WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon, hasCalamityRelic } from './weapons';
 import {
   MAX_WEAPON_LEVEL, MASTERY_MAX, forgeWeapon, isAwakening, weaponDisplayName, weaponLevel, weaponMasteryText,
   weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
@@ -130,6 +132,41 @@ stand(3.25, -24.3, -Math.PI / 2, 0x22336e, 0xffd060, true);       // the general
 shadowTree(room); hot.castShadow = false;
 scene.add(room);
 
+const eira = createSmith(true);
+eira.root.position.copy(eiraPos);
+eira.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.layers.enable(ACTOR_LAYER); });
+scene.add(tagTree(shadowTree(eira.root),CLS.actor));
+const worktop = eiraPos.clone().add(new THREE.Vector3(.97,1.1,0));
+let hammerBeat = 0, inForge = false;
+function atForgeDoor() {
+  return player.pos.y < 3.42 && inWorkshop(player.pos.x,player.pos.z);
+}
+function updateEira(dt:number) {
+  const d = player.pos.distanceTo(eiraPos);
+  eira.root.visible = d < 100;
+  if (!eira.root.visible) return;
+  const t=state.time, meeting = inForge && shopStageActive(), target=meeting ? shopRoninPos : player.pos;
+  const near = meeting || d < 3.6;
+  const yaw = near ? Math.atan2(target.x-eiraPos.x,target.z-eiraPos.z) : Math.PI/2;
+  eira.root.rotation.y = THREE.MathUtils.damp(eira.root.rotation.y,yaw,7,dt);
+  const beat = (t*1.15)%1, working = !near && t%8<5.1;
+  const lift = working ? Math.sin(Math.PI*Math.pow(beat,1.6)) : 0;
+  eira.armR.rotation.x = -.28-1.45*lift;
+  eira.elbowR.rotation.x = -.21-.52*lift;
+  eira.armL.rotation.x = -.32+.04*Math.sin(t*1.9);
+  eira.elbowL.rotation.x = -.36;
+  eira.body.position.y = .009*Math.sin(t*2);
+  eira.head.rotation.x = near ? .035*Math.sin(t*1.35) : .21;
+  if (working && beat < hammerBeat && d < 22) {
+    sparkBurst(worktop,9,2.4);
+    sfx.anvil(panOf(worktop.x,worktop.z),.36*(1-d/22));
+  }
+  hammerBeat = beat;
+  if (atForgeDoor() && !state.dead && !state.menu && !state.prompt) {
+    state.prompt = d < TALK_R ? '[ E ] Eira · crear y mejorar armas' : 'Fragua del Alba · acércate al mostrador';
+  }
+}
+
 // ------------------------------------------------------------ Masa
 const { root: smith, body, head, armR, armL, elbowR, elbowL } = createSmith();
 smith.position.copy(smithPos);
@@ -143,12 +180,14 @@ let face = 0, beat = 0, greeted = false;
 const anvil = new THREE.Vector3(1.25, FY + 0.78, -25.85);
 /** every frame while playing: hammer, or turn to you at the counter; the roof; the "press E" hint */
 export function updateShop(dt: number) {
-  state.indoors = player.pos.y < 3.45 && inRoom(player.pos.x, player.pos.z);
-  shrineRoof.visible = !state.indoors;
+  const inShrine = player.pos.y < 3.45 && inRoom(player.pos.x, player.pos.z);
+  state.indoors = inShrine || atForgeDoor();
+  shrineRoof.visible = !inShrine;
+  updateEira(dt);
   const dx = player.pos.x - smithPos.x, dz = player.pos.z - smithPos.z, d = Math.hypot(dx, dz);
   const vis = d < 160; smith.visible = room.visible = vis;
   if (!vis) return;
-  const trading = shopStageActive(), near = trading || d < 3.8;
+  const trading = !inForge && shopStageActive(), near = trading || d < 3.8;
   const target = trading ? shopRoninPos : player.pos;
   const facing = near ? Math.atan2(target.x - smithPos.x, target.z - smithPos.z) : ANVIL_FACE;
   face += angDiff(facing, face) * (1 - Math.exp(-5 * dt));
@@ -178,8 +217,8 @@ export function updateShop(dt: number) {
   elbowL.rotation.x = -0.27 + Math.sin(t * 1.2) * 0.042;
   body.position.y = Math.sin(t * 2) * 0.007;
   hotMat.emissiveIntensity = 1.8 + Math.sin(t * 5) * 0.4;
-  if (state.indoors && d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] hablar con ${SMITH_NAME}: armas y armaduras`;
-  if (state.indoors && !greeted) { greeted = true; showMsg(`${SMITH_NAME}, el armero:\n«¿Buscas acero, ${cls().address}?»`, 2.4); }
+  if (inShrine && d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] ${SMITH_NAME} · comprar, crear y mejorar`;
+  if (inShrine && !greeted) { greeted = true; showMsg(`${SMITH_NAME}, el armero:\n«¿Buscas acero, ${cls().address}?»`, 2.4); }
   if (d > 30) greeted = false;
 }
 
@@ -209,7 +248,45 @@ function owned(on: boolean, label: string): Partial<MenuRow> {
     equipped: on, disabled: on, cta: on ? label : 'Equipar'
   };
 }
-function shopRows(): MenuRow[] {
+let corePick = 0, runePick = 0;
+function workshopRows(): MenuRow[] {
+  const eq = weapon();
+  const choices = [
+    {label:'Núcleo',values:CORES.map(c => c.name),selected:corePick,choose(i:number){corePick=i;}},
+    {label:'Runa',values:RUNES.map(r => r.name),selected:runePick,choose(i:number){runePick=i;}}
+  ];
+  const rows: MenuRow[] = [{label:'Crear', kanji:'✦', head:true, sub:weaponDisplayName(eq)}];
+  for (const f of FAMILIES) {
+    const w = commission(f, CORES[corePick], runePick);
+    const q = orderDetails(w.design);
+    const on = eq.id === w.id && eq.design?.rune === runePick;
+    const need = recipeEntries(q.parts).filter(([id,n]) => partCount(id) < n);
+    const action = q.known ? 'Activar y equipar' : q.owned ? 'Grabar y equipar' : 'Forjar y equipar';
+    const terms = q.known ? owned(on, 'Runa equipada') : offer(q.cost,action,q.level);
+    if (q.known && !on) terms.cta = action;
+    if (need.length && !terms.disabled) { terms.disabled = true; terms.cta = 'Faltan materiales'; terms.balance = undefined; }
+    rows.push({
+      label:weaponDisplayName(w), sub:f.label + (q.owned ? ' · En colección' : ' · Nv. ' + q.level),
+      ...terms, choices, image:itemImage('armas',w.id), accent:hex(w.glow),
+      tag:f.label + ' · ' + CORES[corePick].name, desc:w.desc, stats:weaponStatBars(w,eq,on),
+      chips:recipeEntries(q.parts).map(([id,n]) =>
+        PARTS[id].short + ' ' + partCount(id) + '/' + n + (partCount(id) >= n ? ' ✓' : '')),
+      note:need.length ? need.map(([id]) => PARTS[id].short + ' en ' + PARTS[id].from).join(' · ')
+        : q.owned ? 'Conservas el temple, la experiencia y los refinamientos. Las runas aprendidas se alternan gratis.'
+        : 'Mejorable en Forja hasta +20. El núcleo se conserva al cambiar de runa.',
+      confirmCta:q.cost ? 'Confirmar · ' + mon(q.cost) : undefined,
+      preview() { applyWeapon(w); dressUp(); },
+      act() {
+        if (!craft(w.design)) return menuStatus('Revisa los materiales y el nivel del encargo.');
+        sfx.chime(true);
+        if (inForge) sparkBurst(worktop,18,3.5);
+        menuStatus(weaponDisplayName(w) + ' · Runa ' + RUNES[runePick].name + ' equipada');
+      }
+    });
+  }
+  return rows;
+}
+function retailRows(): MenuRow[] {
   const eqW = weapon(), eqA = armor();
   const stock = forSale();
   const commissions = stock.filter(w => w.sigil);
@@ -237,6 +314,7 @@ function shopRows(): MenuRow[] {
       }
     });
   }
+  rows.push(...workshopRows());
   {
     const hero = hasFixedArmor();
     rows.push({ label: hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: 'A', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
@@ -285,7 +363,13 @@ function shopRows(): MenuRow[] {
       });
     }
   }
-  const ownedBlades = WEAPONS.filter(w => owns(w.id));
+  return rows;
+}
+
+function shopRows(): MenuRow[] {
+  // Eira uses the same transactions as Masa, but her workshop only handles weapons.
+  const rows = inForge ? workshopRows() : retailRows(), eqW = weapon();
+  const ownedBlades = [eqW, ...WEAPONS.filter(w => w.id !== eqW.id && owns(w.id))];
   if (ownedBlades.length) {
     rows.push({ label: 'Forja', kanji: 'F', head: true });
     for (const w of ownedBlades) {
@@ -315,7 +399,7 @@ function shopRows(): MenuRow[] {
           const res = forgeWeapon(w);
           if (res === 'parts' && recipe) return menuStatus(`Faltan piezas: ${missingText(recipe)}`);
           if (res !== 'ok') return menuStatus('No se pudo templar esta arma.');
-          sparkBurst(anvil, awaken ? 36 : 18, awaken ? 6 : 4.5);
+          sparkBurst(inForge ? worktop : anvil, awaken ? 36 : 18, awaken ? 6 : 4.5);
           sfx.anvil(0, 0.9);
           sfx.chime(true);
           if (awaken) sfx.taiko(1);
@@ -338,14 +422,14 @@ function shopRows(): MenuRow[] {
         sub: `${m.stat} · rango ${rank} de ${m.max}${rank ? ` (${m.bonus(rank)})` : ''}`,
         desc: `${m.desc} ${maxed ? 'Ya no se puede refinar más.' : `Rango ${rank + 1}: ${m.bonus(rank + 1)} en total.`}`,
         chips: [`${m.stat}`, `Rango ${rank}/${m.max}`, 'Solo esta arma'],
-        note: 'Se aplica al arma equipada. Equipa otra en Armas para refinarla.',
+        note: 'Se aplica al arma equipada. Puedes cambiarla desde el inventario.',
         stats,
         ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Refinamiento máximo' }
           : offer(modCost(w, id), `Refinar a rango ${rank + 1}`),
         preview() { applyWeapon(w); dressUp(); },
         act() {
           if (buyMod(w, id) !== 'ok') return menuStatus('No se pudo refinar esta arma.');
-          sparkBurst(anvil, 26, 5);
+          sparkBurst(inForge ? worktop : anvil, 26, 5);
           sfx.anvil(0, 1);
           sfx.chime(true);
           menuStatus(`«${m.stat}: ${m.bonus(rank + 1)}.» · ${weaponDisplayName(w)}`);
@@ -353,6 +437,7 @@ function shopRows(): MenuRow[] {
       });
     }
   }
+  if (inForge) return rows;
   const ownedArmors = ARMORS.filter(a => a.hp > 0 && ownsArmor(a.id) && canWear(a));
   if (ownedArmors.length) {
     rows.push({ label: 'Temple de armaduras', kanji: 'T', head: true });
@@ -368,7 +453,7 @@ function shopRows(): MenuRow[] {
         preview() { dressUp(a); applyWeapon(); },
         act() {
           if (temperArmor(a) !== 'ok') return menuStatus('No se pudo templar esta armadura.');
-          sparkBurst(anvil, 18, 4.5);
+          sparkBurst(inForge ? worktop : anvil, 18, 4.5);
           sfx.anvil(0, 0.9);
           sfx.chime(true);
           dressUp(a);
@@ -456,21 +541,34 @@ function shopRows(): MenuRow[] {
   return rows;
 }
 /** the forge parts carried, each in its own colour (forge-parts.ts) */
-const partsStock = () => PART_IDS.filter(id => partCount(id) > 0)
-  .map(id => `<span title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].short} ${partCount(id)}</span>`).join('');
-export function openShop(at = 1) {
+function partsStock() {
+  const ids = PART_IDS.filter(id => partCount(id) > 0);
+  if (!ids.length) return '';
+  const pieces = ids.map(id => `<span class="shop-part" title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].short} ${partCount(id)}</span>`).join('');
+  return `<details class="shop-stock"><summary>Materiales</summary><div>${pieces}</div></details>`;
+}
+export function openShop(at = 1, workshop = false) {
+  inForge = workshop;
+  setWorkshopStage(workshop);
+  const design = weapon().design;
+  corePick = design ? CORES.indexOf(design.core) : 0;
+  runePick = design?.rune ?? 0;
   showMsg('', 0.01);
   openMenu({
-    id: 'shop', title: `Tienda de ${SMITH_NAME}`,
+    id: 'shop', title: workshop ? 'Fragua del Alba' : `Tienda de ${SMITH_NAME}`,
     sub: () => `<span>Nivel ${level()}</span>${partsStock()}<b>${mon(state.mon)}</b>`,
     rows: shopRows, get foot() { return threatLabel(); },
     hints: [['← →', 'Categoría'], ['↑ ↓', 'Vista previa'], ['E / Enter', 'Confirmar']],
-    onClose: restoreGear
+    onClose() { inForge = false; setWorkshopStage(false); restoreGear(); }
   }, at);
 }
 /** E pressed: talk to Masa if you are at his counter (true when you were) */
 export function tryTalk() {
   if (!state.playing || state.dead || state.menu) return false;
+  if (!state.inDungeon && atForgeDoor() && player.pos.distanceTo(eiraPos) < TALK_R) {
+    openShop(1,true);
+    return true;
+  }
   if (!state.indoors || Math.hypot(player.pos.x - smithPos.x, player.pos.z - smithPos.z) > TALK_R) return false;
   const rows = shopRows();
   let at = rows.findIndex(r => r.cost !== undefined && !r.disabled);

@@ -84,6 +84,9 @@ function openChest(c: Chest) {
   lines.push(`+${addPoints(mon, 'mon del cofre', false, 1)} mon`);
   const jade = c.kind === 'jefe' ? 3 : c.kind === 'guardian' ? 2 : 1;
   state.jade += jade;
+  addPart('hierro', 1 + jade);
+  addPart('resina', 1);
+  lines.push('+' + (1 + jade) + ' hierro lunar · +1 resina ámbar');
   saveVault();
   lines.push(`+${jade} ${jade === 1 ? 'sello' : 'sellos'} de jade`);
   if (c.kind !== 'oculto') { const h = c.kind === 'jefe' ? 50 : c.kind === 'guardian' ? 40 : 30; player.hp = Math.min(player.maxHp, player.hp + h); lines.push(`+${h} vida`); }
@@ -173,6 +176,7 @@ function addPickup(kind: 'mon' | 'onigiri', value: number, x: number, z: number)
 // Each part has its own little shape in its own glowing colour: a crystal sting, a curved fang, a spool of
 // silk, a beetle's shell, a horn, a shard of obsidian, a boss's soul.
 const PART_GEO: Record<PartId, THREE.BufferGeometry> = {
+  hierro: new THREE.DodecahedronGeometry(.12), resina: new THREE.IcosahedronGeometry(.11),
   aguijon: new THREE.ConeGeometry(0.09, 0.5, 5).rotateZ(0.5),
   colmillo: new THREE.ConeGeometry(0.08, 0.4, 6).rotateZ(-0.35),
   seda: new THREE.TorusGeometry(0.13, 0.07, 8, 16),
@@ -207,7 +211,7 @@ function addPartPickup(id: PartId, n: number, x: number, z: number) {
   m.position.set(x, y + 0.7, z); scene.add(m);
   const P = PARTS[id], col = '#' + P.color.toString(16).padStart(6, '0');
   const tag = document.createElement('div'); tag.className = 'tag part';
-  tag.innerHTML = `<b style="color:${col}">PIEZA</b> <span class="y">${n > 1 ? `${n} ${P.plural}` : P.name}</span><i>material de forja · Masa despierta armas +15</i>`;
+  tag.innerHTML = `<b style="color:${col}">PIEZA</b> <span class="y">${n > 1 ? `${n} ${P.plural}` : P.name}</span><i>material de forja · crear y mejorar con Masa</i>`;
   tagLayer.appendChild(tag);
   burst(new THREE.Vector3(x, y + 0.9, z), P.color, 26, 3.5, 0.1);
   pickups.push({ m, kind: 'part', part: id, value: n, color: P.color, life: 90, vy: 4.5, y, tag });

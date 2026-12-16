@@ -16,6 +16,8 @@ import { roninReads } from './ronin-maldito';
 import { showMsg } from './hud';
 import { dmgMult, dashCdMult, runMult } from './upgrades';
 import { applyWeapon, weapon, type Weapon } from './weapons';
+import { resonance } from './dawn-effects';
+import { RUNES } from './dawn-catalogue';
 import { gainWeaponXp, weaponCharge, weaponDaze, weaponDmg, weaponHeal, weaponReach, weaponSpeed } from './weapon-upgrades';
 import { charge } from './special';
 import { orbAscent } from './orb-motion';
@@ -202,6 +204,7 @@ export function tryDash() {
   const mv = moveInput();
   if (mv.lengthSq() < 0.01) mv.set(Math.sin(player.face), 0, Math.cos(player.face));
   player.rushing = false;
+  resonance.dodge(state.time);
   player.dashDir.copy(mv.normalize()); player.dashT = DASH_TIME; player.dashCd = 0.75 * dashCdMult(); player.invuln = 0.3;
   clearAttackQueue();
   player.snareT = 0;
@@ -486,7 +489,17 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
     // a critical blow (progression.ts): more damage, a golden spray and a harder stop
     const crit = !blocked && rollCrit();
     if (crit) crits++;
-    const dealt = strike.power * bonus * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
+    const rune = w.design && !blocked
+      ? resonance.trigger(w.design, en, state.time, state.lastHurt, player.attackKind, player.combo, player.maxHp) : undefined;
+    if (rune !== undefined) {
+      if (rune === 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * .02);
+      const at = rune === 1 || rune === 3 ? en.g.position : player.pos;
+      impactRing(at, w.glow, 1.9);
+      burst(at.clone().setY(at.y + 1), w.glow, 17, 2.4, .09);
+      state.gain = '✦ ' + RUNES[rune].name.toUpperCase(); state.gainT = 1;
+    }
+    const magic = rune === 1 ? 1.2 : rune === 3 || blocked ? 1 : resonance.bonus(state.time,en);
+    const dealt = strike.power * bonus * magic * (blocked ? 0.2 : 1) * (crit ? critMult() : 1) * dmgMult() * weaponDmg(w) * spirit() * damageTaken(en);
     en.hp -= dealt;
     if (!blocked) { onPlayerHit(en); bossHit(en, dealt, heavy); kiFromHit(crit); }
     en.flash = blocked ? 0.35 : 1;
