@@ -23,7 +23,7 @@ import { wader, splash, WADE_SINK } from './water';
 import { addPoints, MON_RATE, POINTS } from './score';
 import { dropBossRelic, dropLoot, dropParts, unseal } from './loot';
 import { lifesteal } from './upgrades';
-import { foeRecovery, foeXp, level } from './progression';
+import { foeRecovery, foeRecoveryAt, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
 import { affixLabel, phaseBreak } from './boss-mechanics';
@@ -116,7 +116,7 @@ function updateWebs(dt: number) {
   }
 }
 
-const projectiles: { m: THREE.Mesh; crystalLane?: THREE.Vector3; v: THREE.Vector3; life: number; dmg: number; waveWidth?: number; shiden?: ShidenElement; ink?: ElementInk }[] = [];
+const projectiles: { owner?: Enemy; m: THREE.Mesh; crystalLane?: THREE.Vector3; v: THREE.Vector3; life: number; dmg: number; waveWidth?: number; shiden?: ShidenElement; ink?: ElementInk }[] = [];
 function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
   const from = new THREE.Vector3(en.g.position.x, en.g.position.y + 1.4 * en.scale, en.g.position.z);
   // aim where you will be (a little), at chest height
@@ -130,7 +130,7 @@ function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const lastMove = new THREE.Vector3(), prevPos = new THREE.Vector3();
-function castCrescent(attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes'][number], width: number, dmg: number, tip?: THREE.Vector3, shiden?: ShidenElement, ink?: ElementInk) {
+function castCrescent(owner: Enemy, attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes'][number], width: number, dmg: number, tip?: THREE.Vector3, shiden?: ShidenElement, ink?: ElementInk) {
   if (length <= 0) return;
   const v = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(tip ? 13.5 : 10.5);
   const m = tip ? shardVolley(width) : shiden ? shidenWave(shiden, width) : ink ? bossWave(ink, width) : new THREE.Mesh(CRESCENT, crescentMat);
@@ -138,7 +138,7 @@ function castCrescent(attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes']
   m.rotation.y = yaw;
   if (!tip && !shiden && !ink) m.scale.x = width / 1.32;
   scene.add(markCombatFx(m));
-  projectiles.push({ m, v, life: length / v.length(), dmg, waveWidth: width, crystalLane: tip ? attack.origin.clone() : undefined, shiden, ink });
+  projectiles.push({ owner, m, v, life: length / v.length(), dmg, waveWidth: width, crystalLane: tip ? attack.origin.clone() : undefined, shiden, ink });
   const pan = panOf(m.position.x, m.position.z);
   if (tip) {
     spray('streak', tip, 0x61e7ff, 24, 4.4, .117, { life: .31, color2: 0xf3ffff, drift: v.clone().multiplyScalar(.43) });
@@ -199,6 +199,15 @@ function updateProjectiles(dt: number) {
     if (gone) { scene.remove(a.m); projectiles.splice(i, 1); }
   }
 }
+/** Remove just this fighter's airborne cuts when it withdraws from a duel. */
+export function clearCrescents(owner: Enemy) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    if (projectiles[i].owner !== owner) continue;
+    scene.remove(projectiles[i].m);
+    projectiles.splice(i, 1);
+  }
+}
+
 export function clearEnemyHazards() {
   clearOniFalls();
   for (const web of webs.values()) web.fx.dispose();
@@ -365,7 +374,7 @@ function finishMove(en: Enemy, attack: EnemyAttack) {
     }
   }
   en.state = 'recover';
-  en.t = attack.move.recovery * (en.phase === 3 ? 0.86 : en.enraged ? 0.92 : 1) * (en.tempo ?? 1) * foeRecovery();
+  en.t = attack.move.recovery * (en.phase === 3 ? 0.86 : en.enraged ? 0.92 : 1) * (en.tempo ?? 1) * foeRecoveryAt(en.fixedLevel ?? level());
 }
 
 const isSpider = (en: Enemy) => en.kind === 'arana' || en.kind === 'morveth' || en.kind === 'nayra';
@@ -396,7 +405,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   }
   if (move.shape === 'wave') {
     const waveInk = en.kind === 'arieteBasalto' ? bossInk('vorag') : ink;
-    for (const lane of attack.lanes) castCrescent(attack, lane, move.width, dmg, tip, shidenElement(en.kind), waveInk);
+    for (const lane of attack.lanes) castCrescent(en, attack, lane, move.width, dmg, tip, shidenElement(en.kind), waveInk);
     if (move.motion === 'crush') {
       impactRing(origin, move.color, 2.2);
       spray('ember', origin, move.color, 28, 4, .16, { life: .48, lift: 1, gravity: 4 });
@@ -818,7 +827,7 @@ export function updateEnemies(dt: number) {
       const winding = wind && !(en.attack?.followUp && en.strikeT > .08);
       const progress = winding
         ? 1 - Math.max(0, en.t) / Math.max(0.01, windup)
-        : def.creature && en.state === 'charge' && en.attack?.move.shape === 'charge'
+        : (def.creature || en.kind === 'wezaemon') && en.state === 'charge' && en.attack?.move.shape === 'charge'
           ? 1 - Math.max(0, en.t) / (en.attack.move.duration ?? CHARGE_T)
           : strike ? 1 - Math.max(0, en.strikeT) / 0.24 : 0;
       const lookYaw = fighting ? angDiff(Math.atan2(tmp.x, tmp.z), g.rotation.y) : 0;
@@ -938,7 +947,7 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
   const eliteLast = camp.elite && camp.chest?.state === 'sealed';
   const hunterLast = !!camp.hunter && camp.elite === last;
   const bonus = camp.massAttack ? POINTS.camp * camp.size + POINTS.bossCamp : camp.boss ? POINTS.bossCamp : eliteLast || hunterLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;
-  const label = camp.massAttack ? 'horda derrotada' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia';
+  const label = camp.wezaemonVisit ? 'duelo superado' : camp.massAttack ? 'horda derrotada' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia';
   addPoints(bonus, camp.hunter ? 'subjefe errante' : label);
   player.hp = Math.min(player.maxHp, player.hp + (hunterLast ? 35 : 20));
   sfx.taiko(1.1);

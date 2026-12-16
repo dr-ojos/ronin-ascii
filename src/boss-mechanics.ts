@@ -13,7 +13,7 @@ import { collide, isFree } from './physics';
 import { pullOntoDungeonFloor } from './dungeon';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
-import { foeRecovery, level } from './progression';
+import { foeRecoveryAt, level } from './progression';
 import { dropHealing } from './loot';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
@@ -53,17 +53,18 @@ export function affixesOf(en: Enemy): Affix[] {
   const rank = strong(en);
   if (!rank) return [];
   if (en.affixes) return en.affixes;
-  const tier = en.camp.tier, colossal = !!KINDS[en.kind].boss?.phase3, temple = !!en.camp.templeGuard, lv = level();
+  const tier = en.camp.tier, colossal = !!KINDS[en.kind].boss?.phase3, temple = !!en.camp.templeGuard, lv = en.fixedLevel ?? level();
   const n = rank === 'elite'
     ? (lv >= 40 || en.camp.dungeonRoom ? 3 : 2)
     : colossal
       ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
-  const pool = ALL.slice(), out: Affix[] = [];
+  // The guardian duels alone. No summons, frost or reflected damage interrupt his chains.
+  const pool = ALL.slice(), out: Affix[] = en.kind === 'wezaemon' ? ['acorazado', 'furioso', 'errante'] : [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
   en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
-  en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecovery();
+  en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecoveryAt(lv);
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
   return out;
 }
@@ -175,8 +176,9 @@ export function updateBossMechanics(dt: number) {
     if (!fighting || state.time < (en.affixT ?? 0)) continue;
     // one affix acts at a time, every few seconds
     const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
+    if (en.kind === 'wezaemon' && (en.attack || en.camp.wezaemonVisit?.warned)) continue;
     const active = affixes.filter(a => a === 'gelido' || a === 'invocador' || (a === 'errante' && d > 4));
-    en.affixT = state.time + (apex ? rnd(4.2, 6.4) : rnd(4.8, 7.4)) * foeRecovery();
+    en.affixT = state.time + (apex ? rnd(4.2, 6.4) : rnd(4.8, 7.4)) * foeRecoveryAt(en.fixedLevel ?? level());
     if (!active.length) continue;
     const a = active[Math.floor(Math.random() * active.length)];
     if (a === 'gelido') {

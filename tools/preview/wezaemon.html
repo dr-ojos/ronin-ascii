@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><base href="/" /><link rel="icon" href="data:," />
+  <title>Rōnin · Wezaemon</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #eff8fc;
+      background: radial-gradient(ellipse at 51% 44%, #324256, #101926 55%, #04070e);
+      font: 16px system-ui;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    header {
+      position: fixed;
+      left: 4vw;
+      top: 6vh;
+      pointer-events: none;
+    }
+    h1 {
+      font:
+        normal clamp(38px, 4.3vw, 84px)/1 Georgia,
+        serif;
+      margin: 0.23em 0 0.2em;
+      letter-spacing: -0.04em;
+    }
+    small,
+    button {
+      font: 600 12px/1.6 monospace;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: #8febff;
+    }
+    p {
+      margin: 0;
+      color: #b5c3d2;
+      letter-spacing: 0.07em;
+    }
+    nav {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 4vh;
+      display: flex;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    button {
+      border: 1px solid #8febff47;
+      padding: 9px 15px;
+      background: #07111cbb;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'],
+    button:hover {
+      background: #a4efff;
+      color: #091327;
+    }
+    aside {
+      position: fixed;
+      bottom: 14vh;
+      left: 4vw;
+      text-align: left;
+      color: #b9dbe6;
+      font: italic 20px Georgia;
+      pointer-events: none;
+    }
+  </style>
+  <header>
+    <small>Rango S　 /　 Nv. 105</small>
+    <h1>Wezaemon</h1>
+    <p>Guardián del Trueno</p>
+  </header>
+  <aside></aside>
+  <nav></nav>
+  <script type="module">
+    import * as T from 'three';
+    import { createWezaemon } from '../../src/wezaemon.ts';
+    import { wezaemonMoves as moves } from '../../src/wezaemon-moves.ts';
+    const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const canvas = renderer.domElement;
+    document.body.append(canvas);
+    const camera = new T.PerspectiveCamera(31, 1, 0.05, 50),
+      scene = new T.Scene(),
+      model = createWezaemon();
+    const sky = document.createElement('canvas');
+    sky.width = 1024;
+    sky.height = 768;
+    const bg = sky.getContext('2d'),
+      gradient = bg.createRadialGradient(520, 310, 10, 520, 310, 662);
+    gradient.addColorStop(0, '#304159');
+    gradient.addColorStop(0.59, '#101925');
+    gradient.addColorStop(1, '#05090f');
+    bg.fillStyle = gradient;
+    bg.fillRect(0, 0, 1024, 768);
+    scene.background = new T.CanvasTexture(sky);
+    scene.background.colorSpace = T.SRGBColorSpace;
+    camera.layers.enable(2);
+    scene.add(model.root, new T.HemisphereLight(0xf2f7ff, 0x948d9c, 1.3));
+    for (const [x, y, z, c, i] of [
+      [-3, 5, 4, 0xfff8ec, 2.48],
+      [3, 2, -3, 0x6acfff, 4],
+      [-3, 2, -2, 0xff886e, 2.3],
+    ]) {
+      const sun = new T.DirectionalLight(c, i);
+      sun.position.set(x, y, z);
+      scene.add(sun);
+    }
+    const ground = document.createElement('canvas');
+    ground.width = ground.height = 512;
+    const ctx = ground.getContext('2d'),
+      shade = ctx.createRadialGradient(256, 256, 0, 256, 256, 250);
+    shade.addColorStop(0, '#04070ecc');
+    shade.addColorStop(1, '#04070e00');
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, 512, 512);
+    const floor = new T.Mesh(
+      new T.PlaneGeometry(3.4, 2.3),
+      new T.MeshBasicMaterial({ map: new T.CanvasTexture(ground), transparent: true })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+    let yaw = 0.33,
+      zoom = 1,
+      mode = 0,
+      elapsed = 0,
+      previous = performance.now(),
+      paused = false;
+    canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+    canvas.onpointermove = (e) => {
+      if (canvas.hasPointerCapture(e.pointerId)) yaw -= e.movementX * 0.009;
+    };
+    canvas.onwheel = (e) => (zoom = T.MathUtils.clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.7, 2.5));
+    onresize = () => {
+      camera.aspect = innerWidth / innerHeight;
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+      renderer.setSize(innerWidth, innerHeight);
+    };
+    onresize();
+    const labels = ['Guardia', 'Marcha', 'Doble corte', 'Cinco lunas', 'Tormenta', 'Fase III', 'Pausa'];
+    const buttons = labels.map((label, i) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = () => {
+        if (i === 6) {
+          paused = !paused;
+          b.textContent = paused ? 'Reanudar' : 'Pausa';
+        } else {
+          elapsed = 0;
+          mode = i;
+          paused = false;
+          buttons[6].textContent = 'Pausa';
+        }
+        buttons.forEach((btn, j) => btn.setAttribute('aria-pressed', String(j === mode || (j === 6 && paused))));
+      };
+      document.querySelector('nav').append(b);
+      return b;
+    });
+    buttons[0].click();
+    const routines = [
+      [],
+      [],
+      [moves.wezaDouble, moves.wezaCut],
+      [moves.wezaFan],
+      [moves.wezaSky],
+      [moves.wezaJudgment, moves.wezaJudgment.next, moves.wezaHalo],
+    ];
+    function frame(now) {
+      const dt = paused ? 0 : Math.min(0.05, (now - previous) * 0.001);
+      previous = now;
+      elapsed += dt;
+      let state = 'idle',
+        move,
+        progress = 0,
+        time = elapsed - 0.38;
+      const phase = mode === 5 ? 3 : mode >= 2 ? 2 : 1;
+      for (const m of routines[mode]) {
+        const w = Math.max(m.minWindup, m.windup * 0.76 * (phase === 3 ? 0.78 : 0.86)),
+          d = m.duration ?? 0.24;
+        if (time < 0) break;
+        if (time < w + d) {
+          move = m;
+          state = time < w ? 'windup' : 'strike';
+          progress = time < w ? time / w : (time - w) / d;
+          break;
+        }
+        time -= w + d;
+      }
+      if (time > 1.1 && !move) elapsed = 0;
+      const label = document.querySelector('aside');
+      if (label.textContent !== (move?.title ?? '')) label.textContent = move?.title ?? '';
+      model.update(dt, { state, move, progress, moving: mode === 1 ? 1 : 0, speed: 4.6, fighting: mode > 1, phase });
+      const high = mode === 4 || mode === 5;
+      const distance = (high ? 8.65 : mode >= 2 ? 6.42 : 5.21) / zoom;
+      camera.position.set(Math.sin(yaw) * distance, high ? 1.97 : 1.38, Math.cos(yaw) * distance);
+      camera.lookAt(0, (high ? 1.61 : 0.98) + Math.min(0.69, (zoom - 1) * 0.73), 0);
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</html>

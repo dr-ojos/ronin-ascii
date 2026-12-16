@@ -1,0 +1,85 @@
+// Every link has its own locked target, warning and dodge window.
+import type { Move } from './enemy-moves';
+
+const ice = 0x74efff,
+  hot = 0xff5344;
+const returnCut: Move = {
+  title: 'Reverso del trueno',
+  shape: 'arc',
+  range: 4.7,
+  radius: 5,
+  angle: 1.95,
+  windup: 0.91,
+  minWindup: 0.59,
+  recovery: 1.4,
+  power: 1.1,
+  color: ice,
+  parry: true,
+};
+const halo: Move = {
+  title: 'Ojo de la tormenta',
+  shape: 'arc',
+  range: 7,
+  radius: 7.6,
+  innerRadius: 2.4,
+  angle: Math.PI,
+  windup: 1.48,
+  minWindup: 0.96,
+  recovery: 1.85,
+  power: 1.55,
+  color: hot,
+};
+const draw: Move = {
+  title: 'Paso del relámpago',
+  shape: 'charge',
+  length: 10.5,
+  range: 10,
+  width: 1.36,
+  duration: 0.35,
+  windup: 1.05,
+  minWindup: 0.68,
+  recovery: 1.3,
+  power: 0.98,
+  color: ice,
+};
+const sky: Move = {
+  title: 'Juicio del cielo',
+  shape: 'zones',
+  layout: 'cross',
+  radius: 2,
+  range: 16,
+  effect: 'thunder',
+  windup: 1.45,
+  minWindup: 0.96,
+  recovery: 1.36,
+  power: 1.14,
+  color: ice,
+};
+export const wezaemonMoves = {
+  wezaSky: sky,
+  wezaDraw: draw,
+  wezaCut: returnCut,
+  wezaHalo: halo,
+  wezaDouble: { ...draw, next: returnCut },
+  wezaFan: {
+    title: 'Cinco lunas',
+    shape: 'wave',
+    range: 15,
+    length: 17,
+    width: 0.65,
+    fan: 5,
+    spread: 0.36,
+    windup: 1.29,
+    minWindup: 0.85,
+    recovery: 1.42,
+    power: 0.94,
+    color: ice,
+  },
+  wezaJudgment: {
+    ...sky,
+    title: 'Cielo partido',
+    layout: 'ring',
+    color: hot,
+    next: { ...draw, color: hot, range: 14, length: 13, duration: 0.4, next: halo },
+  },
+} satisfies Record<string, Move>;

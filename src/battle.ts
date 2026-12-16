@@ -160,6 +160,8 @@ export function onKill(en: Enemy) {
 }
 /** a boss reached its second phase: it calls reinforcements around it */
 export function onEnrage(boss: Enemy) {
+  // A solo duel. Each phase starts with its signature chain.
+  if (boss.kind === 'wezaemon') { boss.swings = 0; return; }
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
   if (isHordeBoss(boss.kind)) {

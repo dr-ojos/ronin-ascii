@@ -75,7 +75,7 @@ export type EnemyKind = HordeKind | LairKind | 'oni' | 'ashigaru' | 'arquero' | 
   | 'verdugo' | 'raiju' | 'lobo' | 'loboAlfa' | 'oso' | 'jabali' | 'arana' | 'escorpion' | 'espectro'
   | 'jefe' | 'kuro' | 'tenguMayor' | 'raijinMayor' | 'guardianViento' | 'guardianFuego' | 'guardianAgua' | 'guardianRayo' | 'shuten' | 'enma' | 'senorBosque' | 'yukiOnna'
   | 'kagutsuchi' | 'daimyoHueso' | 'taikoDemonio'
-  | 'gashadokuro' | 'susanooTempestad' | 'amaterasuCeniza'
+  | 'wezaemon' | 'gashadokuro' | 'susanooTempestad' | 'amaterasuCeniza'
   | 'tsukuyomiHielo' | 'orochiVeneno' | 'bishamontenOro' | 'kuroganeVacio' | 'monarcaAbismo'
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
@@ -117,6 +117,7 @@ export interface EnemyModel {
 }
 
 interface EnemyBase {
+  fixedLevel?: number;
   kind: EnemyKind;
   g: THREE.Object3D;
   ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -196,6 +197,7 @@ export interface Camp {
   temp?: boolean;
   /** roster includes the reserves until the last wave enters the fight */
   massAttack?: import('./hordes').Horde;
+  wezaemonVisit?: import('./wezaemon-visit').WezaemonVisit;
   /** a wandering sub-boss that came hunting you on its own (encounters.ts) */
   hunter?: boolean;
   /** camps with a chest at their centre (opened once cleared) */

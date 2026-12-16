@@ -3,7 +3,8 @@ import { CLS, markCombatFx, tagMat } from './materials';
 import { collide } from './physics';
 import { scene } from './renderer';
 import { surfaceY } from './structures';
-import { foeWindup } from './progression';
+import { wezaemonMoves } from './wezaemon-moves';
+import { foeWindupAt, level } from './progression';
 import type { Enemy, XZ } from './types';
 import { hordeMoves, lunarRing, specialLane } from './horde-moves';
 import { silkKnots, spiderMoves } from './spider-moves';
@@ -33,6 +34,7 @@ export type Move = {
 );
 
 const MOVES = {
+  ...wezaemonMoves,
   ...shidenTechniques,
   ...roninTechniques,
   ...hordeMoves,
@@ -263,7 +265,7 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     lanes.push(lane);
   }
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
-  const scaled = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindup();
+  const scaled = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindupAt(en.fixedLevel ?? level());
   const windup = Math.max(move.minWindup ?? 0, scaled);
   const zones: XZ[] = [];
   let outlines: XZ[][], length = 0;

@@ -25,7 +25,7 @@ const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
   guardianAgua: 'agua', kuroOnmyoji: 'agua', kuroSombra: 'agua', taikoDemonio: 'agua',
   shidenHielo: 'hielo', yukiOnna: 'hielo', tsukuyomiHielo: 'hielo', kensei: 'hielo',
   shidenNeon: 'rayo', guardianRayo: 'rayo', raijin: 'rayo', raijinMayor: 'rayo',
-  susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
+  wezaemon: 'rayo', susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
 };
 const inks = new Map<EnemyKind, ElementInk>();
 export function bossInk(kind: EnemyKind) {

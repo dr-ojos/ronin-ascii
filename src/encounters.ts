@@ -17,7 +17,9 @@ import { burst, impactRing } from './fx';
 import { skyFlash } from './special';
 import { resetKi } from './ki';
 import { resetPotions } from './potion';
-import { clearEnemyHazards } from './enemy-ai';
+import { clearCrescents, clearEnemyHazards } from './enemy-ai';
+import { advanceVisit, planVisit } from './wezaemon-visit';
+import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
 import { collide, isFree } from './physics';
 import { WORLD_R, PLACES, ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
 import * as THREE from 'three';
@@ -312,6 +314,7 @@ export function reset() {
   resetWorldEvents();
   resetDungeon();
   discovered.clear(); discovered.add('claro');
+  wezaemonT = rnd(36, 78);
   ambushT = rnd(20, 35);
   massAttackT = rnd(24, 38); lastHorde = undefined;
   hunterT = rnd(HUNTER_FIRST[0], HUNTER_FIRST[1]); lastHunter = undefined;
@@ -437,6 +440,61 @@ function tryMassAttack(px: number, pz: number) {
   return true;
 }
 
+// ------------------------------------------------------------ Wezaemon's wandering duel
+let wezaemonT = 60;
+function tryWezaemon(px: number, pz: number) {
+  const event = activeWorldEvent();
+  if (event && (event.fighting || event.dist < 95)) return false;
+  if (camps.some(c => c.roster.length && (c.wezaemonVisit || (c.hunter && c.active)
+    || Math.hypot(c.x - px, c.z - pz) < 38))) return false;
+  if (PLACES.some(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 22)) return false;
+  for (let i = 0; i < 14; i++) {
+    const a = player.face + rnd(-1.15, 1.15), dist = rnd(16, 21);
+    const x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
+    if (Math.hypot(x, z) > WORLD_R - 15 || inLake(x, z, 5) || lineDist(x, z, RIVER) < RIVER.width / 2 + 5) continue;
+    if (!isFree(x, z, 2) || Math.abs(surfaceY(x, z) - surfaceY(px, pz)) > 3) continue;
+    const c = makeCamp(x, z, ['wezaemon'], 12, {
+      active: true, temp: true, leash: 58, name: 'Duelo de Wezaemon',
+      wezaemonVisit: planVisit(Math.random(), Math.random())
+    });
+    prepareRoster(c);
+    camps.push(c);
+    spawnEnemy(c, 'wezaemon', x, z);
+    const boss = enemies[enemies.length - 1];
+    boss.g.rotation.y = Math.atan2(px - x, pz - z);
+    boss.state = 'chase';
+    boss.t = 2.6;
+    announceWezaemon(boss.g.position);
+    showMsg('⚡ WEZAEMON  ·  RANGO S\nEl Guardián del Trueno te desafía', 2.6);
+    return true;
+  }
+  return false;
+}
+
+/** A retreat transfers the body to VFX without invoking kill(), loot or a camp victory. */
+function updateDuel(camp: Camp, dt: number) {
+  const index = enemies.findIndex(e => e.camp === camp);
+  if (index < 0) return true; // interrupted by a dungeon transition
+  const boss = enemies[index];
+  if (boss.hp <= 0 || state.dead) return false;
+  const fled = boss.state === 'return';
+  const busy = !!boss.attack || boss.strikeT > 0 || (boss.dazedT ?? 0) > 0;
+  const action = advanceVisit(camp.wezaemonVisit!, dt, boss.hp, busy);
+  if (!fled && action !== 'depart') {
+    if (action === 'warn') {
+      warnDeparture(boss.g.position);
+      showMsg('⚡ Wezaemon prepara su retirada', 3);
+    }
+    return false;
+  }
+  clearCrescents(boss);
+  despawn(boss, true);
+  enemies.splice(index, 1);
+  vanishWezaemon(boss);
+  showMsg('Wezaemon se ha desvanecido en la tormenta', 2.4);
+  return true;
+}
+
 // ------------------------------------------------------------ wandering sub-bosses
 const HUNTER_FIRST: [number, number] = [70, 110];   // seconds out in the wilds before the first one comes
 const HUNTER_EVERY: [number, number] = [130, 210];  // ...and between one and the next
@@ -498,6 +556,10 @@ export function updateEncounters(dt: number) {
     scan = SCAN_INTERVAL;
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+      if (c.wezaemonVisit && c.roster.length) {
+        if (updateDuel(c, elapsed)) { c.active = false; camps.splice(i, 1); }
+        continue;
+      }
       if (c.massAttack && (!c.active || d > c.leash + 4)) { deactivate(c); continue; }
       if (c.massAttack?.reserves && !state.dead) releaseWave(c, elapsed);
       else if (c.massAttack && c.roster.length && !state.dead) callPack(c, elapsed);
@@ -515,6 +577,11 @@ export function updateEncounters(dt: number) {
     const fighting = enemies.some(e => e.state !== 'idle' && e.state !== 'return');
     if (!fighting && !state.dead && !camps.some(c => c.massAttack && c.active)) {
       const { x, z } = player.pos;
+      if (!state.indoors && player.moving >= .5 && Math.hypot(x, z) > SAFE_R + 65 && (wezaemonT -= elapsed) <= 0) {
+        const started = tryWezaemon(x, z);
+        wezaemonT = started ? rnd(150, 250) : rnd(4, 9);
+        if (started) return;
+      }
       if (!state.indoors && player.moving >= 0.5 && Math.hypot(x, z) > SAFE_R + MASS_ATTACK_LEASH + 4
         && (massAttackT -= elapsed) <= 0) {
         const started = tryMassAttack(x, z);

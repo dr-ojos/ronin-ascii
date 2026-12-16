@@ -12,16 +12,18 @@ import { oniCostume, oniMask, oniYumi } from './oni-costume';
 import { bladeGeometry } from './samurai';
 import { scene } from './renderer';
 import { ACTOR_LAYER } from './ascii';
-import { M, CLS, tagTree } from './materials';
+import { M, CLS, COMBAT_FX_LAYER, tagTree } from './materials';
 import { surfaceY } from './structures';
 import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
-import { foeDmg, foeDmgAt, foeHp, foeHpAt, foeSpeed, foeSpeedAt, foeWindup, foeWindupAt, onLevelUp } from './progression';
+import { createWezaemon } from './wezaemon';
+import { level, foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, onLevelUp } from './progression';
 import type { Camp, Enemy, EnemyKind, LairKind, HordeKind, EnemyModel } from './types';
 
 /** every kind of oni: size, toughness, speed, how hard and how far it hits, its look and its worth */
 type KindDef = {
+  fixedLevel?: number;
   name: string; scale: number; hp: number; speed: [number, number]; dmg: number; reach: number; windup: number;
   heavy: boolean; points: number; glyph: string;
   /** shoots instead of striking (keeps its distance) */
@@ -235,6 +237,15 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   taikoDemonio: { name: 'Oni del Tambor Carmesí', scale: 1.68, hp: 30, speed: [2.8, 3.1], dmg: 24, reach: 3.7, windup: 0.78, heavy: true, points: 1200, glyph: 'G',
                   look: { tint: 0x3b1520, mask: 0xd9a036, eye: 0xff5a36, weapon: 'drum', crest: 'halo', plated: true, spikes: true }, robe: 0x5c1a24, maskC: 0xd9a036,
                   moves: ['rally', 'shockwave', 'slam'], boss: { aura: 0xffb840, enraged: ['rally', 'quake', 'storm', 'shockwave'] } },
+  wezaemon: {
+    name: 'Wezaemon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 132, speed: [4.6, 5], dmg: 42,
+    reach: 4.8, windup: .85, heavy: true, points: 5800, glyph: 'W',
+    look: { tint: 0x171a21, mask: 0xe8f1ff, eye: 0x75faff, weapon: 'sword', plated: true, colossal: true },
+    robe: 0xf4f4f4, maskC: 0xe8f1ff,
+    moves: ['wezaSky', 'wezaDraw', 'wezaCut', 'wezaFan'],
+    boss: { aura: 0x65eaff, enraged: ['wezaDouble', 'wezaSky', 'wezaHalo', 'wezaFan'],
+      phase3: ['wezaJudgment', 'wezaFan', 'wezaDouble', 'wezaSky', 'wezaHalo'] }
+  },
   // --- colossal calamity event bosses (world-events.ts): towering 3-phase mythic titans with bespoke 3D regalia ---
   gashadokuro: { name: 'Gashadokuro, Soberano del Eclipse', scale: 2.45, hp: 60, speed: [3.3, 3.6], dmg: 36, reach: 4.6, windup: 0.74, heavy: true, points: 3200, glyph: 'Ω',
                  look: { tint: 0x160a12, mask: 0xb81d2c, eye: 0xff3b58, weapon: 'sword', plated: true, spikes: true, thirdEye: true, colossal: true, crown: 'eclipse', cape: true },
@@ -402,14 +413,14 @@ function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const bh = HP_MULT * (k.boss ? BOSS_HP : 1) * (cg ? GUARDIAN_HP : 1) * (tg ? TEMPLE_HP : 1) * (dungeonScorpion ? 1.35 : 1);
   const bd = DMG_MULT * (k.boss ? BOSS_DMG : 1) * (cg ? GUARDIAN_DMG : 1) * (tg ? TEMPLE_DMG : 1) * (dungeonScorpion ? 1.25 : 1);
   // the common oni follow your level closely; elites, guardians and bosses keep their own curve (progression.ts)
-  const elite = !!k.boss || cg;
-  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHp(elite) * (camp.combatScale?.hp ?? 1));
-  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmg(elite) * (camp.combatScale?.damage ?? 1));
+  const elite = !!k.boss || cg, lv = k.fixedLevel ?? level();
+  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHpAt(lv, elite) * (camp.combatScale?.hp ?? 1));
+  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmgAt(lv, elite) * (camp.combatScale?.damage ?? 1));
   const bw = (k.boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
   const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);
   return {
-    kind, hp, maxHp: hp, dmg, reach: k.reach, windup: k.windup * WINDUP_MULT * bw * (tg ? TEMPLE_WINDUP : 1) * foeWindup(), swings: 0, strikeT: 0, cd: 0,
-    big: k.heavy || !!k.elite || !!k.boss, tempo: k.tempo ?? 1, enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeed(), camp, wander: { x, z }
+    kind, fixedLevel: k.fixedLevel, hp, maxHp: hp, dmg, reach: k.reach, windup: k.windup * WINDUP_MULT * bw * (tg ? TEMPLE_WINDUP : 1) * foeWindupAt(lv), swings: 0, strikeT: 0, cd: 0,
+    big: k.heavy || !!k.elite || !!k.boss, tempo: k.tempo ?? 1, enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeedAt(lv), camp, wander: { x, z }
   };
 }
 /** a common oni (not a boss, an elite or a chest's guardian): the ones that follow the steeper level curve */
@@ -421,7 +432,7 @@ onLevelUp(({ from, to }) => {
   const spdK = foeSpeedAt(to) / foeSpeedAt(from);
   const wndK = foeWindupAt(to) / foeWindupAt(from);
   for (const en of enemies) {
-    if (en.hp <= 0) continue;
+    if (en.hp <= 0 || en.fixedLevel != null) continue;
     const elite = !isCommonFoe(en);
     const hpK = foeHpAt(to, elite) / foeHpAt(from, elite);
     const dmgK = foeDmgAt(to, elite) / foeDmgAt(from, elite);
@@ -436,12 +447,13 @@ onLevelUp(({ from, to }) => {
 });
 function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
   g.position.set(x, surfaceY(x, z), z); g.rotation.y = Math.random() * Math.PI * 2;
-  g.traverse(o => { if ((o as THREE.Mesh).isMesh && o !== skip) { o.castShadow = true; o.layers.enable(ACTOR_LAYER); } });
+  g.traverse(o => { if ((o as THREE.Mesh).isMesh && o !== skip && !o.layers.isEnabled(COMBAT_FX_LAYER)) { o.castShadow = true; o.layers.enable(ACTOR_LAYER); } });
   tagTree(g, CLS.actor);
   scene.add(g);
 }
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
+  if (kind === 'wezaemon') return spawnAnimated(createWezaemon(), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
     const model = k === 'goblin' || k === 'chamanGoblin' || k === 'kabuto' ? createLairFoe(k) : createHordeFoe(k);
@@ -542,7 +554,7 @@ export function despawn(en: Enemy, keepFallingBody = false) {
 }
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
-  const { root: g, ring } = model, k = KINDS[kind].scale * rnd(0.97, 1.03);
+  const { root: g, ring } = model, k = KINDS[kind].scale * (kind === 'wezaemon' ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);
   enemies.push({ g, model, ring, scale: k, move: 0, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });

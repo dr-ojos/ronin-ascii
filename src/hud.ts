@@ -448,7 +448,7 @@ function updateTHud() {
     if (def.boss) r.bossPhase.textContent = `FASE ${foe.phase === 3 ? 'III' : foe.enraged ? 'II' : 'I'}`;
     // its level classification, on the hunter scale (E … S++): the oni grow with your level (foe-scaling.ts);
     // the Rōnin Maldito may come above it (ronin-maldito.ts)
-    const flv = lv + foeLevelBonus(foe), frk = rankAt(flv);
+    const flv = foe.fixedLevel ?? (lv + foeLevelBonus(foe)), frk = rankAt(flv);
     if (r.bossRank.dataset.rank !== frk) {
       const [c, hi, dk] = RANK_COLORS[frk];
       r.bossRank.style.setProperty('--rk', c); r.bossRank.style.setProperty('--rk-hi', hi); r.bossRank.style.setProperty('--rk-dk', dk);
@@ -458,7 +458,7 @@ function updateTHud() {
     r.bossLv.textContent = `NV ${flv}`;
     r.bossRank.setAttribute('aria-label', `Rango ${frk} · nivel ${flv}`);
     const affix = affixLabel(foe);
-    const technique = def.creature && foe.state === 'windup' ? foe.attack?.move.title : undefined;
+    const technique = (def.creature || foe.kind === 'wezaemon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';
