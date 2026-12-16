@@ -283,11 +283,12 @@ export const KINDS: Record<EnemyKind, KindDef> = {
               look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub', plated: true, spikes: true, crest: 'halo' }, robe: 0x1a2a5a, maskC: 0x4a6ad8,
               moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } },
   // --- the wandering sub-bosses (encounters.ts HUNTERS): they come looking for you on their own ---
-  // a cursed masterless swordsman: lightning-fast dashes and dark cuts; at half health, eclipse slashes
-  roninMaldito: { name: 'Rōnin Maldito', scale: 1.3, hp: 30, speed: [4.9, 5.3], dmg: 25, reach: 3.2, windup: 0.5, heavy: true, points: 1000, glyph: 'X',
+  // a cursed masterless swordsman: lightning-fast dashes and dark cuts, chained with little rest; at
+  // half health, eclipse slashes and whirlwinds between ever quicker rushes
+  roninMaldito: { name: 'Rōnin Maldito', scale: 1.3, hp: 55, speed: [5.4, 5.8], dmg: 30, reach: 3.2, windup: 0.42, heavy: true, points: 1500, glyph: 'X', tempo: 0.84,
                   look: { tint: 0x14101a, mask: 0x2b1c24, eye: 0xff2a3c, weapon: 'sword', crest: 'crescent', plated: true, cape: true }, robe: 0x241620, maskC: 0x3a222c,
-                  moves: ['bladeRush', 'shadowCut', 'blade', 'riposte'],
-                  elite: { aura: 0xff2a3c, enraged: ['eclipseSlash', 'bladeRush', 'shadowCut', 'whirlwind'] },
+                  moves: ['bladeRush', 'shadowCut', 'blade', 'riposte', 'shadowCut'],
+                  elite: { aura: 0xff2a3c, enraged: ['eclipseSlash', 'bladeRush', 'shadowCut', 'whirlwind', 'riposte', 'bladeRush'] },
                   human: { form: 'odachi', len: 1.6, width: 1.05, cloth: 0x2a1a22, trim: 0x8a1020, armor: 0x1c1418, hakama: 0x120e12, mask: 0x1a1416, steel: 0x2a2228, skin: 0x3a1a20 } },
   // the jealous demoness: a hooked scythe drags you in, curses burn the ground under you
   hannya: { name: 'Hannya, la de los celos', scale: 1.34, hp: 32, speed: [4.3, 4.7], dmg: 24, reach: 3.5, windup: 0.56, heavy: true, points: 1000, glyph: 'H',
