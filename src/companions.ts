@@ -897,6 +897,7 @@ function artHit(c: ActiveCompanion): ArtHit {
     if (e.hp <= 0 || !enemies.includes(e)) return false;
     const dealt = Math.max(0.5, base * power * damageTaken(e));
     e.hp -= dealt;
+    if (e.hp <= 0) e.killedByCompanion = true;
     e.flash = 0.85;
     provoke(e);
     addStagger(e, dealt * 0.9 * (o.stun ?? 1));
@@ -1000,6 +1001,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
 
     const dealt = Math.max(0.5, baseDmg * damageTaken(e));
     e.hp -= dealt;
+    if (e.hp <= 0) e.killedByCompanion = true;
     e.flash = 0.85;
     provoke(e);
     addStagger(e, dealt * (d.id === 'golem' ? 1.8 : 0.9));

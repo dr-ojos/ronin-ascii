@@ -81,27 +81,29 @@ export function resetChests() {
 function openChest(c: Chest) {
   c.state = 'open'; c.openT = 0.0001; removeLights(c);
   state.chests++;
-  const lines: string[] = [];
   const mon = Math.round((c.kind === 'jefe' ? 300 : c.kind === 'guardian' ? 210 : c.kind === 'oculto' ? 130 : 70) * (1 + c.tier * 1.5) / 10) * 10;
-  lines.push(`+${addPoints(mon, 'mon del cofre', false, 1)} mon`);
+  const coins = addPoints(mon, 'mon del cofre', false, 1);
   const jade = c.kind === 'jefe' ? 3 : c.kind === 'guardian' ? 2 : 1;
   state.jade += jade;
   addPart('hierro', 1 + jade);
   addPart('resina', 1);
-  lines.push('+' + (1 + jade) + ' hierro lunar · +1 resina ámbar');
   saveVault();
-  lines.push(`+${jade} ${jade === 1 ? 'sello' : 'sellos'} de jade`);
-  if (c.kind !== 'oculto') { const h = c.kind === 'jefe' ? 50 : c.kind === 'guardian' ? 40 : 30; player.hp = Math.min(player.maxHp, player.hp + h); lines.push(`+${h} vida`); }
+  const heal = c.kind === 'oculto' ? 0 : c.kind === 'jefe' ? 50 : c.kind === 'guardian' ? 40 : 30;
+  if (heal) player.hp = Math.min(player.maxHp, player.hp + heal);
   const potions = c.kind === 'jefe' ? 2 : c.kind === 'guardian' || c.kind === 'oculto' ? 1 : Math.random() < 0.5 ? 1 : 0;
   const gotPotions = potions ? addPotions(potions) : 0;
-  if (gotPotions) lines.push(`+${gotPotions} ${gotPotions === 1 ? 'poción' : 'pociones'} de curación`);
   const chance = c.kind === 'jefe' || c.kind === 'guardian' ? 1 : c.kind === 'oculto' ? 0.75 : 0.4;
   const up = Math.random() < chance ? rollUpgrade() : null;
-  if (up) { grant(up); lines.push(`${UPGRADES[up].name} ${roman(lvl(up))}`, UPGRADES[up].desc); }
+  if (up) grant(up);
   const y = c.g ? c.g.position.y : surfaceY(c.x, c.z);
   burst(new THREE.Vector3(c.x, y + 0.9, c.z), 0xffd060, up ? 120 : 60, up ? 6 : 4, 0.14);
   sfx.chime(!!up);
-  showMsg(`— ${c.kind === 'oculto' ? 'COFRE ESCONDIDO' : c.kind === 'jefe' ? 'TESORO DEL JEFE' : c.kind === 'guardian' ? 'TESORO DEL GUARDIÁN' : 'COFRE DE LA GUARIDA'} —\n${lines.join('\n')}`, up ? 3.4 : 2.4);
+  const title = c.kind === 'oculto' ? 'Cofre escondido' : c.kind === 'jefe' ? 'Tesoro del jefe' : c.kind === 'guardian' ? 'Tesoro del guardián' : 'Cofre de la guarida';
+  const items = [`+${coins} mon`, `+${jade} jade`];
+  if (heal) items.push(`+${heal} vida`);
+  if (gotPotions) items.push(`+${gotPotions} ${gotPotions === 1 ? 'poción' : 'pociones'}`);
+  showMsg(`${title}\n${items.join(' · ')}\n+${1 + jade} hierro lunar · +1 resina ámbar`
+    + (up ? `\n${UPGRADES[up].name} ${roman(lvl(up))} · ${UPGRADES[up].desc}` : ''), up ? 3.4 : 2.4);
 }
 
 // ------------------------------------------------------------ drops: mon, onigiri and boss relics

@@ -155,6 +155,8 @@ interface EnemyBase {
   cloneOf?: Enemy;
   /** shattered when its maker fell: it leaves without loot or camp bookkeeping */
   shattered?: boolean;
+  /** A companion landed the lethal hit. Only personal streaks exclude these kills. */
+  killedByCompanion?: boolean;
   state: EnemyState;
   t: number;
   knock: THREE.Vector3;

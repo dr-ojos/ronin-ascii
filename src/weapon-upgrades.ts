@@ -8,7 +8,7 @@ import { player, state } from './state';
 import { saveVault } from './vault';
 import { burst, impactRing } from './fx';
 import { sfx } from './sfx';
-import { showMsg } from './hud';
+import { showMastery } from './hud';
 import type { Weapon } from './weapons';
 import { awakenRecipe, hasRecipe, spendRecipe } from './forge-parts';
 import { modDmg, modReach, modSpeed } from './weapon-mods';
@@ -92,7 +92,7 @@ export function gainWeaponXp(amount: number, w: Weapon, onLevelUp?: () => void):
     burst(at, 0xffd27a, 24, 4.5, 0.12);
     impactRing(player.pos, w.glow, 3.6);
     sfx.chime(true);
-    showMsg(`✦ ${w.name.toUpperCase()} +${lv} ✦\nEl arma mejora con el uso · daño +${Math.round(dmgBonus(lv) * 100)}%${lv >= MASTERY_MAX ? '\nMasa puede despertarla con piezas' : ''}`, 2.4);
+    showMastery(w, lv, Math.round(dmgBonus(lv) * 100), lv >= MASTERY_MAX);
   }
   return leveled;
 }

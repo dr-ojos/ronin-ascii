@@ -17,6 +17,7 @@ import { impactFlash, slowMo } from './cinematic';
 import { cameraPunch } from './hit-feel';
 import { showMsg } from './hud';
 import { addPoints } from './score';
+import { killStreak } from './kill-streak';
 import { onMinionDeath, resetMinionFx, updateMinionFx } from './horde-minion-fx';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
@@ -152,6 +153,8 @@ export function onPlayerHurt() {
 }
 /** an enemy fell (enemy-ai.ts kill): the last one of the fight falls in slow motion */
 export function onKill(en: Enemy) {
+  // An opening blow can kill before the battle tracker has even started.
+  if (!en.killedByCompanion && !state.dead) killStreak.record();
   onMinionDeath(en);
   if (!battle.active) return;
   battle.kills++;
@@ -187,6 +190,7 @@ function rank() {
 const RANK_BONUS: Record<string, number> = { S: 25, A: 15, B: 8, C: 0 };
 
 export function updateBattle(dt: number) {
+  killStreak.update(dt);
   updateMinionFx(dt);
   updateBossMechanics(dt);
   updateBossBreaker(dt);
@@ -213,8 +217,9 @@ export function updateBattle(dt: number) {
   if (state.dead || battle.kills < 2) return;
   const r = rank();
   summaryBonus = battle.kills * RANK_BONUS[r];
-  summary = `— BATALLA GANADA · RANGO ${r} —\n${battle.kills} bajas · combo máx ${battle.bestCombo} · ${battle.finishers} remates · ${battle.hurt} heridas · ${Math.round(battle.t)} s`
-    + (summaryBonus ? `\n+${summaryBonus}` : '');
+  summary = `Victoria · Rango ${r}${summaryBonus ? ` · +${summaryBonus} puntos` : ''}`
+    + `\n${battle.kills} bajas · Combo máx. ${battle.bestCombo} · ${Math.round(battle.t)} s`
+    + `\n${battle.finishers} remates · ${battle.hurt} heridas`;
   summaryT = SUMMARY_DELAY;
 }
 
@@ -259,6 +264,7 @@ export function updateMusic(dt: number) {
 }
 
 export function resetBattle() {
+  killStreak.reset();
   Object.assign(battle, { active: false, t: 0, kills: 0, finishers: 0, hurt: 0, combo: 0, bestCombo: 0, lastHit: -99, foes: 0 });
   tokens.clear(); horde = undefined; summaryT = -1; resetBossMechanics(); resetMinionFx();
 }

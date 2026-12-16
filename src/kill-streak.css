@@ -1,0 +1,63 @@
+/* The left flank stays clear of the boss, objectives and centre-screen notices. */
+.th-streak {
+  left: clamp(26px, 3vw, 68px);
+  top: max(162px, 37vh);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  isolation: isolate;
+  transform: rotate(-6deg) skewX(-10deg);
+  transform-origin: left center;
+  font: 900 clamp(19px, 1.65vw, 28px)/1 Impact, "Arial Black", system-ui, sans-serif;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* Ink sweep with a halftone edge and three trailing streaks of colour. */
+.th-streak::before, .th-streak::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 5% -14% 1% -12%;
+  background: radial-gradient(#fff2 1px, transparent 1.3px) 0 0 / 4px 4px,
+    linear-gradient(95deg, #080910a6, #080910 28% 72%, #080910cc);
+  clip-path: polygon(1% 28%, 16% 20%, 8% 14%, 48% 10%, 94% 2%, 83% 14%, 100% 12%, 90% 35%, 96% 33%, 89% 60%, 99% 56%, 84% 81%, 91% 83%, 37% 92%, 2% 100%, 13% 84%, 0 82%, 12% 59%, 5% 62%, 11% 36%);
+}
+.th-streak::after {
+  z-index: -2;
+  inset: -9% -16% -11% -10%;
+  background: var(--ink);
+  clip-path: polygon(2% 52%, 24% 0, 18% 26%, 84% 9%, 47% 27%, 100% 22%, 66% 52%, 94% 69%, 30% 82%, 7% 100%, 17% 73%, 0 83%, 13% 55%);
+}
+.th-streak b {
+  min-width: .55em;
+  font-size: 3.35em;
+  letter-spacing: .005em;
+  text-align: center;
+  color: white;
+  -webkit-text-stroke: .09em #090912;
+  paint-order: stroke fill;
+  text-shadow: .045em .055em #080910, .065em .085em var(--ink);
+}
+.th-streak span {
+  display: block;
+  font: 900 .48em/1.3 system-ui, sans-serif;
+  letter-spacing: .3em;
+  color: #fff;
+}
+.th-streak strong {
+  display: block;
+  margin: .04em 0 .2em;
+  font-weight: 900;
+  letter-spacing: -.025em;
+  text-shadow: 1px 2px #090912;
+}
+.th-streak-time { height: 3px; background: #ffffff38; }
+.th-streak-time i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: linear-gradient(to right, var(--ink) 75%, white);
+  box-shadow: 0 0 6px var(--ink);
+}

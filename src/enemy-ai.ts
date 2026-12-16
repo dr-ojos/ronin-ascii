@@ -618,6 +618,7 @@ export function updateEnemies(dt: number) {
     unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
     guardWard(en);      // a calamity titan's elemental ward takes the blows meant for it (calamity-ward.ts)
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
+    if (en.killedByCompanion) en.killedByCompanion = false; // the ward absorbed the lethal hit
     const ranged = !!def.ranged;
     const goal = chooseTargetPos(en, ranged);
     tmp.subVectors(goal, g.position); tmp.y = 0;

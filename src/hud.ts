@@ -1,5 +1,8 @@
 // HUD text, centre-screen messages and the title / death overlay.
 import { battleStatus } from './battle';
+import { killStreak } from './kill-streak';
+import './kill-streak.css';
+import './hud-messages.css';
 import { affixLabel } from './boss-mechanics';
 import { wardInfo } from './calamity-ward';
 import { liberationStatus, liberatedCount } from './liberation';
@@ -9,7 +12,7 @@ import { player, state } from './state';
 import { camps, discovered, placeCount, chestsLeft } from './encounters';
 import { upgradeList } from './upgrades';
 import { look } from './look';
-import { weapon } from './weapons';
+import { weapon, type Weapon } from './weapons';
 import { weaponDisplayName } from './weapon-upgrades';
 import { armor, armorDisplayName } from './armor';
 import { enemies, KINDS } from './enemies';
@@ -108,6 +111,7 @@ type THudRefs = {
   mission: HTMLElement; mTitle: HTMLElement; mBar: HTMLProgressElement; mSub: HTMLElement;
   eventCard: HTMLElement; evKanji: HTMLElement; evTitle: HTMLElement; evBoss: HTMLElement; evWhere: HTMLElement; evPrize: HTMLElement;
   battleCard: HTMLElement; bCombo: HTMLElement; bSpirit: HTMLElement; bInfo: HTMLElement;
+  streak: HTMLElement; streakNum: HTMLElement; streakUnit: HTMLElement; streakGrade: HTMLElement; streakBar: HTMLElement;
   bossCard: HTMLElement; bossName: HTMLElement; bossPhase: HTMLElement; bossAffix: HTMLElement;
   bossHp: HTMLProgressElement; bossRank: HTMLElement; bossRankL: HTMLElement; bossLv: HTMLElement; bossStgRow: HTMLElement; bossStg: HTMLProgressElement; bossDazed: HTMLElement;
   bossWardRow: HTMLElement; bossWard: HTMLProgressElement; bossWardName: HTMLElement;
@@ -147,6 +151,11 @@ function mountTHud(): THudRefs {
         `<span class="th-flag th-mute" data-r="mute" hidden>SIN SONIDO</span>` +
       `</div>` +
       `<div class="th-gain" data-r="gain" hidden></div>` +
+    `</section>` +
+    `<section class="th-streak" data-r="streak" role="status" hidden>` +
+      `<b data-r="streakNum"></b> ` +
+      `<div><span data-r="streakUnit"></span> <strong data-r="streakGrade"></strong>` +
+        `<div class="th-streak-time"><i data-r="streakBar"></i></div></div>` +
     `</section>` +
     `<section class="th-hotbar" aria-label="Habilidades">` +
       `<div class="th-skills">` +
@@ -201,6 +210,7 @@ function mountTHud(): THudRefs {
   };
   return {
     rank: q('rank'), rankL: q('rankL'), rankP: q('rankP'),
+    streak: q('streak'), streakNum: q('streakNum'), streakUnit: q('streakUnit'), streakGrade: q('streakGrade'), streakBar: q('streakBar'),
     crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'),
     vital: q('vital'), hpNum: q('hpNum'), hpBar: q('hpBar'),
     kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
@@ -242,16 +252,58 @@ function setSkill(s: Skill, o: {
 }
 
 let dashMax = 0.75;
+// One notice above the controls. Keep only the latest weapon upgrade
+// while a combat cue occupies the space, even when both arrive on the same frame.
 let msgTimer = 0;
-export function showMsg(t: string, d = 1.8, style?: 'portal') {
-  msgEl.classList.toggle('portal', style === 'portal');
-  msgEl.textContent = t;
+let pendingMastery: { text: string; duration: number } | undefined;
+
+export function showMastery(w: Weapon, level: number, damage: number, maxed: boolean) {
+  pendingMastery = {
+    text: `${w.name} +${level} · Daño +${damage} %` + (maxed ? '\nMasa puede despertarla con piezas.' : ''),
+    duration: maxed ? 3.4 : 2.2
+  };
+  if (msgEl.dataset.kind === 'mastery') msgTimer = 0;
+}
+
+export function showMsg(t: string, d = 1.8, style?: 'portal' | 'mastery') {
+  if (!t) {
+    msgTimer = 0;
+    msgEl.style.opacity = '0';
+    msgEl.replaceChildren();
+    return;
+  }
+  const [first, ...details] = t.trim().split('\n');
+  const warning = first.startsWith('⚠');
+  const title = first.replace(/^([✦—⚠])\s*(.+?)\s*\1$/, '$2').replace(/^¡\s+(.+?)\s+!$/, '¡$1!');
+  const heading = document.createElement('strong');
+  heading.textContent = warning ? `⚠ ${title}` : title;
+  msgEl.dataset.kind = warning ? 'warning' : style ?? 'info';
+  msgEl.replaceChildren(heading);
+  if (details.length) msgEl.append('\n' + details.join('\n'));
   msgEl.style.opacity = '1';
   msgTimer = d;
 }
+
 export function updateMsg(dt: number) {
-  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) msgEl.style.opacity = '0'; }
-  if (state.dead) promptEl.textContent = '';
+  if (state.dead || !state.playing) {
+    if (state.dead) promptEl.textContent = '';
+    pendingMastery = undefined;
+    if (msgTimer > 0) showMsg('');
+    return;
+  }
+  if (state.menu || state.bigMap) return;
+  if (msgTimer > 0) {
+    msgTimer = Math.max(0, msgTimer - dt);
+    // If interrupted before it could be read, the upgrade gets another chance.
+    if (pendingMastery && msgEl.dataset.kind === 'mastery' && msgTimer <= pendingMastery.duration - 1) {
+      pendingMastery = undefined;
+    }
+    if (!msgTimer) msgEl.style.opacity = '0';
+  }
+  if (!msgTimer && pendingMastery) {
+    const { text, duration } = pendingMastery;
+    showMsg(text, duration, 'mastery');
+  }
 }
 
 function findTrackedFoe() {
@@ -485,9 +537,41 @@ function updateTHud() {
   }
 }
 
+let shownKills = 0;
+function updateKillStreak(r: THudRefs) {
+  const el = r.streak;
+  const { count, remaining } = killStreak;
+  if (!count || state.dead || !state.playing || state.menu || state.photo || state.bigMap) {
+    if (!count || state.dead || !state.playing) shownKills = 0;
+    if (!el.hidden) el.hidden = true;
+    return;
+  }
+  if (el.hidden) el.hidden = false;
+  if (shownKills !== count) {
+    shownKills = count;
+    const grade = killStreak.grade!;
+    const promoted = r.streakGrade.textContent !== grade.label;
+    el.style.setProperty('--ink', grade.color);
+    r.streakNum.textContent = String(count);
+    r.streakUnit.textContent = count === 1 ? 'Baja' : 'Bajas';
+    r.streakGrade.textContent = grade.label;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.getAnimations().forEach(a => a.cancel());
+      el.animate([
+        { scale: '0.82', translate: '-14px 4px' },
+        { scale: promoted ? '1.22' : '1.1', translate: '3px -1px', offset: 0.26 },
+        { scale: '1', translate: '0 0' }
+      ], { duration: promoted ? 320 : 220, easing: 'ease-out' });
+    }
+  }
+  r.streakBar.style.transform = `scaleX(${killStreak.fraction})`;
+  el.style.opacity = String(Math.min(1, remaining / 0.65));
+}
+
 let hudT = 0;
 // Every view (3D, ASCII…) shares the same card HUD for life, ki, techniques and progress.
 export function updateHud(dt: number) {
+  if (tRefs) updateKillStreak(tRefs);
   hudT -= dt;
   if (hudT > 0) return;
   hudT = 0.05;

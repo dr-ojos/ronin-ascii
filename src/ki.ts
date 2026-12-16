@@ -35,7 +35,7 @@ export function addKi(n: number) {
   state.ki = Math.min(1, state.ki + n);
   if (state.ki >= 1 && !toldFull) {
     toldFull = true;
-    showMsg('— KI AL MÁXIMO —\npulsa Z para liberarlo', 1.8);
+    showMsg('Ki al máximo · Z para liberarlo', 1.8);
     sfx.chime(false);
   }
 }
@@ -70,7 +70,7 @@ function unleash() {
     en.knock.copy(tmp.normalize()).multiplyScalar((en.big ? 5 : 14) * (1 - d / PUSH_R * 0.5));
     en.flash = 1;
   }
-  showMsg(`— ¡ KI LIBERADO ! —\npoder ×${KI_POWER} durante ${KI_BURST} s`, 2);
+  showMsg(`Ki activo · Poder ×${KI_POWER} durante ${KI_BURST} s`, 2);
 }
 
 /** can the ronin focus right now? (still, on the ground, not cutting, dodging or dancing) */

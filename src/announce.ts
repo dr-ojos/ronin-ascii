@@ -32,7 +32,6 @@ const css = `
 #announce .an-foe .an-rule::before,#announce .an-foe .an-rule::after{width:clamp(36px,6vw,90px)}
 #announce .an-s{font:italic clamp(12px,1.1vw,15px)/1.35 "Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;letter-spacing:.04em;color:#d6cdb9;
   text-shadow:0 1px 2px #000,0 0 10px #000}
-body:has(#announce .an-boss) #msg.portal{top:calc(13% + 150px)}
 @keyframes an-in{to{opacity:1}}
 @keyframes an-out{from{opacity:1}to{opacity:0}}
 `;
