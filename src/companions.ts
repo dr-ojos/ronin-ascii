@@ -45,6 +45,7 @@ import { weapon } from './weapons';
 import { weaponDmg } from './weapon-upgrades';
 import { level } from './progression';
 import { readVault, saveVault } from './vault';
+import { accountEmail } from './account';
 import { angDiff } from './utils';
 import type { Enemy, EnemyKind, XZ } from './types';
 
@@ -391,6 +392,13 @@ function loadShadows(v: ReturnType<typeof readVault>) {
 
 /** the one boss shadow the ronin holds, if any */
 export const ownedShadow = () => state.ownedCompanions.find(isShadowId);
+/** the only account whose Ronin holds an unbreakable pact with Shiden's shadow */
+const UNDYING_PACT_ACCOUNT = 'haskala@gmail.com';
+/** That account's Ronin and Shiden's shadow: the bond never wears out, it rises again however often it falls. */
+export const undyingShadow = (id: CompanionId) =>
+  state.cls === 'ronin' && accountEmail() === UNDYING_PACT_ACCOUNT && isShidenShadow(COMPANIONS[id]?.shadow);
+/** "n/5 caídas", or "renace siempre" for a shadow that cannot fade */
+export const shadowFallText = (id: CompanionId) => undyingShadow(id) ? 'renace siempre' : `${state.shadowFalls}/${SHADOW_LIVES} caídas`;
 const monText = (n: number) => Math.floor(n).toLocaleString('es-ES');
 export const SHADOW_PRICE_TEXT = `${monText(SHADOW_PRICE_MON)} mon y ${SHADOW_PRICE_JADE} sellos de jade`;
 
@@ -474,8 +482,11 @@ export function resetCompanions() {
   loadShadows(v);
   const saved = (v.companions ?? []).filter(id => availableCompanion(id) && Object.hasOwn(COMPANIONS, id));
   state.ownedCompanions = keepOneShadow([...new Set<CompanionId>(saved)], [v.companion, v.companion2]);
-  state.shadowFalls = ownedShadow() ? Math.min(SHADOW_LIVES - 1, v.shadowFalls ?? 0) : 0;
   const faded = v.fadedShadow as CompanionId | undefined;
+  // a Shiden shadow that faded under another class (or account) comes back to the pact's Ronin
+  if (faded && !ownedShadow() && Object.hasOwn(COMPANIONS, faded) && undyingShadow(faded)) state.ownedCompanions.push(faded);
+  const held = ownedShadow();
+  state.shadowFalls = held && !undyingShadow(held) ? Math.min(SHADOW_LIVES - 1, v.shadowFalls ?? 0) : 0;
   state.fadedShadow = faded && isShadowId(faded) && !ownedShadow() && Object.hasOwn(COMPANIONS, faded) ? faded : null;
   reviveNoticeTime = 0;
   revived = null;
@@ -643,6 +654,13 @@ function dismissSlot(slot: PackSlot, killed: boolean) {
 
 /** every fall of the boss shadow counts; on the last one it fades and must be recruited (and paid for) again */
 function shadowFell(d: CompanionDef) {
+  if (undyingShadow(d.id)) {
+    state.shadowFalls = 0;
+    saveVault();
+    showMsg(`¡ TU ${d.name.toUpperCase()} HA CAÍDO !\nSu pacto con el ronin no se rompe: volverá a alzarse` +
+      `\nRecargando invocación (${d.rechargeTime}s)...`, 3);
+    return;
+  }
   state.shadowFalls = Math.min(SHADOW_LIVES, state.shadowFalls + 1);
   const left = SHADOW_LIVES - state.shadowFalls;
   if (left > 0) {
@@ -852,7 +870,7 @@ export function trySummonShadow() {
   const id = ownedShadow();
   if (!id) return;
   const d = COMPANIONS[id], pack = packs[SHADOW_SLOT];
-  const falls = `${state.shadowFalls}/${SHADOW_LIVES} caídas`;
+  const falls = shadowFallText(id);
   if (pack.length) {
     const c = pack[0];
     if (Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) > 8) {

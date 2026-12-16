@@ -28,6 +28,8 @@ const listeners = new Set<() => void>();
 export function onAccount(fn: () => void) { listeners.add(fn); fn(); }
 function refresh() { for (const fn of listeners) fn(); }
 export const accountEnabled = cloudEnabled;
+/** the signed-in account's email, lower case ('' when nobody is signed in) */
+export const accountEmail = () => (account.user?.email ?? '').trim().toLowerCase();
 /** ready: Firebase has said whether someone is signed in (at once without a project) */
 export const accountView = () => ({
   ready: account.ready || !cloudEnabled(), synced: account.synced, savedAt: account.savedAt, failed: account.failed,

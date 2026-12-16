@@ -28,7 +28,7 @@ import {
 } from './progression';
 import {
   COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
-  shadowRecruitBlock, SHADOW_PRICE_TEXT
+  shadowRecruitBlock, SHADOW_PRICE_TEXT, undyingShadow
 } from './companions';
 import {
   armorChips, armorStatBars, cap, clamp01, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
@@ -297,7 +297,7 @@ function inventoryRows(): MenuRow[] {
       const available = id !== held;
       const blocked = available ? shadowRecruitBlock(c.shadow!) : undefined;
       const chips = chipsOf(c);
-      if (!available) chips.push(`Caídas ${state.shadowFalls}/${SHADOW_LIVES}`);
+      if (!available) chips.push(undyingShadow(id) ? 'Renace siempre' : `Caídas ${state.shadowFalls}/${SHADOW_LIVES}`);
       rows.push({
         label: c.name,
         image: itemImage('sombras', c.shadow!),
@@ -319,7 +319,9 @@ function inventoryRows(): MenuRow[] {
           ? blocked ?? (held
             ? `Cuesta ${SHADOW_PRICE_TEXT}. Sustituye a tu ${COMPANIONS[held].name}, que se desvanece; la nueva se alza al momento a tu lado.`
             : `Cuesta ${SHADOW_PRICE_TEXT}. Se alza al momento a tu lado. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece, y despierta de nuevo al vencer a un jefe de mazmorra o de calamidad.`)
-          : `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa C para llamarla.`,
+          : undyingShadow(id)
+            ? 'Su pacto con el ronin no se rompe: por muchas veces que caiga, vuelve tras la recarga. Pulsa C para llamarla.'
+            : `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa C para llamarla.`,
         act() {
           if (!available) return menuStatus(`${c.name} te sigue · pulsa C para llamarla`);
           if (blocked) { sfx.warn(); return menuStatus(blocked); }
