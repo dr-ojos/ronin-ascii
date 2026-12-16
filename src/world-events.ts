@@ -258,10 +258,10 @@ function prizeHint(kind: EnemyKind) {
  *  Like a world boss of the great action RPGs it is a long, spectacular fight rather than a deadly one:
  *  its life (and poise) grows a lot, its blows only a little, and its wind-ups stay readable. */
 export function calamityPowerAt(lv: number) {
-  const n = Math.max(0, lv - 1);
+  const n = Math.max(0, Math.min(lv, 100) - 1), past = Math.max(0, lv - 100);
   return {
-    hp: 1 + 0.03 * n + 0.0002 * n * n,   // ×3.0 at level 50, ×5.9 at level 100
-    dmg: 1 + 0.004 * n,                   // ×1.2 at level 50, ×1.4 at level 100
+    hp: (1 + 0.03 * n + 0.0002 * n * n) * (1 + 0.006 * past),   // ×3.0 at level 50, ×5.9 at 100, ×7.7 at 150
+    dmg: (1 + 0.004 * n) * (1 + 0.004 * past),                   // ×1.2 at level 50, ×1.4 at 100, ×1.68 at 150
     windup: 1,
   };
 }

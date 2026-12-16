@@ -57,7 +57,7 @@ const TIPS = [
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
   'Masa vende refinamientos caros para tu arma equipada: más daño, más velocidad o más alcance.',
   'Pulsa B para teletransportarte a las afueras de la tienda de Masa.',
-  'Cada baja da experiencia: sube hasta el nivel 100.'
+  'Cada baja da experiencia: sube hasta el nivel 150, cada nivel cuesta más que el anterior.'
 ];
 
 /** ‹ Alta / Media / Baja ›: the next quality to the left or right (wraps around) */

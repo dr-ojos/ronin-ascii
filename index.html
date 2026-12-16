@@ -29,7 +29,42 @@
   #hud[data-mode="t"] kbd{display:grid;place-items:center;font:700 9px/1 "Courier New",monospace;color:#cfd6e6}
 
   /* vitals · top left */
-  #hud[data-mode="t"] .th-vitals{left:16px;top:14px;width:268px;display:flex;flex-direction:column;gap:5px;padding:2px 0}
+  /* hunter rank badge · top left, before the vitals: a manga impact burst with halftone and the inked letter */
+  #hud[data-mode="t"] .th-rank{left:8px;top:6px;width:78px;height:78px;--rk:#8b93a5;--rk-hi:#d6dbe6;--rk-dk:#3a4050;
+    filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}
+  #hud[data-mode="t"] .th-rank-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  #hud[data-mode="t"] .th-rank-rays path{fill:var(--rk-hi);stroke:none;opacity:.55}
+  #hud[data-mode="t"] .th-rank-rays{transform-origin:50px 50px;opacity:.0}
+  #hud[data-mode="t"] .th-rank-back{fill:#07070c}
+  #hud[data-mode="t"] .th-rank-ink{fill:none;stroke:#07070c;stroke-width:2.6;stroke-linejoin:miter}
+  #hud[data-mode="t"] .th-rank-shine{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;opacity:.55}
+  #hud[data-mode="t"] .th-rank-l{position:absolute;left:0;right:0;top:9px;text-align:center;
+    font:italic 900 46px/1 Impact,"Haettenschweiler","Arial Black","Franklin Gothic Heavy",sans-serif;color:#fff;
+    -webkit-text-stroke:2.5px #07070c;paint-order:stroke fill;transform:skewX(-9deg) rotate(-7deg);
+    text-shadow:3px 3px 0 #07070c,4px 4px 0 var(--rk-dk)}
+  #hud[data-mode="t"] .th-rank-p{position:absolute;right:7px;top:1px;transform:rotate(-7deg);
+    font:italic 900 22px/1 Impact,"Arial Black",sans-serif;letter-spacing:-.08em;color:var(--rk-hi);
+    -webkit-text-stroke:2px #07070c;paint-order:stroke fill;text-shadow:2px 2px 0 #07070c}
+  #hud[data-mode="t"] .th-rank-tag{position:absolute;left:50%;bottom:-3px;transform:translateX(-50%) skewX(-14deg) rotate(-4deg);
+    padding:1px 7px 1px 8px;background:#07070c;border-left:3px solid var(--rk);box-shadow:2px 2px 0 var(--rk-dk);
+    font:900 8.5px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.26em;color:#fff;white-space:nowrap}
+  /* the top ranks: rays spin behind, S+ burns, S++ shifts through every colour */
+  #hud[data-mode="t"] .th-rank:is([data-rank="A"],[data-rank^="S"]) .th-rank-rays{opacity:.7;animation:rk-spin 14s linear infinite}
+  #hud[data-mode="t"] .th-rank[data-rank^="S"] .th-rank-l{text-shadow:3px 3px 0 #07070c,4px 4px 0 var(--rk-dk),0 0 14px var(--rk)}
+  #hud[data-mode="t"] .th-rank[data-rank^="S"] .th-rank-shine{animation:rk-shine 2.6s ease-in-out infinite}
+  #hud[data-mode="t"] .th-rank[data-rank="S+"]{animation:rk-burn 1.8s ease-in-out infinite}
+  #hud[data-mode="t"] .th-rank[data-rank="S++"]{animation:rk-burn 1.4s ease-in-out infinite}
+  #hud[data-mode="t"] .th-rank[data-rank="S++"] .th-rank-art,#hud[data-mode="t"] .th-rank[data-rank="S++"] .th-rank-p{animation:rk-holo 3s linear infinite}
+  #hud[data-mode="t"] .th-rank.th-rank-up{animation:rk-pop 1.5s cubic-bezier(.2,1.6,.4,1) both}
+  #hud[data-mode="t"] .th-rank.th-rank-up .th-rank-rays{opacity:1;animation:rk-spin 1.5s ease-out}
+  @keyframes rk-spin{to{transform:rotate(360deg)}}
+  @keyframes rk-shine{0%,60%{opacity:0}75%{opacity:.85}100%{opacity:0}}
+  @keyframes rk-burn{50%{filter:drop-shadow(0 3px 6px rgba(0,0,0,.55)) drop-shadow(0 0 10px var(--rk))}}
+  @keyframes rk-holo{to{filter:hue-rotate(360deg)}}
+  @keyframes rk-pop{0%{transform:scale(2.4) rotate(-18deg);opacity:0;filter:brightness(3)}
+    35%{transform:scale(.88) rotate(4deg);opacity:1;filter:brightness(2.2) drop-shadow(0 0 18px var(--rk))}
+    60%{transform:scale(1.12) rotate(-2deg)}100%{transform:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}}
+  #hud[data-mode="t"] .th-vitals{left:96px;top:14px;width:268px;display:flex;flex-direction:column;gap:5px;padding:2px 0}
   #hud[data-mode="t"] .th-vitals::before{content:"";position:absolute;inset:-14px -40px -16px -16px;z-index:-1;pointer-events:none;
     background:radial-gradient(ellipse at 18% 30%,rgba(3,4,8,.62),rgba(3,4,8,.32) 45%,transparent 72%)}
   #hud[data-mode="t"] .th-id{display:flex;align-items:center;gap:7px;min-width:0}
@@ -199,6 +234,8 @@
   }
   @media(max-width:680px){
     #hud[data-mode="t"] .th-vitals,#hud[data-mode="t"] .th-world{left:10px;width:228px}
+    #hud[data-mode="t"] .th-rank{transform-origin:0 0;scale:.72}
+    #hud[data-mode="t"] .th-vitals{left:68px;width:210px}
     #hud[data-mode="t"] .th-skills{gap:8px}
     #hud[data-mode="t"] .th-grp{gap:4px}
     #hud[data-mode="t"] .th-sk{width:38px;height:38px;border-radius:8px}

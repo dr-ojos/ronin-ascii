@@ -18,7 +18,7 @@ import { TECHNIQUES } from './techniques';
 import { MAX_RANGED_CHARGES, ORB_INFO } from './elemental-orb';
 import { companionStatuses, shadowStatus } from './companions';
 import { cls } from './classes';
-import { freePoints, level, MAX_LEVEL, threatLabel, xp, xpFrac, xpNeed } from './progression';
+import { freePoints, level, MAX_LEVEL, rankAt, type RankId, threatLabel, xp, xpFrac, xpNeed } from './progression';
 import { itemImage } from './equipment-ui';
 import { KI_BURST } from './ki';
 import { KI_POWER } from './upgrades';
@@ -48,8 +48,54 @@ const ICON_ARMOR = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><pat
  *   right        · tracker under the minimap: mission, world event, battle combo
  *   map (N)      · world progress, gear and upgrades: they only matter while you plan, not while you fight
  */
+// ---- the hunter rank badge (top left): a manga impact burst with halftone, speed lines and the inked letter
+/** a jagged burst of `n` spikes around (50,50), its radii fixed so the shape never flickers */
+const burst = (n: number, outer: number, inner: number) => {
+  const pts: string[] = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2, jit = ((i * 37) % 11) / 11;
+    const r = i % 2 ? inner + jit * 4 : outer - jit * 5;
+    pts.push(`${(50 + Math.cos(a) * r).toFixed(1)},${(50 + Math.sin(a) * r).toFixed(1)}`);
+  }
+  return pts.join(' ');
+};
+const RANK_RAYS = Array.from({ length: 18 }, (_, i) => {
+  const a = (i / 18) * Math.PI * 2 + (i % 3) * 0.05, r0 = 30 + (i % 4) * 2, r1 = 50;
+  const w = i % 2 ? 0.9 : 1.6;
+  return `<path d="M${(50 + Math.cos(a - .025) * r0).toFixed(1)} ${(50 + Math.sin(a - .025) * r0).toFixed(1)}L${(50 + Math.cos(a) * r1).toFixed(1)} ${(50 + Math.sin(a) * r1).toFixed(1)}L${(50 + Math.cos(a + .025) * r0).toFixed(1)} ${(50 + Math.sin(a + .025) * r0).toFixed(1)}Z" stroke-width="${w}"/>`;
+}).join('');
+const RANK_BADGE =
+  `<svg class="th-rank-art" viewBox="0 0 100 100" aria-hidden="true">` +
+    `<defs>` +
+      `<radialGradient id="rk-fill" cx="38%" cy="30%" r="75%"><stop offset="0" style="stop-color:var(--rk-hi)"/><stop offset=".55" style="stop-color:var(--rk)"/><stop offset="1" style="stop-color:var(--rk-dk)"/></radialGradient>` +
+      `<pattern id="rk-dots" width="4.2" height="4.2" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="2.1" cy="2.1" r=".95" fill="#000"/></pattern>` +
+      `<linearGradient id="rk-tone" x1="0" y1="0" x2="1" y2="1"><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>` +
+      `<mask id="rk-mask"><rect width="100" height="100" fill="url(#rk-tone)"/></mask>` +
+      `<clipPath id="rk-clip"><polygon points="${burst(14, 44, 34)}"/></clipPath>` +
+    `</defs>` +
+    `<g class="th-rank-rays">${RANK_RAYS}</g>` +
+    `<polygon class="th-rank-back" points="${burst(14, 49, 38)}" transform="rotate(7 50 50)"/>` +
+    `<polygon class="th-rank-burst" fill="url(#rk-fill)" points="${burst(14, 44, 34)}"/>` +
+    `<rect width="100" height="100" fill="url(#rk-dots)" opacity=".32" mask="url(#rk-mask)" clip-path="url(#rk-clip)"/>` +
+    `<path class="th-rank-shine" d="M24 30 Q36 16 56 14" clip-path="url(#rk-clip)"/>` +
+    `<polygon class="th-rank-ink" points="${burst(14, 44, 34)}"/>` +
+  `</svg>`;
+/** each rank's colours: main, highlight, deep shade */
+const RANK_COLORS: Record<RankId, [string, string, string]> = {
+  'E':   ['#8b93a5', '#d6dbe6', '#3a4050'],
+  'D':   ['#3fcf7d', '#b8ffd2', '#0f5a33'],
+  'C':   ['#3f9dff', '#bfe2ff', '#123a8a'],
+  'B':   ['#a26bff', '#e3d0ff', '#40178f'],
+  'A':   ['#ff4b3a', '#ffc2a0', '#86101a'],
+  'S':   ['#ffc531', '#fff3b0', '#a45a00'],
+  'S+':  ['#22e8d4', '#eafffc', '#0a5560'],
+  'S++': ['#ff4fd8', '#ffffff', '#3b1cff']
+};
+let shownRank: RankId | null = null, rankPopT = 0;
+
 type Skill = { el: HTMLElement; glyph: HTMLElement; val: HTMLElement; name: HTMLElement };
 type THudRefs = {
+  rank: HTMLElement; rankL: HTMLElement; rankP: HTMLElement;
   crest: HTMLElement; name: HTMLElement; lv: HTMLElement; pts: HTMLElement;
   vital: HTMLElement; hpNum: HTMLElement; hpBar: HTMLProgressElement;
   kiRow: HTMLElement; kiBar: HTMLProgressElement; kiVal: HTMLElement;
@@ -75,6 +121,11 @@ const skill = (r: string, key: string, label: string, extra = '') =>
 function mountTHud(): THudRefs {
   hud.dataset.mode = 't';
   hud.innerHTML =
+    `<section class="th-rank" data-r="rank" role="img" aria-label="Rango">` +
+      RANK_BADGE +
+      `<span class="th-rank-l" data-r="rankL"></span><span class="th-rank-p" data-r="rankP"></span>` +
+      `<span class="th-rank-tag">RANGO</span>` +
+    `</section>` +
     `<section class="th-vitals" aria-label="Estado del guerrero">` +
       `<div class="th-id">` +
         `<div class="th-crest" data-r="crest"></div>` +
@@ -145,6 +196,7 @@ function mountTHud(): THudRefs {
     return { el, glyph: el.querySelector('.th-sk-g')!, val: el.querySelector('.th-sk-v')!, name: el.querySelector('.th-sk-n')! };
   };
   return {
+    rank: q('rank'), rankL: q('rankL'), rankP: q('rankP'),
     crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'),
     vital: q('vital'), hpNum: q('hpNum'), hpBar: q('hpBar'),
     kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
@@ -214,6 +266,23 @@ function updateTHud() {
   if (!tRefs) tRefs = mountTHud();
   const r = tRefs;
   const lv = level(), free = freePoints(), xf = xpFrac();
+
+  // ---- hunter rank badge (top left): pops and flashes when the level carries you into a new rank
+  const rk = rankAt(lv);
+  if (rk !== shownRank) {
+    const [c, hi, dk] = RANK_COLORS[rk];
+    r.rank.style.setProperty('--rk', c); r.rank.style.setProperty('--rk-hi', hi); r.rank.style.setProperty('--rk-dk', dk);
+    r.rank.dataset.rank = rk;
+    r.rankL.textContent = rk[0];
+    r.rankP.textContent = rk.slice(1);
+    r.rank.setAttribute('aria-label', `Rango ${rk}`);
+    if (shownRank) {   // not on the first draw: only a real climb is celebrated
+      r.rank.classList.remove('th-rank-up'); void r.rank.offsetWidth; r.rank.classList.add('th-rank-up');
+      rankPopT = performance.now();
+      showMsg(`¡ RANGO ${rk} !`, 2.4);
+    }
+    shownRank = rk;
+  } else if (rankPopT && performance.now() - rankPopT > 1600) { r.rank.classList.remove('th-rank-up'); rankPopT = 0; }
 
   // ---- vitals (top left)
   r.crest.textContent = cls().kanji;

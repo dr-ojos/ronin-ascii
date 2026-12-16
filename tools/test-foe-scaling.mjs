@@ -8,7 +8,7 @@ import { expectedRoninAt, foeDmgAt, foeGearAt, foeHpAt, foeRankAt, foeRecoveryAt
 
 const ronin = expectedRoninAt;
 const start = ronin(1);
-const LEVELS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+const LEVELS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150];
 
 test('a common oni still takes most of the blows it took at level 1, never far more', () => {
   for (const l of LEVELS) {
@@ -37,7 +37,7 @@ test('every curve starts at 1 and only climbs with the level', () => {
   for (const elite of [false, true]) {
     assert.equal(foeHpAt(1, elite), 1);
     assert.equal(foeDmgAt(1, elite), 1);
-    for (let l = 2; l <= 100; l++) {
+    for (let l = 2; l <= 150; l++) {
       assert.ok(foeHpAt(l, elite) > foeHpAt(l - 1, elite));
       assert.ok(foeDmgAt(l, elite) > foeDmgAt(l - 1, elite));
       assert.ok(foeRankAt(l) >= foeRankAt(l - 1));
@@ -59,7 +59,7 @@ test('a foe that answers your power grows with it, but never below its level and
   assert.equal(powerScale(0.6, 3), 1);
   assert.equal(powerScale(1.8, 3), 1.8);
   assert.equal(powerScale(5, 3), 3);
-  for (let l = 2; l <= 100; l++) {
+  for (let l = 2; l <= 150; l++) {
     assert.ok(expectedRoninAt(l).offense >= expectedRoninAt(l - 1).offense);
     assert.ok(expectedRoninAt(l).endurance > expectedRoninAt(l - 1).endurance);
   }
