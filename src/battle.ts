@@ -10,6 +10,7 @@ import { isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS } from './enemies';
 import { resetBossMechanics, summon, updateBossMechanics } from './boss-mechanics';
+import { updateBossBreaker } from './boss-breaker';
 import { conjureReflections } from './shiden-boss';
 import { burst } from './fx';
 import { impactFlash, slowMo } from './cinematic';
@@ -179,6 +180,7 @@ const RANK_BONUS: Record<string, number> = { S: 25, A: 15, B: 8, C: 0 };
 export function updateBattle(dt: number) {
   updateMinionFx(dt);
   updateBossMechanics(dt);
+  updateBossBreaker(dt);
   if (summaryT >= 0 && (summaryT -= dt) < 0) { showMsg(summary, 2.8); if (summaryBonus) addPoints(summaryBonus, 'batalla'); }
   if (state.time - battle.lastHit > COMBO_WINDOW) battle.combo = 0;
   const engaged = engagedNow();

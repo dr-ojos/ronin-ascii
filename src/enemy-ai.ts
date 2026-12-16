@@ -38,6 +38,7 @@ import { player, state } from './state';
 import { angDiff, rnd } from './utils';
 import { beginOniFall, clearOniFalls, oniHitPose, updateOniFalls } from './enemy-reactions';
 import { shakeEnemy, unshakeEnemy } from './hit-feel';
+import { poiseHolds } from './boss-breaker';
 import { roninOpening, roninWindup } from './ronin-maldito';
 import type { Camp, Enemy, EnemyAnimStyle, Wildlife } from './types';
 
@@ -81,6 +82,7 @@ export function provoke(en: Enemy) {
 }
 
 export function staggerEnemy(en: Enemy, duration: number) {
+  if (poiseHolds(en, duration)) return;   // a boss keeps its armour through a swing, and breaks free when held (boss-breaker.ts)
   clearEnemyAttack(en);
   en.state = 'recover';
   en.t = Math.max(duration, en.dazedT ?? 0);   // a light stagger does not cut a stun short
