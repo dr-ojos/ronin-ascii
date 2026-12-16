@@ -131,3 +131,111 @@ export function addShadowShells(shells: THREE.Mesh[], outline: THREE.Material, f
     part.add(flame);
   }
 }
+
+// Only the recruited boss burns cyan. Place the flame roots just behind the animated
+// body so its own depth cuts out the silhouette, even as the camera orbits.
+export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[], clock: { value: number }, gain: { value: number }) {
+  const joints = new Map(bones.map(b => [b.name.replace(/^mixamorig/, ''), b]));
+  const anchors: { bone?: THREE.Bone; point: THREE.Vector3; start: number; end: number }[] = [];
+  const shapes: number[] = [];
+  // The positions are also the attachment points for the procedural (unrigged) oni.
+  function row(name: string, x: number, y: number, radius: number, height: number, count: number) {
+    const start = shapes.length / 4;
+    for (let i = 0; i < count; i++) {
+      const side = 2 * i / (count - 1) - 1;
+      const seed = (start + i) * 2.39996;
+      shapes.push(side * radius, .164 + .37 * radius, height * (1 - .24 * Math.abs(side)), seed);
+    }
+    anchors.push({ bone: joints.get(name), point: new THREE.Vector3(x, y, 0), start, end: start + count });
+  }
+  row('Head', 0, 1.67, .175, .89, 5);
+  row('Spine2', 0, 1.44, .29, .64, 5);
+  row('Hips', 0, .95, .268, .57, 4);
+  row('Spine1', 0, 1.19, .26, .53, 4);
+  for (const s of [-1, 1]) {
+    const side = s < 0 ? 'Left' : 'Right';
+    row(side + 'Arm', s * .24, 1.43, .145, .68, 3);
+    row(side + 'ForeArm', s * .31, 1.19, .105, .49, 3);
+    row(side + 'Hand', s * .32, .94, .08, .39, 2);
+    row(side + 'UpLeg', s * .12, .81, .135, .51, 3);
+    row(side + 'Leg', s * .13, .51, .098, .61, 3);
+    row(side + 'Foot', s * .15, .11, .077, .59, 3);
+  }
+
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1,0,0, 1,0,0, -1,1,0, 1,1,0], 3));
+  geo.setIndex([0,1,2, 2,1,3]);
+  geo.instanceCount = shapes.length / 4;
+  const centers = new THREE.InstancedBufferAttribute(new Float32Array(geo.instanceCount * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('centerPoint', centers);
+  geo.setAttribute('shape', new THREE.InstancedBufferAttribute(new Float32Array(shapes), 4));
+  const mat = tagMat(new THREE.ShaderMaterial({
+    uniforms: { clock, gain },
+    transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: /* glsl */`
+      attribute vec3 centerPoint;
+      attribute vec4 shape;
+      uniform float clock, gain;
+      varying vec3 plume;
+      void main() {
+        vec4 v = modelViewMatrix * vec4(centerPoint, 1.);
+        float scale = length(modelViewMatrix[0].xyz);
+        float pulse = .93 + .14*sin(6.*clock + shape.w) + .085*sin(10.2*clock - shape.w);
+        // Keep the tips legible at the high, distant gameplay camera.
+        float farView = smoothstep(8., 21., -v.z);
+        float rise = shape.z * pulse * (.76 + .27*gain + .29*farView);
+        float lean = sign(shape.x) * .056 + .036*sin(4.1*clock + shape.w);
+        float h = position.y;
+        float spread = mix(.58, 1.08 + .27*farView, smoothstep(.05, .52, h));
+        v.xyz += scale * vec3(shape.x*spread + position.x*shape.y*(1.+.22*farView) + lean*h, (h-.2)*rise, -.105);
+        plume = vec3(position.xy, shape.w);
+        gl_Position = projectionMatrix * v;
+      }`,
+    fragmentShader: /* glsl */`
+      ${FIRE_NOISE}
+      uniform float clock, gain;
+      varying vec3 plume;
+      void main() {
+        float h = plume.y, seed = plume.z;
+        // Turbulence travels from the root to the tip, splitting the outer wisps.
+        vec3 p = vec3(plume.x*2.6, 3.5*h - clock*2.35, seed + clock*.44);
+        float eddy = fireNoise(p);
+        float detail = fireNoise(p*2.3 + eddy);
+        float curl = .17*sin(7.*h - clock*6. + seed) + .36*(eddy-.5);
+        float x = plume.x + curl * (.25 + h);
+        float heat = .68*eddy + .32*detail - .5;
+        float taper = (1.-h) * smoothstep(.02,.23,h);
+        float d = abs(x) - taper*.39 - heat*(.36 + .46*h);
+        float body = 1.-smoothstep(-.075,.052,d);
+        float core = 1.-smoothstep(-.19,-.055,d + .15*h);
+        float halo = max(0., 1.-abs(plume.x)) * (1.-h*.82);
+        float fade = smoothstep(.0,.2,h) * (1.-smoothstep(.63,1.,h));
+        // Alpha blend to keep a saturated cyan edge against bright paths and foliage.
+        vec3 cyan = mix(vec3(0.,1.62,2.), vec3(0.,.44,1.34), h);
+        vec3 light = mix(vec3(0.,.59,1.25), cyan, body) + vec3(.42,1.,1.)*core;
+        float opacity = max(body, .62*halo*halo) * fade;
+        gl_FragColor = vec4(light, opacity * min(1.,.57*gain+.34));
+      }`
+  }), CLS.fx);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'Fuego cian de la sombra';
+  mesh.renderOrder = 3;
+  mesh.frustumCulled = false;
+  root.add(mesh);
+  const inverse = new THREE.Matrix4();
+  return {
+    update() {
+      inverse.copy(root.matrixWorld).invert();
+      for (const { bone, point, start, end } of anchors) {
+        if (bone) point.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inverse);
+        for (let i = start; i < end; i++) centers.setXYZ(i, point.x, point.y, point.z);
+      }
+      centers.needsUpdate = true;
+    },
+    dispose() {
+      root.remove(mesh);
+      geo.dispose();
+      mat.dispose();
+    }
+  };
+}

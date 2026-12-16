@@ -8,7 +8,7 @@ import { createHunterModel } from './hunter-model';
 import { finalizeCompanionRoot, type CompanionModel } from './companion-models';
 import { glyphShader } from './surface-glyphs';
 import { SHADOW_CYAN } from './shadow-bonds';
-import { shadowShells, addShadowShells } from './shadow-fire';
+import { shadowShells, addShadowShells, shadowPlumes } from './shadow-fire';
 import { summonSeal } from './summon-seal';
 import { spray } from './particles';
 import type { EnemyKind, EnemyAnimStyle } from './types';
@@ -71,6 +71,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   // The fire sheds ASCII embers from the limbs (or, on a procedural body, from its silhouette).
   const bones: THREE.Bone[] = [];
   root.traverse(o => { if ((o as THREE.Bone).isBone && !SMALL_BONE.test(o.name)) bones.push(o as THREE.Bone); });
+  const plumes = shadowPlumes(root, bones, fireTime, fireGain);
   let embers = 0;
   const at = new THREE.Vector3();
   function shedEmbers(dt: number, rate: number) {
@@ -117,11 +118,13 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
         progress: o.attackProg, style: o.technique?.style ?? style, move: o.technique?.move, fighting: wind || strike, look: THREE.MathUtils.clamp((o.turnRate ?? 0) * .04, -.4, .4)
       });
       else root.rotation.x = wind ? -.28 : strike ? .35 : 0;
+      plumes.update();
     },
     dispose() {
       actor?.dispose?.();
       ui.disposeUi();
       seal.dispose();
+      plumes.dispose();
       trim.dispose();
       outline.dispose();
       fire.dispose();
