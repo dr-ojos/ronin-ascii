@@ -416,6 +416,21 @@ export const MASK_RES = 3072, TREE_RES = 1536;
  *  (both bare ground), and clearings [x, z, r] that only keep trees and rocks away */
 export const FOOTPRINTS: { rects: [number, number, number, number, number][]; discs: P2[]; discR: number[]; clearings: [number, number, number][] } = { rects: [], discs: [], discR: [], clearings: [] };
 
+// Only walkable surfaces get a trampled shoulder. Walls, rocks, water and
+// buildings share the grass exclusion mask but must not acquire a dirt halo.
+type PavedRect = [x: number, z: number, width: number, depth: number, yaw: number];
+const courts: PavedRect[] = [];
+const plazas: [number, number, number][] = [];
+export function pavedRect(rect: PavedRect, excludeGrass = true) {
+  courts.push(rect);
+  if (excludeGrass) FOOTPRINTS.rects.push(rect);
+}
+export function pavedDisc(x: number, z: number, radius: number, clearance: number) {
+  plazas.push([x, z, radius]);
+  FOOTPRINTS.discs.push([x, z]);
+  FOOTPRINTS.discR.push(clearance);
+}
+
 function drawLine(ctx: CanvasRenderingContext2D, pts: P2[], w: number) {
   ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.beginPath(); pts.forEach(([x, z], i) => i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)); ctx.stroke();
@@ -484,9 +499,18 @@ export function buildMasks() {
   // Spare alpha channel: a graduated verge. Keep the walkable road mask intact.
   g.globalCompositeOperation = 'source-over';
   g.fillStyle = '#000'; g.fillRect(-HALF, -HALF, SIZE, SIZE);
-  for (const [pad, shade] of [[4.8, '#414141'], [2.8, '#999999'], [1.0, '#ffffff']] as const) {
-    g.strokeStyle = shade;
-    for (const r of ROADS) drawLine(g, r.pts, r.width + pad);
+  // Draw the widest band first across every shape, so junctions blend together.
+  for (const [reach, shade] of [[2.6, '#333'], [1.65, '#888'], [0.76, '#ddd'], [0.2, '#fff']] as const) {
+    g.strokeStyle = g.fillStyle = shade;
+    for (const r of ROADS) drawLine(g, r.pts, r.width + 2 * reach);
+    for (const [x, z, w, d, yaw] of courts) {
+      g.save(); g.translate(x, z); g.rotate(-yaw);
+      g.beginPath(); g.roundRect(-w / 2 - reach, -d / 2 - reach, w + 2 * reach, d + 2 * reach, reach);
+      g.fill(); g.restore();
+    }
+    for (const [x, z, radius] of plazas) {
+      g.beginPath(); g.arc(x, z, radius + reach, 0, Math.PI * 2); g.fill();
+    }
   }
   // Read strips to avoid a second 36 MiB allocation during world creation.
   for (let y = 0; y < MASK_RES; y += 128) {

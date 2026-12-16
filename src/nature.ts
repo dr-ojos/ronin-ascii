@@ -2,13 +2,13 @@
 // wildflowers, fallen petals, mossy rocks, a rippling pond and fireflies — all swaying in one wind field.
 // The trees come from a reusable "kit" so the streamed forest chunks (chunks.ts) grow the same species.
 import * as THREE from 'three';
-import { MEADOW_PALETTE, meadowMap } from './landscape';
+import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tagMat, CLS, asciiGrid, FLOWER_GLYPHS } from './materials';
-import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial } from './surfaces';
+import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise } from './surfaces';
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
 import { TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
-import { HALF, SIZE, WORLD_R, MASK_RES, groundMask, groundAt, seeded, treeBlocked } from './map';
+import { WORLD_R, groundAt, seeded, treeBlocked } from './map';
 import type { Collider, XZ } from './types';
 import { waterMaterial } from './water';
 import { EzRng, growSkeleton, sakuraOptions, cedarOptions, type EzOptions } from './ez-tree';
@@ -824,25 +824,19 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
 // ------------------------------------------------------------ grass
 /** GLSL: where grass (and the meadow flowers) may grow: 0 on paths, water, plazas and bare mountains */
 const GRASS_KEEP = /* glsl */`
+      uniform sampler2D uSurfaceTile;
+      ${VERGE_GLSL}
       float grassKeep(vec2 p, out float verge) {
         verge = 0.0;
         if (abs(p.x) < 1.55 && p.y > -16.0 && p.y < 7.0) return 0.0;                 // stone path
         if (abs(p.x) < 12.3 && p.y < -14.7 && p.y > -31.3) return 0.0;               // shrine courtyard
         if (length(p - vec2(${POND.x.toFixed(1)}, ${POND.z.toFixed(1)})) < ${(POND.r + 0.15).toFixed(2)}) return 0.0; // pond
         if (length(p) > ${(WORLD_R + 20).toFixed(1)}) return 0.0;                     // bare mountains
-        vec4 m = texture2D(uMask, (p + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)});
-        verge = m.a;
+        vec4 m = groundCover(p);
+        verge = vergeWear(p, m.a);
         return 1.0 - smoothstep(0.25, 0.5, max(m.r, max(m.g, m.b)));               // roads, water, plazas
       }
 `;
-/** the ground mask as a texture (roads, water and built ground have no grass) */
-let maskTexture: THREE.DataTexture | null = null;
-function grassMask() {
-  if (maskTexture) return maskTexture;
-  maskTexture = new THREE.DataTexture(groundMask, MASK_RES, MASK_RES, THREE.RGBAFormat);
-  maskTexture.minFilter = maskTexture.magFilter = THREE.LinearFilter; maskTexture.needsUpdate = true;
-  return maskTexture;
-}
 // A shared height field keeps flower heads nestled among the leaves in the low clearings.
 const MEADOW_HEIGHT = /* glsl */`
   float meadowHeight(vec2 p, float meadow) {
@@ -856,12 +850,12 @@ function buildGrass(scene: THREE.Scene) {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, wind, terrainUniforms, {
-      uMeadow: meadowMap, uMask: { value: grassMask() },
+      uMeadow: meadowMap, uMask: { value: grassMask() }, uSurfaceTile: { value: surfaceNoise() },
       uDetailedSurfaces: detailedSurfaces,
       uSunDir: sunsetSunDir
     });
     sh.vertexShader = WIND_GLSL + `
-      uniform vec2 uCenter; uniform vec4 uPush[8]; uniform sampler2D uMask; uniform float uDetailedSurfaces;
+      uniform vec2 uCenter; uniform vec4 uPush[8]; uniform float uDetailedSurfaces;
       ${MEADOW_PALETTE}
       attribute vec4 aGrassOffsets;
       varying vec3 vGrassTint;
@@ -880,17 +874,17 @@ function buildGrass(scene: THREE.Scene) {
         float verge;
         float keep = grassKeep(root, verge);
         vec4 field = meadowAt(tuft);
-        float margin = max(verge, (1.0 - smoothstep(1.5, 3.2, abs(root.x))) *
-          (1.0 - smoothstep(10.0, 13.0, abs(root.y + 5.0))));
         // Broad low clearings in ASCII; in Mode T, much more lush tall grass across the meadow.
         float tall = uDetailedSurfaces > 0.5
           ? smoothstep(0.18, 0.40, 0.80 * wNoise(tuft * 0.083 + vec2(4.8, -8.1)) + 0.20 * meadow)
           : meadowHeight(tuft, meadow);
         float lengthScale = uDetailedSurfaces > 0.5 ? mix(0.55, 1.18, tall) * field.a : mix(0.34, 1.0, tall);
-        lengthScale *= 1.0 - margin * 0.60;
+        // Leave isolated taller blades between short, dry tufts and bare soil.
+        float variation = wHash(root * 19.7);
+        lengthScale *= 1.0 - verge * (0.90 - 0.36 * variation);
+        keep *= 1.0 - smoothstep(0.43, 0.94, verge - variation * 0.41);
         float stand = 0.74 * wNoise(tuft * 0.61 + 13.2) + 0.26 * meadow;
         float sage = smoothstep(0.67, 0.78, stand) * mix(0.32, 1.0, tall);
-        float variation = wHash(root * 19.7);
         float tip = uv.y;
         vTip = tip;
         // The pale stands have wider, straighter leaves and catch the light as one group.
@@ -899,7 +893,7 @@ function buildGrass(scene: THREE.Scene) {
         float widen = uDetailedSurfaces > 0.5
           ? (0.45 + 0.55 * tall + 1.45 * sage)
           : (0.58 * (1.0 - tall) + 1.8 * sage);
-        leaf.xz += aGrassOffsets.zw * widen;
+        leaf.xz += aGrassOffsets.zw * widen * (1.0 - 0.74 * verge);
         vec3 local = basis * leaf;
         local.y *= (uDetailedSurfaces > 0.5 ? (0.76 + 0.58 * meadow) : (0.68 + 0.56 * meadow)) * (1.0 + 0.28 * sage);
         vec3 base = vec3(root.x, terrainH(root) - 0.13, root.y);
@@ -925,6 +919,8 @@ function buildGrass(scene: THREE.Scene) {
           vGrassTint = mix(cool * mix(vec3(1.0), field.rgb * vec3(9.0, 6.0, 13.0), 0.48), vec3(0.182, 0.168, 0.055), sage);
           vGrassTint *= (0.58 + 0.56 * variation) * (0.38 + 0.62 * tip);
         }
+        vec3 straw = vec3(0.27, 0.17, 0.056) * (0.39 + 0.78 * tip) * (0.67 + 0.53 * variation);
+        vGrassTint = mix(vGrassTint, straw, 0.79 * verge);
         vec4 mvPosition = viewMatrix * wPos;
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wPos;');
@@ -975,10 +971,11 @@ function buildMeadowFlowers(scene: THREE.Scene) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, fog: false });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, asciiGrid, {
-      uTime: wind.uTime, uCenter: wind.uCenter, uPush: wind.uPush, uHeight: terrainUniforms.uHeight, uMask: { value: grassMask() }
+      uTime: wind.uTime, uCenter: wind.uCenter, uPush: wind.uPush, uHeight: terrainUniforms.uHeight,
+      uMask: { value: grassMask() }, uSurfaceTile: { value: surfaceNoise() }
     });
     sh.vertexShader = WIND_GLSL + `
-      uniform vec2 uCenter; uniform vec4 uPush[8]; uniform sampler2D uMask; uniform vec2 uCellPx, uRtPx;
+      uniform vec2 uCenter; uniform vec4 uPush[8]; uniform vec2 uCellPx, uRtPx;
       attribute float aSeed;
       varying vec2 vHeadCell; varying vec3 vPetal; varying float vBud;
       ${GRASS_KEEP}
@@ -992,6 +989,7 @@ function buildMeadowFlowers(scene: THREE.Scene) {
         float drift = wNoise(base * 0.06 + 3.7) * 0.7 + wNoise(base * 0.23 + 1.3) * 0.3;
         float verge;
         float keep = grassKeep(base, verge) * step(0.5 + 0.14 * fract(aSeed * 7.13), drift);
+        keep *= 1.0 - smoothstep(0.28, 0.68, verge);
         // one tint per drift, a little variation per flower
         float tint = floor(wNoise(base * 0.025 + 17.0) * 4.0 * 1.3);
         tint = mod(tint + step(0.93, fract(aSeed * 31.7)), 4.0);

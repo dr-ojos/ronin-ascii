@@ -1,7 +1,7 @@
 // A low-frequency colour map shared by blades and the exposed turf between them.
 // Sample in world space, so a hillside keeps its colour as the grass tile wraps.
 import * as THREE from 'three';
-import { HALF, SIZE, place, vnoise } from './map';
+import { HALF, SIZE, place, vnoise, MASK_RES, groundMask } from './map';
 
 function meadowPalette() {
   const size = 192, pixels = new Uint8Array(size * size * 4);
@@ -45,4 +45,30 @@ export const meadowMap = { value: meadowPalette() };
 export const MEADOW_PALETTE = /* glsl */`
   uniform sampler2D uMeadow;
   vec4 meadowAt(vec2 p) { return texture2D(uMeadow, (p + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}); }
+`;
+
+// One world mask for turf, individual blades and meadow flowers. Created after
+// buildMasks, when the first material compiles, and shared across render modes.
+let maskTexture: THREE.DataTexture | undefined;
+export function grassMask() {
+  if (maskTexture) return maskTexture;
+  maskTexture = new THREE.DataTexture(groundMask, MASK_RES, MASK_RES, THREE.RGBAFormat);
+  maskTexture.minFilter = maskTexture.magFilter = THREE.LinearFilter;
+  maskTexture.needsUpdate = true;
+  return maskTexture;
+}
+
+export const VERGE_GLSL = /* glsl */`
+  uniform sampler2D uMask;
+  vec4 groundCover(vec2 p) { return texture2D(uMask, (p + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}); }
+
+  // Broad foot-worn hollows interrupted by small surviving clumps. Use the
+  // same world coordinates for the turf and blade roots, independent of wind.
+  float vergeWear(vec2 p, float margin) {
+    if (margin <= 0.0) return 0.0;
+    vec2 broad = texture2D(uSurfaceTile, p * 0.047 + vec2(0.57, 0.23)).rg - 0.5;
+    vec2 fine = texture2D(uSurfaceTile, p * 0.169 + vec2(0.13, 0.71)).rg - 0.5;
+    float scatter = dot(broad, vec2(1.85, 1.05)) + dot(fine, vec2(0.85, 0.51));
+    return smoothstep(0.24, 1.20, margin + scatter * smoothstep(0.0, 0.49, margin));
+  }
 `;

@@ -14,7 +14,7 @@ import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY, lakeLevel } from './terrain';
 import { riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
-import { ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, type P2, type Line } from './map';
+import { ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
 import { KURO_TORII_Z } from './kuro-castle';
 
@@ -559,7 +559,7 @@ function buildVillage() {
   const pl = place('aldea'), y = pl.level!, g = new THREE.Group();
   // paved plaza with a central well and strings of lanterns
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 40), MT.pavers); plaza.rotation.x = -Math.PI / 2; plaza.position.set(pl.x, y + 0.06, pl.z); plaza.receiveShadow = true; g.add(plaza);
-  disc(pl.x, pl.z, 15.5);
+  pavedDisc(pl.x, pl.z, 15, 15.5);
   villageWell(g, pl.x, y, pl.z);
   addCollider({ x: pl.x, z: pl.z, r: 1.3 });
   addLight({ x: pl.x, y: y + 3, z: pl.z, color: 0xff9040, intensity: 8, distance: 22, decay: 1.3, flicker: 0.4 });
@@ -719,7 +719,7 @@ function buildCastle() {
   court.position.set(0, 0.027, 26);
   g.add(court);
   box(g, 5.4, 0.052, 29, paving, 0, 0, 26).name = 'kuro-courtyard-paving';
-  FOOTPRINTS.rects.push([cx, cz + 26, 36, 30, 0]);
+  pavedRect([cx, cz + 26, 36, 30, 0]);
   site(g, cx, cz, 75);
 }
 
@@ -750,7 +750,7 @@ function buildPagoda() {
   addLight({ x: pl.x, y: y + 3, z: pl.z + 9, color: 0xffa050, intensity: 8, distance: 18, decay: 1.3 });
   // gravel court, stone lanterns and a torii at the entrance
   const court = new THREE.Mesh(new THREE.PlaneGeometry(30, 34), MT.gravel); court.rotation.x = -Math.PI / 2; court.position.set(0, 0.03, 4); g.add(court);
-  FOOTPRINTS.rects.push([pl.x, pl.z + 4, 30, 34, 0]);
+  pavedRect([pl.x, pl.z + 4, 30, 34, 0]);
   for (const sx of [-6, 6]) for (const sz of [10, 15]) stoneLantern(g, sx, 0, sz, pl.x + sx, pl.z + sz);
   torii(g, 0, 0, 19, 0, 1); for (const sx of [-2.3, 2.3]) addCollider({ x: pl.x + sx, z: pl.z + 19, r: 0.35 });
   site(g, pl.x, pl.z, 35);
@@ -799,7 +799,7 @@ function buildToriiPath() {
   }
   addLight({ x: pl.x, y: y + 2.5, z: pl.z, color: 0xffa050, intensity: 7, distance: 16, decay: 1.3 });
   const court = new THREE.Mesh(new THREE.CircleGeometry(12, 32), MT.gravel); court.rotation.x = -Math.PI / 2; court.position.y = 0.03; g.add(court);
-  disc(pl.x, pl.z, 12.5);
+  pavedDisc(pl.x, pl.z, 12, 12.5);
   site(g, pl.x, pl.z, 25);
 }
 
@@ -861,7 +861,7 @@ function buildCemetery() {
   }
   const court = new THREE.Mesh(new THREE.PlaneGeometry(4, 44), tagMat(surfaceMaterial(M(0x646574), 'wornPaving'), CLS.ground)); court.rotation.x = -Math.PI / 2;
   court.position.set(0, 0.03, 0.5); g.add(court);
-  FOOTPRINTS.rects.push([pl.x, pl.z + 0.5, 4, 44, 0]);
+  pavedRect([pl.x, pl.z + 0.5, 4, 44, 0]);
   site(g, pl.x, pl.z, 35);
 }
 

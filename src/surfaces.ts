@@ -1,6 +1,6 @@
 // Materials and rounded geometry for the direct 3D view.
 import * as THREE from 'three';
-import { MEADOW_PALETTE, meadowMap } from './landscape';
+import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { KEEP_PAVING, CRYPT_PAVING, OBSIDIAN, BASALT_POOLS, WALL_SEEPAGE } from './dungeon-surfaces';
 import { seeded } from './map';
 import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
@@ -276,7 +276,10 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
     : style === 'wornPaving' ? 'varying float vPavingCentre;\n' : '';
   mat.onBeforeCompile = (sh, renderer) => {
     compile.call(mat, sh, renderer);
-    if (style === 'terrain') sh.uniforms.uMeadow = meadowMap;
+    if (style === 'terrain') {
+      sh.uniforms.uMeadow = meadowMap;
+      sh.uniforms.uMask = { value: grassMask() };
+    }
     sh.uniforms.uDetailedSurfaces = detailedSurfaces;
     sh.uniforms.uSurfaceTile = { value: surfaceNoise() };
     sh.uniforms.uSurfaceWeather = surfaceWeather;
@@ -313,7 +316,7 @@ ${smoothVarying}${finishVarying}
 uniform float uDetailedSurfaces;
 uniform sampler2D uSurfaceTile;
 uniform vec3 uSurfaceWeather;
-${style === 'terrain' ? MEADOW_PALETTE : ''}
+${style === 'terrain' ? MEADOW_PALETTE + VERGE_GLSL : ''}
 uniform vec3 uSunDir;
 ${photos ? 'uniform sampler2D uGroundColor; uniform sampler2D uGroundDetail; uniform float uGroundReady;' : ''}
 
@@ -376,6 +379,11 @@ ${ascii ? ASCII_HELPERS : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, groundColor, photoWeight);
       relief = mix(relief, groundDetail.r, photoWeight);
       roughnessFactor = mix(roughnessFactor, groundDetail.g, photoWeight);` : ''}
+      ${style === 'terrain' ? `vec4 cover = groundCover(vSurfacePosition.xz);
+      float trampled = vergeWear(vSurfacePosition.xz, cover.a) * (1.0 - cover.g) * (1.0 - vRock);
+      vec3 loam = mix(vec3(0.068, 0.042, 0.029), vec3(0.146, 0.103, 0.065), 0.56 * stain + 0.44 * grit);
+      loam *= 0.56 + 0.52 * groundDetail.r + 0.39 * grit;
+      diffuseColor.rgb = mix(diffuseColor.rgb, loam, smoothstep(0.08, 0.99, trampled) * 0.90);` : ''}
       roughnessFactor = clamp(min(roughnessFactor, ${finish.roughness.toFixed(2)}) + (0.5 - relief) * 0.18, 0.24, 0.98);
       metalnessFactor = ${finishMetal > 0 ? `max(metalnessFactor, ${finishMetal.toFixed(2)})` : '0.0'};
       ${exposed ? `

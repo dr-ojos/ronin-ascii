@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { addLight } from './lights';
-import { FOOTPRINTS, TEMPLES, type TemplePlace } from './map';
+import { pavedRect, TEMPLES, type TemplePlace } from './map';
 import { player } from './state';
 import { addCollider } from './physics';
 import { add, floors, G, site, solidBox, toWorld } from './structures';
@@ -74,7 +74,7 @@ export function buildTemples() {
     court.rotation.x = -Math.PI / 2;
     court.userData.noShadow = true;
     const [cx, cz] = worldAt(0, courtZ);
-    FOOTPRINTS.rects.push([cx, cz, 19, 30, facing]);
+    pavedRect([cx, cz, 19, 30, facing]);
 
     floors.push((wx, wz) => {
       const [lx, lz] = toWorld(0, 0, -facing, wx - x, wz - z);

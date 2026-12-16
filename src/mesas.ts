@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createKit } from './nature';
 import { addCollider } from './physics';
 import { groundY } from './terrain';
-import { MESAS, mesaRadius, mesaRamp, seeded, FOOTPRINTS, type Mesa } from './map';
+import { MESAS, mesaRadius, mesaRamp, seeded, FOOTPRINTS, pavedRect, type Mesa } from './map';
 import { MT, G, add, site } from './structures';
 
 const RING = 2.4;   // the cliff's rocks stand this far out from the rim, on the slope
@@ -49,7 +49,7 @@ function buildMesa(m: Mesa, seed: number) {
       const st = add(g, G.box, MT.stone, x, y - 0.05, z, m.W - 1.4, 0.32, 1.2, ry);
       st.rotation.x = rnd(-0.02, 0.02);
     }
-    FOOTPRINTS.rects.push([x0 + ux * m.L / 2, z0 + uz * m.L / 2, m.W - 1, m.L + 3, ry]);
+    pavedRect([x0 + ux * m.L / 2, z0 + uz * m.L / 2, m.W - 1, m.L + 3, ry]);
     for (const side of [-1, 1]) for (let s = 0.5; s < m.L * 0.92; s += 2.6) {
       const ox = -uz * side * (m.W / 2 + 0.9), oz = ux * side * (m.W / 2 + 0.9);
       const x = x0 + ux * s + ox, z = z0 + uz * s + oz, k = rnd(0.9, 1.3);

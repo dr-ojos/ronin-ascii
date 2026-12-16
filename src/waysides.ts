@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CLS, M, tagMat } from './materials';
 import { addCollider } from './physics';
 import { groundY } from './terrain';
-import { place, seeded } from './map';
+import { place, seeded, pavedRect, pavedDisc } from './map';
 import { MT, G, add, box, disc, hangingLantern, post, site } from './structures';
 
 const straw = tagMat(M(0xb08a4a, { roughness: 1 }), CLS.wood);
@@ -122,7 +122,10 @@ export function buildWaysides() {
   const g = new THREE.Group();
   const court = new THREE.Mesh(new THREE.CircleGeometry(3.85, 56), MT.pavers);
   court.rotation.x = -Math.PI / 2; court.position.set(0, 0.058, 9); g.add(court);
-  disc(0, 9, 3.96);
+  pavedDisc(0, 9, 3.85, 3.96);
+  // The entry path and the shrine court already have exact limits in grassKeep.
+  pavedRect([0, -4.4, 3.12, 21.4, 0], false);
+  pavedRect([0, -23, 24, 16, 0], false);
   stoneRing(g, 0, 0.058, 9, 3.79, 0.32);
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(3.12, 21.4), MT.lane);
   bed.rotation.x = -Math.PI / 2; bed.position.set(0, 0.009, -4.4); g.add(bed);

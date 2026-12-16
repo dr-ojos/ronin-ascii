@@ -12,8 +12,9 @@ import { showSurfaceDetail, surfaceMaterial } from './surfaces';
 import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { groundY } from './terrain';
-import { place, seeded, FOOTPRINTS, type Line } from './map';
+import { place, seeded, FOOTPRINTS, pavedRect, type Line } from './map';
 import { MT, G, add, box, post, pyr, hangingLantern, stoneLantern, miniShrine, torii, solidBox, disc, site, ribbon, toWorld, villageDoors, villagePorches, villageWell, type Obj } from './structures';
+import { marketCanvas, porchShade, shopCurtain } from './awning-art';
 import { CAMP_SPOTS } from './landmarks';
 
 const TAU = Math.PI * 2;
@@ -25,8 +26,6 @@ const MAT = {
   charred: tagMat(surfaceMaterial(M(0x17131a, { roughness: 1, flatShading: true }), 'wood'), CLS.wood),
   moss: tagMat(M(0x4a5a3e, { roughness: 1, flatShading: true }), CLS.ground),
   wisp: tagMat(M(0x9ff0ff, { emissive: 0x6fd8ff, emissiveIntensity: 2.2 }), CLS.light),
-  noren: [0x1c2a4a, 0x7a1c16, 0x2e4a2a, 0xd8d0b8].map(c => tagMat(surfaceMaterial(M(c, { roughness: 1, side: THREE.DoubleSide }), 'cloth'), CLS.wood)),
-  awning: [0xb3261e, 0xe8e0cc, 0x3a5a8a, 0xc08a2a].map(c => tagMat(surfaceMaterial(M(c, { roughness: 1, side: THREE.DoubleSide }), 'cloth'), CLS.wood)),
   crate: tagMat(surfaceMaterial(M(0x7a5a3a, { roughness: 1 }), 'boards'), CLS.wood),
   produce: [0xd95614, 0x7e9c33, 0xb02923].map(c => tagMat(M(c, { roughness: 0.64 }), CLS.foliage))
 };
@@ -65,8 +64,8 @@ function bake(g: THREE.Group) {
   return out;
 }
 
-// A shared dye and crest for each trade. The circular mon is drawn as petals
-// so the hanging curtains stay plain; the signboards name the trade in Spanish.
+// A shared dye and crest for each trade. The petals on each counter badge
+// echo the shop curtains. The signboards name the trade in Spanish.
 const insignia = ['CASA DE TÉ', 'ARROZ', 'POSADA', 'TINTES'].map((name, i) => {
   function paint(sign: boolean) {
     const c = document.createElement('canvas');
@@ -96,16 +95,6 @@ const insignia = ['CASA DE TÉ', 'ARROZ', 'POSADA', 'TINTES'].map((name, i) => {
   }
   return {sign: paint(true), crest: paint(false)};
 });
-
-function noren(g: Obj, x: number, y: number, z: number, cloth: THREE.Material, motif: number) {
-  box(g, 2.12, 0.07, 0.07, MT.woodL, x, y, z);
-  for (let j = -1; j <= 1; j++) {
-    const u = x + j * 0.61;
-    add(g, G.plane, cloth, u, y - 0.49, z, 0.584, 0.96, 1);
-    add(g, G.plane, insignia[motif].crest, u, y - 0.46, z + 0.013, 0.47, 0.47, 1);
-    box(g, 0.58, 0.026, 0.02, MT.cloth, u, y - 0.89, z + 0.01);
-  }
-}
 
 function planter(g: Obj, x: number, z: number, flower: THREE.Material) {
   box(g, 1.32, 0.33, 0.53, MAT.crate, x, 0, z);
@@ -148,8 +137,9 @@ function shopFront(g: THREE.Group, w: number, d: number, door: number, lit: bool
 }
 
 // ------------------------------------------------------------ the town of Asagiri
+type StreetLamp = { x: number; z: number; lit: boolean };
 /** a two-storey town house with a lattice front, a shop curtain and a tiled gable roof (front = local +z) */
-function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number, d: number, lit: boolean, wx: number, wz: number) {
+function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number, d: number, lit: boolean, wx: number, wz: number, streetLamps: StreetLamp[]) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
   box(g, w + 0.3, 0.35, d + 0.3, MT.foundation, 0, -0.15, 0);
   box(g, w, 3, d, MT.siding, 0, 0.2, 0);
@@ -158,8 +148,12 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
   if (lit) add(g, G.plane, MT.shoji, -door * 0.5 + (door > 0 ? -w / 4 : w / 4), 1.6, d / 2 + 0.03, w * 0.42, 2.1, 1);
   else for (let sx = -w / 2 + 0.3; sx < w / 2 - 0.2; sx += 0.32) if (Math.abs(sx - door) > 0.8) box(g, 0.07, 2.5, 0.07, MT.woodL, sx, 0.35, d / 2 + 0.05);
   const motif = (Math.floor(R() * 2) + villageDoors.length) % 4;
-  const cloth = MAT.noren[motif], front = d / 2;
-  noren(g, door, 2.91, front + 0.23, cloth, motif);
+  const front = d / 2;
+  shopCurtain(g, door, 2.91, front + 0.23, motif, villageDoors.length);
+  const [shadeX, shadeZ] = toWorld(x, z, ry, door, front + 1.3);
+  if (!streetLamps.some(lamp => Math.hypot(lamp.x - shadeX, lamp.z - shadeZ) < 1.68)) {
+    porchShade(g, door, front, motif, villageDoors.length, false);
+  }
   box(g, 1.92, 0.22, 0.76, MT.stone, door, -0.05, front + 0.42);
   const side = door < 0 ? 1 : -1;
   planter(g, side * (w / 2 - 1), front + 0.49, MAT.produce[motif % 3]);
@@ -202,7 +196,7 @@ function cottage(p: Obj, x: number, y: number, z: number, ry: number, w: number,
     base + 5.55 - 6 * Math.max(Math.abs(u) / (w + 2.2), Math.abs(v) / (d + 2.2)));
 }
 export const marketStalls: {x: number; z: number; yaw: number}[] = [];
-function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number, cloth?: THREE.Material) {
+function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number, index: number, village = false) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
   marketStalls.push({x: wx, z: wz, yaw: ry});
   for (const sx of [-1.3, 1.3]) for (const sz of [-1.18, 0.9]) {
@@ -214,18 +208,12 @@ function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: nu
     post(g, 0.068, 0.84, MT.woodL, sx, 0, -0.45);
     box(g, 0.089, 0.09, 1.4, MT.wood, sx, 0.23, 0.22);
   }
-  const canvas = cloth ?? pick(MAT.awning);
-  const aw = add(g, G.plane, canvas, 0, 2.76, -0.1, 3.28, 3.1, 1); aw.rotation.x = -Math.PI / 2 + 0.18;
+  // Consume the town's original colour roll as tension to preserve seeded placement.
+  marketCanvas(g, village ? index + 8 : index, village ? index / 6 : R());
   for (const sx of [-1.31, 1.31]) {
     const beam = box(g, 0.09, 0.09, 3.13, MT.wood, sx, 2.655, -0.1); beam.rotation.x = 0.18;
   }
   box(g, 3.3, 0.09, 0.1, MT.wood, 0, 2.38, 1.4);
-  for (let k = -2; k <= 2; k++) {
-    add(g, G.plane, canvas, k * 0.64, 2.245, 1.43, 0.61, 0.45, 1);
-    add(g, G.plane, MT.cloth, k * 0.64, 2.09, 1.44, 0.61, 0.034, 1);
-  }
-  box(g, 2.53, 0.65, 0.06, canvas, 0, 0.18, 0.85);
-  box(g, 2.54, 0.04, 0.08, MT.cloth, 0, 0.26, 0.85);
   add(g, G.plane, insignia[marketStalls.length % 4].crest, 0, 0.54, 0.9, 0.44, 0.44, 1);
   for (const s of [-1, 1]) {
     post(g, 0.012, 0.47, MT.black, s * 1.36, 1.94, 1.34);
@@ -233,19 +221,19 @@ function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: nu
   }
   // Preserve the seeded stream used for the rest of Asagiri. Its four old
   // crates become four trays with slightly different piles of goods.
-  const count = cloth ? 3 : 4, width = 2.46 / count;
+  const count = village ? 3 : 4, width = 2.46 / count;
   for (let i = 0; i < count; i++) {
-    const u = (i - (count - 1) / 2) * width, tray = cloth ? MAT.crate : pick([MAT.crate, MT.woodL]);
-    const h = cloth ? 0.14 : rnd(0.12, 0.18), d = cloth ? 0.71 : rnd(0.65, 0.76);
+    const u = (i - (count - 1) / 2) * width, tray = village ? MAT.crate : pick([MAT.crate, MT.woodL]);
+    const h = village ? 0.14 : rnd(0.12, 0.18), d = village ? 0.71 : rnd(0.65, 0.76);
     const fruit = MAT.produce[(i + Math.round(Math.abs(wx))) % 3];
     box(g, width - 0.04, h, d, tray, u, 0.95, 0.47);
     box(g, width - 0.02, 0.07, 0.05, MT.woodL, u, 0.92 + h, 0.47 + d / 2);
-    const size = cloth ? 0.21 : rnd(0.159, 0.193);
+    const size = village ? 0.21 : rnd(0.159, 0.193);
     for (let f = 0; f < 8; f++) {
       add(g, G.sphere, fruit, u + (f % 3 - (f < 6 ? 1 : 0.5)) * size, 1.01 + h + (f < 6 ? 0 : 0.132),
         f < 6 ? 0.32 + Math.floor(f / 3) * size : 0.43, size, size, size);
     }
-    const jar = cloth ? 0.27 : rnd(0.21, 0.34), hue = cloth ? MT.cloth : pick([MT.roofL, MT.cloth]);
+    const jar = village ? 0.27 : rnd(0.21, 0.34), hue = village ? MT.cloth : pick([MT.roofL, MT.cloth]);
     add(g, G.sphere, hue, u, 0.95 + jar / 2, -0.21, 0.31, jar, 0.31);
     post(g, 0.084, 0.095, hue, u, 0.91 + jar, -0.21);
     post(g, 0.095, 0.03, MT.wood, u, 0.99 + jar, -0.21);
@@ -291,11 +279,20 @@ function buildTown() {
     s.rotation.x = -Math.PI / 2;
     s.position.set(x, ly(x, z) + (paved ? 0.065 : 0.04), z);
     g.add(s);
-    FOOTPRINTS.rects.push([cx + x, cz + z, w, d, 0]);
+    pavedRect([cx + x, cz + z, w, d, 0]);
   };
   street(0, 0, HALF_ST * 2, ST); street(0, 0, ST, HALF_ST * 2);
   for (const s of [-1, 1]) street(0, s * BACK, HALF_ST * 1.7, 5);
   street(0, 0, 32, 32, true);                                                     // plaza
+  // Reserve the street posts before placing fabric above the doors.
+  const streetLamps: StreetLamp[] = [];
+  for (const axis of ['x', 'z'] as const) for (let t = -HALF_ST + 12; t < HALF_ST - 6; t += 18) {
+    if (Math.abs(t) < 22) continue;
+    for (const s of [-1, 1]) {
+      const [x, z] = axis === 'x' ? [t + s * 4, s * (ST / 2 - 0.4)] : [s * (ST / 2 - 0.4), t - s * 4];
+      streetLamps.push({ x, z, lit: s > 0 });
+    }
+  }
   // machiya rows along both main streets, contiguous like a real town
   const rowAlong = (axis: 'x' | 'z', side: number) => {
     for (let t = -HALF_ST + 4; t < HALF_ST - 4;) {
@@ -306,7 +303,7 @@ function buildTown() {
       const [x, z] = axis === 'x' ? [c, side * off] : [side * off, c];
       const ry = axis === 'x' ? (side < 0 ? 0 : Math.PI) : (side < 0 ? Math.PI / 2 : -Math.PI / 2);
       if (axis === 'z' && Math.abs(Math.abs(c) - BACK) < w / 2 + 3.5) continue;     // leave the back lanes open
-      machiya(g, x, ly(x, z), z, ry, w, Math.min(d, BACK - ST / 2 - 5), R() < 0.55, cx + x, cz + z);
+      machiya(g, x, ly(x, z), z, ry, w, Math.min(d, BACK - ST / 2 - 5), R() < 0.55, cx + x, cz + z, streetLamps);
     }
   };
   rowAlong('x', -1); rowAlong('x', 1); rowAlong('z', -1); rowAlong('z', 1);
@@ -330,7 +327,7 @@ function buildTown() {
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * TAU + 0.39, r = 10.5, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.hypot(x - 11, z + 11) < 5 || Math.hypot(x + 11, z + 12.5) < 4) continue;
-    marketStall(g, x, ly(x, z), z, Math.atan2(-x, -z), cx + x, cz + z);
+    marketStall(g, x, ly(x, z), z, Math.atan2(-x, -z), cx + x, cz + z, i);
   }
   for (const sx of [-14, 14]) for (const sz of [-14, 14]) if (!(sx > 0 && sz < 0)) stoneLantern(g, sx, ly(sx, sz), sz, cx + sx, cz + sz, 1.1);
   addLight({ x: cx, y: L + 3, z: cz, color: 0xff9040, intensity: 9, distance: 24, decay: 1.3, flicker: 0.3 });
@@ -343,14 +340,10 @@ function buildTown() {
   street(0, -HALF_ST - 8, 6, 12);
   for (const s of [-1, 1]) stoneLantern(g, s * 4, ly(s * 4, -HALF_ST - 7), -HALF_ST - 7, cx + s * 4, cz - HALF_ST - 7, 1.1);
   // hanging street lanterns on posts, both streets
-  for (const axis of ['x', 'z'] as const) for (let t = -HALF_ST + 12; t < HALF_ST - 6; t += 18) {
-    if (Math.abs(t) < 22) continue;
-    for (const s of [-1, 1]) {
-      const [x, z] = axis === 'x' ? [t + s * 4, s * (ST / 2 - 0.4)] : [s * (ST / 2 - 0.4), t - s * 4];
-      post(g, 0.07, 3, MT.black, x, ly(x, z), z); hangingLantern(g, x, ly(x, z) + 2.55, z, 0.45);
-      addCollider({ x: cx + x, z: cz + z, r: 0.2 });
-      if (s > 0) addLight({ x: cx + x, y: L + ly(x, z) + 2.5, z: cz + z, color: 0xff9a40, intensity: 3.5, distance: 10, decay: 1.4 });
-    }
+  for (const { x, z, lit } of streetLamps) {
+    post(g, 0.07, 3, MT.black, x, ly(x, z), z); hangingLantern(g, x, ly(x, z) + 2.55, z, 0.45);
+    addCollider({ x: cx + x, z: cz + z, r: 0.2 });
+    if (lit) addLight({ x: cx + x, y: L + ly(x, z) + 2.5, z: cz + z, color: 0xff9a40, intensity: 3.5, distance: 10, decay: 1.4 });
   }
   const baked = bake(g);
   site(baked, cx, cz, 160);
@@ -533,13 +526,14 @@ export function buildSettlements() {
   const kiri = place('aldea'), market = new THREE.Group();
   for (const [i, angle] of [1.43, 1.86, 3.1, 3.87, 4.29, 5.06, 5.49].entries()) {
     const x = kiri.x + Math.cos(angle) * 9.9, z = kiri.z + Math.sin(angle) * 9.9;
-    marketStall(market, x, kiri.level! + 0.06, z, Math.atan2(kiri.x - x, kiri.z - z), x, z, MAT.awning[i % 4]);
+    marketStall(market, x, kiri.level! + 0.06, z, Math.atan2(kiri.x - x, kiri.z - z), x, z, i, true);
   }
   site(bake(market), kiri.x, kiri.z, 14);
   const porches = new THREE.Group();
   for (const [i, {x, z, yaw, w}] of villagePorches.entries()) {
     const g = new THREE.Group(); g.position.set(x, groundY(x, z), z); g.rotation.y = yaw; porches.add(g);
-    noren(g, 0, 2.69, 0.28, MAT.noren[i % 4], i % 4);
+    shopCurtain(g, 0, 2.69, 0.28, i % 4, i);
+    porchShade(g, 0, 0, i % 4, i, true);
     for (const s of [-1, 1]) {
       post(g, 0.088, 2.72, MT.woodL, s * (w / 2 - 0.08), 0, 1.02);
       box(g, w / 2 - 1, 0.09, 0.12, MT.woodL, s * (w / 4 + 0.5), 1.19, 1.04);
