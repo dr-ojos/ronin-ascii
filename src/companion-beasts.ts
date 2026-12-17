@@ -4,6 +4,9 @@ import { ribbonLock } from './companion-art';
 import { batchSculpt, glowAt } from './companion-shadow';
 import { M } from './materials';
 import { aura } from './companion-aura';
+import { packRig, type WolfLook } from './wolf-pack-art';
+import { wolfMotion } from './lycaon';
+import { wolfMoves } from './wolf-moves';
 import type { CompanionAnimInput } from './companion-models';
 
 type V = [number, number, number];
@@ -23,13 +26,46 @@ function loft(rows: [number, number, number, number, number][]) {
   );
 }
 
-// Both predators share the gait solver, but have different skulls, coats, paws and spines.
-export function predator(lion: boolean, member: number) {
+const guardianLook: WolfLook = {
+  species: 'wolf', guardian: true, coat: 0x263850, trim: 0x506983, saddle: 0x101a30, eye: 0xffffff,
+};
+
+export function guardianWolf(member: number) {
+  const rig = packRig(guardianLook);
+  const { root, update, dispose } = wolfMotion(rig, guardianLook, member);
+  root.name = 'Lobo · sombra';
+  aura.tint(rig.eyes, 'edge');
+  if (rig.markings) aura.tint(rig.markings);
+  for (const x of [-1, 1]) glowAt(rig.head, x * .158, .06, .225, .2);
+  let move = 0, time = member * 1.7;
+  return {
+    root, dispose, coat: rig.coat,
+    update(dt: number, o: CompanionAnimInput) {
+      time += dt;
+      const state = o.state === 'dive' ? 'idle' : o.state;
+      const u = o.attackProg ?? 0;
+      const bite = state === 'windup' ? smoothstep(u, .35, 1) : state === 'strike' ? 1 - smoothstep(u, .1, 1) : 0;
+      const side = (o.attackStyle ?? member) % 2 ? 1 : -1;
+      move = damp(move, state === 'idle' ? o.moving : 0, 12, dt);
+      update(dt, {
+        state, moving: move, speed: o.speed, progress: u, move: wolfMoves.bite,
+        look: clamp((o.turnRate ?? 0) * .023, -.27, .27) + .12 * side * bite + .11 * sin(time * 1.36) * (1 - move) * (1 - bite),
+      });
+      rig.ears.forEach((ear, i) => {
+        const twitch = .13 * Math.pow(Math.max(0, sin(time * 4.8 + i)), 8);
+        ear.rotation.x = twitch - .37 * bite - .13 * move;
+        ear.rotation.z = (i ? -1 : 1) * (.14 * bite + .055 * sin(time * 2.9 + i));
+      });
+    },
+  };
+}
+
+export function shadowLion(member: number) {
   const root = new THREE.Group();
-  root.name = lion ? 'León · sombra' : 'Lobo · sombra';
+  root.name = 'León · sombra';
   const body = pivot(root),
-    mantle = pivot(body, 0, lion ? 1.08 : 1.02, 0.54);
-  const head = pivot(mantle, 0, lion ? 0.07 : 0.042, lion ? 0.305 : 0.238);
+    mantle = pivot(body, 0, 1.08, 0.54);
+  const head = pivot(mantle, 0, 0.07, 0.305);
   const jaw = pivot(head, 0, -0.055, 0.066);
   const tail = pivot(body, 0, 0.89, -0.655);
   body.userData.flame = mantle.userData.flame = tail.userData.flame = true;
@@ -72,9 +108,9 @@ export function predator(lion: boolean, member: number) {
     ]),
     coat,
     [0, 0, 0],
-    [lion ? 1.17 : 1, 1, 1]
+    [1.17, 1, 1]
   );
-  mesh(mantle, sphere, coat, [0, -0.08, -0.03], lion ? [0.36, 0.395, 0.36] : [0.22, 0.268, 0.246], [-0.38, 0, 0]);
+  mesh(mantle, sphere, coat, [0, -0.08, -0.03], [0.36, 0.395, 0.36], [-0.38, 0, 0]);
 
   // Stagger the roots and lengths of the mantle. The long chest locks hang downward,
   // while the crown sweeps back over the shoulder blades.
@@ -94,17 +130,17 @@ export function predator(lion: boolean, member: number) {
     10,
     7
   );
-  const rows = lion ? 3 : 2;
+  const rows = 3;
   for (let j = 0; j < rows; j++) {
-    const n = (lion ? 21 : 12) - j * 2;
+    const n = 21 - j * 2;
     for (let i = 0; i < n; i++) {
       const a = ((i + j * 0.43) * 2 * PI) / n;
-      const r = (lion ? 0.31 : 0.19) - j * 0.036;
+      const r = 0.31 - j * 0.036;
       const top = Math.max(0, cos(a)),
         chest = Math.max(0, -cos(a));
-      const len = (lion ? 0.94 : 0.68) * (1 + 0.35 * top - 0.2 * j + 0.16 * sin(i * 17));
-      const base: V = [sin(a) * r, cos(a) * r - 0.026, (lion ? 0.015 : -0.012) + j * 0.123];
-      const scale: V = [lion ? 1.32 : 0.96, (lion ? 1.33 : 0.57) + chest * 0.55 - j * 0.115, len];
+      const len = 0.94 * (1 + 0.35 * top - 0.2 * j + 0.16 * sin(i * 17));
+      const base: V = [sin(a) * r, cos(a) * r - 0.026, 0.015 + j * 0.123];
+      const scale: V = [1.32, 1.33 + chest * 0.55 - j * 0.115, len];
       const rot: V = [0, 0.093 * sin(i * 4.5), -a];
       mesh(locks, lock, (i + j) % 3 ? mane : coat, base, scale, rot);
       if ((i + j) % 4 === 1) {
@@ -139,9 +175,9 @@ export function predator(lion: boolean, member: number) {
     coat,
     [0, 0, 0]
   );
-  head.scale.set(lion ? 1.33 : 1, lion ? 1.24 : 1, lion ? 0.85 : 1);
-  const snout = lion ? 0.349 : 0.373;
-  mesh(head, sphere, obsidian, [0, -0.002, snout], [lion ? 0.074 : 0.061, 0.037, 0.042]);
+  head.scale.set(1.33, 1.24, 0.85);
+  const snout = 0.349;
+  mesh(head, sphere, obsidian, [0, -0.002, snout], [0.074, 0.037, 0.042]);
   mesh(
     jaw,
     loft([
@@ -155,53 +191,51 @@ export function predator(lion: boolean, member: number) {
   // The deep cheek flares frame the short feline muzzle.
   const ears: THREE.Group[] = [];
   for (const s of [-1, 1]) {
-    if (lion) mesh(head, sphere, coat, [s * 0.056, -0.043, 0.287], [0.064, 0.051, 0.079]);
-    if (lion) {
-      streak(
-        head,
-        [
-          [s * 0.057, 0.058, 0.252],
-          [s * 0.096, 0.026, 0.243],
-          [s * 0.132, -0.021, 0.19],
-        ],
-        0.007
-      );
-      streak(
-        head,
-        [
-          [s * 0.16, 0.014, 0.15],
-          [s * 0.225, -0.06, 0.045],
-          [s * 0.259, -0.164, -0.053],
-        ],
-        0.012
-      );
-      streak(
-        mantle,
-        [
-          [s * 0.17, 0.274, 0.295],
-          [s * 0.303, 0.29, 0.144],
-          [s * 0.382, 0.325, -0.061],
-        ],
-        0.009
-      );
-      streak(
-        mantle,
-        [
-          [s * 0.185, -0.192, 0.285],
-          [s * 0.294, -0.314, 0.121],
-          [s * 0.361, -0.395, -0.075],
-        ],
-        0.012
-      );
-    }
-    const ear = pivot(head, s * 0.124, 0.144, lion ? 0.046 : -0.007);
-    mesh(ear, earGeo(lion ? 0.134 : 0.24, lion ? 0.143 : 0.136, 0.088, lion), coat, [0, 0, 0]);
+    mesh(head, sphere, coat, [s * 0.056, -0.043, 0.287], [0.064, 0.051, 0.079]);
+    streak(
+      head,
+      [
+        [s * 0.057, 0.058, 0.252],
+        [s * 0.096, 0.026, 0.243],
+        [s * 0.132, -0.021, 0.19],
+      ],
+      0.007
+    );
+    streak(
+      head,
+      [
+        [s * 0.16, 0.014, 0.15],
+        [s * 0.225, -0.06, 0.045],
+        [s * 0.259, -0.164, -0.053],
+      ],
+      0.012
+    );
+    streak(
+      mantle,
+      [
+        [s * 0.17, 0.274, 0.295],
+        [s * 0.303, 0.29, 0.144],
+        [s * 0.382, 0.325, -0.061],
+      ],
+      0.009
+    );
+    streak(
+      mantle,
+      [
+        [s * 0.185, -0.192, 0.285],
+        [s * 0.294, -0.314, 0.121],
+        [s * 0.361, -0.395, -0.075],
+      ],
+      0.012
+    );
+    const ear = pivot(head, s * 0.124, 0.144, 0.046);
+    mesh(ear, earGeo(0.134, 0.143, 0.088, true), coat, [0, 0, 0]);
     streak(
       ear,
       [
         [s * 0.044, 0.034, 0.003],
         [s * 0.028, 0.11, -0.013],
-        [0, lion ? 0.137 : 0.225, -0.03],
+        [0, 0.137, -0.03],
       ],
       0.009
     );
@@ -274,7 +308,7 @@ export function predator(lion: boolean, member: number) {
 
   // Articulate the tail in two sections, with a tall sickle of hair only on the wolf.
   const tip = pivot(tail, 0, -0.241, -0.446);
-  const radius = lion ? 0.044 : 0.102;
+  const radius = 0.044;
   streak(
     tail,
     [
@@ -286,48 +320,20 @@ export function predator(lion: boolean, member: number) {
     coat,
     radius * 0.82
   );
-  if (lion) {
-    streak(
-      tip,
-      [
-        [0, 0, 0],
-        [0, -0.14, -0.284],
-        [0.02, -0.114, -0.48],
-        [0.05, 0.041, -0.633],
-        [0.08, 0.155, -0.648],
-      ],
-      0.038,
-      mane,
-      0.024
-    );
-    for (let i = 0; i < 5; i++) mesh(tip, lock, i === 2 ? neon : coat, [0.08, 0.102, -0.636], [0.38, 0.31, 0.45], [1.9, 0, i * 1.26]);
-  } else {
-    streak(
-      tip,
-      [
-        [0, 0, 0],
-        [0, -0.066, -0.18],
-        [0, -0.047, -0.39],
-        [0, 0.023, -0.565],
-      ],
-      0.092,
-      mane
-    );
-    for (let i = 0; i < 8; i++) {
-      const a = i * 2.4;
-      mesh(tip, lock, coat, [0.038 * sin(a), 0.042 * cos(a) - 0.028, -i * 0.024], [0.84, 0.37, 0.76], [-0.07, 0, -a]);
-    }
-    streak(
-      tip,
-      [
-        [0, 0.084, -0.034],
-        [0, 0.064, -0.202],
-        [0, 0.031, -0.396],
-        [0, 0.023, -0.565],
-      ],
-      0.012
-    );
-  }
+  streak(
+    tip,
+    [
+      [0, 0, 0],
+      [0, -0.14, -0.284],
+      [0.02, -0.114, -0.48],
+      [0.05, 0.041, -0.633],
+      [0.08, 0.155, -0.648],
+    ],
+    0.038,
+    mane,
+    0.024
+  );
+  for (let i = 0; i < 5; i++) mesh(tip, lock, i === 2 ? neon : coat, [0.08, 0.102, -0.636], [0.38, 0.31, 0.45], [1.9, 0, i * 1.26]);
   const legs: {
     hip: THREE.Group;
     knee: THREE.Group;
@@ -342,7 +348,7 @@ export function predator(lion: boolean, member: number) {
   }[] = [];
   for (const s of [-1, 1])
     for (const front of [true, false]) {
-      const x = s * (lion ? 0.213 : 0.167),
+      const x = s * 0.213,
         z = front ? 0.405 : -0.513;
       const hip = pivot(body, x, 0.822, z);
       const a = front ? 0.414 : 0.407,
@@ -351,7 +357,7 @@ export function predator(lion: boolean, member: number) {
       const knee = pivot(hip, 0, -a),
         hock = pivot(knee, 0, -b),
         paw = pivot(hock, 0, -c);
-      const mass = lion ? 1.2 : 1;
+      const mass = 1.2;
       mesh(hip, limbGeo(a + 0.11, 0.132, 0.115, 0.074, 0.28), coat, [0, -0.136, 0], [mass, 1, mass]);
       mesh(hip, sphere, coat, [0, 0.036, -0.03], [0.12 * mass, 0.173, 0.15 * mass], [-0.28, 0, 0]);
       mesh(knee, limbGeo(b + 0.035, 0.079, 0.062, 0.044), coat, [0, -b * 0.49, 0], [mass, 1, mass]);
@@ -396,7 +402,7 @@ export function predator(lion: boolean, member: number) {
       move = damp(move, o.moving, 12, dt);
       gallop = damp(gallop, Math.max(o.sprinting ?? 0, smoothstep(o.speed, 6.2, 10)), 8, dt);
       turn = damp(turn, clamp((o.turnRate ?? 0) * 0.06, -0.4, 0.4), 9, dt);
-      phase += dt * move * Math.min(lion ? 18 : 21, (2 * PI * o.speed) / lerp(2.26, 3.65, gallop));
+      phase += dt * move * Math.min(18, (2 * PI * o.speed) / lerp(2.26, 3.65, gallop));
       const p = o.attackProg ?? 0;
       const wind = o.state === 'windup',
         strike = o.state === 'strike';
@@ -408,7 +414,7 @@ export function predator(lion: boolean, member: number) {
       body.position.set(0.023 * move * sin(phase), breath + spring - 0.122 * crouch + 0.155 * drive, 0.19 * drive - 0.09 * crouch);
       body.rotation.set(
         0.094 * crouch - 0.132 * drive + gallop * move * 0.095 * sin(phase),
-        side * drive * (lion ? 0.23 : 0.1),
+        side * drive * 0.23,
         -turn * 0.3
       );
       mantle.rotation.set(-body.rotation.x * 0.74 + 0.042 * sin(time * 2.2) + 0.145 * crouch, turn * 0.62, -body.rotation.z * 0.5);
@@ -417,7 +423,7 @@ export function predator(lion: boolean, member: number) {
         0.155 * sin(time * 1.36) * (1 - move) * (1 - drive) + turn * 0.28,
         -0.14 * side * drive
       );
-      jaw.rotation.x = 0.073 + 0.062 * move + breath * 2 + 0.53 * crouch + (lion ? 0.51 : 0.09) * drive;
+      jaw.rotation.x = 0.073 + 0.062 * move + breath * 2 + 0.53 * crouch + 0.51 * drive;
       ears.forEach((e, i) =>
         e.rotation.set(
           -0.125 - 0.46 * drive - 0.26 * crouch + 0.11 * Math.pow(Math.max(0, sin(time * 4.8 + i)), 8),
@@ -453,7 +459,7 @@ export function predator(lion: boolean, member: number) {
         const dist = clamp(hypot(y, dz), Math.abs(a - b) + 0.001, a + b - 0.001);
         const bend = (front ? 1 : -1) * acos(clamp((a * a + dist * dist - b * b) / (2 * a * dist), -1, 1));
         hip.rotation.x = -atan2(dz, y) + bend - body.rotation.x;
-        hip.rotation.z = s * (0.03 + (lead && lion ? 0.32 * drive : 0));
+        hip.rotation.z = s * (0.03 + (lead ? 0.32 * drive : 0));
         knee.rotation.x = (front ? -1 : 1) * acos(clamp((dist * dist - a * a - b * b) / (2 * a * b), -1, 1));
         hock.rotation.x = ankle - hip.rotation.x - knee.rotation.x - body.rotation.x;
         paw.rotation.x = -ankle + 0.46 * swing + 0.25 * drive;

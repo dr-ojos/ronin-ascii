@@ -48,7 +48,8 @@ export function glowAt(parent: THREE.Group, x: number, y: number, z: number, dia
   parent.add(anchor);
 }
 
-export function spiritFinish(root: THREE.Group, radius: number, height: number, flying: boolean) {
+export function spiritFinish(root: THREE.Group, radius: number, height: number, flying: boolean,
+  fur?: ReturnType<typeof import('./lycaon-art').peltMaterial>) {
   const streams = elementalStreams(radius, height, flying, (root.id * .618034 % 1) * Math.PI * 2);
   tagMat(streams.mesh.material, CLS.fx);
   const { outline, fire, fireGain, fireTime } = shadowShells(true);
@@ -82,8 +83,10 @@ export function spiritFinish(root: THREE.Group, radius: number, height: number, 
     if (o.parent?.userData.flame && m.userData.flame && quality !== 'baja') shells.push(o);
     if (seen.has(m)) return;
     seen.add(m);
-    m.customProgramCacheKey = () => 'companion-umbra';
+    const pelt = m === fur?.mat ? fur : undefined;
+    m.customProgramCacheKey = () => pelt ? 'guardian-umbra-fur' : 'companion-umbra';
     m.onBeforeCompile = (sh) => {
+      pelt?.animateFur(sh);
       sh.uniforms.uPulse = pulse;
       sh.uniforms.uGlow = { value: aura.glow };
       sh.uniforms.uEdge = { value: aura.edge };

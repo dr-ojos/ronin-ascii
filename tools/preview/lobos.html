@@ -102,12 +102,28 @@
     import * as T from 'three';
     import { renderer, scene, camera, canvas } from '../../src/renderer.ts';
     import { createBeast } from '../../src/beasts.ts';
+    import { createCompanionModel } from '../../src/companion-models.ts';
+    import { updateParticles } from '../../src/particles.ts';
     const KINDS = {
       lobo: { scale: 0.69, speed: 5.6, beast: { species: 'wolf', coat: 0x5f6573, trim: 0x98999d, eye: 0xffd293 } },
       loboAlfa: {
         scale: 0.86,
         speed: 6.1,
         beast: { species: 'wolf', coat: 0xbac6d1, trim: 0x657485, eye: 0xffbb66, alpha: true },
+      },
+      guardian: { scale: 0.73, speed: 9.8 },
+      raiju: {
+        scale: 1.09,
+        speed: 5.2,
+        beast: {
+          species: 'wolf',
+          coat: 0x273755,
+          trim: 0x9bdeef,
+          eye: 0x7dffff,
+          saddle: 0x141735,
+          alpha: true,
+          thunder: true,
+        },
       },
     };
     import { wolfMoves } from '../../src/wolf-moves.ts';
@@ -130,13 +146,15 @@
       light.position.set(x, y, z);
       scene.add(light);
     }
-    const wolves = ['lobo', 'loboAlfa'].map((key) => {
+    const wolves = Object.keys(KINDS).map((key) => {
       const def = KINDS[key],
-        model = createBeast(def.beast);
-      const root = tagTree(model.root, CLS.actor);
-      root.traverse((o) => {
-        if (o.isMesh && o !== model.ring) o.layers.enable(ACTOR_LAYER);
-      });
+        model = def.beast ? createBeast(def.beast) : createCompanionModel('lobo', 0);
+      if (model.hpBarGroup) model.hpBarGroup.visible = model.ring.visible = false;
+      const root = !def.beast ? model.root : tagTree(model.root, CLS.actor);
+      if (def.beast)
+        root.traverse((o) => {
+          if (o.isMesh && o !== model.ring) o.layers.enable(ACTOR_LAYER);
+        });
       root.scale.setScalar(def.scale);
       scene.add(root);
       const shade = new T.Mesh(
@@ -149,8 +167,9 @@
       root.add(shade);
       return { def, model, root };
     });
-    let selected = location.search.includes('alfa') ? 1 : 0,
-      mode = 4;
+    let selected = ['gris', 'alfa', 'guardian', 'raiju'].findIndex((k) => location.search.includes(k)),
+      mode = 6;
+    if (selected < 0) selected = 0;
     let time = 0,
       last = performance.now(),
       angle = -1.15,
@@ -158,12 +177,15 @@
     const labels = [
       'Gris',
       'Alfa',
+      'Guardián',
+      'Raijū',
       'Reposo',
       'Paso',
       'Trote',
       'Carrera',
       'Salto',
       'Mordida',
+      'Trueno',
       'Mixto',
       'Pausa',
       '×0.35',
@@ -173,12 +195,14 @@
       const b = document.createElement('button');
       b.textContent = label;
       b.onclick = () => {
-        if (i < 2) selected = i;
-        else if (i < 8) {
+        if (i < 4) {
+          selected = i;
+          if ((mode === 10 && i !== 3) || (mode === 8 && i === 2)) mode = 6;
+        } else if (i < 11) {
           mode = i;
           time = 0;
           toggles[1] = false;
-        } else toggles[i - 8] = !toggles[i - 8];
+        } else toggles[i - 11] = !toggles[i - 11];
         reflect();
       };
       document.querySelector('nav').append(b);
@@ -186,14 +210,18 @@
     });
     function reflect() {
       wolves.forEach(({ root }, i) => (root.visible = i === selected));
-      document.querySelector('#name').textContent = selected ? 'Lobo alfa' : 'Lobo gris';
+      document.querySelector('#name').textContent = ['Lobo gris', 'Lobo alfa', 'Lobo guardián', 'Raijū'][selected];
+      buttons[8].hidden = selected === 2;
+      buttons[10].hidden = selected !== 3;
       document.querySelector('#action').textContent = labels[mode];
       setActorAscii(toggles[0]);
-      buttons.forEach((b, i) => b.setAttribute('aria-pressed', i < 8 ? i === selected || i === mode : toggles[i - 8]));
+      buttons.forEach((b, i) =>
+        b.setAttribute('aria-pressed', i < 11 ? i === selected || i === mode : toggles[i - 11]),
+      );
     }
     reflect();
     onkeydown = (e) => {
-      if (!e.repeat && e.code === 'KeyT') buttons[8].click();
+      if (!e.repeat && e.code === 'KeyT') buttons[11].click();
     };
     canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
     canvas.onpointermove = (e) => {
@@ -215,21 +243,34 @@
       last = now;
       time += dt;
       const { model, def } = wolves[selected];
-      const speed = [0, 1.1, 2.6, def.speed][mode - 2] ?? 0;
-      const move = mode === 6 ? pounces[selected] : mode === 7 ? bite : null;
+      const speed = [0, 1.1, 2.6, def.speed][mode - 4] ?? 0;
+      const move =
+        mode === 8
+          ? pounces[selected ? 1 : 0]
+          : mode === 9
+            ? selected === 2
+              ? { ...bite, windup: 0.22, duration: 0.26 }
+              : bite
+            : mode === 10
+              ? { shape: 'zones', effect: 'thunder', windup: 1.03 }
+              : null;
       const duration = move?.duration ?? 0.24;
       const t = move ? time % (move.windup + duration + 1) : 0;
       const wind = move && t < move.windup,
         strike = move && !wind && t < move.windup + duration;
+      const progress = wind ? t / move.windup : strike ? (t - move.windup) / duration : 0;
       model.update(dt, {
         state: wind ? 'windup' : strike ? 'strike' : 'idle',
         moving: speed ? 1 : 0,
         speed,
         move,
-        progress: wind ? t / move.windup : strike ? (t - move.windup) / duration : 0,
+        progress,
+        attackProg: progress,
+        sprinting: mode === 7 ? 1 : 0,
       });
-      const d = (mode === 6 ? 4.7 : 4.02) / zoom,
-        target = mode === 6 ? 0.86 : 0.716;
+      updateParticles(dt);
+      const d = (mode === 8 || mode === 10 ? 5.05 : selected === 3 ? 4.35 : 4.02) / zoom,
+        target = mode === 8 || mode === 10 ? 0.94 : selected === 3 ? 0.85 : 0.716;
       camera.position.set(Math.sin(angle) * d, target + 0.18 * d, Math.cos(angle) * d - 0.09).multiplyScalar(def.scale);
       camera.lookAt(0, target * def.scale, -0.09 * def.scale);
       if (toggles[0]) renderHybrid(scene, camera);

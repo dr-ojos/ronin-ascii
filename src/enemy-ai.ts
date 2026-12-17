@@ -912,7 +912,7 @@ export function updateEnemies(dt: number) {
       const winding = wind && !(en.attack?.followUp && en.strikeT > .08);
       const progress = winding
         ? 1 - Math.max(0, en.t) / Math.max(0.01, windup)
-        : (def.creature || def.boss || en.kind === 'lobo' || en.kind === 'loboAlfa') && en.state === 'charge' && en.attack?.move.shape === 'charge'
+        : (def.creature || def.boss || def.beast?.species === 'wolf') && en.state === 'charge' && en.attack?.move.shape === 'charge'
           ? 1 - Math.max(0, en.t) / (en.attack.move.duration ?? CHARGE_T)
           : strike ? 1 - Math.max(0, en.strikeT) / 0.24 : 0;
       const lookYaw = fighting ? angDiff(Math.atan2(tmp.x, tmp.z), g.rotation.y) : 0;

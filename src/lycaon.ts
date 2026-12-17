@@ -5,7 +5,7 @@ import { lycaonMoves } from './lycaon-moves';
 import { flightHeight, hockAngle, pawCycle, pounce } from './lycaon-motion';
 import type { BeastLook } from './beasts';
 import { wolfMoves } from './wolf-moves';
-import { packRig } from './wolf-pack-art';
+import { packRig, type WolfLook } from './wolf-pack-art';
 import { lycaonRig } from './lycaon-art';
 import type { EnemyModel } from './types';
 
@@ -132,24 +132,38 @@ export function createLycaon(): EnemyModel {
 // Lycaon owns the eclipse crest, attack trails and frost on landing.
 export function createWolfModel(look?: BeastLook): EnemyModel {
   const rig = look ? packRig(look) : lycaonRig();
+  const model = wolfMotion(rig, look);
+  const ring = new T.Mesh(
+    (look ? new T.RingGeometry(.85, 1.05, 28) : new T.RingGeometry(0.57, 0.62, 64)).rotateX(-PI / 2),
+    new T.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  ring.position.y = 0.04;
+  model.root.add(ring);
+  return {
+    ...model, ring,
+    dispose() {
+      model.dispose();
+      ring.geometry.dispose();
+      ring.material.dispose();
+    },
+  };
+}
+
+export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof lycaonRig>, look?: WolfLook, member = 0) {
+  const storm = 'storm' in rig ? rig.storm : undefined;
   const boss = 'crest' in rig ? rig : undefined;
   const { root: body, hips, spine, neck, head, jaw, plume, limbs, coat } = rig;
   if (look) body.scale.set(look.alpha ? .83 : .76, .87, 1.02);
   else body.scale.setScalar(LYCAON_BODY_SCALE);
   if (look) head.scale.set(1.14, 1.02, .91);
   else head.scale.setScalar(.81);
-  const root = new T.Group(),
-    ring = new T.Mesh(
-      (look ? new T.RingGeometry(.85, 1.05, 28) : new T.RingGeometry(0.57, 0.62, 64)).rotateX(-PI / 2),
-      new T.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0, depthWrite: false }),
-    );
-  ring.position.y = 0.04;
-  root.add(body, ring);
+  const root = new T.Group();
+  root.add(body);
   const trail = boss && motionTrail(root, limbs[1].claws);
   const eyeTrail = boss && motionTrail(root, head, true);
   const neckTarget = new V(), inverseChest = new T.Quaternion();
   const aim = new T.Quaternion(), aimAngles = new T.Euler(0, 0, 0, 'YXZ');
-  let t = look ? Math.random() * 6 : 0,
+  let t = look?.guardian ? member * 1.7 : look ? Math.random() * 6 : 0,
     cycle = t,
     chase = 0,
     jump = 3,
@@ -187,7 +201,7 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
     const settling = look && ambush && wind ? 1 : smooth(jump, 1.45, 1.95);
     const trot = o.moving * (wind ? 1 - smooth(u, 0, .24) : 1) * settling;
     // Match the stride to world speed and the actual size of this wolf.
-    const speed = o.speed / (root.scale.x * body.scale.z);
+    const speed = o.speed / Math.max(.01, root.scale.x * body.scale.z);
     if (look) chase = T.MathUtils.damp(chase, smooth(speed, 3.3, 5.4), 15, dt);
     const running = chase * trot;
     const rate = look ? clamp(1.04 + speed * .24, 1.04, 3.18) : clamp(.76 + speed * .43, .84, 1.73);
@@ -201,7 +215,8 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
     if (sprint) gallop = 0;
     else gallop = Math.min(1, gallop + dt * 3);
     const brake = !sprint && shape === 'charge' && jump > 2.4 ? sin(PI * gallop) : 0;
-    body.position.y = flightHeight(jump) * (look ? .78 : 1) + .1 * Math.max(0, bound);
+    const boundLift = .1 * Math.max(0, bound);
+    body.position.y = flightHeight(jump) * (look ? .78 : 1) + boundLift;
     // Let the feet finish absorbing the impact before rotating back toward the target.
     const turn = Math.atan2(sin(root.rotation.y - yaw), cos(root.rotation.y - yaw));
     const lock = jump >= 1 && jump < 2.3;
@@ -216,7 +231,7 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
     const breath = sin(t * 2.9),
       weight = wind ? smooth(u, 0, 0.52) : strike ? 1 - smooth(u, 0.18, 1) : 0;
     const release = wind ? smooth(u, 0.7, 1) : strike ? 1 : 0;
-    const howl = shape === 'wave' ? weight : 0,
+    const howl = shape === 'wave' ? weight : storm && shape === 'zones' ? .65 * weight : 0,
       arc = shape === 'arc' ? weight : 0;
     const bite = !full && !claw ? arc : 0,
       rake = claw ? arc : 0,
@@ -227,6 +242,8 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
     const coil = wind && !ambush ? sin(PI * u) : 0;
     const rear = stomp * (1 - release);
     const reach = bite * release;
+    const spring = look?.guardian ? reach : 0;
+    body.position.y += .085 * spring;
     const drive = (sprint ? .045 * bound : 0) + pounce.thrust(jump);
     stun = lerp(stun, o.dazed ? 1 : 0, 1 - Math.exp(-dt * 15));
     const fall = smooth(dead, 0.02, 0.67),
@@ -271,9 +288,13 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
     neck.position.set(0, 0, 0);
     if (focus > 0) {
       inverseChest.copy(spine.quaternion).invert();
-      neckTarget.set(.09 * gaze + .18 * bank, 1.11 - .27 * hunt, .625 - .12 * hunt)
+      // The gallop lifts the entire rig. Absorb that lift through the neck,
+      // but follow the full arc of an actual attack or leap.
+      const stabilize = look?.guardian || storm;
+      const rise = stabilize ? .76 * boundLift / body.scale.y : 0;
+      neckTarget.set(.09 * gaze + .18 * bank, 1.11 - .27 * hunt - rise, .625 - .12 * hunt)
         .sub(hips.position).applyQuaternion(inverseChest);
-      neck.position.subVectors(neckTarget, head.position).multiplyScalar(focus * (sprint ? .72 : .84));
+      neck.position.subVectors(neckTarget, head.position).multiplyScalar(focus * (sprint ? .72 : stabilize ? .92 : .84));
       head.position.add(neck.position);
       aim.setFromEuler(aimAngles.set(.105, gaze, -.12 * bank)).premultiply(inverseChest);
       head.quaternion.slerp(aim, .88 * focus);
@@ -332,12 +353,12 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
       const swipe = s === 1 ? rake : 0;
       front.position.set(
         s * (.247 + .11 * hunt + .106 * impact + .05 * brake + .064 * pounce.foreY(foreTime) + .04 * foreStep.lift * run),
-        .271 + .104 * frontRoll + lift * foreStep.lift + pounce.foreY(foreTime) + .35 * rear,
+        .271 + .104 * frontRoll + lift * foreStep.lift + pounce.foreY(foreTime) + .35 * rear + (.14 + s * .036) * spring,
         .298 - .17 * frontRoll + stride * foreStep.z - s * .06 + .093 * hunt + .21 * reach + pounce.foreZ(foreTime) + .11 * brake,
       );
       front.position.lerp(delta.set(0.66 - 0.91 * release, 0.876 - 0.452 * release, 0.437 + 0.642 * release), swipe);
-      front.rotation.set(frontRoll + 1.48 * foreStep.flex * run + pounce.wrist(foreTime) - .45 * swipe, s * 0.081 + swipe * (0.7 - 1.44 * release), 0.56 * swipe);
-      frontToes.rotation.x = -frontRoll - .44 * foreStep.flex * run - .32 * pounce.wrist(foreTime) + .17 * swipe;
+      front.rotation.set(frontRoll + 1.48 * foreStep.flex * run + pounce.wrist(foreTime) - .45 * swipe + .32 * spring, s * 0.081 + swipe * (0.7 - 1.44 * release), 0.56 * swipe);
+      frontToes.rotation.x = -frontRoll - .44 * foreStep.flex * run - .32 * pounce.wrist(foreTime) + .17 * swipe - .18 * spring;
       frontToes.scale.x = 1 + .12 * frontLoad - .08 * foreStep.lift * run + .15 * swipe;
       // Let the shoulder blade slide instead of lifting the planted foot at full reach.
       const reachLimit = shoulder.position.distanceTo(front.position);
@@ -351,7 +372,8 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
     }
     coat.flow.value.set(t * 13, rush + flightHeight(jump) * 1.55 + .36 * run, pounce.pitch(jump - .09) * 3 + .54 * brake);
     if (!boss) {
-      coat.rim.value.setHex(0x859eb9).multiplyScalar(.23 + power * .32);
+      if (storm) storm.emissiveIntensity = wind ? 2.8 + sin(t * 29) : .68 + .26 * sin(t * 5.2);
+      coat.rim.value.setHex(storm ? 0x49cbff : 0x859eb9).multiplyScalar(.23 + power * .32);
       return;
     }
     const { eyeGlow, corona, fire, ice } = boss;
@@ -364,29 +386,29 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
     trail?.(dt, !dead && rake > 0.04 && (strike || u > 0.67));
   };
   update(0, { state: 'idle', moving: 0, speed: 0 });
+  // Capture the actor before the owner mounts UI, shadow shells or combat effects.
+  const materials = new Set<T.Material>(), skeletons = new Set<T.Skeleton>();
+  root.traverse((o) => {
+    if (o instanceof T.SkinnedMesh) skeletons.add(o.skeleton);
+    if (o instanceof T.Mesh || o instanceof T.Sprite) materials.add(o.material);
+  });
   return {
     root,
-    ring,
     update,
-    setFlash(v) {
+    setFlash(v: number) {
       coat.mat.emissive.setRGB(v * 0.87, v * 0.38, v * 0.28);
     },
-    dissolve: boss ? (progress) => {
+    dissolve: boss ? (progress: number) => {
       dead = progress;
       coat.fade.value = smooth(progress, 0.49, 1);
       boss.fire.visible = boss.ice.visible = boss.steel.visible = progress < 0.76;
     } : undefined,
     dispose() {
-      const mats = new Set<T.Material>();
-      root.traverse((o) => {
-        if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
-        if (o instanceof T.Mesh) {
-          if (boss || o === ring) o.geometry.dispose();
-          mats.add(o.material);
-        }
-        if (o instanceof T.Sprite) mats.add(o.material);
+      skeletons.forEach(s => s.dispose());
+      materials.forEach(m => m.dispose());
+      if (boss) root.traverse(o => {
+        if (o instanceof T.Mesh) o.geometry.dispose();
       });
-      mats.forEach((m) => m.dispose());
     },
   };
 }

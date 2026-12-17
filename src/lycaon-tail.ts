@@ -6,6 +6,7 @@ const joints = 12, segment = TAIL_LENGTH / joints;
 // Bind both the undercoat and the individual hairs to the same continuous spine.
 // The rest axis points along -Z. The trailing tips follow the last bone.
 function bindTail(geometry: BufferGeometry) {
+  if (geometry.hasAttribute('skinWeight')) return;
   const vertices = geometry.getAttribute('position');
   const indices = new Uint16Array(vertices.count * 4), weights = new Float32Array(vertices.count * 4);
   for (let i = 0; i < vertices.count; i++) {
@@ -22,7 +23,7 @@ function bindTail(geometry: BufferGeometry) {
 
 // Pack members share the rest mesh, never the bones or wave history.
 export function createTail(geometry: BufferGeometry, material: Material, phase = 0) {
-  if (!geometry.hasAttribute('skinWeight')) bindTail(geometry);
+  bindTail(geometry);
   const mesh = new SkinnedMesh(geometry, material);
   const bones = Array.from({ length: joints }, () => new Bone());
   bones.forEach((bone, i) => {
@@ -72,5 +73,13 @@ export function createTail(geometry: BufferGeometry, material: Material, phase =
       previous.copy(next);
     }
   }
-  return { mesh, update };
+  // A guardian's luminous stripe must deform with the same spine and bind pose.
+  function overlay(geometry: BufferGeometry, material: Material) {
+    bindTail(geometry);
+    const layer = new SkinnedMesh(geometry, material);
+    layer.bind(mesh.skeleton, mesh.bindMatrix);
+    layer.frustumCulled = false;
+    return layer;
+  }
+  return { mesh, update, overlay };
 }

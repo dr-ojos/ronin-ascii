@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial } from 'three';
+import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, Vector3 } from 'three';
 import { createTail, TAIL_LENGTH } from '../src/lycaon-tail.ts';
 import { flightHeight, pawCycle, pounce } from '../src/lycaon-motion.ts';
 import { wolfMoves } from '../src/wolf-moves.ts';
@@ -23,6 +23,30 @@ test('Pack members reuse the rest mesh but keep independent tail poses', () => {
   second.mesh.skeleton.dispose();
   material.dispose();
   geometry.dispose();
+});
+
+test('A guardian’s elemental stripe follows the coat through a turn without sharing bones across guardians', () => {
+  const material = new MeshBasicMaterial();
+  const brush = new BufferGeometry();
+  brush.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 0, 0, -.51, 0, 0, -TAIL_LENGTH], 3));
+  const stripe = brush.clone();
+  const a = createTail(brush, material), b = createTail(brush, material, 1.7);
+  const first = a.overlay(stripe, material), second = b.overlay(stripe, material);
+  assert.notEqual(first.skeleton, second.skeleton);
+  assert.equal(second.skeleton, b.mesh.skeleton);
+  for (let frame = 0; frame < 40; frame++) {
+    a.update(1 / 60, 1, .3, frame < 15 ? -.55 : .55, .9);
+    a.mesh.updateMatrixWorld(true);
+    first.updateMatrixWorld(true);
+    for (let i = 0; i < 3; i++) {
+      const coat = a.mesh.getVertexPosition(i, new Vector3());
+      assert.ok(first.getVertexPosition(i, new Vector3()).distanceTo(coat) < 1e-6);
+    }
+  }
+  for (const tail of [a, b]) tail.mesh.skeleton.dispose();
+  brush.dispose();
+  stripe.dispose();
+  material.dispose();
 });
 
 test('All four paws transition continuously from trot to gallop', () => {

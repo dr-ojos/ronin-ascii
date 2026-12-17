@@ -146,8 +146,8 @@ export function peltMaterial() {
   const flow = { value: new T.Vector3() };
   const rim = { value: new T.Color(0x984259) },
     fade = { value: 0 };
-  mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uMoonRim: rim, uAsh: fade, uFlow: flow });
+  const animateFur = (shader: Parameters<typeof mat.onBeforeCompile>[0]) => {
+    shader.uniforms.uFlow = flow;
     // Only the ends of fur locks move. The underlying skin and the roots stay attached.
     shader.vertexShader = 'attribute float aTuft; uniform vec3 uFlow;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `
@@ -156,6 +156,10 @@ export function peltMaterial() {
       float flutter = (.009 + .03 * uFlow.y) * wave;
       transformed += aTuft * vec3(.47 * flutter, -.052 * uFlow.y, flutter + .055 * uFlow.z);
       `);
+  };
+  mat.onBeforeCompile = (shader) => {
+    animateFur(shader);
+    Object.assign(shader.uniforms, { uMoonRim: rim, uAsh: fade });
     shader.fragmentShader =
       'uniform vec3 uMoonRim; uniform float uAsh;\n' +
       shader.fragmentShader.replace(
@@ -173,7 +177,7 @@ export function peltMaterial() {
     glyphShader(shader, 0, { rest: false, in3d: false, yUp: true, fine: true, luminous: false });
   };
   mat.customProgramCacheKey = () => 'lycaon-coat';
-  return { mat, rim, fade, flow };
+  return { mat, rim, fade, flow, animateFur };
 }
 
 // Blend only the nape into the head correction. The shoulders and the

@@ -3,8 +3,7 @@ import { createWolfModel } from './lycaon';
 import { createArachnid } from './arachnids';
 import { M } from './materials';
 import { mangaFinish } from './manga-art';
-import { quality } from './quality';
-import { addFurShells, earGeo, furLockGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
+import { earGeo, furLockGeo, getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
 import type { EnemyModel } from './types';
 
 type Species = 'wolf' | 'bear' | 'boar' | 'spider' | 'scorpion';
@@ -26,62 +25,6 @@ const CONE = withWhiteColors(new THREE.ConeGeometry(1, 1, 6));
 const RING = new THREE.RingGeometry(0.85, 1.05, 28).rotateX(-Math.PI / 2);
 
 // ------------------------------------------------------------ Cached sculpted geometries per species
-
-const wolfGeo = {
-  torso: loftMesh([
-    { z: -0.68, y: 0.79, rx: 0.13, ryTop: 0.13, ryBot: 0.11, shadeTop: 0.78, shadeSide: 0.94, shadeBot: 0.80 },
-    { z: -0.46, y: 0.82, rx: 0.20, ryTop: 0.17, ryBot: 0.15, shadeTop: 0.78, shadeSide: 1.00, shadeBot: 0.84 },
-    { z: -0.18, y: 0.81, rx: 0.145, ryTop: 0.155, ryBot: 0.115, botPinch: 0.25, shadeTop: 0.80, shadeSide: 1.00, shadeBot: 0.92 },
-    { z:  0.14, y: 0.82, rx: 0.215, ryTop: 0.185, ryBot: 0.245, botPinch: 0.45, shadeTop: 0.76, shadeSide: 1.00, shadeBot: 0.96 },
-    { z:  0.40, y: 0.86, rx: 0.23, ryTop: 0.215, ryBot: 0.22, topPinch: 0.35, botPinch: 0.40, shadeTop: 0.74, shadeSide: 0.98, shadeBot: 0.98 },
-    { z:  0.57, y: 0.87, rx: 0.155, ryTop: 0.15, ryBot: 0.14, shadeTop: 0.80, shadeSide: 0.98, shadeBot: 1.02 }
-  ], 14),
-  neck: loftMesh([
-    { z: 0.44, y: 0.88, rx: 0.175, ryTop: 0.175, ryBot: 0.16, topPinch: 0.25, shadeTop: 0.76, shadeSide: 0.96, shadeBot: 1.02 },
-    { z: 0.60, y: 0.97, rx: 0.15, ryTop: 0.155, ryBot: 0.14, topPinch: 0.25, shadeTop: 0.78, shadeSide: 0.98, shadeBot: 1.04 },
-    { z: 0.74, y: 1.05, rx: 0.125, ryTop: 0.125, ryBot: 0.11, shadeTop: 0.82, shadeSide: 1.00, shadeBot: 1.00 }
-  ], 12),
-  skull: loftMesh([
-    { z: -0.10, y:  0.04, rx: 0.14, ryTop: 0.13, ryBot: 0.10, shadeTop: 0.82, shadeSide: 0.98, shadeBot: 0.92 },
-    { z:  0.04, y:  0.06, rx: 0.178, ryTop: 0.145, ryBot: 0.105, topPinch: 0.18, square: 0.16, shadeTop: 0.80, shadeSide: 1.00, shadeBot: 0.96 },
-    { z:  0.16, y:  0.035, rx: 0.125, ryTop: 0.105, ryBot: 0.068, topPinch: 0.22, shadeTop: 0.82, shadeSide: 0.98, shadeBot: 0.94 },
-    { z:  0.29, y:  0.015, rx: 0.082, ryTop: 0.068, ryBot: 0.042, topPinch: 0.15, shadeTop: 0.86, shadeSide: 1.00, shadeBot: 0.92 },
-    { z:  0.40, y:  0.008, rx: 0.056, ryTop: 0.046, ryBot: 0.028, shadeTop: 0.84, shadeSide: 0.96, shadeBot: 0.90 }
-  ], 12),
-  jaw: loftMesh([
-    { z: 0.00, y: 0.00, rx: 0.088, ryTop: 0.030, ryBot: 0.042, shadeTop: 0.75, shadeSide: 0.92, shadeBot: 0.96 },
-    { z: 0.14, y: -0.008, rx: 0.064, ryTop: 0.024, ryBot: 0.034, shadeTop: 0.78, shadeSide: 0.96, shadeBot: 0.98 },
-    { z: 0.28, y: -0.005, rx: 0.042, ryTop: 0.020, ryBot: 0.025, shadeTop: 0.82, shadeSide: 0.98, shadeBot: 0.96 }
-  ], 10),
-  ear: earGeo(0.24, 0.135, 0.065, false),
-  innerEar: earGeo(0.17, 0.075, 0.026, false),
-  fang: taperTube([[0, 0, 0], [0, -0.028, 0.004], [0, -0.052, 0.002]], 0.014, 0.002, 6, 6),
-  maneLock: furLockGeo(0.32, 0.14, 0.095, 0.24),
-  alphaManeLock: furLockGeo(0.44, 0.18, 0.125, 0.30),
-  cheekRuff: furLockGeo(0.21, 0.10, 0.068, 0.18),
-  hackle: furLockGeo(0.26, 0.11, 0.09, 0.36),
-  upperFront: limbGeo(0.42, 0.102, 0.078, 0.058, 0.14),
-  lowerFront: limbGeo(0.40, 0.056, 0.046, 0.040, 0.06),
-  upperBack: limbGeo(0.44, 0.128, 0.092, 0.062, 0.22),
-  lowerBack: limbGeo(0.42, 0.058, 0.046, 0.040, 0.08),
-  paw: loftMesh([
-    { z: -0.05, y: 0.032, rx: 0.048, ryTop: 0.032, ryBot: 0.028 },
-    { z:  0.03, y: 0.030, rx: 0.062, ryTop: 0.034, ryBot: 0.028, square: 0.25 },
-    { z:  0.11, y: 0.024, rx: 0.052, ryTop: 0.024, ryBot: 0.022 }
-  ], 10),
-  claw: taperTube([[0, 0, 0], [0, -0.006, 0.026], [0, -0.020, 0.042]], 0.009, 0.002, 5, 5),
-  tail: taperTube(
-    [[0, 0, 0], [0, -0.08, -0.18], [0, -0.22, -0.40], [0, -0.26, -0.60], [0, -0.19, -0.76]],
-    0.06, 0.015, 9, 14,
-    t => 0.048 + Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.085
-  )
-};
-
-// Antlers sweep back from the brows. Shared meshes keep repeated packs lightweight.
-const stormHorn = taperTube([[.085,.112,.1],[.23,.22,.08],[.31,.4,-.06],[.27,.58,-.19],[.22,.66,-.32]], .068,.001,9,16);
-const stormFork = taperTube([[.28,.32,0],[.38,.38,.02],[.44,.54,.054]], .031,.001);
-const stormBolt = taperTube([[.1,.115,.156],[.195,.175,.042],[.169,.202,.014],[.25,.224,.039],[.3,.356,-.03]], .014,.004,5,18);
-const stormQuill = taperTube([[0,0,0],[0,.19,-.06],[0,.30,-.22]], .077,.002,6,8);
 
 const bearGeo = {
   torso: loftMesh([
@@ -214,7 +157,7 @@ function addClovenHoof(parent: THREE.Object3D, mat: THREE.Material, y: number) {
 
 /** Animated directly in the game so quadrupeds and spiders keep sculpted silhouettes in 3D and ASCII. */
 export function createBeast(look: BeastLook): EnemyModel {
-  if (look.species === 'wolf' && !look.thunder) return createWolfModel(look);
+  if (look.species === 'wolf') return createWolfModel(look);
   if (look.species === 'scorpion' || look.species === 'spider') return createArachnid(look, RING);
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -226,13 +169,12 @@ export function createBeast(look: BeastLook): EnemyModel {
 
   const bear = look.species === 'bear';
   const boar = look.species === 'boar';
-  const alpha = !!look.alpha;
 
-  const fur = getFurTextures(bear ? 'bear' : boar ? 'boar' : 'wolf');
-  const bumpScale = bear ? 0.028 : boar ? 0.032 : 0.020;
+  const fur = getFurTextures(bear ? 'bear' : 'boar');
+  const bumpScale = bear ? 0.028 : 0.032;
 
   const coat = M(look.coat, {
-    roughness: bear ? 0.94 : boar ? 0.92 : 0.88,
+    roughness: bear ? 0.94 : 0.92,
     vertexColors: true,
     ...(fur ? { map: fur.map, bumpMap: fur.bump, bumpScale } : {})
   });
@@ -250,9 +192,7 @@ export function createBeast(look: BeastLook): EnemyModel {
   ivory.userData.noGlyphs = true;
   const eyes = new THREE.MeshBasicMaterial({ color: look.eye });
 
-  const extraMats: THREE.Material[] = [];
   const flashMats: THREE.MeshStandardMaterial[] = [coat, trim, dark];
-  let storm: THREE.MeshStandardMaterial | undefined;
   const ring = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   ring.position.y = 0.048;
   root.add(ring);
@@ -412,137 +352,6 @@ export function createBeast(look: BeastLook): EnemyModel {
     tail.position.set(0, 0.68, -0.65);
     addMesh(tail, boarGeo.tail, dark);
     addMesh(tail, boarGeo.tailTuft, dark, 0, -0.24, -0.19, 0.85, 0, 0);
-  } else {
-    // ======================== RAIJŪ ========================
-    addMesh(body, wolfGeo.torso, coat);
-    addMesh(body, wolfGeo.neck, coat);
-
-    // Layered shoulder mane / ruff & dorsal hackles (extra grand on Lobo Alfa)
-    const maneGeo = alpha ? wolfGeo.alphaManeLock : wolfGeo.maneLock;
-    const maneCount = alpha ? 11 : 8;
-    for (let i = 0; i < maneCount; i++) {
-      const a = (i / maneCount) * Math.PI * 2;
-      const sx = Math.sin(a), cy = Math.cos(a);
-      const isTop = cy > 0.25;
-      const isChest = cy < -0.35;
-      const mat = isTop ? (alpha && look.saddle === undefined ? trim : dark) : isChest ? trim : coat;
-      const m = addMesh(
-        body, maneGeo, mat,
-        sx * (alpha ? 0.20 : 0.175),
-        0.93 + cy * (alpha ? 0.16 : 0.14),
-        0.52 - Math.abs(sx) * 0.06 + (isChest ? 0.06 : 0),
-        cy * -0.32 - 0.12,
-        sx * 0.42,
-        -sx * 0.48
-      );
-      if (isChest) m.scale.set(1.05, 1.0, 1.12);
-    }
-    // Dorsal hackles along the withers
-    for (let i = 0; i < (alpha ? 4 : 3); i++) {
-      const h = addMesh(body, wolfGeo.hackle, alpha && look.saddle === undefined ? trim : dark, 0, 1.07 - i * 0.035, 0.42 - i * 0.16, -0.18 - i * 0.08, 0, 0);
-      if (alpha) h.scale.setScalar(1.24);
-    }
-
-    // Predatory wolf head + articulated snarling jaw
-    head.position.set(0, 1.06, 0.74);
-    addMesh(head, wolfGeo.skull, coat);
-    if (look.thunder) {
-      storm = M(0x3bc7ff, { emissive: 0x4adfff, emissiveIntensity: 1.2, metalness: .32, roughness: .23 });
-      extraMats.push(storm);
-      for (const side of [-1,1]) {
-        addMesh(head, stormHorn, dark).scale.x = side;
-        addMesh(head, stormFork, storm).scale.x = side;
-        addMesh(head, stormBolt, storm).scale.x = side;
-        for (let k = 0; k < 5; k++) {
-          const quill = addMesh(body, stormQuill, k % 2 ? dark : storm, .098*side, 1.055 - k*.045, .47 - k*.18, -.13, side*.4, -side*.67);
-          quill.scale.setScalar(1.2-k*.14);
-        }
-        addMesh(head, wolfGeo.fang, storm, .062*side, -.009, .266).scale.set(1.65,2.6,1.7);
-      }
-      part(head, SPHERE, storm, 0,.14,.153,.023,.044,.025);
-    }
-    // Lighter muzzle underside & bridge accent
-    part(head, SPHERE, trim, 0, -0.01, 0.26, 0.072, 0.044, 0.135);
-    // Sharp black wolf nose pad
-    part(head, SPHERE, leather, 0, 0.012, 0.412, 0.044, 0.032, 0.030);
-
-    jaw = new THREE.Group();
-    jaw.position.set(0, -0.042, 0.08);
-    head.add(jaw);
-    addMesh(jaw, wolfGeo.jaw, trim);
-    part(jaw, SPHERE, mouth, 0, 0.014, 0.14, 0.048, 0.020, 0.11);
-
-    for (const side of [-1, 1]) {
-      // Sculpted fierce brow ridge + recessed eye socket + glowing almond eye
-      part(head, SPHERE, dark, side * 0.098, 0.112, 0.15, 0.048, 0.022, 0.064).rotation.set(0.22, side * 0.26, -side * 0.28);
-      part(head, SPHERE, leather, side * 0.104, 0.080, 0.165, 0.034, 0.024, 0.026);
-      const eye = part(head, SPHERE, eyes, side * 0.110, 0.080, 0.180, 0.024, 0.015, 0.016);
-      eye.rotation.set(0, side * 0.35, -side * 0.25);
-
-      // Swept-back cheek ruffs
-      addMesh(head, wolfGeo.cheekRuff, trim, side * 0.14, -0.01, 0.04, 0.08, side * 0.44, -side * 0.35);
-      if (alpha) addMesh(head, wolfGeo.cheekRuff, coat, side * 0.155, 0.03, -0.01, -0.05, side * 0.48, -side * 0.25);
-
-      // Tall pointed cupped wolf ears with dark inner hollows
-      addMesh(head, wolfGeo.ear, coat, side * 0.118, 0.145, -0.02, -0.14, side * 0.18, -side * 0.24);
-      addMesh(head, wolfGeo.innerEar, dark, side * 0.116, 0.158, 0.008, -0.14, side * 0.18, -side * 0.24);
-
-      // Sharp upper & lower canines
-      addMesh(head, wolfGeo.fang, ivory, side * 0.044, -0.025, 0.31, 0.12, 0, side * 0.06);
-      addMesh(jaw, wolfGeo.fang, ivory, side * 0.038, 0.008, 0.21, Math.PI - 0.14, 0, -side * 0.06);
-
-      // Articulated 2-segment digitigrade wolf legs with feathered elbows & clawed paws
-      for (const isFront of [true, false]) {
-        const yHip = isFront ? 0.80 : 0.79;
-        const zHip = isFront ? 0.36 : -0.46;
-        const baseU = isFront ? 0.14 : -0.26;
-        const baseL = isFront ? -0.18 : 0.36;
-        const rig = addLeg(side * 0.172, yHip, zHip, side, isFront, isFront === (side > 0) ? 0 : Math.PI, baseU, baseL);
-
-        addMesh(rig.joint, isFront ? wolfGeo.upperFront : wolfGeo.upperBack, coat, 0, -0.20, 0);
-        if (isFront) {
-          const tuft = addMesh(rig.joint, wolfGeo.cheekRuff, trim, 0, -0.28, -0.05, -0.42, 0, 0);
-          tuft.scale.set(0.7, 0.7, 0.8);
-        }
-
-        const lower = new THREE.Group();
-        lower.position.set(0, -0.38, isFront ? 0.02 : -0.08);
-        lower.rotation.x = baseL;
-        rig.joint.add(lower);
-        rig.lower = lower;
-
-        // same pelt as the thigh: a colour change at the knee made the legs read as jointed toy parts
-        addMesh(lower, isFront ? wolfGeo.lowerFront : wolfGeo.lowerBack, coat, 0, -0.19, 0);
-        addMesh(lower, wolfGeo.paw, trim, 0, -0.395, 0.035);
-        for (let c = 0; c < 3; c++) {
-          addMesh(lower, wolfGeo.claw, leather, (c - 1) * 0.028, -0.39, 0.135);
-        }
-      }
-    }
-
-    // Sweeping bushy wolf tail
-    tail.position.set(0, 0.84, -0.65);
-    addMesh(tail, wolfGeo.tail, coat);
-    const tip = part(tail, SPHERE, alpha && look.saddle === undefined ? trim : dark, 0, -0.20, -0.73, 0.055, 0.055, 0.10);
-    tip.rotation.x = 0.45;
-  }
-
-  if (look.thunder) {
-    // Widen the contact area at the shoulders and hocks, then bridge the seams with guard hairs.
-    const pelt=[coat,trim,dark];
-    for(const mat of pelt) mat.userData.titanSurface=true;
-    root.traverse(obj=>{
-      const geo=(obj as THREE.Mesh).geometry;
-      if(geo===wolfGeo.upperFront || geo===wolfGeo.upperBack) obj.scale.setScalar(1.16);
-      if(geo===wolfGeo.lowerFront || geo===wolfGeo.lowerBack) obj.scale.setScalar(1.13);
-      if(geo===wolfGeo.paw) obj.scale.set(1.34,1.49,1.31);
-    });
-    if(quality!=='baja'){
-      const fur=addFurShells(root,pelt,{length:.059,layers:quality==='alta'?8:5,density:3.4,droop:.49,minRadius:.15});
-      for(const mat of fur) mat.userData.titanSurface=true;
-      extraMats.push(...fur);
-      flashMats.push(...fur);
-    }
   }
 
   // companions decorate the beast (markings, tufts): give them the rig
@@ -552,7 +361,7 @@ export function createBeast(look: BeastLook): EnemyModel {
   mangaFinish(root);
 
   let stride = Math.random() * Math.PI * 2, time = 0, pose = 0, smoothMove = 0;
-  const allMats: THREE.Material[] = [coat, trim, dark, leather, mouth, ivory, eyes, ring.material, ...extraMats];
+  const allMats: THREE.Material[] = [coat, trim, dark, leather, mouth, ivory, eyes, ring.material];
 
   return {
     root, ring,
@@ -563,7 +372,6 @@ export function createBeast(look: BeastLook): EnemyModel {
       const wind = state === 'windup', strike = state === 'strike';
       pose = THREE.MathUtils.damp(pose, wind ? 1 : strike ? -1 : 0, 14, dt);
 
-      if (storm) storm.emissiveIntensity = wind ? 2.8 + Math.sin(time * 29) : .68 + .26*Math.sin(time*5.2);
       const breathe = Math.sin(time * 3.1) * 0.014;
       const bounce = Math.abs(Math.sin(stride)) * smoothMove * (bear ? 0.06 : 0.075);
 
@@ -578,16 +386,11 @@ export function createBeast(look: BeastLook): EnemyModel {
         body.position.y = breathe + bounce - Math.max(0, pose) * 0.10;
         body.rotation.x = pose * 0.16;
         head.rotation.x = pose * 0.34;
-      } else {
-        // Wolf crouches predatory on windup, lunges flat on strike
-        body.position.y = breathe + bounce - Math.max(0, pose) * 0.14;
-        body.rotation.x = pose * 0.14;
-        head.rotation.x = -pose * 0.24 + Math.sin(time * 2.4) * 0.035;
       }
 
       // Snarling / roaring articulated jaw
       if (jaw) {
-        const snarl = Math.max(0, pose) * (bear ? 0.58 : boar ? 0.28 : 0.48)
+        const snarl = Math.max(0, pose) * (bear ? 0.58 : 0.28)
           + Math.max(0, -pose) * (bear ? 0.24 : 0.18)
           + (0.5 + 0.5 * Math.sin(time * 3.1)) * 0.05;
         jaw.rotation.x = snarl;
@@ -606,7 +409,7 @@ export function createBeast(look: BeastLook): EnemyModel {
           leg.joint.rotation.z = leg.front ? -leg.side * Math.max(0, pose) * 0.28 : 0;
           if (leg.lower) leg.lower.rotation.x = leg.baseLowerX + (leg.front ? -lift * 0.36 - Math.max(0, pose) * 0.32 : lift * 0.34);
         } else {
-          const amp = boar ? 0.54 : 0.62;
+          const amp = 0.54;
           const crouch = leg.front ? pose * 0.18 : -pose * 0.14;
           leg.joint.rotation.x = leg.baseUpperX + s * amp + crouch;
           if (leg.lower) {

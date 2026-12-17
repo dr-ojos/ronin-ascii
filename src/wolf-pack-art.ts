@@ -2,23 +2,26 @@ import * as T from 'three';
 import type { BeastLook } from './beasts';
 import { joint, peltMaterial, Sculpt, skinNeck } from './lycaon-art';
 import { createTail, TAIL_LENGTH } from './lycaon-tail';
+import { softGlowTex } from './vfx-art';
 import { seeded } from './map';
 
 const { sin, cos, PI } = Math;
 type Point = [number, number, number];
+export type WolfLook = BeastLook & { guardian?: boolean };
 const templates = new WeakMap<BeastLook, Map<string, T.BufferGeometry>>();
 
 // Use Lycaon's joint coordinates. Keep the leaner silhouette and warm eyes of
 // the wild wolves, with one shared set of rest meshes per coat in the pack.
-export function packRig(look: BeastLook) {
-  const { alpha, coat: base, trim } = look;
+export function packRig(look: WolfLook) {
+  const { alpha, coat: base, thunder, guardian } = look;
+  const trim = thunder ? 0x527bad : look.trim;
   const cache = templates.get(look) ?? new Map<string, T.BufferGeometry>();
   templates.set(look, cache);
   const coat = peltMaterial();
   const dark = look.saddle ?? (alpha ? 0x465362 : 0x272d38);
-  const pale = alpha ? 0xe3e9ef : 0xc8bfb2;
-  const light = alpha ? 0xc2cfdc : trim;
-  const sock = alpha ? 0x929fac : 0x74777e;
+  const pale = thunder ? look.trim : guardian ? 0x7794ae : alpha ? 0xe3e9ef : 0xc8bfb2;
+  const light = thunder ? 0x6388ad : guardian ? 0x435d7c : alpha ? 0xc2cfdc : trim;
+  const sock = thunder ? 0x324665 : guardian ? 0x243850 : alpha ? 0x929fac : 0x74777e;
   const soot = 0x181821;
   const root = new T.Group(),
     hips = joint(root, 'pelvis'),
@@ -29,7 +32,24 @@ export function packRig(look: BeastLook) {
     jaw = joint(head, 'jaw', 0, -0.061, 0.074);
   const tail = joint(hips, 'tail', 0, 0.03, -0.15);
   const eyes = new T.MeshBasicMaterial({ color: look.eye, toneMapped: false });
-  eyes.color.multiplyScalar(1.65);
+  eyes.color.multiplyScalar(thunder ? 1.2 : 1.65);
+  if (thunder) {
+    const light = new T.SpriteMaterial({
+      map: softGlowTex,
+      color: 0x00eaff,
+      opacity: 0.86,
+      transparent: true,
+      toneMapped: false,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    });
+    for (const side of [-1, 1]) {
+      const glow = new T.Sprite(light);
+      glow.position.set(side * 0.164, 0.058, 0.225);
+      glow.scale.setScalar(0.24);
+      head.add(glow);
+    }
+  }
   const random = seeded(alpha ? 731 : 239);
 
   function surface(node: T.Group, key: string, paint: (s: Sculpt) => void, material: T.Material = coat.mat) {
@@ -175,6 +195,29 @@ export function packRig(look: BeastLook) {
   const plume = createTail(brush, coat.mat, root.id * 2.4);
   tail.add(plume.mesh);
 
+  function sculptEar(s: Sculpt, x: number) {
+    s.stroke(
+      trim,
+      [
+        [x * 0.115, 0.106, -0.025, 0.091, 0.095],
+        [x * (thunder ? 0.193 : 0.166), 0.233, -0.055, 0.088, 0.067],
+        [x * (thunder ? 0.31 : 0.226), 0.427, -0.113, 0.004],
+      ],
+      9,
+      [1, 0, 0],
+      dark,
+    );
+    s.stroke(
+      dark,
+      [
+        [x * 0.135, 0.143, 0.048, 0.054, 0.016],
+        [x * (thunder ? 0.211 : 0.176), 0.25, 0.006, 0.058, 0.018],
+        [x * (thunder ? 0.285 : 0.221), 0.388, -0.072, 0.002],
+      ],
+      7,
+    );
+  }
+
   surface(head, 'face', (s) => {
     s.stroke(
       base,
@@ -211,26 +254,7 @@ export function packRig(look: BeastLook) {
     );
     for (const side of [-1, 1]) {
       const x = side;
-      s.stroke(
-        trim,
-        [
-          [x * 0.115, 0.106, -0.025, 0.091, 0.095],
-          [x * 0.166, 0.233, -0.055, 0.088, 0.067],
-          [x * 0.226, 0.427, -0.113, 0.004],
-        ],
-        9,
-        [1, 0, 0],
-        dark,
-      );
-      s.stroke(
-        dark,
-        [
-          [x * 0.135, 0.143, 0.048, 0.054, 0.016],
-          [x * 0.176, 0.25, 0.006, 0.058, 0.018],
-          [x * 0.221, 0.388, -0.072, 0.002],
-        ],
-        7,
-      );
+      if (!guardian) sculptEar(s, x);
       s.stroke(
         soot,
         [
@@ -510,5 +534,237 @@ export function packRig(look: BeastLook) {
       hindToes: hind.toes,
     };
   });
-  return { root, hips, spine, neck, head, jaw, plume, limbs, coat, eyes };
+  // The thunder wolf carries his antlers on the skull and the alternating
+  // pairs of spines on the rib cage, independent of the gaze correction.
+  const storm = thunder
+    ? new T.MeshStandardMaterial({
+        color: 0x3bc7ff,
+        vertexColors: true,
+        emissive: 0x4adfff,
+        emissiveIntensity: 1.2,
+        metalness: 0.32,
+        roughness: 0.23,
+      })
+    : undefined;
+  if (storm) {
+    surface(head, 'antlers', (g) => {
+      for (const x of [-1, 1]) {
+        g.stroke(
+          dark,
+          [
+            [x * 0.083, 0.106, 0.098, 0.073],
+            [x * 0.147, 0.215, 0.12, 0.055],
+            [x * 0.186, 0.399, 0.058, 0.046],
+            [x * 0.182, 0.504, -0.061, 0.036],
+            [x * 0.158, 0.594, -0.18, 0.019],
+            [x * 0.099, 0.655, -0.31, 0.001],
+          ],
+          11,
+          [0, 0, 1],
+          trim,
+        );
+      }
+    });
+    surface(
+      head,
+      'lightning',
+      (g) => {
+        g.stroke(
+          0xffffff,
+          [
+            [0, 0.092, 0.202, 0.003],
+            [0, 0.14, 0.166, 0.023],
+            [0, 0.197, 0.09, 0.002],
+          ],
+          8,
+        );
+        for (const x of [-1, 1]) {
+          g.stroke(0xffffff, [
+            [x * 0.169, 0.321, 0.083, 0.028],
+            [x * 0.28, 0.403, 0.081, 0.019],
+            [x * 0.36, 0.55, 0.12, 0.001],
+          ]);
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.086, 0.104, 0.178, 0.006],
+              [x * 0.153, 0.176, 0.164, 0.014],
+              [x * 0.124, 0.202, 0.18, 0.011],
+              [x * 0.175, 0.224, 0.168, 0.012],
+              [x * 0.186, 0.356, 0.128, 0.002],
+            ],
+            6,
+          );
+          g.stroke(0xffffff, [
+            [x * 0.061, -0.048, 0.326, 0.022],
+            [x * 0.063, -0.122, 0.321, 0.015],
+            [x * 0.055, -0.185, 0.283, 0.001],
+          ]);
+        }
+      },
+      storm,
+    );
+    const ridge = joint(spine, 'storm-ridge');
+    for (const bright of [false, true]) {
+      surface(
+        ridge,
+        bright ? 'charged' : 'hackles',
+        (g) => {
+          for (let i = bright ? 0 : 1; i < 5; i += 2) {
+            const y = 1.048 - i * 0.18,
+              z = -0.216 + i * 0.025;
+            for (const x of [-1, 1]) {
+              g.stroke(
+                bright ? 0x274468 : dark,
+                [
+                  [x * 0.09, y, z, 0.068],
+                  [x * 0.151, y - 0.057, z - 0.128, 0.064],
+                  [x * 0.206, y - 0.183, z - 0.208, 0.037],
+                  [x * 0.244, y - 0.36, z - 0.25, 0.002],
+                ],
+                8,
+                [1, 0, 0],
+                bright ? 0xfaffff : trim,
+              );
+            }
+          }
+        },
+        bright ? storm : coat.mat,
+      );
+    }
+  }
+
+  const ears: T.Group[] = [];
+  const markings = guardian ? new T.MeshBasicMaterial({ toneMapped: false }) : undefined;
+  if (markings) {
+    // Leave the muzzle clear. The flame shell can obscure the eyes during a bite.
+    hips.userData.flame = spine.userData.flame = tail.userData.flame = true;
+    coat.mat.userData.flame = true;
+    for (const x of [-1, 1]) {
+      const ear = joint(head, 'ear', x * 0.115, 0.106, -0.025);
+      const shell = joint(ear, 'pinna', -x * 0.115, -0.106, 0.025);
+      surface(shell, 'ear' + x, (g) => sculptEar(g, x));
+      surface(
+        shell,
+        'ear-sigil' + x,
+        (g) =>
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.209, 0.21, 0.013, 0.004],
+              [x * 0.22, 0.273, -0.004, 0.012],
+              [x * 0.226, 0.414, -0.101, 0.001],
+            ],
+            5,
+          ),
+        markings,
+      );
+      ears.push(ear);
+    }
+    surface(
+      head,
+      'mask',
+      (g) => {
+        g.stroke(0xffffff, [
+          [0, 0.073, 0.252, 0.002],
+          [0, 0.158, 0.156, 0.016],
+          [0, 0.217, 0.034, 0.009],
+          [0, 0.23, -0.087, 0.001],
+        ]);
+        for (const x of [-1, 1]) {
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.075, 0.095, 0.198, 0.002],
+              [x * 0.151, 0.141, 0.14, 0.012],
+              [x * 0.18, 0.172, 0.062, 0.002],
+            ],
+            6,
+          );
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.168, 0.047, 0.177, 0.006],
+              [x * 0.21, 0.026, 0.108, 0.015],
+              [x * 0.259, -0.011, 0.015, 0.009],
+              [x * 0.315, -0.045, -0.136, 0.001],
+            ],
+            6,
+          );
+        }
+      },
+      markings,
+    );
+    const mane = joint(spine, 'mantle');
+    surface(
+      mane,
+      'mane-runes',
+      (g) => {
+        for (const x of [-1, 1]) {
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.146, 1.066, -0.198, 0.004],
+              [x * 0.218, 0.91, -0.261, 0.014],
+              [x * 0.24, 0.738, -0.282, 0.01],
+              [x * 0.255, 0.58, -0.31, 0.001],
+            ],
+            6,
+          );
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.197, 1.036, 0.054, 0.004],
+              [x * 0.29, 0.855, 0.093, 0.011],
+              [x * 0.365, 0.648, 0.119, 0.001],
+            ],
+            6,
+          );
+        }
+      },
+      markings,
+    );
+    for (const { s: x, fore } of limbs) {
+      surface(
+        fore,
+        'paw-sigil' + x,
+        (g) =>
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.066, -0.09, 0.061, 0.001],
+              [x * 0.072, -0.16, 0.046, 0.01],
+              [x * 0.05, -0.226, 0.061, 0.007],
+              [x * 0.032, -0.359, 0.05, 0.001],
+            ],
+            6,
+          ),
+        markings,
+      );
+    }
+    // Skin the ribbon to the same bones as the brush so it follows every turn.
+    const stripe = surface(
+      tail,
+      'tail-sigil',
+      (g) => {
+        for (const x of [-1, 1]) {
+          g.stroke(
+            0xffffff,
+            [
+              [x * 0.127, 0.08, -0.34, 0.001],
+              [x * 0.165, 0.108, -0.55, 0.013],
+              [x * 0.173, 0.102, -0.72, 0.014],
+              [x * 0.145, 0.092, -0.91, 0.011],
+              [x * 0.086, 0.048, -1.082, 0.006],
+              [0, 0, -TAIL_LENGTH, 0.001],
+            ],
+            6,
+          );
+        }
+      },
+      markings,
+    );
+    tail.add(plume.overlay(stripe, markings));
+  }
+  return { root, hips, spine, neck, head, jaw, plume, limbs, coat, eyes, storm, markings, ears };
 }
