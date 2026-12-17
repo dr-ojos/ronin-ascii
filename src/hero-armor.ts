@@ -10,6 +10,8 @@
 //     re-forged in its colours, with pauldrons, breastplates, sabatons and a pavise on the back.
 import * as T from 'three';
 import type { Armor, HeroGear } from './armor';
+import { breastArt, burnish, lamellarArt } from './jin-engraving';
+import { leather } from './warrior-materials';
 import { taperTube } from './beast-art';
 
 const V = T.Vector3, TAU = Math.PI * 2, PI = Math.PI;
@@ -139,7 +141,7 @@ class Fit {
 
 interface ShellOpts {
   t0: number; t1: number; a0: number; a1: number; off: number;
-  nu?: number; nv?: number;
+  nu?: number; nv?: number; singlePanel?: boolean;
   /** how far the edge at t0 / t1 reaches past it, along the edge (u = 0..1 across the angles) */
   e0?: (u: number) => number; e1?: (u: number) => number;
   /** extra radius over the surface (u, v), and a radius scale along t (domes) */
@@ -162,7 +164,8 @@ function shell(f: Fit, o: ShellOpts, mat: T.Material) {
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
     const p = at(i / nu, j / nv);
     pos.push(p.x, p.y, p.z);
-    uv.push(i / nu * width / 0.16, j / nv * height / 0.16);
+    if (o.singlePanel) uv.push(i/nu, j/nv);
+    else uv.push(i / nu * width / 0.16, j / nv * height / 0.16);
   }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
     const a = j * (nu + 1) + i, b = a + nu + 1;
@@ -432,8 +435,9 @@ function drawSurface(g: HeroGear, seed: number): Surf {
 
 // ------------------------------------------------------------ the materials of one armour
 interface Mats { plate: T.MeshStandardMaterial; trim: T.MeshStandardMaterial; metal: T.MeshStandardMaterial; neon: T.MeshStandardMaterial; strap: T.MeshStandardMaterial; dark: T.MeshStandardMaterial }
-function materials(g: HeroGear, seed: number): Mats {
-  const s = drawSurface(g, seed);
+function materials(g: HeroGear, seed: number, jin: boolean): Mats {
+  const tile = jin ? lamellarArt(g.chest) : null;
+  const s = tile ? {map: tile, bump: tile, glow: null} : drawSurface(g, seed);
   const metallic = g.surface === 'steel' || g.surface === 'gilded' || g.surface === 'crystal' || g.surface === 'scale' || g.surface === 'obsidian' || g.surface === 'leaf';
   const plate = new T.MeshStandardMaterial({
     map: s.map, bumpMap: s.bump, bumpScale: 0.6, emissiveMap: s.glow, emissive: g.glow, emissiveIntensity: 0.35 * g.shine,
@@ -475,7 +479,7 @@ function torsoFit(b: Build) {
 
 /** a breastplate (and its back plate) by kind */
 function chest(b: Build) {
-  const { g, m } = b, kind = g.chest!;
+  const { g, m } = b, kind = g.chest!, jin = b.hero === 'jinwoo';
   const f = torsoFit(b);
   const front = new T.Group(), back = new T.Group(), belly = new T.Group();
   const neckline = (depth: number) => (u: number) => -depth * Math.pow(Math.cos((u - 0.5) * PI), 4);
@@ -488,11 +492,30 @@ function chest(b: Build) {
   const keel = heavy ? (u: number, v: number) => 0.016 * Math.max(0, 1 - Math.abs(u - 0.5) * 5) * Math.sin(v * PI * 0.9 + 0.2) : undefined;
   if (half > 0) {
     const o: ShellOpts = { t0: 0.3, t1: heavy ? 0.9 : 0.86, a0: -half, a1: half, off, nu: 32, nv: 14, e1: neckline(heavy ? 0.06 : 0.1), swell: keel };
-    const { mesh, at } = shell(f, o, m.plate);
+    let cuirass = m.plate;
+    if (jin) {
+      // Raised central ridge and a skirt pointed over the sternum.
+      o.e0 = u => .075 * (1 - Math.abs(2*u-1)) - .04;
+      o.swell = (u,v) => .017 * Math.exp(-Math.abs(u-.5)*14) + .009*Math.sin(v*PI)*Math.sin(u*PI);
+      cuirass = m.plate.clone();
+      cuirass.map = cuirass.bumpMap = breastArt(kind);
+      cuirass.bumpScale = 1.6;
+      burnish(cuirass);
+    }
+    const { mesh, at } = shell(f, { ...o, singlePanel: jin }, cuirass);
+    if (jin) {
+      // A deep socket around the inset stone, independent of the embossed plate.
+      const socket = seat(new T.Group(), at, .5, .60, .008);
+      for (const [mat,r,z] of [[m.metal,.032,0],[m.dark,.026,.006],[m.neon,.018,.013]] as const) {
+        const inset = new T.Mesh(new T.OctahedronGeometry(r),mat);
+        inset.scale.set(.77,1.43,.45); inset.position.z=z; socket.add(inset);
+      }
+      front.add(socket);
+    }
     front.add(mesh);
-    front.add(tube(rim(at, 'v', 1, 0.004), heavy ? 0.007 : 0.005, m.neon));
-    front.add(tube(rim(at, 'v', 0, 0.004), heavy ? 0.008 : 0.005, heavy ? m.metal : m.neon));
-    for (const u of [0, 1]) front.add(tube(rim(at, 'u', u, 0.003, 12), 0.005, open ? m.neon : m.metal));
+    front.add(tube(rim(at, 'v', 1, 0.004), heavy ? 0.007 : 0.005, jin ? m.metal : m.neon));
+    front.add(tube(rim(at, 'v', 0, 0.004), heavy ? 0.008 : 0.005, heavy || jin ? m.metal : m.neon));
+    for (const u of [0, 1]) front.add(tube(rim(at, 'u', u, 0.003, 12), 0.005, open && !jin ? m.neon : m.metal));
     const bk = shell(f, { ...o, a0: PI - half, a1: PI + half, e1: neckline(0.03), swell: undefined }, m.plate);
     back.add(bk.mesh);
     back.add(tube(rim(bk.at, 'v', 1, 0.004), 0.005, m.neon));
@@ -503,6 +526,8 @@ function chest(b: Build) {
         const p0 = f.point(t, s * half, off), p1 = f.point(t, s * (PI - half), off), mid = f.point(t, s * PI / 2, off + 0.008);
         front.add(tube([p0, mid, p1], 0.007, m.strap));
       }
+    }
+    if (open && !jin) {
       // pouches on the vest's front, and light running down its seams
       for (const u of [0.3, 0.7]) {
         const pouch = new T.Mesh(new T.BoxGeometry(0.06, 0.05, 0.022), m.dark);
@@ -549,7 +574,7 @@ function chest(b: Build) {
       const sap = new T.Mesh(new T.SphereGeometry(0.02, 12, 8), m.neon); sap.scale.z = 0.5;
       front.add(seat(sap, at, 0.5, 0.62, 0.012));
     }
-    if (kind === 'monarch') {
+    if (kind === 'monarch' && !jin) {
       // chevrons of light down the front and a diamond at the heart
       for (const v of [0.25, 0.45, 0.65]) front.add(tube([at(0.3, v + 0.06, 0.005), at(0.5, v, 0.007), at(0.7, v + 0.06, 0.005)], 0.0035, m.neon));
       const gem = new T.Mesh(new T.OctahedronGeometry(0.03), m.neon);
@@ -578,6 +603,8 @@ function chest(b: Build) {
         horn.rotateX(PI / 2 - 0.5);
         back.add(horn);
       }
+    }
+    if (!jin && (kind === 'dragon' || kind === 'infernal')) {
       const core = new T.Mesh(new T.OctahedronGeometry(0.028), m.neon);
       core.scale.set(1, 1.3, 0.45);
       front.add(seat(core, at, 0.5, 0.66, 0.02));
@@ -611,7 +638,7 @@ function chest(b: Build) {
   if (heavy) for (let k = 0; k < 2; k++) {
     const t0 = 0.1 - k * 0.16;
     const l = shell(f, { t0, t1: t0 + 0.22, a0: -1.55, a1: 1.55, off: 0.026 + 0.006 * (1 - k), nu: 24, nv: 4 }, m.plate);
-    belly.add(l.mesh, tube(rim(l.at, 'v', 0, 0.003), 0.005, kind === 'infernal' || kind === 'dragon' ? m.neon : m.metal));
+    belly.add(l.mesh, tube(rim(l.at, 'v', 0, 0.003), 0.005, !jin && (kind === 'infernal' || kind === 'dragon') ? m.neon : m.metal));
   }
   b.hang('Spine2', front); b.hang('Spine2', back);
   if (belly.children.length) b.hang('Spine', belly);
@@ -636,7 +663,7 @@ function pauldron(b: Build, side: 'Left' | 'Right', kind: 'leaf' | NonNullable<H
     };
     const l = shell(f, o, k === 0 && (kind === 'knight' || kind === 'horned') ? m.trim : m.plate);
     g.add(l.mesh);
-    g.add(tube(rim(l.at, 'v', 1, 0.003, 20), kind === 'tower' ? 0.007 : 0.005, b.g.shine >= 0.5 ? m.neon : m.metal));
+    g.add(tube(rim(l.at, 'v', 1, 0.003, 20), kind === 'tower' ? 0.007 : 0.005, b.g.shine >= 0.5 && (b.hero !== 'jinwoo' || k === lames-1) ? m.neon : m.metal));
     if (k === 0 && kind !== 'tactical') {
       // the top lame's central boss
       const boss = new T.Mesh(new T.SphereGeometry(0.015, 10, 8), m.metal); boss.scale.z = 0.5;
@@ -672,15 +699,32 @@ function pauldron(b: Build, side: 'Left' | 'Right', kind: 'leaf' | NonNullable<H
     }
   }
   if (kind === 'shadow') {
-    // three blades of shadow rising from the shoulder, edged in light
-    for (let k = 0; k < 3; k++) {
-      const p = f.point(-0.15 + k * 0.1, -0.5, 0.03);
-      const spike = new T.Mesh(new T.ConeGeometry(0.012, 0.08 - k * 0.015, 4), m.dark);
-      spike.position.copy(p); spike.rotation.set(-0.7, 0, -s * (0.35 + k * 0.15));
-      g.add(spike);
-      const edge = new T.Mesh(new T.ConeGeometry(0.004, 0.075 - k * 0.015, 3), m.neon);
-      edge.position.copy(p).add(new V(0, 0.002, 0.004)); edge.rotation.copy(spike.rotation);
-      g.add(edge);
+    // Swept, ridged pinions. Build in the upper arm's frame so the roots
+    // stay buried under the top lame through the full range of motion.
+    for (let k=0; k<3; k++) {
+      const vertices: number[] = [], uv: number[] = [], triangles: number[] = [], ridge: V3[] = [];
+      const start = f.point(-.13 + .095*k, .44*s, .034);
+      for (let j=0; j<=12; j++) {
+        const t = j/12, width = (.028+.013*Math.sin(t*PI))*(1-t*t);
+        const axis = start.clone().addScaledVector(f.Z, t*(.117+.01*k))
+          .addScaledVector(f.Y, -(.04*t + (.135-.039*k)*t*t))
+          .addScaledVector(f.X, -s*.092*t*t);
+        for (let i=-1; i<=1; i++) {
+          const p = axis.clone().addScaledVector(f.Y,i*width).addScaledVector(f.Z,i*width*.53)
+            .addScaledVector(f.X,i===0 ? s*width*.52 : 0);
+          vertices.push(p.x,p.y,p.z); uv.push(t,(i+1)*.25);
+          if (!i) ridge.push(p);
+          if (j<12 && i<1) {
+            const a = j*3+i+1;
+            triangles.push(a,a+1,a+3,a+3,a+1,a+4);
+          }
+        }
+      }
+      const wing = new T.BufferGeometry();
+      wing.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      wing.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      wing.setIndex(triangles); wing.computeVertexNormals();
+      g.add(new T.Mesh(wing,m.plate),tube(ridge,.0025,m.metal));
     }
   }
   b.hang(side + 'Arm', g);
@@ -822,6 +866,21 @@ function belt(b: Build) {
   const f = new Fit(b.pts, P('Hips'), P('Spine'), new V(0, 0, 1), { t0: 0, t1: 1, rMax: 0.22, fallback: 0.15, rings: 6, sectors: 36, minR: 0.08 });
   const g = new T.Group();
   const l = shell(f, { t0: 0.25, t1: 0.62, a0: -PI, a1: PI, off: 0.014, nu: 36, nv: 3 }, m.strap);
+  if (b.hero === 'jinwoo') {
+    g.add(l.mesh);
+    for (const v of [.12,.88]) g.add(tube(rim(l.at, 'v', v, .002, 36), .0018, m.metal, true));
+    const clasp = seat(new T.Group(),l.at,.5,.5,.008);
+    for (const [mat,r,z] of [[m.metal,.046,0],[m.dark,.036,.004],[m.neon,.018,.011]] as const) {
+      const setting = new T.Mesh(new T.CylinderGeometry(r,r,.009,6),mat);
+      setting.rotation.x = PI/2;
+      setting.scale.z=.76;
+      setting.position.z=z;
+      clasp.add(setting);
+    }
+    g.add(clasp);
+    b.hang('Hips',g);
+    return;
+  }
   g.add(l.mesh, tube(rim(l.at, 'v', 0.5, 0.004, 36), 0.0026, m.neon, true));
   const buckle = new T.Mesh(new T.BoxGeometry(0.06, 0.04, 0.012), m.metal);
   g.add(seat(buckle, l.at, 0.5, 0.5, 0.008));
@@ -905,15 +964,24 @@ export function buildHeroArmor(hero: Hero, setId: string, a: Armor, ctx: HeroArm
   const g = a.hero!;
   let seed = 0;
   for (const ch of a.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-  const b: Build = { id: setId, g, m: materials(g, seed), P: ctx.P, pts: profiles.get(hero), hang: (bone, o) => { if (ctx.bones[bone]) ctx.hang(setId, bone, o); }, hero };
+  const b: Build = { id: setId, g, m: materials(g, seed, hero === 'jinwoo'), P: ctx.P, pts: profiles.get(hero), hang: (bone, o) => { if (ctx.bones[bone]) ctx.hang(setId, bone, o); }, hero };
   if (hero === 'jinwoo') {
-    // Keep the metal dark under the shop's warm lights. The engraved lines carry the cyan.
+    const {plate, trim, metal, neon, strap, dark} = b.m;
     for (const m of Object.values(b.m)) m.userData.titanSurface = true;
-    b.m.plate.color.setHex(0xb1bdca);
-    b.m.plate.emissiveIntensity *= .52;
-    b.m.neon.color.setHex(0x096473);
-    b.m.neon.emissiveIntensity *= .6;
-    for (const m of [b.m.plate, b.m.neon]) m.userData.glowBase = m.emissiveIntensity;
+    for (const m of [plate, trim, metal, dark]) burnish(m);
+    plate.emissiveIntensity = plate.userData.glowBase = 0;
+    plate.bumpScale = 1.25;
+    metal.color.setHex(g.chest === 'infernal' ? 0xbc754f : g.chest === 'monarch' ? 0xbd975d : g.metal);
+    trim.map = dark.map = plate.map;
+    trim.color.setHex(0xd3d9df);
+    dark.color.setHex(0xa8acb6);
+    metal.color.multiplyScalar(.42);
+    strap.side = T.DoubleSide;
+    strap.normalMap = leather;
+    strap.color.setHex(0x36221d);
+    neon.color.setHex(0x103642);
+    neon.metalness = .64;
+    neon.emissiveIntensity = neon.userData.glowBase = .12 * g.shine;
   }
   if (g.chest) chest(b);
   if (g.arm) for (const side of g.arm === 'left' ? ['Left'] as const : sides) pauldron(b, side, 'leaf');

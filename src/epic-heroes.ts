@@ -1,6 +1,6 @@
 // Fitted to the same bind pose as the player, with independent cloth and rigid articulation.
 import * as T from 'three';
-import { bindCape } from './jin-cape';
+import { bindCape, hoodWeave } from './jin-cape';
 import { brocade } from './warrior-materials';
 import { jinHead, headAsset } from './assets';
 import { heroPortrait } from './hero-portrait';
@@ -74,13 +74,11 @@ function face(group: T.Group, elf: boolean, finish: (o: T.Object3D) => void) {
 // One bias-cut cowl. Ripples converge at the pin on the shoulder.
 function cowl(group:T.Group, jin = false) {
   const mat=lit(jin ? 0x101521 : 0x284b25);
-  mat.userData.illustrated=false;
+  mat.userData.illustrated=jin;
   if (jin) {
-    mat.onBeforeCompile = sh => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <tonemapping_fragment>',
-        'gl_FragColor.rgb *= vec3(.28,.33,.44);\n#include <tonemapping_fragment>');
-    };
-    mat.customProgramCacheKey = () => 'jin-cowl';
+    mat.color.setHex(0xffffff);
+    mat.map=hoodWeave(true);
+    mat.normalScale.setScalar(.68);
   }
   mat.normalMap=brocade;
   const geo=new T.PlaneGeometry(1,1,96,32);
@@ -88,7 +86,7 @@ function cowl(group:T.Group, jin = false) {
   for(let i=0;i<p.count;i++){
     const a=2*pi*p.getX(i), v=.5-p.getY(i), x=Math.sin(a),z=Math.cos(a);
     const fold=.008*Math.sin(v*16+2*x+z)+.004*Math.cos(a*7+v*4);
-    const r=.079+.071*v+.012*Math.sin(v*pi)+fold;
+    const r=.079+.071*v+.012*Math.sin(v*pi)+fold + (jin ? .006*Math.cos(v*24 + x*2) : 0);
     if (jin) {
       // Bias-cut folds tuck under the chin on one side and cross at the shoulder clasp.
       const drape = .017 * Math.sin(a * 2 + v * 3) + .014 * x;
@@ -99,7 +97,7 @@ function cowl(group:T.Group, jin = false) {
   }
   geo.computeVertexNormals();
   add(group,geo,mat);
-  const brass=lit(jin ? 0x566379 : 0xc48c46,true);
+  const brass=lit(jin ? 0xa88a56 : 0xc48c46,true);
   oval(group,brass,[-.104,-.025,.092],[.025,.026,.013]).rotation.y=-.74;
   oval(group,jin ? new T.MeshBasicMaterial({color:0x48efff}) : lit(0x0a6053,true),[-.112,-.025,.101],[.014,.016,.008]).rotation.y=-.74;
 }
@@ -142,19 +140,19 @@ function banner(elf: boolean, jin: boolean) {
   if (jin) bindCape(mat);
   else mat.map = bannerPattern(elf);
   mat.normalMap = brocade;
-  mat.normalScale.setScalar(0.48);
+  mat.normalScale.setScalar(jin ? .8 : .48);
   mat.userData.glyphRest = true;
   const cols = jin ? 29 : 21, rows = jin ? 26 : 21;
   return new HangingCloth({ cols, rows, closed: false, material: mat, flutter: elf ? 1.1 : jin ? .72 : 0.46,
-    gravity: elf ? 2.5 : 6, drape: elf ? 30 : 24, drapeMoving: 9, drag: 4, ceiling: true, behind: elf ? .064 : .11,
+    gravity: elf ? 2.5 : 6, drape: elf ? 30 : 24, drapeMoving: 9, drag: 4, ceiling: true, behind: elf ? .064 : jin ? .156 : .11,
     rest(i, j, v) {
       const u = i / (cols - 1) * 2 - 1, t = j / rows;
       const folds = Math.cos(3.5 * pi * u + t) * (0.012 + 0.026 * t);
       if (jin) {
         const width = .197 + .232 * t + .032 * Math.sin(pi * t);
-        const pleat = (.018 + .032 * t) * Math.cos(4.5 * pi * u + .65 * Math.sin(t * 5 + u));
+        const pleat = (.023 + .045 * t) * Math.cos(4.5 * pi * u + .65 * Math.sin(t * 5 + u));
         return v.set(width * u, -1.33 * t + .16 * t ** 4 * u * u - .044 * (1-u*u),
-          -.166 - .26 * t + pleat + u*u * .065);
+          -.194 - .245 * t + pleat + u*u * .052);
       }
       return elf ? v.set(-0.065 - 0.25 * t + u * 0.095, -0.37 * t + folds + 0.07 * u * t, -0.081 - 0.59 * t)
         : v.set(u * (0.18 + 0.21 * t), -1.27 * t + t ** 4 * (0.16 * u * u + 0.045 * Math.sin(u * 16)),

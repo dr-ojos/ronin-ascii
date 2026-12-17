@@ -3,6 +3,8 @@
 import * as T from 'three';
 import { plateModel } from './assets';
 import { brocade, leather, hide, metal, wear, pits } from './warrior-materials';
+import { breastArt, lamellarArt } from './jin-engraving';
+import { hoodWeave } from './jin-cape';
 import { raisedHood } from './jin-hood';
 
 const joints: Record<string,string> = {
@@ -75,8 +77,65 @@ vec2 dyeWeave(vec3 p) {
 float dyeGlow;
 `;
 
+// The original UVs carry the sculpted seams, mail, leather and plate wear.
+// Project the heraldry in bind space so a twisting torso never slides under it.
+function jinSteel(m: T.MeshStandardMaterial) {
+  const crest = breastArt('umbral'), scales = lamellarArt('umbral');
+  m.userData.titanSurface = true;
+  m.roughness = .83;
+  m.metalness = .78;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, heroDye.jinwoo, {
+      uCrest: { value: crest }, uScales: { value: scales }, uWear: { value: wear },
+      uPits: { value: pits }, uGrain: { value: metal }
+    });
+    sh.vertexShader = 'varying vec3 vSteel;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvSteel = position;');
+    sh.fragmentShader = 'varying vec3 vSteel; uniform sampler2D uCrest,uScales,uWear,uPits,uGrain;\n'
+      + DYE_GLSL + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+      #include <map_fragment>
+      float l = dot(diffuseColor.rgb, vec3(.299,.587,.114));
+      float rim = smoothstep(.12,.54,l);
+      float hide = smoothstep(.35,.95,(diffuseColor.r-diffuseColor.b)/max(.004,l));
+      float x = abs(vSteel.x), y = vSteel.y;
+      vec2 uvJ = (vSteel.xy + vSteel.z*vec2(.51,.37))*3.6;
+      float scuff = texture2D(uWear,uvJ).r;
+      float patina = texture2D(uPits,uvJ).r * (.32+1.43*scuff);
+      vec3 exposed = mix(vec3(.46,.34,.21),uDyeEdge,.48);
+      vec3 steel = mix(uDyeCloth*1.5+vec3(.009,.011,.016),uDyeShade,.42);
+      float hammered = smoothstep(.55,.8,scuff);
+      steel = mix(steel,exposed,clamp(rim*.85 + hammered*.29,0.,1.));
+      steel = mix(steel,vec3(.105,.052,.034),hide*.8);
+      vec3 scales = texture2D(uScales,uvJ*.87).rgb;
+      float inlay = smoothstep(.20,.24,x)*smoothstep(1.1,1.34,y)
+        + smoothstep(.82,.86,y)*(1.-smoothstep(1.03,1.09,y));
+      steel = mix(steel,scales,.49*inlay*(1.-rim));
+      steel *= patina * clamp(pow(l,.53)*2.15,.18,1.6);
+      vec2 heraldry = vec2(.5+vSteel.x*2.58,(y-1.116)*2.83);
+      vec3 sigil = texture2D(uCrest,heraldry).rgb;
+      vec2 bound = smoothstep(vec2(0.),vec2(.085),min(heraldry,1.-heraldry));
+      float chest = bound.x*bound.y*smoothstep(.042,.091,vSteel.z);
+      diffuseColor.rgb = mix(steel,sigil*patina,chest*.94);
+      dyeGlow = chest*smoothstep(.14,.6,sigil.b-sigil.r)*.86
+        + smoothstep(.52,.76,l)*smoothstep(.38,.66,scuff)*.13;
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      normal = normalize(normal + (texture2D(uGrain,uvJ).rgb-.5)*vec3(.23,.23,.05));
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor+.28*(scuff-.5)+.14*hide-.14*rim,.32,.92);
+    `).replace('#include <tonemapping_fragment>',`
+      gl_FragColor.rgb = gl_FragColor.rgb*.39/(1.+gl_FragColor.rgb*.66)
+        + diffuseColor.rgb*.55 + uDyeNeon*uDyeNeonAmt*dyeGlow;
+      #include <tonemapping_fragment>
+    `);
+  };
+  m.customProgramCacheKey = () => 'jin-steel';
+}
+
 function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
-  const elf = id === 'lumen', jin = id === 'jinwoo';
+  if (id === 'jinwoo') return jinSteel(m);
+  const elf = id === 'lumen';
   m.userData.titanSurface = true;
   m.metalness = elf ? .69 : .84;
   m.roughness = .91;
@@ -110,18 +169,6 @@ function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
       float scuff = texture2D(uWear,grainUV).r;
       float pits = texture2D(uPits,grainUV).r;
       pigment=mix(pigment,vec3(.106,.08,.10),max(mail,dark*.74));
-      ${jin ? `
-      // Paired chevrons converge on a cut stone. Trace only the brightest worn lips of the black steel.
-      float xj = abs(vSteel.x), yj = vSteel.y;
-      float chestJ = smoothstep(.035,.08,vSteel.z)*(1.-smoothstep(.14,.19,xj));
-      float chevron = abs(yj-1.246-.69*xj);
-      float gem = abs(xj*1.78+abs(yj-1.37)-.063);
-      float crest = min(gem, min(chevron,abs(chevron-.027)));
-      float bevel = (1.-smoothstep(.001,.005+fwidth(crest)*.5,crest))*chestJ;
-      float etch = smoothstep(.42,.74,l)*smoothstep(.23,.66,scuff);
-      pigment = mix(uDyeCloth, uDyeEdge, .6*edge) * (.87+.28*scuff);
-      dyeGlow = max(bevel, .38*etch + .105*weave.y);
-      ` : ''}
       float strap=0.;
       ${elf?`
       // Oak-tanned cross belt and inset stitching, projected before the pose changes.
@@ -149,16 +196,11 @@ function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
       vec3 dyeTone = mix(${elf?'vec3(.34,.43,.51)':'vec3(.86,.086,.123)'}, uDyeShade, uDyeOn);
       dyeTone=mix(dyeTone,vec3(.26,.25,.28),max(mail,dark));
       gl_FragColor.rgb *= mix(dyeTone,vec3(.93,.69,.54),max(edge,gloss*.58));
-      ${jin ? `
-      float grazing = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-      gl_FragColor.rgb = min(gl_FragColor.rgb*.48,vec3(.095,.12,.16)) + pigment*.38
-        + vec3(.048,.088,.135)*grazing;
-      ` : ''}
       gl_FragColor.rgb += uDyeNeon * uDyeNeonAmt * dyeGlow;
       #include <tonemapping_fragment>
     `);
   };
-  m.customProgramCacheKey=()=>jin?'jin-steel':elf?'forest-steel':'carmine-steel';
+  m.customProgramCacheKey=()=>elf?'forest-steel':'carmine-steel';
 }
 
 function trim(mesh: Source, elf: boolean) {
@@ -228,22 +270,22 @@ function bindSkeleton(mesh:Source, bones:Rig, P:(n:string)=>T.Vector3, width:num
 }
 
 function hoodMaterial() {
-  const m = new T.MeshStandardMaterial({ color: 0x131b37, side: T.DoubleSide, roughness: .86, normalMap: brocade });
-  m.normalScale.setScalar(.32);
+  const m = new T.MeshStandardMaterial({ map: hoodWeave(), side: T.DoubleSide, roughness: .96, normalMap: brocade });
+  m.normalScale.setScalar(.64);
   m.userData.titanSurface = true;
-  m.userData.inkCloth = 1;
+  m.userData.illustrated = true;
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, heroDye.jinwoo);
     sh.vertexShader = 'attribute float piping; varying float vPiping;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vPiping=piping;');
     sh.fragmentShader = 'varying float vPiping;\n' + DYE_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `
       #include <map_fragment>
-      diffuseColor.rgb=vec3(.009,.012,.02);
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.12,.14,.19),uDyeNeon*.5,uDyeOn),vPiping);
+      diffuseColor.rgb *= .95;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.09,.13),vPiping*.7);
       if(!gl_FrontFacing) diffuseColor.rgb*=.3;
-      dyeGlow=.48*vPiping;
+      dyeGlow=.21*vPiping;
     `).replace('#include <tonemapping_fragment>',
-      'gl_FragColor.rgb*=vec3(.46,.51,.65);\ngl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;\n#include <tonemapping_fragment>');
+      'gl_FragColor.rgb+=uDyeNeon*uDyeNeonAmt*dyeGlow;\n#include <tonemapping_fragment>');
   };
   m.customProgramCacheKey = () => 'hunter-hood';
   return m;

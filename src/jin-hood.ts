@@ -37,14 +37,15 @@ export function raisedHood(bones: Rig, material: T.Material) {
       const brow = ss(y, 5, 14) * (1 - ss(y, 16, 24));
       z += 3.1 * Math.max(edge, front ** 3) * brow;
       py -= 1.19 * Math.max(edge, front ** 6) * brow;
-      z -= 1.6 * back ** 2 * ss(y, 17, 23) * (1 - ss(y, 25, 27));
+      z -= 2.6 * back ** 2 * ss(y, 17, 23) * (1 - ss(y, 25, 27));
       // loose folds gather where the skirt meets the shoulders
-      const fold = (.52 * Math.sin(7 * a + i * .47) + .36 * Math.cos(12 * a - i * .27))
+      const gather = .62 * Math.sin(19*a + .28*y) * ss(21-y,0,18) + .48 * Math.sin(8*a-.33*y) * ss(26-y,0,10);
+      const fold = gather + (.72 * Math.sin(7 * a + i * .47) + .54 * Math.cos(12 * a - i * .27))
         * ss(26 - y, 0, 19) * (.36 + ss(6 - y, 0, 12));
       py -= .72 * Math.cos(4 * a) * ss(-y, 0, 11);
       p.set((rx + fold) * Math.sin(a), py, z + fold * Math.cos(a)).applyMatrix4(head);
       pos.push(p.x, p.y, p.z);
-      uv.push(j / cols, i / (rows.length - 1));
+      uv.push(j / cols, (y + 13) / 40);
       piping.push(open > 0.05 ? 1 - ss(fromEdge, 0.035, 0.08) : 0);
       const [a0, a1, w] = y > -4 ? ['Head', 'Neck', 1 - ss(y, -4, 6)] as const : ['Neck', 'Spine2', ss(-y, 4, 13)] as const;
       skin.push(joint(a0), joint(a1), 0, 0);

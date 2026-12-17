@@ -193,7 +193,7 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
   // bespoke Japanese manga broadswords ride in broad / cleaver slots (manga-swords.ts)
   const showLook = createBladeLooks(sam.katana, steel);
   const showManga = createMangaSwords(sam.katana, steel);
-  const showJin = createJinBlades(sam.katana, sam.offhand);
+  const showJin = createJinBlades(sam.katana, sam.offhand, ACTOR_LAYER);
   const thickness: Partial<Record<WeaponForm, number>> = { broad: 1.9, odachi: 1.35, rapier: 0.85, cleaver: 2.35 };
   const right = grp(sam.katana), left = grp(sam.offhand);
   let current: Legend | Sigil | undefined;
