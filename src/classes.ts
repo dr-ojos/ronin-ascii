@@ -47,7 +47,7 @@ export const CLASSES: Record<ClassId, CharacterClass> = {
   },
   jinwoo: {
     id: 'jinwoo', name: 'Jin', kanji: 'J', address: 'Jin', wanderer: 'un cazador del umbral',
-    desc: 'Cazador del umbral · Recluta hasta seis soldados sombra con Masa e invócalos con R.',
+    desc: 'Cazador del umbral · Bola de Fuego (Ñ) · Recluta hasta seis sombras con Masa e invócalas con R.',
     hp: 132, guard: 0.19, run: 1.13, dash: 0.72, fixedArmor: true, garbName: 'Coraza del Umbral',
     forms: bladeForms, weapon: 'eclipse-jinwoo', technique: 'espectros', technique2: 'iai'
   },

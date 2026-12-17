@@ -19,6 +19,8 @@ import { elementById, equippedElementId, type MeleeElement } from './melee-eleme
 export interface Vault {
   weapons: string[]; armors: string[]; techniques: TechniqueId[];
   meleeElement?: MeleeElement['id'];
+  /** Initial element granted to both blade and orb. Later equipment choices are the player's own. */
+  firstElement?: MeleeElement['id'] & OrbElement;
   orbs?: OrbElement[]; rangedElement?: OrbElement;
   capes?: string[]; cape?: string; soldiers?: number;
   skeletonCount?: number;
@@ -44,6 +46,8 @@ export interface Vault {
   parts?: Record<string, number>;
 }
 export const VAULT_PREFIX = 'ronin-ascii.items.';
+/** Warriors who come with their element already chosen. Saves from before this get it once, for free. */
+const FIRST_ELEMENT: Partial<Record<ClassId, Vault['firstElement']>> = { jinwoo: 'fuego' };
 const key = (id: ClassId) => VAULT_PREFIX + id;
 const strings = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 const str = (v: unknown) => typeof v === 'string' ? v : undefined;
@@ -63,7 +67,7 @@ export function parseVault(raw: string | null): Vault {
     const v = JSON.parse(raw || 'null');
     if (v && typeof v === 'object') return {
       weapons: strings(v.weapons), armors: strings(v.armors), techniques: strings(v.techniques) as TechniqueId[],
-      meleeElement: elementById(v.meleeElement)?.id,
+      meleeElement: elementById(v.meleeElement)?.id, firstElement: v.firstElement === 'fuego' ? 'fuego' : undefined,
       orbs: strings(v.orbs) as OrbElement[], rangedElement: str(v.rangedElement) as OrbElement | undefined,
       capes: strings(v.capes), cape: str(v.cape), soldiers: soldierCount(v.soldiers),
       skeletonCount: skeletonCount(v.skeletonCount),
@@ -91,7 +95,19 @@ export function parseVault(raw: string | null): Vault {
   return { weapons: [], armors: [], techniques: [], orbs: [], weaponLevels: {}, weaponXp: {} };
 }
 export function readVault(id: ClassId = state.cls): Vault {
-  try { return parseVault(localStorage.getItem(key(id))); } catch { return parseVault(null); }
+  let vault: Vault;
+  try { vault = parseVault(localStorage.getItem(key(id))); } catch { vault = parseVault(null); }
+  const first = FIRST_ELEMENT[id];
+  if (!first) return vault;
+  // Older saves marked only the blade with a boolean. Switch Rayo once, even
+  // on those saves, without taking away any orbs bought at the temples.
+  if (vault.firstElement !== first) {
+    if (!vault.meleeElement || vault.meleeElement === 'rayo') vault.meleeElement = first;
+    if (!vault.rangedElement || vault.rangedElement === 'rayo') vault.rangedElement = first;
+    vault.firstElement = first;
+  }
+  vault.orbs = union(vault.orbs ?? [], [first]);
+  return vault;
 }
 const union = <T>(a: T[], b: T[]) => [...new Set([...a, ...b])];
 function mergeWeaponProgress(
@@ -124,13 +140,17 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
   // Keep the latest victory last for the keyboard shortcut, including repeat victories.
   const recent = b.defeatedBosses ?? [];
   const defeatedBosses = union((a.defeatedBosses ?? []).filter(k => !recent.includes(k)), recent);
+  const keepElements = a.firstElement && !b.firstElement;
   return {
     newWeapons: mergeNewWeapons(a, b), legendWins, armorLevels, weaponMods,
     learnedRunes: union(a.learnedRunes ?? [], b.learnedRunes ?? []),
     activeRunes: { ...a.activeRunes, ...b.activeRunes },
     weapons: union(a.weapons, b.weapons), armors: union(a.armors, b.armors), techniques: union(a.techniques, b.techniques),
-    meleeElement: b.meleeElement ?? a.meleeElement,
-    orbs: union(a.orbs ?? [], b.orbs ?? []), rangedElement: b.rangedElement ?? a.rangedElement,
+    // a save from before the fixed first element must not bring the old one back
+    meleeElement: keepElements ? a.meleeElement : b.meleeElement ?? a.meleeElement,
+    firstElement: b.firstElement ?? a.firstElement,
+    orbs: union(a.orbs ?? [], b.orbs ?? []),
+    rangedElement: keepElements ? a.rangedElement : b.rangedElement ?? a.rangedElement,
     capes: union(a.capes ?? [], b.capes ?? []), cape: b.cape ?? a.cape,
     soldiers: Math.max(soldierCount(a.soldiers), soldierCount(b.soldiers)),
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
@@ -166,7 +186,7 @@ export function saveVault() {
   lastSig = sig;
   const now: Vault = {
     weapons: state.owned.slice(), armors: state.ownedArmor.slice(), techniques: state.learnedTechniques.slice(),
-    meleeElement: equippedElementId,
+    meleeElement: equippedElementId, firstElement: FIRST_ELEMENT[state.cls],
     orbs: state.learnedOrbs.slice(), rangedElement: state.rangedElement ?? undefined,
     ...(state.cls === 'jinwoo' ? { cape: state.cape, capes: state.ownedCapes.slice(), soldiers: state.soldiers } : {}),
     skeletonCount: state.skeletonCount,
