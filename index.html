@@ -33,7 +33,7 @@
 
   /* vitals · top left */
   /* hunter rank badge · top left, before the vitals: a manga impact burst with halftone and the inked letter */
-  #hud[data-mode="t"] .th-rank{left:8px;top:6px;width:78px;height:78px;--rk:#8b93a5;--rk-hi:#d6dbe6;--rk-dk:#3a4050;
+  #hud[data-mode="t"] .th-rank{position:absolute;left:-90px;top:50%;margin-top:-41px;width:78px;height:78px;--rk:#8b93a5;--rk-hi:#d6dbe6;--rk-dk:#3a4050;
     filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}
   #hud[data-mode="t"] .th-rank-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
   #hud[data-mode="t"] .th-rank-rays path{fill:var(--rk-hi);stroke:none;opacity:.55}
@@ -67,40 +67,77 @@
   @keyframes rk-pop{0%{transform:scale(2.4) rotate(-18deg);opacity:0;filter:brightness(3)}
     35%{transform:scale(.88) rotate(4deg);opacity:1;filter:brightness(2.2) drop-shadow(0 0 18px var(--rk))}
     60%{transform:scale(1.12) rotate(-2deg)}100%{transform:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}}
-  #hud[data-mode="t"] .th-vitals{left:96px;top:14px;width:268px;display:flex;flex-direction:column;gap:5px;padding:2px 0}
-  #hud[data-mode="t"] .th-vitals::before{content:"";position:absolute;inset:-14px -40px -16px -16px;z-index:-1;pointer-events:none;
-    background:radial-gradient(ellipse at 18% 30%,rgba(3,4,8,.62),rgba(3,4,8,.32) 45%,transparent 72%)}
+  /* vitals · top left: a slanted manga panel (black ink, screentone, a brush stroke) with Diablo's iron, bronze and blood */
+  #hud[data-mode="t"] .th-vitals{left:98px;top:10px;width:276px;display:flex;flex-direction:column;gap:5px;padding:8px 26px 9px 13px;box-sizing:border-box;
+    filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}
+  #hud[data-mode="t"] .th-vitals::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
+    clip-path:polygon(0 0,100% 0,calc(100% - 19px) 100%,0 100%);
+    background:
+      radial-gradient(circle,rgba(255,240,220,.075) .9px,transparent 1.3px) 0 0/5px 5px,
+      repeating-linear-gradient(104deg,transparent 0 9px,rgba(255,255,255,.022) 9px 10px),
+      radial-gradient(120% 90% at 0 0,rgba(150,18,24,.42),transparent 60%),
+      linear-gradient(100deg,rgba(18,9,11,.94),rgba(10,8,12,.9) 62%,rgba(8,7,10,.82))}
+  #hud[data-mode="t"] .th-vframe{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;overflow:visible}
+  #hud[data-mode="t"] .th-vframe path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:miter}
+  #hud[data-mode="t"] .th-vframe .ink{stroke:#050407;stroke-width:3.2}
+  #hud[data-mode="t"] .th-vframe .brz{stroke:#8a6436;stroke-width:1;opacity:.85}
+  #hud[data-mode="t"] .th-rivet{position:absolute;width:6px;height:6px;transform:rotate(45deg);z-index:0;pointer-events:none;
+    background:linear-gradient(135deg,#f3d39a,#8a6436 60%,#3b2614);box-shadow:0 0 0 1px #050407}
   #hud[data-mode="t"] .th-id{display:flex;align-items:center;gap:7px;min-width:0}
-  #hud[data-mode="t"] .th-crest{flex:none;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;
-    font-family:"Hiragino Mincho ProN","Yu Mincho",Georgia,serif;font-size:15px;line-height:1;color:#fff4dc;
-    background:radial-gradient(circle at 32% 28%,rgba(255,98,74,.5),rgba(130,24,24,.6) 68%,rgba(14,10,16,.9));
-    border:1px solid rgba(255,140,110,.55)}
-  #hud[data-mode="t"] .th-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:700;letter-spacing:.1em;
-    color:#f7f2e7;text-shadow:0 1px 3px #000}
-  #hud[data-mode="t"] .th-lv{flex:none;font-size:9.5px;font-weight:800;letter-spacing:.08em;padding:1px 5px;border-radius:4px;color:#ffd27a;
-    background:rgba(255,210,122,.12);border:1px solid rgba(255,210,122,.38)}
-  #hud[data-mode="t"] .th-pts-badge{flex:none;font-size:9.5px;font-weight:800;padding:1px 5px;border-radius:4px;color:#05060a;background:#ffd27a;
-    animation:pts 1.2s ease-in-out infinite}
-  #hud[data-mode="t"] .th-hp-wrap{position:relative}
-  #hud[data-mode="t"] progress.th-hp{height:13px;--fill:linear-gradient(90deg,#b81f1f 0%,#ff5a4a 55%,#ffb357 100%);
-    box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 2px 8px rgba(0,0,0,.45)}
-  #hud[data-mode="t"] .th-hp-num{position:absolute;right:7px;top:0;bottom:0;display:flex;align-items:center;font-size:10px;font-weight:800;
-    color:#fff;letter-spacing:.03em;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #000,0 0 2px #000}
-  #hud[data-mode="t"] .th-hp-wrap[data-low="1"] progress.th-hp{--fill:linear-gradient(90deg,#a81414,#ff3b30);animation:th-low 1s ease-in-out infinite}
+  #hud[data-mode="t"] .th-crest{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
+    font:700 12px/1 Georgia,"Times New Roman",serif;color:#ffe9c4;
+    background:radial-gradient(circle at 35% 30%,#d8423a,#6e0d12 62%,#1c0507);
+    box-shadow:0 0 0 1.5px #050407,0 0 0 3px #8a6436,0 0 0 4.2px #050407,0 0 8px rgba(216,66,58,.5)}
+  #hud[data-mode="t"] .th-name{position:relative;min-width:0;flex:0 1 auto;padding:1px 14px 2px 9px;margin-left:2px;isolation:isolate}
+  #hud[data-mode="t"] .th-name>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    font:italic 900 15px/1.1 Impact,"Haettenschweiler","Arial Black","Franklin Gothic Heavy",sans-serif;letter-spacing:.07em;color:#fff7ea;
+    -webkit-text-stroke:2.6px #050407;paint-order:stroke fill;text-shadow:2px 2px 0 #050407;transform:skewX(-6deg)}
+  #hud[data-mode="t"] .th-brush{position:absolute;inset:-2px -6px -3px -4px;width:calc(100% + 10px);height:calc(100% + 5px);z-index:-1}
+  #hud[data-mode="t"] .th-brush path{fill:#a3121a}
+  #hud[data-mode="t"] .th-brush .dry{fill:none;stroke:#e0473c;stroke-width:1.2;opacity:.55;vector-effect:non-scaling-stroke}
+  #hud[data-mode="t"] .th-lv{flex:none;position:relative;display:grid;place-items:center;width:22px;height:22px;margin-left:auto;
+    font:900 11px/1 Impact,"Arial Black",sans-serif;letter-spacing:0;color:#fff2d0;-webkit-text-stroke:2px #050407;paint-order:stroke fill;isolation:isolate}
+  #hud[data-mode="t"] .th-lv::before{content:"";position:absolute;inset:2px;z-index:-1;transform:rotate(45deg);
+    background:radial-gradient(circle at 40% 30%,#5b2a8c,#1d0c33 70%);box-shadow:0 0 0 1.5px #050407,0 0 0 2.8px #c99a55,0 0 0 4px #050407,0 0 10px rgba(169,139,255,.45)}
+  #hud[data-mode="t"] .th-pts-badge{flex:none;font:italic 900 10.5px/1 Impact,"Arial Black",sans-serif;letter-spacing:.04em;padding:3px 6px 2px;border-radius:0;
+    color:#050407;background:#ffd27a;box-shadow:0 0 0 1.5px #050407,2px 2px 0 #050407;transform:skewX(-12deg) rotate(-3deg);animation:pts 1.2s ease-in-out infinite}
+  /* life: a slanted blood vial in an iron frame; the blow you just took lingers in white, then drains */
+  #hud[data-mode="t"] .th-hp-wrap{position:relative;height:17px;margin:1px 0 0 2px;transform:skewX(-14deg);background:#1a0507;
+    box-shadow:0 0 0 2px #050407,0 0 0 3px #8a6436,0 0 0 4.4px #050407,inset 0 3px 6px rgba(0,0,0,.8)}
+  #hud[data-mode="t"] .th-hp-trail{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(180deg,#fffaf0,#ffd9a0);opacity:0;transition:opacity .25s}
+  #hud[data-mode="t"] .th-hp-wrap[data-hit="1"] .th-hp-trail{opacity:.95}
+  #hud[data-mode="t"] progress.th-hp{position:relative;height:100%;border-radius:0;background:transparent;box-shadow:none;
+    --fill:linear-gradient(180deg,#ff7a63 0%,#e0242a 22%,#a80f17 58%,#5c050b 100%)}
+  #hud[data-mode="t"] progress.th-hp::-webkit-progress-value{border-radius:0;box-shadow:inset 0 1px 0 rgba(255,210,190,.55),inset -2px 0 0 rgba(255,140,120,.7)}
+  #hud[data-mode="t"] progress.th-hp::-moz-progress-bar{border-radius:0}
+  #hud[data-mode="t"] .th-hp-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(circle,rgba(0,0,0,.28) .8px,transparent 1.2px) 0 0/4px 4px,linear-gradient(180deg,rgba(255,255,255,.16),transparent 45%)}
+  #hud[data-mode="t"] .th-hp-num{position:absolute;right:8px;top:0;bottom:0;z-index:1;display:flex;align-items:center;
+    font:italic 900 12.5px/1 Impact,"Arial Black",sans-serif;letter-spacing:.05em;color:#fff;font-variant-numeric:tabular-nums;
+    -webkit-text-stroke:2.4px #050407;paint-order:stroke fill}
+  #hud[data-mode="t"] .th-hp-wrap[data-low="1"]{animation:th-low 1s ease-in-out infinite}
+  #hud[data-mode="t"] .th-hp-wrap[data-low="1"] progress.th-hp{--fill:linear-gradient(180deg,#ff4b3a,#c40d14 45%,#4a0207)}
   #hud[data-mode="t"] .th-hp-wrap[data-low="1"] .th-hp-num{color:#ffd0cb}
-  @keyframes th-low{50%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 0 14px rgba(255,70,58,.9)}}
-  #hud[data-mode="t"] .th-ki-row{display:grid;grid-template-columns:15px minmax(0,1fr) auto;align-items:center;gap:6px}
-  #hud[data-mode="t"] .th-ki-row kbd{height:14px;border-radius:3px;border:1px solid rgba(143,200,255,.45);background:rgba(8,12,22,.85);color:#8fc8ff}
-  #hud[data-mode="t"] progress.th-ki{height:6px;--fill:linear-gradient(90deg,#2f6bff 0%,#5fb8ff 60%,#bdeeff 100%)}
-  #hud[data-mode="t"] .th-ki-val{min-width:34px;font-size:9.5px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;color:#8fa0bd;text-shadow:0 1px 2px #000}
+  @keyframes th-low{50%{box-shadow:0 0 0 2px #050407,0 0 0 3px #d23a2a,0 0 0 4.4px #050407,0 0 16px rgba(255,40,30,.95),inset 0 3px 6px rgba(0,0,0,.8)}}
+  /* Ki: a thin spirit blade under the vial */
+  #hud[data-mode="t"] .th-ki-row{display:grid;grid-template-columns:17px minmax(0,1fr) auto;align-items:center;gap:7px;margin-top:2px}
+  #hud[data-mode="t"] .th-ki-row kbd{height:15px;border-radius:0;border:0;background:#050407;color:#bfe0ff;font:900 10px/15px Impact,"Arial Black",sans-serif;
+    box-shadow:0 0 0 1px #4a7fb8;transform:skewX(-12deg)}
+  #hud[data-mode="t"] progress.th-ki{height:7px;border-radius:0;transform:skewX(-14deg);background:#05080f;
+    box-shadow:0 0 0 1.5px #050407,0 0 0 2.5px rgba(95,150,220,.55);--fill:linear-gradient(180deg,#d6f1ff,#5fb8ff 40%,#1f4fd6)}
+  #hud[data-mode="t"] progress.th-ki::-webkit-progress-value{border-radius:0}
+  #hud[data-mode="t"] progress.th-ki::-moz-progress-bar{border-radius:0}
+  #hud[data-mode="t"] .th-ki-val{min-width:34px;font:italic 900 10.5px/1 Impact,"Arial Black",sans-serif;letter-spacing:.05em;text-align:right;
+    font-variant-numeric:tabular-nums;color:#a9c6ec;-webkit-text-stroke:2px #050407;paint-order:stroke fill}
   #hud[data-mode="t"] .th-ki-row[data-state="focus"] progress.th-ki{filter:drop-shadow(0 0 5px rgba(95,184,255,.8))}
-  #hud[data-mode="t"] .th-ki-row:is([data-state="full"],[data-state="on"]) kbd{color:#080a10;background:#ffd27a;border-color:#ffe7b0}
-  #hud[data-mode="t"] .th-ki-row[data-state="full"] progress.th-ki{--fill:linear-gradient(90deg,#5fb8ff,#fff0b3);animation:kiPulse .7s ease-in-out infinite alternate}
+  #hud[data-mode="t"] .th-ki-row:is([data-state="full"],[data-state="on"]) kbd{color:#050407;background:#ffd27a;box-shadow:0 0 0 1px #050407,0 0 8px rgba(255,210,122,.7)}
+  #hud[data-mode="t"] .th-ki-row[data-state="full"] progress.th-ki{--fill:linear-gradient(180deg,#fffbe8,#ffd27a 45%,#5fb8ff);animation:kiPulse .7s ease-in-out infinite alternate}
   #hud[data-mode="t"] .th-ki-row[data-state="full"] .th-ki-val{color:#ffd27a}
-  #hud[data-mode="t"] .th-ki-row[data-state="on"] progress.th-ki{--fill:linear-gradient(90deg,#ff7a1a 0%,#ffb347 55%,#fff0b3 100%);filter:drop-shadow(0 0 6px rgba(255,160,40,.85))}
+  #hud[data-mode="t"] .th-ki-row[data-state="on"] progress.th-ki{--fill:linear-gradient(180deg,#fff0b3,#ffb347 40%,#e0560f);filter:drop-shadow(0 0 6px rgba(255,160,40,.85))}
   #hud[data-mode="t"] .th-ki-row[data-state="on"] .th-ki-val{color:#ffb347}
   @keyframes kiPulse{from{filter:drop-shadow(0 0 2px rgba(255,210,122,.4))}to{filter:drop-shadow(0 0 8px rgba(255,210,122,.95))}}
-  #hud[data-mode="t"] .th-purse{display:flex;align-items:center;flex-wrap:wrap;gap:3px 13px;margin-top:1px;font-size:11.5px;text-shadow:0 1px 3px #000}
+  #hud[data-mode="t"] .th-purse{display:flex;align-items:center;flex-wrap:wrap;gap:3px 13px;margin-top:2px;font-size:11.5px;
+    text-shadow:1px 1px 0 #050407,-1px 1px 0 #050407,1px -1px 0 #050407,-1px -1px 0 #050407}
   #hud[data-mode="t"] .th-coin{display:inline-flex;align-items:center;gap:4px}
   #hud[data-mode="t"] .th-coin svg{width:12px;height:12px;flex:none}
   #hud[data-mode="t"] .th-coin b{font-weight:800}
@@ -112,11 +149,12 @@
   #hud[data-mode="t"] .th-stun{color:#ffd27a;animation:th-stun-blink .35s steps(2) infinite}
   @keyframes th-stun-blink{50%{opacity:.35}}
   #hud[data-mode="t"] .th-mute{color:#8490a8}
-  #hud[data-mode="t"] .th-gain{font-size:11px;font-weight:700;color:#ffd27a;letter-spacing:.03em;text-shadow:0 1px 3px #000,0 0 8px rgba(255,190,80,.4);
+  #hud[data-mode="t"] .th-gain{position:absolute;left:12px;right:20px;top:100%;margin-top:6px;font:italic 900 12px/1.2 Impact,"Arial Black",sans-serif;color:#ffd27a;letter-spacing:.05em;
+    -webkit-text-stroke:2.4px #050407;paint-order:stroke fill;text-shadow:0 0 8px rgba(255,190,80,.4);
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   /* action bar · bottom centre: every key used in a fight, with its charge as a clockwise dial */
-  #hud[data-mode="t"] .th-hotbar{left:50%;bottom:10px;transform:translateX(-50%);min-width:400px;display:flex;flex-direction:column;align-items:stretch;gap:4px}
+  #hud[data-mode="t"] .th-hotbar{left:50%;bottom:12px;transform:translateX(-50%);min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:4px}
   #hud[data-mode="t"] .th-hotbar::before{content:"";position:absolute;inset:-14px -60px -10px;z-index:-1;pointer-events:none;
     background:radial-gradient(ellipse at 50% 100%,rgba(3,4,8,.55),transparent 70%)}
   #hud[data-mode="t"] .th-skills{display:flex;align-items:flex-start;justify-content:center;gap:12px}
@@ -158,17 +196,18 @@
   #hud[data-mode="t"] .th-sk[data-kind="count"] .th-sk-v{color:#fff}
   #hud[data-mode="t"] .th-sk-shadow[data-ready="1"] kbd{background:#00efff}
   /* experience: level, a bar with a mark every tenth, and the numbers */
-  #hud[data-mode="t"] .th-xp-row{display:flex;align-items:center;gap:8px;margin-top:16px}
-  #hud[data-mode="t"] .th-xp-lv{flex:none;font-size:10px;font-weight:800;letter-spacing:.08em;padding:1px 6px;border-radius:4px;color:#f1e6ff;
-    background:linear-gradient(135deg,#6d45d8,#9c74ff);box-shadow:0 0 10px rgba(150,110,255,.55);text-shadow:0 1px 1px rgba(0,0,0,.5)}
-  #hud[data-mode="t"] .th-xp-track{position:relative;flex:1;min-width:0}
-  #hud[data-mode="t"] .th-xp-track::after{content:"";position:absolute;inset:0;border-radius:999px;pointer-events:none;
-    background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(3,4,8,.75) calc(10% - 1px) 10%)}
-  #hud[data-mode="t"] progress.th-xp{height:8px;--fill:linear-gradient(90deg,#7b52f0 0%,#b48cff 60%,#efe2ff 100%);
-    background:rgba(20,12,40,.85);box-shadow:inset 0 0 0 1px rgba(190,160,255,.35),0 0 10px rgba(140,100,255,.35),0 2px 6px rgba(0,0,0,.6)}
-  #hud[data-mode="t"] progress.th-xp[data-max="1"]{--fill:linear-gradient(90deg,#e09f3e 0%,#fff2b2 100%)}
-  #hud[data-mode="t"] .th-xp-txt{flex:none;font-size:10px;line-height:1;font-weight:700;color:#d9c8ff;font-variant-numeric:tabular-nums;
-    letter-spacing:.03em;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.8)}
+  #hud[data-mode="t"] .th-vitals .th-xp-row{display:flex;align-items:center;gap:8px;margin:2px 0 0 1px}
+  #hud[data-mode="t"] .th-xp-track{position:relative;flex:1;min-width:0;transform:skewX(-14deg);
+    box-shadow:0 0 0 1.5px #050407,0 0 0 2.5px rgba(169,139,255,.55),0 0 10px rgba(140,100,255,.3)}
+  #hud[data-mode="t"] .th-xp-track::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(3,4,8,.8) calc(10% - 1px) 10%)}
+  #hud[data-mode="t"] progress.th-xp{height:7px;border-radius:0;background:#0d0820;box-shadow:none;
+    --fill:linear-gradient(180deg,#f1e6ff 0%,#a98bff 40%,#5a33c8 100%)}
+  #hud[data-mode="t"] progress.th-xp::-webkit-progress-value{border-radius:0}
+  #hud[data-mode="t"] progress.th-xp::-moz-progress-bar{border-radius:0}
+  #hud[data-mode="t"] progress.th-xp[data-max="1"]{--fill:linear-gradient(180deg,#fff6d8,#ffd27a 45%,#b8761f)}
+  #hud[data-mode="t"] .th-xp-txt{flex:none;font:italic 900 10.5px/1 Impact,"Arial Black",sans-serif;letter-spacing:.05em;color:#d9c8ff;
+    font-variant-numeric:tabular-nums;-webkit-text-stroke:2px #050407;paint-order:stroke fill}
   #hud[data-mode="t"][data-map="1"] .th-hotbar{display:none}
 
   /* objectives · right, under the minimap and the place name */
@@ -233,39 +272,32 @@
   #hud[data-mode="t"] .th-up{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;color:#ffd27a;
     background:rgba(255,210,122,.1);border:1px solid rgba(255,210,122,.3)}
 
-  /* narrower screens: the bottom-left buttons need that corner, so the action bar first slides right of them,
-     and on the narrowest rises above them (the interaction prompt rises with it) */
-  @media(max-width:980px){
-    #hud[data-mode="t"] .th-hotbar{left:calc(50% + 70px)}
-  }
-  @media(max-width:820px){
-    #hud[data-mode="t"] .th-hotbar{left:50%;bottom:92px}
-    #prompt{bottom:180px!important}
-  }
+  /* the action bar would reach the menu buttons (hud.ts measures it): it rises over them, and the interaction
+     prompt with it */
+  #hud[data-mode="t"] .th-hotbar[data-lift="1"]{left:50%;bottom:162px}
+  body:has(#hud .th-hotbar[data-lift="1"]) #prompt{bottom:240px!important}
   @media(max-width:680px){
-    #hud[data-mode="t"] .th-vitals,#hud[data-mode="t"] .th-world{left:10px;width:228px}
-    #hud[data-mode="t"] .th-rank{transform-origin:0 0;scale:.72}
-    #hud[data-mode="t"] .th-vitals{left:68px;width:210px}
+    #hud[data-mode="t"] .th-world{left:10px;width:228px}
+    #hud[data-mode="t"] .th-rank{transform-origin:100% 50%;scale:.72;left:-84px}
+    #hud[data-mode="t"] .th-vitals{left:68px;width:236px}
     #hud[data-mode="t"] .th-skills{gap:8px}
     #hud[data-mode="t"] .th-grp{gap:4px}
     #hud[data-mode="t"] .th-sk{width:38px;height:38px;border-radius:8px}
     #hud[data-mode="t"] .th-sk[data-art="emblem"] .th-sk-g img,#hud[data-mode="t"] .th-sk-g svg{width:28px;height:28px}
     #hud[data-mode="t"] .th-hotbar{min-width:0;width:calc(100vw - 32px)}
     #hud[data-mode="t"] .th-sk-n{display:none}
-    #hud[data-mode="t"] .th-xp-row{margin-top:4px}
-    #hud[data-mode="t"] .th-boss{top:auto;bottom:168px;left:16px;right:16px}
+    #hud[data-mode="t"] .th-boss{top:auto;bottom:236px;left:16px;right:16px}
     #hud[data-mode="t"] .th-tracker{width:200px}
   }
   /* touch screens keep 44 px buttons, so everything above them rises a little more */
   @media(pointer:coarse) and (max-width:820px){
-    #hud[data-mode="t"] .th-hotbar{bottom:124px}
-    #hud[data-mode="t"] .th-boss{bottom:200px}
-    #prompt{bottom:290px!important}
+    #hud[data-mode="t"] .th-hotbar{bottom:162px}
+    #hud[data-mode="t"] .th-boss{bottom:236px}
+    #prompt{bottom:250px!important}
   }
   @media(max-height:620px){
     #hud[data-mode="t"] .th-tracker{max-height:calc(100vh - 240px)}
     #hud[data-mode="t"] .th-sk-n{display:none}
-    #hud[data-mode="t"] .th-xp-row{margin-top:4px}
   }
   @media(prefers-reduced-motion:reduce){
     #hud[data-mode="t"] *{animation:none!important;transition:none!important}
@@ -808,6 +840,17 @@
   body:not([data-title]) #hint{animation:hintOut .8s ease 20s forwards}
   @keyframes hintOut{to{opacity:0;visibility:hidden}}
   @media(max-width:960px){#hint{display:none}}
+  /* the menu buttons stack in the bottom-right corner; the key reminder and the (i) button are gone
+     (H still opens the list, and so does the title screen) */
+  #hint,#info-btn{display:none!important}
+  #combat-tools,#inventory-btn,#level-btn{left:auto!important;right:16px;--mb:44px}
+  #level-btn{bottom:12px!important}
+  #inventory-btn{bottom:calc(18px + var(--mb))!important}
+  #combat-tools{bottom:calc(24px + 2 * var(--mb))!important;justify-content:flex-end}
+  @media(pointer:fine){
+    #combat-tools,#inventory-btn,#level-btn{--mb:34px}
+  }
+
 </style>
 </head>
 <body data-title>

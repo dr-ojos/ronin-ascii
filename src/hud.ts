@@ -103,16 +103,29 @@ const RANK_COLORS: Record<RankId, [string, string, string]> = {
 };
 let shownRank: RankId | null = null, rankPopT = 0;
 
+// the vitals panel: a slanted manga frame (black ink, a bronze line inside, rivets) and a brush stroke behind the name
+const VITALS_FRAME =
+  `<svg class="th-vframe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">` +
+    `<path class="ink" d="M.6 .8H99.4L93.2 99.2H.6Z"/><path class="brz" d="M2.4 6H96.4L91.2 94H2.4Z"/></svg>` +
+  `<i class="th-rivet" style="left:2px;top:2px"></i><i class="th-rivet" style="left:2px;bottom:2px"></i>` +
+  `<i class="th-rivet" style="right:3px;top:2px"></i>`;
+const BRUSH =
+  `<svg class="th-brush" viewBox="0 0 200 32" preserveAspectRatio="none" aria-hidden="true">` +
+    `<path d="M3 19C14 8 52 5 104 6s82 1 93 6l-4 4c-3 1-2 3 1 4-14 6-60 9-112 8S9 28 5 25c3-1 3-3-2-6z"/>` +
+    `<path class="dry" d="M30 9c40-3 90-3 130-1M40 27c40 1 80 0 120-3"/></svg>`;
+/** the white chunk of life that lingers after a blow, then drains (0..1 of the bar) */
+let hpTrail = 1, hpTrailHold = 0, hpTrailAt = 0;
+
 type Skill = { el: HTMLElement; glyph: HTMLElement; val: HTMLElement; name: HTMLElement };
 type THudRefs = {
   rank: HTMLElement; rankL: HTMLElement; rankP: HTMLElement;
   crest: HTMLElement; name: HTMLElement; lv: HTMLElement; pts: HTMLElement;
-  vital: HTMLElement; hpNum: HTMLElement; hpBar: HTMLProgressElement;
+  vital: HTMLElement; hpNum: HTMLElement; hpBar: HTMLProgressElement; hpTrail: HTMLElement;
   kiRow: HTMLElement; kiBar: HTMLProgressElement; kiVal: HTMLElement;
   snare: HTMLElement; stun: HTMLElement; mute: HTMLElement;
   score: HTMLElement; mult: HTMLElement; mon: HTMLElement; jade: HTMLElement; gain: HTMLElement;
   slot1: Skill; slot2: Skill; comp1: Skill; comp2: Skill; shadows: Skill[]; potion: Skill; orb: Skill; dash: Skill;
-  xpLv: HTMLElement; xpBar: HTMLProgressElement; xpTxt: HTMLElement;
+  xpBar: HTMLProgressElement; xpTxt: HTMLElement;
   world: HTMLElement; weaponTxt: HTMLElement; armorTxt: HTMLElement; meta: HTMLElement; ups: HTMLElement;
   mission: HTMLElement; mTitle: HTMLElement; mBar: HTMLProgressElement; mSub: HTMLElement;
   eventCard: HTMLElement; evKanji: HTMLElement; evTitle: HTMLElement; evBoss: HTMLElement; evWhere: HTMLElement; evPrize: HTMLElement;
@@ -132,18 +145,20 @@ const skill = (r: string, key: string, label: string, extra = '') =>
 function mountTHud(): THudRefs {
   hud.dataset.mode = 't';
   hud.innerHTML =
-    `<section class="th-rank" data-r="rank" role="img" aria-label="Rango">` +
+    `<section class="th-vitals" aria-label="Estado del guerrero">` +
+      `<div class="th-rank" data-r="rank" role="img" aria-label="Rango">` +
       RANK_BADGE +
       `<span class="th-rank-l" data-r="rankL"></span><span class="th-rank-p" data-r="rankP"></span>` +
       `<span class="th-rank-tag">RANGO</span>` +
-    `</section>` +
-    `<section class="th-vitals" aria-label="Estado del guerrero">` +
+      `</div>` +
+      VITALS_FRAME +
       `<div class="th-id">` +
         `<div class="th-crest" data-r="crest"></div>` +
-        `<span class="th-name" data-r="name"></span><span class="th-lv" data-r="lv"></span>` +
+        `<span class="th-name">${BRUSH}<span data-r="name"></span></span><span class="th-lv" data-r="lv"></span>` +
         `<span class="th-pts-badge" data-r="pts" hidden></span>` +
       `</div>` +
       `<div class="th-hp-wrap" data-r="vital">` +
+        `<i class="th-hp-trail" data-r="hpTrail" aria-hidden="true"></i>` +
         `<progress class="th-bar th-hp" data-r="hpBar" max="100" value="100" aria-label="Vida"></progress>` +
         `<span class="th-hp-num" data-r="hpNum"></span>` +
       `</div>` +
@@ -156,6 +171,8 @@ function mountTHud(): THudRefs {
         `<span class="th-flag th-stun" data-r="stun" hidden>ATURDIDO</span>` +
         `<span class="th-flag th-mute" data-r="mute" hidden>SIN SONIDO</span>` +
       `</div>` +
+      `<div class="th-xp-row"><span class="th-xp-track"><progress class="th-bar th-xp" data-r="xpBar" max="100" value="0" aria-label="Experiencia"></progress></span>` +
+        `<span class="th-xp-txt" data-r="xpTxt"></span></div>` +
       `<div class="th-gain" data-r="gain" hidden></div>` +
     `</section>` +
     `<section class="th-streak" data-r="streak" role="status" hidden>` +
@@ -169,9 +186,6 @@ function mountTHud(): THudRefs {
         `<div class="th-grp">${skill('comp1', 'R', 'Compañero')}${skill('comp2', 'R2', 'Segundo compañero')}${SHADOW_SLOTS.map(slot => skill('shadow' + slot, 'C', 'Sombra', ' th-sk-shadow')).join('')}</div>` +
         `<div class="th-grp">${skill('potion', 'X', 'Poción')}${skill('orb', 'Ñ', 'Orbe elemental')}${skill('dash', 'V', 'Esquiva')}</div>` +
       `</div>` +
-      `<div class="th-xp-row"><span class="th-xp-lv" data-r="xpLv"></span>` +
-        `<span class="th-xp-track"><progress class="th-bar th-xp" data-r="xpBar" max="100" value="0" aria-label="Experiencia"></progress></span>` +
-        `<span class="th-xp-txt" data-r="xpTxt"></span></div>` +
     `</section>` +
     `<section class="th-world" data-r="world" aria-label="Progreso del mundo" hidden>` +
       `<div class="th-world-h">PROGRESO</div>` +
@@ -218,13 +232,13 @@ function mountTHud(): THudRefs {
     rank: q('rank'), rankL: q('rankL'), rankP: q('rankP'),
     streak: q('streak'), streakNum: q('streakNum'), streakUnit: q('streakUnit'), streakGrade: q('streakGrade'), streakBar: q('streakBar'),
     crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'),
-    vital: q('vital'), hpNum: q('hpNum'), hpBar: q('hpBar'),
+    vital: q('vital'), hpNum: q('hpNum'), hpBar: q('hpBar'), hpTrail: q('hpTrail'),
     kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
     snare: q('snare'), stun: q('stun'), mute: q('mute'),
     score: q('score'), mult: q('mult'), mon: q('mon'), jade: q('jade'), gain: q('gain'),
     slot1: sk('slot1'), slot2: sk('slot2'), comp1: sk('comp1'), comp2: sk('comp2'), shadows: SHADOW_SLOTS.map(slot => sk('shadow' + slot)),
     potion: sk('potion'), orb: sk('orb'), dash: sk('dash'),
-    xpLv: q('xpLv'), xpBar: q('xpBar'), xpTxt: q('xpTxt'),
+    xpBar: q('xpBar'), xpTxt: q('xpTxt'),
     world: q('world'), weaponTxt: q('weaponTxt'), armorTxt: q('armorTxt'), meta: q('meta'), ups: q('ups'),
     mission: q('mission'), mTitle: q('mTitle'), mBar: q('mBar'), mSub: q('mSub'),
     eventCard: q('eventCard'), evKanji: q('evKanji'), evTitle: q('evTitle'), evBoss: q('evBoss'), evWhere: q('evWhere'), evPrize: q('evPrize'),
@@ -354,7 +368,8 @@ function updateTHud() {
   // ---- vitals (top left)
   r.crest.textContent = cls().kanji;
   r.name.textContent = (look.name || cls().name).toUpperCase();
-  r.lv.textContent = `NV. ${lv}`;
+  r.lv.textContent = `${lv}`;
+  r.lv.setAttribute('aria-label', `Nivel ${lv}`);
   r.pts.hidden = !free;
   if (free) r.pts.textContent = `+${free} U`;
 
@@ -363,6 +378,12 @@ function updateTHud() {
   r.hpBar.max = maxHp;
   r.hpBar.value = Math.min(maxHp, hp);
   r.vital.dataset.low = player.hp / maxHp < 0.3 ? '1' : '0';
+  const now = performance.now(), dt = Math.min(0.2, (now - (hpTrailAt || now)) / 1000), frac = Math.min(1, hp / maxHp);
+  hpTrailAt = now;
+  if (frac >= hpTrail) { hpTrail = frac; hpTrailHold = 0; }
+  else if ((hpTrailHold += dt) > 0.45) hpTrail = Math.max(frac, hpTrail - dt * 0.9);
+  r.hpTrail.style.width = `${(hpTrail * 100).toFixed(2)}%`;
+  r.vital.dataset.hit = hpTrail - frac > 0.01 ? '1' : '0';
 
   // Ki: fills while you fight or focus (Z); once unleashed the bar drains over the seconds of power left
   const kiOn = state.kiT > 0, kiFull = !kiOn && state.ki >= 1;
@@ -434,8 +455,10 @@ function updateTHud() {
   r.xpBar.max = 100;
   r.xpBar.value = lv >= MAX_LEVEL ? 100 : Math.floor(xf * 100);
   r.xpBar.dataset.max = lv >= MAX_LEVEL ? '1' : '0';
-  r.xpLv.textContent = `NV ${lv}`;
   r.xpTxt.textContent = lv >= MAX_LEVEL ? 'LEYENDA' : `${fmt(xp())} / ${fmt(xpNeed())} XP · ${Math.floor(xf * 100)}%`;
+  // the action bar sits centred; if it would reach the menu buttons stacked bottom right (~170 px), it rises
+  const hb = hud.querySelector<HTMLElement>('.th-hotbar');
+  if (hb) { const lift = hb.offsetWidth / 2 > innerWidth / 2 - 182 ? '1' : '0'; if (hb.dataset.lift !== lift) hb.dataset.lift = lift; }
 
   // ---- world progress, gear and upgrades: only while the map (N) is open
   const mapOpen = state.bigMap && !state.menu;
