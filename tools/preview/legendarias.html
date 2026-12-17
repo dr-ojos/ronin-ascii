@@ -48,13 +48,24 @@ for(const [i,w] of LEGENDS.entries()){
   const group=new T.Group();
   for(const s of w.form==='dual' ? [-1,1] : [1]){
     const model=legendModel(w.legend);
+    // In the game alpha stores the ASCII class. Here the surface must be opaque.
+    if(w.bossDrop) model.traverse(o=>{
+      if(!o.isMesh) return;
+      const src=o.material;
+      o.material=src.clone();
+      o.material.onBeforeCompile=(sh,r)=>{
+        src.onBeforeCompile(sh,r);
+        sh.fragmentShader=sh.fragmentShader.replace(/}\s*$/, 'gl_FragColor.a=1.;}');
+      };
+      o.material.customProgramCacheKey=()=>src.customProgramCacheKey()+'-portrait';
+    });
     model.rotation.set(-.22,Math.PI/2,s*(w.form==='dual' ? 1.08 : .76),'ZYX');
-    model.rotateZ(.31);
+    model.rotateZ(w.bossDrop ? .16 : .31);
     if(s<0) {model.position.set(0,.51,-.13); model.rotateZ(Math.PI);}
     group.add(model);
   }
   const box=new T.Box3().setFromObject(group,true);
-  const size=box.getSize(new T.Vector3()), scale=1.76/Math.max(size.x,size.y);
+  const size=box.getSize(new T.Vector3()), scale=(w.bossDrop?1.84:1.76)/Math.max(size.x,size.y);
   group.scale.setScalar(scale);
   group.position.copy(box.getCenter(new T.Vector3())).multiplyScalar(-scale);
   scene.add(group);renderer.render(scene,camera);scene.remove(group);
@@ -77,9 +88,9 @@ for(const [i,w] of LEGENDS.entries()){
     ctx.beginPath();ctx.ellipse(x,y,rand()*2.1+.3,rand()*.8+.2,0,0,7);ctx.fill();
   }
   ctx.restore();
-  ctx.shadowColor=color;ctx.shadowBlur=16;
+  ctx.shadowColor=color;ctx.shadowBlur=w.bossDrop?9:16;
   ctx.drawImage(renderer.domElement,0,0,256,256);ctx.shadowBlur=0;
-  for (const [x,y,r] of [[64,196,8],[178,80,12],[121,130,5]]) {
+  if (!w.bossDrop) for (const [x,y,r] of [[64,196,8],[178,80,12],[121,130,5]]) {
     ctx.save();ctx.translate(x,y);ctx.rotate(.24);
     ctx.fillStyle='#fffbea';ctx.shadowColor=color;ctx.shadowBlur=5;
     ctx.beginPath();ctx.moveTo(-r,0);ctx.lineTo(-1,-1);ctx.lineTo(0,-r*1.5);ctx.lineTo(1,-1);ctx.lineTo(r,0);ctx.lineTo(1,1);ctx.lineTo(0,r*1.5);ctx.lineTo(-1,1);ctx.fill();ctx.restore();
