@@ -37,7 +37,7 @@ export function weaponUpgradeCost(w: Weapon) {
 /** damage bonus of a level: +6% per temper up to +15, +8% per awakened level beyond */
 export const dmgBonus = (lv: number) => 0.06 * Math.min(lv, MASTERY_MAX) + 0.08 * Math.max(0, lv - MASTERY_MAX);
 /** no weapon hits harder than this, however far it is tempered, awakened or refined */
-export const MAX_WEAPON_DMG = 13;
+export const MAX_WEAPON_DMG = 15;
 const dmgAt = (w: Weapon, lv: number) => Math.min(MAX_WEAPON_DMG, w.dmg * (1 + dmgBonus(lv)) * modDmg(w));
 // Effective combat stats including weapon upgrade level
 export const weaponDmg = (w: Weapon) => dmgAt(w, weaponLevel(w.id));
