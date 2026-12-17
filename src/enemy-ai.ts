@@ -15,7 +15,8 @@ import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
 import { golems, isGolem } from './golem-moves';
 import { golemImpact, golemTrail } from './golem-fx';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
-import type { ElementInk } from './melee-elements';
+import { selectedElement, type ElementInk } from './melee-elements';
+import { deathElement } from './death-elements';
 import { shardVolley, silkWeb } from './arachnid-fx';
 import { enemyDeathBurst, spray } from './particles';
 import { bossDeathBurst } from './boss-death-fx';
@@ -970,8 +971,9 @@ function kill(en: Enemy, i: number, gy: number) {
   const c = new THREE.Vector3(g.position.x, gy + (def.beast || def.creature ? 0.7 : 1.2) * en.scale, g.position.z);
   // a reflection whose maker fell just breaks apart: it was never really there
   if (en.shattered) { shatterReflection(en, c); despawn(en); enemies.splice(i, 1); return; }
-  if (def.boss || def.elite) bossDeathBurst(c, gy, en.scale, def.boss ? 'boss' : 'elite');
-  else enemyDeathBurst(c, en.scale, en.big);
+  const element = deathElement(en.kind, bossInk(en.kind, en.phase)?.id, selectedElement.id);
+  if (def.boss || def.elite) bossDeathBurst(c, gy, en.scale, def.boss ? 'boss' : 'elite', element);
+  else enemyDeathBurst(c, en.scale, en.big, element);
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);

@@ -7,6 +7,7 @@ import { CLS, VAPOR_GLYPH_ALPHA, markCombatFx, tagMat } from './materials';
 import { groundY } from './terrain';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
+import { deathElements, type DeathElement } from './death-elements';
 import { emberTex, flameGlyphTex, FLAME_GLYPH_COUNT, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
 
 export type ParticleKind = 'glow' | 'streak' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'flame' | 'jinGlyph' | 'deathGlyph';
@@ -51,7 +52,10 @@ const deathGlyph = /* glsl */`
   float fade = smoothstep(0.0, 0.75, heat);
   float light = fade * (4.5 * core + 0.68 * glow * glow);
   if (light < 0.002) discard;
-  diffuseColor.rgb *= light * vec3(1.0, heat * heat, heat);
+  // Cool towards each particle's dominant hue, even for overlapping elements.
+  vec3 rgb = diffuseColor.rgb;
+  float peak = max(max(rgb.r, rgb.g), rgb.b);
+  diffuseColor.rgb *= light * mix(rgb / max(peak, .001), vec3(1.0), heat * heat);
   diffuseColor.a = core * fade;
 `;
 
@@ -270,14 +274,15 @@ export function spray(kind: ParticleKind, pos: THREE.Vector3, color: THREE.Color
   getPools()[kind].spawn(pos, _c1, o.color2 !== undefined ? _c2 : null, n, speed, size, o);
 }
 
-/** Fast fragments followed by lighter embers that hang above the impact. */
-export function enemyDeathBurst(center: THREE.Vector3, scale: number, big: boolean) {
+/** Fast fragments followed by a slower cloud of elemental pixels. */
+export function enemyDeathBurst(center: THREE.Vector3, scale: number, big: boolean, element: DeathElement) {
+  const ink = deathElements[element];
   const spread = THREE.MathUtils.clamp(Math.sqrt(scale), .9, 1.6);
-  spray('deathGlyph', center, 0xff0800, big ? 92 : 58, 10 * spread, .24, {
-    color2: 0xff8104, jitter: .32 * spread, life: 1.05, lift: -.32, gravity: 4, drag: .961, flutter: .32,
+  spray('deathGlyph', center, ink.base, big ? 92 : 58, 10 * spread, .24, {
+    color2: ink.bright, jitter: .32 * spread, life: 1.05, lift: -.32, gravity: 4, drag: .961, flutter: .32,
   });
-  spray('deathGlyph', center, 0xff0300, big ? 54 : 32, 4.2 * spread, .19, {
-    color2: 0xff2802, jitter: .46 * spread, life: 1.58, gravity: -1.4, drag: .967, flutter: .55,
+  spray('deathGlyph', center, ink.base, big ? 54 : 32, 4.2 * spread, .19, {
+    color2: ink.mid, jitter: .46 * spread, life: 1.58, gravity: ink.driftGravity, drag: .967, flutter: ink.flutter * .5,
   });
 }
 
