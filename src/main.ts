@@ -6,6 +6,7 @@ import { renderer, scene, camera } from './renderer';
 import { renderWorld, worldSceneDepth } from './world-effects';
 import { cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
+import { renderWarriorStage } from './warrior-stage';
 import { renderJinOutline } from './jin-outline';
 import { updateOutfit } from './outfit';
 import { updateSparks } from './katana-fx';
@@ -57,6 +58,11 @@ function frame() {
   const weapon = displayedWeapon();
   animSamurai(dt, weapon.form ?? 'katana', weapon.jinBlade);
   updateOutfit(dt);
+  if (state.showcase && !state.menu && overlay.dataset.step === 'pick' && innerWidth > 820) {
+    renderWarriorStage(sam.root);
+    if (import.meta.env.DEV) devHooks.after();
+    return;
+  }
   updateSparks(dt, !state.dead);
   updateWorld();
   updateVillagers(state.menu || state.photo ? 0 : dt);

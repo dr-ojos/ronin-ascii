@@ -896,7 +896,7 @@
       <button class="tlink back" type="button" id="home-btn">‹ &nbsp; Volver al inicio</button>
       <div class="k"></div>
       <div class="sub"></div>
-      <h2 id="pick-title">ELIGE TU GUERRERO</h2>
+      <h2 id="pick-title">Elige tu guerrero</h2>
       <div class="classes" id="class-pick" role="radiogroup" aria-labelledby="pick-title"></div>
       <div class="cdesc" id="class-desc"></div>
       <h2 id="element-title">Elemento de golpes y compañeros</h2>
@@ -907,12 +907,17 @@
         <button type="button" class="tbtn primary big" id="go">Iniciar juego</button>
         <div class="row">
           <button type="button" class="tbtn" id="custom-btn">personalizar</button>
-          <button type="button" class="tbtn" id="controls-btn"><span class="ib" aria-hidden="true">i</span> Movimientos y teclas</button>
+          <button type="button" class="tbtn" id="controls-btn"><span class="ib" aria-hidden="true">i</span> Controles</button>
         </div>
       </div>
     </section>
   </div>
-  <div class="hero" id="hero" aria-live="polite"></div>
+  <div class="hero">
+    <button type="button" data-turn="-1" aria-label="Girar a la izquierda">‹</button>
+    <div id="hero" aria-live="polite"></div>
+    <button type="button" data-turn="1" aria-label="Girar a la derecha">›</button>
+    <div class="drag-note">Arrastra para girar</div>
+  </div>
 </div>
 
 <script type="module" src="/src/main.ts"></script>

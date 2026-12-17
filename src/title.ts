@@ -92,8 +92,11 @@ setInterval(() => { if (overlay.style.display !== 'none') renderWho(); }, 30000)
 // ------------------------------------------------------------ the warrior on the right
 function renderHero() {
   const c = cls();
-  hero.innerHTML = `<div class="hk" aria-hidden="true">${c.kanji}</div><div class="hn">${esc(look.name.trim() || c.name)}</div>` +
-    `<div class="hc">${c.name.toUpperCase()} · NIVEL ${level()}</div>`;
+  hero.innerHTML = `<div class="hn">${esc(look.name.trim() || c.name)}</div>` +
+    `<div class="hc">${c.desc.split(' · ')[0]} · Nivel ${level()}</div>`;
+}
+for (const turn of document.querySelectorAll<HTMLElement>('[data-turn]')) {
+  turn.addEventListener('click', () => { state.showcaseTurn += Number(turn.dataset.turn) * Math.PI / 4; });
 }
 addEventListener('ronin:class', renderHero);
 addEventListener('ronin:overlay', renderHero);

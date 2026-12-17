@@ -71,59 +71,102 @@
 #overlay .tstatus.err{color:#ff967e}
 #overlay .guest{margin-top:10px}
 
-/* Keep the right side clear for the live, draggable warrior. */
-#overlay[data-step=pick]{background:linear-gradient(90deg,#090606fa 0%,#0f0a09f5 43%,#160e0db0 52%,transparent 67%),linear-gradient(0deg,#070505bb,transparent 25%);padding:16px 0 16px 4vw}
-#overlay[data-step=pick] .tpanel{width:min(46vw,630px);text-align:left}
-#overlay[data-step=pick] :is(.sigil,.embers,.hk,.kj){display:none}
-#overlay[data-step=pick] .logo{font-size:5.4cqw;text-align:left;display:flex;align-items:baseline;gap:.22em}
-#overlay[data-step=pick] .logo span{font:inherit;letter-spacing:-.012em;padding:0}
+body[data-title] :is(#combat-tools,#inventory-btn,#info-btn,#level-btn,#weapon-notice,#shadow-notice){visibility:hidden}
+
+/* Sanctuary. The full-screen WebGL stage sits behind the transparent right half. */
+#overlay[data-step=pick]{
+  --space:clamp(12px,2vh,28px);
+  padding:20px 0 20px 3.5vw;
+  background:linear-gradient(90deg,#080504c4,#0b0706bd 35%,#0b06046b 44%,transparent 55%),
+    linear-gradient(0deg,#060302ed,transparent 23%),radial-gradient(ellipse at 68% 44%,transparent 46%,#04020273);
+}
+#overlay[data-step=pick] .tpanel{width:min(40vw,72vh,680px)}
+#overlay[data-step=pick] .logo{display:flex;align-items:baseline;justify-content:center;gap:.45em;font:600 2.6cqw var(--title);letter-spacing:.24em}
+#overlay[data-step=pick] .logo :is(span,strong){font:inherit;letter-spacing:inherit;color:#d5ab7b;padding:0;background:none;-webkit-text-stroke:0}
 #overlay[data-step=pick] .logo span:before,#overlay[data-step=pick] .logo span:after{display:none}
-#overlay .back{position:absolute;top:0;right:0;font-size:13px;text-decoration:none}
-#overlay .k{color:#ff9878;font:600 15px var(--title)}
+#overlay[data-step=pick] .sigil{position:absolute;width:64%;top:11.6cqw;left:18%;pointer-events:none}
+#overlay .back{position:fixed;top:2.2vh;left:2vw;font:600 13px var(--title);letter-spacing:.05em;text-decoration:none;text-shadow:0 1px 5px black}
+#overlay .back:hover{background:none}
+#overlay .k{font:600 15px var(--title);color:#ff9878}
 #overlay .sub{color:#d9c9b9;font-size:12px}
-#overlay[data-step=pick] :is(h2,legend){text-align:left;font-size:13px;letter-spacing:.14em;margin:0 0 8px;padding:0;display:flex;align-items:center;gap:12px}
-#overlay[data-step=pick] :is(h2,legend):after{content:"";height:1px;flex:1;background:linear-gradient(90deg,#93704d,transparent)}
-#overlay[data-step=pick] :is(h2,fieldset,.actions){margin-top:clamp(10px,2vh,22px)}
-#overlay .classes{display:grid;grid-template-columns:repeat(12,1fr);gap:6px}
-#overlay .cls{grid-column:span 3;display:grid;justify-items:center;padding:7px 0;font-size:15px}
-#overlay .cls:nth-child(-n+3){grid-column:span 4}
-#overlay .lv{font:12px system-ui;color:#c4b19e}
-#overlay .cdesc{margin:10px 0 0;font-size:13px;min-height:5em}
+#overlay .step-pick:has(.sub:not(:empty)) #pick-title{display:none}
+#overlay .step-pick:has(.sub:not(:empty)) .sub{margin:0 auto 18px}
+#overlay .tpanel:has(.sub:not(:empty)) .sigil{display:none}
+#overlay #pick-title{
+  margin:1cqw 0 12cqw;font:800 6.35cqw/1.2 var(--title);letter-spacing:.02em;
+  background:linear-gradient(#72513b,#ffedcb 30%,#fff5d8 49%,#c39d70 75%,#ffe3b9);
+  background-clip:text;color:transparent;filter:drop-shadow(0 3px 3px #000)
+}
+#overlay .classes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1.15cqw}
+#overlay .cls{position:relative;display:flex;flex-direction:column;align-items:center;padding:2px 2px 6px;min-width:0;
+  background:linear-gradient(#1a1411,#100c0a);font-size:clamp(10px,2.14cqw,15px);text-shadow:0 1px 3px black}
+#overlay .cls .portrait{width:100%;aspect-ratio:1;background:url('./warrior-portraits.jpg') 0 0 /400% 200%;
+  filter:saturate(.75) brightness(.87);box-shadow:inset 0 -8px 11px #0c09078c;transition:filter .2s}
+#overlay [data-cls=jinwoo] .portrait{background-position:33.333% 0}
+#overlay [data-cls=igris] .portrait{background-position:66.667% 0}
+#overlay [data-cls=ronin] .portrait{background-position:100% 0}
+#overlay [data-cls=sohei] .portrait{background-position:0 100%}
+#overlay [data-cls=xia] .portrait{background-position:33.333% 100%}
+#overlay [data-cls=hwarang] .portrait{background-position:66.667% 100%}
+#overlay .cls:is(.on,:hover,:focus-visible) .portrait{filter:none}
+#overlay .cls .nm{margin:5px 0 1px}
+#overlay .cls .lv{font:11px system-ui;color:#d1bd9e}
+#overlay .cls.on{outline:1px solid #c48949;outline-offset:2px}
+#overlay .cls.on:after{content:"";position:absolute;bottom:-7px;background:#ffc878;width:9px;height:9px;transform:rotate(45deg);border:1px solid #722a18;box-shadow:0 0 7px #f35919}
+#overlay .cdesc{margin:var(--space) auto 0;color:#f0dfc8;text-wrap:balance;font-size:clamp(13px,2.55cqw,16px);text-shadow:0 1px 5px black}
+#overlay .cdesc>div:first-child{display:grid;align-content:center;min-height:2.9em}
 #overlay .cdesc:first-letter{text-transform:uppercase}
-#overlay .loadout{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;color:#e2bb7e;margin-top:7px;font-size:12px}
+#overlay .loadout{display:flex;align-items:center;justify-content:center;gap:6px 2.1cqw;flex-wrap:wrap;color:#e8be84;margin-top:1.4cqw;font-size:clamp(11px,2.2cqw,14px)}
 #overlay .loadout b{font-weight:500;color:#ede0c9}
-#overlay kbd{border:1px solid var(--line);padding:1px 4px;color:var(--gilt)}
-#element-pick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-#element-pick button{min-height:38px;padding:0;font-size:clamp(12px,2.5cqw,15px)}
-#element-pick button[aria-pressed=true]{color:var(--ink);border-color:currentColor;background:linear-gradient(120deg,color-mix(in srgb,var(--ink) 22%,#090706),#0c0909);box-shadow:inset 0 -2px currentColor}
+#overlay kbd{border:1px solid var(--line);background:#291d14;padding:1px 4px;color:var(--gilt)}
+#overlay #element-title,#pick-difficulty legend{display:flex;align-items:center;gap:14px;width:100%;font-size:clamp(12px,2.5cqw,16px);margin:0 0 1.8cqw}
+#overlay #element-title{margin-top:var(--space)}
+#pick-difficulty #difficulty{margin-top:var(--space)}
+#overlay #element-title:before,#overlay #element-title:after,#pick-difficulty legend:before,#pick-difficulty legend:after,
+#overlay .hero .hn:before,#overlay .hero .hn:after{content:"";flex:1;height:4px;
+  background:linear-gradient(90deg,transparent,#b48451 91%,#ffd799);clip-path:polygon(0 50%,94% 35%,97% 0,100% 50%,97% 100%,94% 65%)}
+#overlay #element-title:after,#pick-difficulty legend:after,#overlay .hero .hn:after{transform:rotate(180deg)}
+#element-pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1.2cqw}
+#element-pick button{display:flex;gap:1.1cqw;align-items:center;justify-content:center;min-height:clamp(40px,5.5vh,58px);padding:0;font-size:clamp(12px,2.36cqw,16px)}
+#element-pick svg{width:4cqw;fill:none;stroke:var(--ink);stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--ink) 40%,transparent))}
+#element-pick button[aria-pressed=true]{color:var(--ink);border-color:currentColor;background:linear-gradient(0deg,color-mix(in srgb,var(--ink) 24%,#090706),#0c0909);box-shadow:inset 0 -2px currentColor}
 #element-pick button:disabled{cursor:default}
-#element-pick button:disabled[aria-pressed=false]{opacity:.5}
-#overlay[data-step=pick] #difficulty label{flex-direction:row;height:46px;gap:6px;font-size:clamp(11px,2.25cqw,14px)}
-#overlay[data-step=pick] #difficulty svg{width:4cqw}
-#overlay[data-step=pick] #difficulty-hint,#element-hint{margin:7px 0 0;font-size:12px;color:#cfc2b1;max-width:none;text-wrap:pretty}
-#overlay[data-step=pick] .big{min-height:48px;font-size:17px}
-#overlay .actions .row{margin-bottom:0}
-#overlay .actions .row button{font:500 13px system-ui}
-#overlay .actions .row button::first-letter{text-transform:uppercase}
+#element-pick button:disabled[aria-pressed=false]{opacity:.55}
+#pick-difficulty #difficulty label{flex-direction:row;height:clamp(42px,6vh,64px);gap:1.3cqw;font-size:clamp(11px,2.36cqw,16px)}
+#pick-difficulty #difficulty svg{width:4.7cqw}
+#pick-difficulty #difficulty-hint,#element-hint{margin:1.45cqw 0 0;font-size:clamp(12px,2.3cqw,15px);color:#ccbeae;max-width:none;text-shadow:0 1px 4px black;line-height:1.45;text-wrap:balance}
+#overlay .actions{margin-top:var(--space)}
+#overlay .actions .big{min-height:clamp(46px,6.4vh,66px);letter-spacing:.16em}
+#overlay .actions .row{margin:1.8cqw 0 0}
+#overlay .actions .row button{font-size:clamp(12px,2.35cqw,16px);height:clamp(36px,5vh,52px)}
 #overlay .ib{display:grid;place-items:center;border-radius:50%;border:1px solid;width:17px;height:17px;font:italic 13px Georgia}
-#overlay .hero{position:fixed;bottom:5%;right:4%;text-align:right;pointer-events:none;text-shadow:0 2px 4px black}
-#overlay .hero .hn{font:600 36px var(--title);color:#ffedd0}
-#overlay .hero .hc{color:#ffdc9e;letter-spacing:.17em;font-size:13px}
-#overlay .hero:after{display:block;content:"↔   Arrastra para girar";margin-top:10px;font-size:12px}
+#overlay[data-step=pick] .hero{position:fixed;left:71.8%;width:min(42vw,620px);transform:translateX(-50%);top:81.6%;display:grid;
+  grid-template-columns:40px 1fr 40px;align-items:center;gap:1vh 1vw;pointer-events:none;text-shadow:0 2px 6px #000,0 0 12px #000}
+#overlay #hero{min-width:0}
+#overlay .hero .hn{display:flex;align-items:center;justify-content:center;gap:14px;font:800 clamp(24px,4.6vh,58px)/1.1 var(--title);color:#ffebc7;overflow-wrap:anywhere}
+#overlay .hero .hc{color:#ffd698;font:600 clamp(12px,1.72vh,19px) var(--title);letter-spacing:.06em;margin-top:.6vh}
+#overlay .hero button{pointer-events:auto;cursor:pointer;border:1px solid #946130;background:#170d09bd;color:#f0c890;font:30px/1 Georgia,serif;height:39px}
+#overlay .drag-note{grid-column:1/-1;color:#d2c4b1;font-size:12px}
 @media(min-aspect-ratio:2/1){#overlay:not([data-step=pick]) .tpanel{width:min(62vh,560px)}}
 @media(max-aspect-ratio:3/2){#overlay:not([data-step=pick]){padding-left:4vw}#overlay:not([data-step=pick]) .tpanel{width:43vw}}
-@media(max-height:760px){
-  #overlay[data-step=pick]{padding-block:10px}
-  #overlay[data-step=pick] :is(h2,fieldset,.actions){margin-top:9px}
-  #overlay .cls{padding-block:4px}
-  #overlay .cdesc{min-height:0;margin-top:6px}
-  #overlay .tbtn,#element-pick button{min-height:34px}
-  #overlay[data-step=pick] #difficulty label{height:39px}
+@media(max-width:1140px){
+  #overlay[data-step=pick]{padding-left:1.5vw}
+  #overlay[data-step=pick] .tpanel{width:46vw}
+  #overlay .cls .nm{font-size:2.1cqw}
+  #overlay .hero .hc{letter-spacing:.02em}
+}
+@media(max-height:830px),(min-aspect-ratio:19/10){
+  #overlay[data-step=pick]{--space:10px;padding-block:34px 10px}
+  #overlay[data-step=pick] .tpanel{width:min(44vw,74vh);min-width:min(46vw,465px)}
+  #overlay .back{top:8px;font-size:12px}
+  #overlay .actions .row button,#element-pick button{min-height:36px;height:36px}
+  #overlay #pick-title{margin-bottom:11.4cqw}
+  #pick-difficulty #difficulty label{height:40px}
   #overlay .sigil{margin-bottom:2cqw}
   #overlay[data-step=login] .logo{font-size:13cqw}
 }
 @media(max-width:820px){
-  #overlay,#overlay[data-step=pick]{padding:16px;background-color:#0d0908;background-image:linear-gradient(#080605b5,#090505db),url('./eclipse-knight.jpg')}
+  #overlay,#overlay[data-step=pick]{padding:38px 16px 16px;background-color:#0d0908;background-image:linear-gradient(#080605b5,#090505db),url('./eclipse-knight.jpg')}
   #overlay .tpanel,#overlay:not([data-step=pick]) .tpanel,#overlay[data-step=pick] .tpanel{width:min(100%,510px);margin:auto}
   #overlay[data-step=pick] .hero{display:none}
 }

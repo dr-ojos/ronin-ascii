@@ -29,13 +29,13 @@ function render() {
   refreshElementPicker();
   pick.innerHTML = CLASS_IDS.map(id => {
     const c = CLASSES[id], on = id === state.cls;
-    return `<button type="button" class="cls${on ? ' on' : ''}" data-cls="${id}" role="radio" aria-checked="${on}">` +
-      `<span class="kj" aria-hidden="true">${c.kanji}</span><span class="nm">${c.name}</span><span class="lv">nivel ${classLevel(id)}</span></button>`;
+    return `<button type="button" class="cls${on ? ' on' : ''}" data-cls="${id}" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}">` +
+      `<span class="portrait" aria-hidden="true"></span><span class="nm">${c.name}</span><span class="lv">Nv. ${classLevel(id)}</span></button>`;
   }).join('');
-  desc.innerHTML = `<div>${cls().desc}</div><div class="loadout"><span>NIVEL ${level()} · ${Math.floor(xpFrac() * 100)} %</span>` +
+  desc.innerHTML = `<div>${cls().desc}</div><div class="loadout"><span>EXP ${Math.floor(xpFrac() * 100)} %</span>` +
     `<b><kbd>${SLOT_KEY[1]}</kbd> ${TECHNIQUES[state.technique].name}</b>` +
     `<b><kbd>${SLOT_KEY[2]}</kbd> ${TECHNIQUES[state.technique2].name}</b></div>`;
-  customBtn.textContent = cls().fixedArmor ? `nombre de ${cls().name.toLowerCase()}` : `personalizar ${cls().name.toLowerCase()}`;
+  customBtn.textContent = cls().fixedArmor ? `Renombrar a ${cls().name}` : `Personalizar a ${cls().name}`;
   dispatchEvent(new Event('ronin:class'));   // title.ts names the warrior beside the figure
 }
 
@@ -73,6 +73,15 @@ export function chooseClass(id: ClassId) {
   outfitClass();
 }
 
+pick.addEventListener('keydown', e => {
+  const dir = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1
+    : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
+  if (!dir) return;
+  e.preventDefault();
+  const i = CLASS_IDS.indexOf(state.cls);
+  chooseClass(CLASS_IDS[(i + dir + CLASS_IDS.length) % CLASS_IDS.length]);
+  pick.querySelector<HTMLElement>('.on')?.focus({ preventScroll: true });
+});
 pick.addEventListener('click', e => {
   const id = (e.target as HTMLElement).closest<HTMLElement>('[data-cls]')?.dataset.cls;
   if (!id || !(id in CLASSES)) return;
