@@ -4,7 +4,8 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CLS, tagTree } from './materials';
 import { sculptJin } from './jin-blades';
-import { bladeTime, bladeHeat } from './jin-blade-finish';
+import { relicWorkshop } from './relic-workshop';
+import { bladeTime, bladeHeat, relicSteel, enamel as firedEnamel } from './jin-blade-finish';
 import { sculptLycaonBlade } from './lycaon-blade-art';
 import { LYCAON_BLADES } from './lycaon-relics';
 import { HERO_BLADES, type HeroBlade, type Sigil } from './hero-blades';
@@ -40,31 +41,24 @@ function sculpt(w: HeroBlade, left: boolean) {
   const { base, curve, belly, width, taper, length } = w.profile;
   const z = (t: number) => base + t * w.len * length;
   const y = (t: number) => curve*t*t - belly * Math.sin(pi * t**1.6) / 2;
-  const metal: T.BufferGeometry[] = [], enamel: T.BufferGeometry[] = [], orbit: T.BufferGeometry[] = [];
-  function add(g: T.BufferGeometry, color: number, batch = metal) {
-    const geometry = g.index ? g.toNonIndexed() : g;
-    geometry.deleteAttribute('uv');
-    const p = geometry.attributes.position, rgb = new Float32Array(p.count * 3);
-    const c = new T.Color(color);
-    for (let i=0; i<p.count; i++) c.toArray(rgb,i*3);
-    geometry.setAttribute('color',new T.BufferAttribute(rgb,3));
-    batch.push(geometry);
-  }
+  const {metal,lit:enamel,orbit,add,plume}=relicWorkshop(base,length*w.len);
   // Smooth strips follow the silhouette. Split the normals at the ridges for specular glints.
   function ribbon(color: number, start: number, end: number,
-    edge: (t:number, u:number)=>[number,number,number,number], lit=false) {
+    edge: (t:number, u:number)=>[number,number,number,number], lit=false, panelSide=0) {
     const n = Math.max(6,Math.ceil(54*(end-start)));
     for(const side of [-1,1]) {
-      const pos:number[]=[], index:number[]=[];
+      const pos:number[]=[], uv:number[]=[], index:number[]=[];
       for(let i=0;i<=n;i++){
         const u=i/n, t=start+(end-start)*u;
         const [a,b,h,k]=edge(t,u);
         pos.push(side*h,a,z(t),side*k,b,z(t));
+        if(panelSide) uv.push(t,.5,1,t,.5+.5*panelSide,1);
         const j=i*2;
         if(i<n) index.push(j,j+1,j+2,j+1,j+3,j+2);
       }
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      if(panelSide) g.setAttribute('inlay',new T.Float32BufferAttribute(uv,3));
       g.setIndex(index);
       g.computeVertexNormals();
       add(g,color,lit?enamel:metal);
@@ -93,7 +87,8 @@ function sculpt(w: HeroBlade, left: boolean) {
   band(ink,bottom,base,.018);
   for(let i=0;i<11;i++){
     const at=bottom+.009+i*(base-bottom-.03)/11;
-    add(new T.TorusGeometry(.018,.0026,5,16).rotateY(.31).translate(0,0,at),i%5 ? w.steel : trim);
+    for(const s of [-1,1]) add(new T.TorusGeometry(.018,.0026,5,16).rotateX(s*.53)
+      .translate(0,0,at),i%5 ? s>0?0x38524d:0x533322 : trim,metal,!!(i%5));
   }
   band(trim, bottom-.015,bottom+.009,.023);
   band(trim,base-.031,base+.01,.024);
@@ -120,7 +115,7 @@ function sculpt(w: HeroBlade, left: boolean) {
         ribbon(c,start,end,t=>{
           const {m,r}=bounds(t), tip=Math.min(1,r/.024);
           return [m+sign*r*lo,m+sign*r*hi,h*tip,k*tip];
-        },c===glow);
+        },c===glow,lo===0?sign:0);
       }
     }
     // Luminous vein that tapers into the point.
@@ -130,7 +125,13 @@ function sculpt(w: HeroBlade, left: boolean) {
       return [m-a,m+a,h,h];
     },true);
   }
-  const side = left ? -1 : 1;
+  for (const s of [-1,1]) {
+    for(let j=0;j<3;j++) {
+      const a=.015+j*.051;
+      plume([a,s*.012],[a+.09,s*.075],[a+.215,s*(.083-.011*j)],.016,
+        j===1?trim:w.steel,j===1?glow:pearl,j===1);
+    }
+  }
   switch(id){
     case 'leaf':
       for(const s of [-1,1]){
@@ -221,31 +222,8 @@ function sculpt(w: HeroBlade, left: boolean) {
     for(let j=0;j<6;j++) add(new T.OctahedronGeometry(1).scale(.004,.012,.005)
       .translate(.044*s,.04,0).rotateX(j*pi/3),j%2 ? secondary : pearl,orbit);
   }
-  const steel=new T.MeshStandardMaterial({vertexColors:true,metalness:.65,roughness:.29,side:T.DoubleSide});
-  // Lift the dark facets in backlight without bleaching the enamel under the shop lamps.
-  steel.onBeforeCompile=sh=>{
-    sh.fragmentShader=sh.fragmentShader.replace('#include <opaque_fragment>',`
-      float grazing = pow(1.-clamp(dot(normal, normalize(vViewPosition)),0.,1.),3.);
-      outgoingLight = min(outgoingLight, diffuseColor.rgb*1.8 + vec3(.24))
-        + diffuseColor.rgb*.48 + vec3(.025,.038,.079)*(.32+grazing);
-      #include <opaque_fragment>
-    `);
-  };
-  steel.customProgramCacheKey=()=>'commission-steel';
-  const glowMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-  glowMat.onBeforeCompile=sh=>{
-    sh.uniforms.uPulse=pulse;
-    sh.uniforms.uHeat=heat;
-    sh.vertexShader='varying float vRun;\n'+sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vRun = position.z;');
-    sh.fragmentShader='varying float vRun; uniform float uPulse,uHeat;\n'+sh.fragmentShader
-      .replace('#include <opaque_fragment>',`
-        float focus = pow(.5+.5*cos(vRun*12.-uPulse*4.+${left?'3.14':'0.'}),6.);
-        outgoingLight = outgoingLight * (1.28+uHeat+1.4*focus) + vec3(.21*focus);
-        #include <opaque_fragment>
-      `);
-  };
-  glowMat.customProgramCacheKey=()=>'commission-'+side;
+  const steel=relicSteel(id,w.steel);
+  const glowMat=firedEnamel(left,3);
   for(const batch of [metal,enamel,orbit]){
     const m=new T.Mesh(mergeGeometries(batch),batch===metal?steel:glowMat);
     if(batch===orbit) { m.name='constellation'; m.position.z=z(at); }

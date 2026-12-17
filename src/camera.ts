@@ -50,7 +50,7 @@ export function updateCamera(dt: number, bladeLength: number) {
   const sheet = Math.min(415, innerHeight * 0.44);
   const stageFraction = 1 - (82 + 76 + sheet) / innerHeight;
   // Leave space above the hat for the tip of a raised ōdachi.
-  const longBlade = THREE.MathUtils.smoothstep(bladeLength, 1.54, 1.9);
+  const longBlade = THREE.MathUtils.smoothstep(bladeLength, stacked ? 1.54 : 1.05, stacked ? 1.9 : 1.78);
   const zoom = !trading ? 1 : (1 - .22 * longBlade) * (stacked ? Math.max(0.23, stageFraction) : Math.min(0.88, camera.aspect * 0.73));
   const fov = gameFov + courtyard * 6;
   if (camera.zoom !== zoom || camera.fov !== fov) {

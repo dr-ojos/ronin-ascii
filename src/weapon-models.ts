@@ -1,3 +1,5 @@
+import type { Weapon } from './weapons';
+import { sculptStock } from './arsenal-art';
 import { wetzermonSword } from './wezaemon-art';
 import { dawnModel, disposeDawn } from './dawn-art';
 import type { Design } from './dawn-catalogue';
@@ -233,8 +235,33 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
       sam.offhand.add(twin);
     }
   }
+  // Only the equipped pair owns geometry. The texture dies are shared across the catalogue.
+  let stock: Weapon | undefined;
+  const equipped: THREE.Group[] = [];
+  function showStock(w?: Weapon) {
+    if (stock === w) return;
+    for (const model of equipped) {
+      model.removeFromParent();
+      const materials = new Set<THREE.Material>();
+      for (const part of model.children as THREE.Mesh[]) {
+        part.geometry.dispose();
+        materials.add(part.material as THREE.Material);
+      }
+      for (const m of materials) m.dispose();
+    }
+    equipped.length = 0;
+    stock = w;
+    if (!w) return;
+    for (const hand of w.form === 'dual' ? [sam.katana, sam.offhand] : [sam.katana]) {
+      const model = sculptStock(w, hand === sam.offhand);
+      model.traverse(o => o.layers.enable(ACTOR_LAYER));
+      hand.add(model);
+      equipped.push(model);
+    }
+  }
   const guardianBlades: Partial<Record<'thunder' | 'eclipse', THREE.Group>> = {};
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon?: 'thunder' | 'eclipse') => {
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon?: 'thunder' | 'eclipse', stockWeapon?: Weapon) => {
+    showStock(stockWeapon);
     if (wetzermon && !guardianBlades[wetzermon]) {
       const model = wetzermonSword(wetzermon === 'eclipse');
       model.traverse(o => o.layers.enable(ACTOR_LAYER));
@@ -249,16 +276,16 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     showSpecial(legend, sigil, form === 'dual');
     shortL.blade.material = aurora ? rose : steel;
     for (const key of Object.keys(models) as WeaponForm[]) {
-      models[key].visible = !wetzermon && !design && key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
+      models[key].visible = !stockWeapon && !wetzermon && !design && key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
     }
-    showLook(form === 'katana' && !manga ? look : undefined, length);
+    showLook(!stockWeapon && form === 'katana' && !manga ? look : undefined, length);
     showManga(manga, length, widthMult);
     showJin(jinBlade && !sigil, form === 'dual', length, widthMult);
     // a longer staff: the shaft and its head stretch with the weapon's length
     if (form === 'staff') staff.scale.set(1, 1, length / 0.9);
     sam.offhand.visible = form === 'dual';
-    shortL.group.visible = !design && form === 'dual' && !jinBlade && !legend && !sigil;
-    if (wetzermon || design || manga || jinBlade || legend || sigil) return;
+    shortL.group.visible = !stockWeapon && !design && form === 'dual' && !jinBlade && !legend && !sigil;
+    if (stockWeapon || wetzermon || design || manga || jinBlade || legend || sigil) return;
     const layout = BLADE_LAYOUT[form];
     const tx = thickness[form] ?? 1;
     for (const blade of blades[form]) {

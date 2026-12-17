@@ -5,11 +5,20 @@ import { panel, paintMap, distress, line } from './jin-engraving';
 import { metal, wear, pits, leather } from './warrior-materials';
 import type { Sigil } from './hero-blades';
 
-export type Motif = Sigil | 'moon';
+export type Motif = Sigil | 'moon' | 'oath' | 'dawn' | 'lotus' | 'cloud' | 'blossom'
+  | 'raven' | 'ember' | 'thunder' | 'dragon' | 'frost' | 'spire' | 'forge';
 export const bladeTime = { value: 0 }, bladeHeat = { value: 0 };
 const maps = new Map<Motif,T.CanvasTexture>();
 export function alloy(id: Motif) {
   switch (id) {
+    case 'oath': return 0xdbad74;
+    case 'dawn': case 'leaf': return 0xf6d789;
+    case 'blossom': return 0xf4b89b;
+    case 'cloud': case 'dragon': return 0xe4c77d;
+    case 'lotus': return 0xe7ad5e;
+    case 'raven': case 'frost': case 'tide': case 'kite': return 0xc3d9ed;
+    case 'ember': case 'forge': return 0xe18d59;
+    case 'thunder': case 'seraph': return 0xffce63;
     case 'wraith': return 0x96cadd;
     case 'thorn': return 0xc29da9;
     case 'viper': return 0xd48145;
@@ -22,7 +31,7 @@ export function alloy(id: Motif) {
   }
 }
 
-function engraving(id: Motif, steel: number) {
+export function engraving(id: Motif, steel: number) {
   const cached = maps.get(id);
   if (cached) return cached;
   const c = panel(1024,192);
@@ -53,6 +62,24 @@ function engraving(id: Motif, steel: number) {
     for (let i=0;i<10;i++) {
       c.save(); c.translate(100*i,0);
       switch(id) {
+        case 'oath':
+          cut('M0 74L18 27L34 61L50 21L66 61L82 27L100 74M7 72Q50 36 93 72M43 45L50 61L57 45Z',4); break;
+        case 'dawn': case 'leaf': case 'kite': case 'seraph':
+          cut('M0 66Q53 76 104 23Q95 60 49 70L63 51Q38 22 1 25Q15 50 47 56M2 66L76 26',4); break;
+        case 'cloud': case 'tide':
+          cut('M-5 54Q5 69 27 60C84 30 22 8 19 37C17 50 40 43 32 34M48 45C59 9 94 28 81 49Q77 54 69 42M26 71Q65 42 105 57',4); break;
+        case 'lotus': case 'sun':
+          cut('M0 69Q10 37 45 68Q21 37 50 22Q79 37 55 68Q90 37 100 69L50 74ZM50 38V58',4); break;
+        case 'blossom': case 'equinox':
+          cut('M0 64Q50 83 98 32M7 25Q47 19 40 54Q16 57 7 25ZM57 70Q78 39 93 65Q76 77 57 70',4); break;
+        case 'raven': case 'frost':
+          cut('M-4 72L88 25L77 48L49 52L59 60L11 73M0 45L26 26L48 27',4); break;
+        case 'ember': case 'dragon':
+          cut('M-6 51Q24 9 64 48Q48 48 40 55Q69 74 104 27Q76 84 14 67L23 48Z',4); break;
+        case 'thunder': case 'comet': case 'prism':
+          cut('M0 54L48 24L36 47L100 30L38 73L55 51L0 69Z',4); break;
+        case 'spire': case 'forge':
+          cut('M0 32L50 75L100 32M0 66L50 23L100 66M39 49L50 36L61 49L50 60Z',4); break;
         case 'moon':
           cut('M9 71Q49 62 33 23Q84 68 9 71ZM65 24L70 44L92 50L70 55L65 72L60 54L43 50L60 45Z');
           break;
@@ -108,15 +135,15 @@ function carvingDie() {
   return paintMap(c,true);
 }
 let die:T.CanvasTexture|undefined;
-export function relicSteel(id: Motif, color: number) {
+export function relicSteel(id: Motif, color: number, tint=0) {
   const mat = new T.MeshStandardMaterial({ vertexColors:true, side:T.DoubleSide, metalness:.68, roughness:.43 });
   const map=engraving(id,color);
   mat.onBeforeCompile=sh=>{
-    Object.assign(sh.uniforms, {uInlay:{value:map}, uSteel:{value:metal}, uPits:{value:pits},
+    Object.assign(sh.uniforms, {uAlloy:{value:new T.Color(tint)},uInlay:{value:map}, uSteel:{value:metal}, uPits:{value:pits},
       uTarnish:{value:wear}, uHide:{value:leather},uDie:{value:die??=carvingDie()}});
     sh.vertexShader='attribute vec3 inlay; varying vec3 vInlay, vRelic;\n'+sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvInlay=inlay; vRelic=position;');
-    sh.fragmentShader='uniform sampler2D uInlay,uSteel,uPits,uTarnish,uHide,uDie; varying vec3 vInlay,vRelic;\n'+sh.fragmentShader
+    sh.fragmentShader='uniform vec3 uAlloy; uniform sampler2D uInlay,uSteel,uPits,uTarnish,uHide,uDie; varying vec3 vInlay,vRelic;\n'+sh.fragmentShader
       .replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 relicUV = (vRelic.zy + vRelic.x*vec2(.21,.78))*5.2;
@@ -125,6 +152,7 @@ export function relicSteel(id: Motif, color: number) {
         float leaf = max(0.,vInlay.z-1.);
         float patina = texture2D(uTarnish,relicUV).r;
         vec3 carving = texture2D(uInlay,vInlay.xy).rgb;
+        carving += uAlloy*(.028+.26*carving.g);
         float ribs = texture2D(uDie,vInlay.xy).r;
         float groove = dot(carving,vec3(.25,.62,.13))*art + ribs*leaf*.68;
         float scratches = texture2D(uDie,relicUV*vec2(.58,1.3)).g;
@@ -157,15 +185,37 @@ export function relicSteel(id: Motif, color: number) {
   return mat;
 }
 
-export function enamel(left: boolean) {
+// Pulse variations for the new guards. Jin retains the original cycle.
+export function enamel(left: boolean, rhythm=0) {
   const mat = new T.MeshBasicMaterial({vertexColors:true, side:T.DoubleSide});
   mat.onBeforeCompile=sh=>{
-    Object.assign(sh.uniforms,{uPulse:bladeTime,uHeat:bladeHeat,uPhase:{value:left?Math.PI:0}});
+    Object.assign(sh.uniforms,{uPulse:bladeTime,uHeat:bladeHeat,uPhase:{value:left?Math.PI:0},uRhythm:{value:rhythm}});
     sh.vertexShader='varying vec3 vJewel,vFacet;\n'+sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvJewel=position; vFacet=normal;');
-    sh.fragmentShader='varying vec3 vJewel,vFacet; uniform float uPulse,uHeat,uPhase;\n'+sh.fragmentShader
+    sh.fragmentShader='varying vec3 vJewel,vFacet; uniform float uPulse,uHeat,uPhase,uRhythm;\n'+sh.fragmentShader
       .replace('#include <opaque_fragment>',`
         float focus=pow(.5+.5*cos(vJewel.z*13.-uPulse*3.5+uPhase),6.);
+        if (uRhythm > .5) {
+          float t = uPulse*(1.+.32*uHeat);
+          float az = atan(vJewel.y,abs(vJewel.x)+.0001);
+          float beat = fract(t*.83);
+          if (uRhythm < 1.5) {
+            // Two short surges in the ruby, then a wash down the fuller.
+            focus = exp(-18.*beat)+.72*exp(-21.*abs(beat-.19))
+              + .66*exp(-11.*abs(vJewel.z-1.62*beat+.12));
+          } else if (uRhythm < 2.5) {
+            focus = pow(.5+.5*cos(az*4.+vJewel.z*19.-t*4.),4.);
+          } else if (uRhythm < 3.5) {
+            focus = pow(.5+.5*cos(vJewel.z*23.-t*4.6+uPhase+az),5.);
+          } else if (uRhythm < 4.5) {
+            focus = pow(.5+.5*cos(az*5.+t*3.+uPhase),3.);
+          } else if (uRhythm < 5.5) {
+            focus = pow(.5+.5*sin(vJewel.z*15.-t*3.3+sin(az+t)),3.);
+          } else {
+            focus = pow(.5+.5*cos(vJewel.z*17.-t*4.2+uPhase),10.);
+          }
+          outgoingLight *= .72 + uHeat*.28;
+        }
         float facet=clamp(.48+.52*vFacet.y+.38*vFacet.z,.05,1.);
         outgoingLight=outgoingLight*(.48+facet*.8+uHeat+focus*1.24)
           +vec3(.6,.8,1.)*pow(facet,6.)*(.14+.54*focus);

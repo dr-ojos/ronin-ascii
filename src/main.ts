@@ -10,7 +10,7 @@ import { animSamurai, sam } from './avatar';
 import { renderWarriorStage } from './warrior-stage';
 import { renderJinOutline } from './jin-outline';
 import { updateOutfit } from './outfit';
-import { updateSparks } from './katana-fx';
+import { updateSparks, updateWeaponJewels } from './katana-fx';
 import { clearInspection, frameDesign } from './dawn-stage';
 import { displayedWeapon } from './weapons';
 import { updateRain, updateWorld, updateSky, setSunsetLighting } from './world';
@@ -73,6 +73,7 @@ function frame() {
   animSamurai(dt, weapon.form ?? 'katana', weapon.jinBlade);
   updateOutfit(dt);
   if (state.showcase && !state.menu && overlay.dataset.step === 'pick' && innerWidth > 820) {
+    updateWeaponJewels(weapon);
     renderWarriorStage(sam.root);
     if (import.meta.env.DEV) devHooks.after();
     return;

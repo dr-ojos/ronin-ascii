@@ -1,4 +1,6 @@
 // Katana effects: blade light, sparks shed by the edge, and the vapour trail of each cut.
+import { engraving } from './jin-blade-finish';
+import { crossSection } from './arsenal-art';
 import { lightHeroBlades } from './hero-blade-art';
 import { LEGEND_PROFILE } from './legendary-art';
 import { LOOK_PROFILE } from './blade-looks';
@@ -34,6 +36,8 @@ scene.add(samGlow, bladeLight);
 // even when the shop preview changes the length or a swing turns the katana edge-on.
 const fxTimeU = { value: 0 };
 const bladeSheen = {
+  uPanel: { value: null as THREE.Texture | null },
+  uCarved: { value: false },
   uBladeStrength: { value: 0 },
   uBladeLightning: { value: 0 },
   uBladeTime: fxTimeU,
@@ -58,6 +62,8 @@ const bladeSheen = {
     shader.fragmentShader = /* glsl */`
       varying vec2 vBlade;
       uniform float uBladeStrength;
+      uniform sampler2D uPanel;
+      uniform bool uCarved;
       uniform float uBladeLightning;
       uniform float uBladeTime;
       uniform float uBladeCurve;
@@ -139,6 +145,16 @@ const bladeSheen = {
       if (uBladeStrength > 0.0) {
         // Keep the forge lights from bleaching the coloured steel while preserving its reflections.
         outgoingLight = mix(totalEmissiveRadiance, outgoingLight, 0.25);
+      }
+      // Keep the holes, teeth and forged bevels of the bespoke greatswords.
+      if (uCarved && vForge.z > .5) {
+        vec2 uv = vForge.xy;
+        float inside = smoothstep(.09,.18,min(uv.y,1.-uv.y));
+        float vein = 1.-smoothstep(.018,.043,abs(uv.y-.5));
+        vec3 panel = texture2D(uPanel,vec2(uv.x,(uv.y-.5)*1.32+.5)).rgb;
+        float flash = pow(.5+.5*cos(uv.x*16.-uBladeTime*4.6),7.);
+        vec3 light = panel*(.94+.54*flash)+outgoingLight*.12;
+        outgoingLight = mix(outgoingLight,light+vein*emissive*(.64+flash),inside);
       }
       #include <opaque_fragment>
     `).replace(/}\s*$/, `  if (uBladeStrength > 0.0) gl_FragColor.a = ${BLADE_SHEEN_ALPHA.toFixed(2)};\n}`);
@@ -266,6 +282,7 @@ const C1 = new THREE.Color(), C2 = new THREE.Color(), CG = new THREE.Color();
 let fxWeapon: Weapon | undefined;
 /** resolved blade metrics for the currently displayed weapon (handles manga models, looks & forms) */
 function bladeMetrics(w: Weapon) {
+  if (w.stockProfile) return { base:w.stockProfile.base, scale:1, profile:w.stockProfile };
   if (w.profile) return { base: w.profile.base, scale: 1, profile: w.profile };
   if (w.legend) {
     const profile = LEGEND_PROFILE[w.legend];
@@ -290,7 +307,7 @@ function setWeaponFx(w: Weapon) {
   const width = (w.form === 'dual' || w.form === 'cleaver' || w.mangaModel || w.jinBlade || w.legend)
     ? scale * bladeSection(profile, 0.6).width / BLADE_PROFILE.width
     : scale;
-  const haloTight = w.design ? .32 : w.sigil ? .46 : w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
+  const haloTight = w.design ? .32 : w.sigil || w.stockProfile ? .46 : w.legend ? 0.6 : w.id === 'verdugo-luna' ? 0.52 : 1;
   const rise = bladeRise(w, 1);
   for (const glow of [halo, offhandHalo]) {
     const span = glow === offhandHalo && w.id === 'aurora-lumen' ? len * 0.56 : len;
@@ -311,8 +328,15 @@ function setWeaponFx(w: Weapon) {
     if (w.legend === 'forge') {
       fl.scale.set(.11, .17, len);
       fl.position.y = .118;
-    } else if (w.sigil) fl.scale.set(.055,.076,len);
+    } else if (w.sigil || w.stockProfile) fl.scale.set(.055,.076,len);
     fl.rotation.x = -Math.atan2(rise, len);
+  }
+  bladeSheen.uCarved.value = !!w.mangaModel && !w.bossDrop;
+  if (bladeSheen.uCarved.value) {
+    bladeSheen.uPanel.value = w.mangaModel === 'winged' ? engraving('seraph',0xb9a26a)
+      : w.mangaModel === 'buster' ? engraving('forge',0x372324)
+      : w.mangaModel === 'fang' ? engraving('thunder',0x362956)
+      : w.id === 'verdugo-luna' ? engraving('frost',0x234774) : engraving('ember',0x5b201a);
   }
   bladeSheen.uBladeLightning.value = w.id === 'verdugo-luna' ? 1 : 0;
   bladeSheen.uBladeCurve.value = (w.form === 'spear' || w.form === 'rapier') ? 0 : profile.curve;
@@ -475,6 +499,10 @@ offhandSparks.name = 'offhand-sparks';
 offhandSparks.onBeforeRender = edgeSparks.onBeforeRender;
 sam.offhand.add(markCombatFx(offhandSparks));
 function cuttingEdge(w: Weapon, t: number) {
+  if (w.stockProfile) {
+    const {center, r} = crossSection(w,t);
+    return center-r;
+  }
   const { scale, profile } = bladeMetrics(w);
   if (w.form === 'spear' && !w.legend) return -BLADE_PROFILE.width * 0.52 * Math.pow(Math.sin(Math.PI * t), 0.72) * scale;
   const { center, width } = bladeSection(profile, t);
@@ -482,6 +510,7 @@ function cuttingEdge(w: Weapon, t: number) {
 }
 /** height of the blade's centre line at `t` (0 root … 1 point): curved blades rise off the hilt's axis */
 function bladeRise(w: Weapon, t: number) {
+  if (w.stockProfile) return crossSection(w,t).center;
   const { scale, profile } = bladeMetrics(w);
   return (w.form === 'dual' || w.form === 'odachi' || w.jinBlade || w.sigil || w.id === 'katana-wetzermon' || w.id === 'katana-wetzermon-oscuro') ? bladeSection(profile, t).center * scale : 0;
 }
@@ -978,6 +1007,20 @@ export function sparkBurst(p: THREE.Vector3, n: number, speed = 6) {
 // after this frame's poses have been applied, even during hit-stop.
 let flashIndex = -1;
 export function cueBladeFlash(index: number) { flashIndex = index; }
+let rotatingWeapon: Weapon | undefined;
+let rightSeal: THREE.Object3D | undefined, leftSeal: THREE.Object3D | undefined;
+/** The selector skips world particles but still illuminates the equipped engravings. */
+export function updateWeaponJewels(w:Weapon, heat=0) {
+  if (rotatingWeapon !== w) {
+    rotatingWeapon = w;
+    rightSeal = w.sigil || w.stockProfile ? sam.katana.getObjectByName('constellation') : undefined;
+    leftSeal = rightSeal && w.form === 'dual' ? sam.offhand.getObjectByName('constellation') : undefined;
+  }
+  const angle = state.time * (w.form === 'staff' ? .92 : 1.7);
+  if (rightSeal) rightSeal.rotation.x = angle;
+  if (leftSeal) leftSeal.rotation.x = -angle;
+  lightHeroBlades(state.time, w.sigil || w.stockProfile ? heat : 0, state.viewMode === 'hybrid');
+}
 export function updateSparks(dt: number, emit: boolean) {
   if (dt <= 0) return;
   const displaying = shopStageActive();
@@ -994,12 +1037,6 @@ export function updateSparks(dt: number, emit: boolean) {
       const twin = sam.offhand.getObjectByName('seal');
       if (twin) twin.rotation.x = -angle;
     }
-  }
-  if (w.sigil) {
-    const right = sam.katana.getObjectByName('constellation');
-    const left = dual && sam.offhand.getObjectByName('constellation');
-    if (right) right.rotation.x = state.time * 1.7;
-    if (left) left.rotation.x = -state.time * 1.7;
   }
   if (changed) setWeaponFx(w);
   sparkPts.visible = !displaying;
@@ -1159,7 +1196,7 @@ export function updateSparks(dt: number, emit: boolean) {
   // the halo breathes at rest and flares with the cut
   const hk = Math.min(1, swingF * 1.2 + bladeHeat * 0.5);
   // The lunar blades keep burning on the ground before pickup.
-  lightHeroBlades(state.time, w.sigil ? hk : 0, !hiRes);
+  updateWeaponJewels(w, hk);
   haloMat.opacity = (0.1 + 0.05 * Math.sin(state.time * 3)) * w.fx.halo * 0.7 * calm + hk * 0.2 + edgeGlow * 0.14;
   haloCore.opacity = 0.08 * calm + hk * 0.25;
   if (w.fx.sparks) { haloMat.opacity *= 0.65; haloCore.opacity *= 0.45; }
@@ -1175,7 +1212,7 @@ export function updateSparks(dt: number, emit: boolean) {
   if (hasFlames) {
     flameUniforms.uTime.value = state.time;
     flameUniforms.uIntensity.value = (displaying ? 1.15 : 0.82 + 0.25 * calm + hk * 0.85) * (0.94 + Math.random() * 0.12);
-    if (w.legend === 'forge' || w.sigil) flameUniforms.uIntensity.value *= .48;
+    if (w.legend === 'forge' || w.sigil || w.stockProfile) flameUniforms.uIntensity.value *= .48;
   }
   updateEdgeSparks(w, hk, displaying);
   // each blade's own flourish

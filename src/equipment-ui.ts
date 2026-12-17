@@ -10,22 +10,13 @@ import {
   MAX_WEAPON_LEVEL, weaponCharge, weaponDmg, weaponHeal, weaponLevel, weaponReach, weaponSpeed
 } from './weapon-upgrades';
 
-/** legendary gear (progression.ts) has no picture of its own yet: it shows its closest kin */
+// Only the techniques and older boss drops still borrow a portrait.
 const IMAGE_KIN: Record<string, string> = {
-  kusanagi: 'masamune', 'ame-nuboko': 'yari-marea', 'hoo-tsubasa': 'gemelas-ocaso', tenrai: 'espada-montana', mugen: 'aurora',
-  // the newer techniques borrow the picture of a kindred one
   iai: 'tajos', rueda: 'campana', palma: 'feijian', flechas: 'petalos', tornado: 'viento', meteoro: 'cuatroLlamas', hielo: 'agua', tierra: 'rayo', espectros: 'tajos',
-  kongo: 'tetsubo-monje', jizo: 'shakujo', fudo: 'bishamon',
-  'estoque-plata': 'sakura', 'estoque-ambar': 'raiken', 'estoque-estrella': 'aurora',
-  'odachi-niebla': 'nodachi', 'odachi-carmesi': 'muramasa', 'odachi-eclipse': 'susanoo',
-  'zanbato-hierro': 'espada-forja', 'zanbato-jade': 'espada-montana', 'zanbato-sol': 'espada-montana',
-  matadragones: 'espada-montana', 'carmesi-sangre': 'muramasa', 'colmillo-oni': 'espada-forja',
-  'verdugo-luna': 'espada-montana', 'alas-eclipse': 'masamune',
-  'espada-fuego': 'kagutsuchi', 'espada-fuego-verde': 'aurora', 'espada-fuego-purpura': 'kogarasu', 'espada-fuego-blanco': 'masamune',
   'kuro-odachi': 'muramasa', 'martillo-raijin': 'susanoo', 'filo-ikazuchi': 'raiken',
   'hoja-enma': 'masamune', 'lanza-bosque': 'guandao',
   'lanza-hueso': 'yari-marea', 'hoz-ceniza': 'muramasa',
-  'aurora-lumen': 'gemelas-ocaso', 'eclipse-jinwoo': 'filo-carmesi-jin', 'juramento-igris': 'espada-forja'
+  'eclipse-jinwoo': 'filo-carmesi-jin'
 };
 
 // Shared armour has a different cut on each body. In the level list, use

@@ -654,6 +654,11 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   // The armoured torso is deep: the fists sit well clear of it, elbows slightly bent.
   const showShort = key([-.08,1.095,.32], [.78,.62,.09], [.62,-.78,.17]);
   const elfReady = key([-0.32, .96, .21], [-.56, .24, .79], [0,-1,0]);
+  // Present the engraved face to the portrait lens without changing the combat guard.
+  const roadReady = key([-.04,1.035,.4], [.74,.47,.47], [.5,-.82,.06]);
+  const jadeReady = key([-.095,.99,.37], [.85,.32,.41], [.35,-.92,.06]);
+  const flowerReady = key([.015,1.035,.4], [.58,.68,.44], [.72,-.62,.08]);
+  const pilgrimReady = key([-.245,.96,.24], [.72,.61,.32], [.63,-.72,.08]);
   const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
   const hunterReady = key([-.31, .94, .17], [-.65, .09, .75], [0,-1,0]);
   const LOW = key([-0.05, 1.09, 0.42], [0.05, 0.5, 0.86], [0, -1, 0]);
@@ -1466,6 +1471,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? LOW, ky);
     }
     const portrait = s.portrait && (s.style === 'lumen' && form === 'dual' ? elfReady
+      : s.style === 'sohei' && form === 'staff' ? pilgrimReady
+      : s.style === 'ronin' && form === 'katana' ? roadReady
+      : s.style === 'xia' && form === 'katana' ? jadeReady
+      : s.style === 'hwarang' && form === 'katana' ? flowerReady
       : s.style === 'igris' && form === 'broad' ? knightReady : s.style === 'jinwoo' && jin ? hunterReady : null);
     if (portrait) {
       tPos.copy(portrait.pos);
