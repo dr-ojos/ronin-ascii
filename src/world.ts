@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderer, scene } from './renderer';
 import { M, CLS, tagMat, tagTree, shadowTree, box } from './materials';
+import { finish, firelight, gateHardware, shrineHardware, stoneUV, wallStone } from './courtyard-art';
 import { buildForgeHouse } from './forge-house';
 import { buildNature, fallingPetalMaterial } from './nature';
 import { preset } from './quality';
@@ -440,17 +441,19 @@ export function shrinePavingLift(point: THREE.Vector3) {
 
 // torii + stone lanterns
 {
-  const { red, black: blk } = MT;
+  const red = finish(0xb42217, 'redPost'), beam = finish(0xa92217, 'redBeam');
+  const blk = finish(0x2e2526, 'crossbeam');
   const g = new THREE.Group(); g.position.set(0, 0, -11);
   for (const sx of [-2.3, 2.3]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.4, 10), red); p.position.set(sx, 2.2, 0); g.add(p);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.4, 24), red); p.position.set(sx, 2.2, 0); g.add(p);
     addCollider({ x: sx, z: -11, r: 0.35 });
   }
   const top = box(6.6, 0.32, 0.55, blk); top.position.y = 4.5; g.add(top);
-  const top2 = box(6.0, 0.25, 0.45, red); top2.position.y = 4.22; g.add(top2);
-  const nuki = box(5.4, 0.22, 0.3, red); nuki.position.y = 3.55; g.add(nuki);
+  const top2 = box(6.0, 0.25, 0.45, beam); top2.position.y = 4.22; g.add(top2);
+  const nuki = box(5.4, 0.22, 0.3, beam); nuki.position.y = 3.55; g.add(nuki);
   const gaku = box(0.25, 0.55, 0.2, blk); gaku.position.y = 3.9; g.add(gaku);
   dressGate(g);
+  gateHardware(g);
   scene.add(shadowTree(g)); camBlockers.push(g);
   for (const sx of [-3.8, 3.8]) {
     const l = new THREE.Group(); l.position.set(sx, 0, -8.5);
@@ -477,31 +480,20 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
   return geometry;
 }
 {
-  const shojiTex = (() => {
-    const c = document.createElement('canvas'); c.width = 128; c.height = 160;
-    const x = c.getContext('2d')!;
-    const g = x.createRadialGradient(64, 90, 10, 64, 80, 110); g.addColorStop(0, '#ffd08a'); g.addColorStop(1, '#e07a2a');
-    x.fillStyle = g; x.fillRect(0, 0, 128, 160);
-    x.fillStyle = '#2a170d';
-    for (let i = 0; i <= 128; i += 32) x.fillRect(i - 3, 0, 6, 160);
-    for (let j = 0; j <= 160; j += 26) x.fillRect(0, j - 2, 128, 4);
-    x.fillRect(0, 0, 128, 8); x.fillRect(0, 152, 128, 8);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  })();
-  const { wood, woodL, siding, roof: roofM, roofL } = MT;
-  const roofPanel = tagMat(surfaceMaterial(M(0x2b3246, { roughness: 0.6, metalness: 0.25 }), 'sweptTiles'), CLS.wood);
-  const boards = tagMat(surfaceMaterial(M(0x3e2b22, { roughness: 0.9 }), 'boards'), CLS.wood);
-  const stoneB = tagMat(surfaceMaterial(M(0x5d6068, { roughness: 1 }), 'stone'), CLS.ground);
-  const stoneBase = tagMat(surfaceMaterial(M(0x5d6068, { roughness: 1 }), 'masonry'), CLS.ground);
-  const shoji = tagMat(surfaceMaterial(new THREE.MeshStandardMaterial({
-    map: shojiTex, emissiveMap: shojiTex, emissive: 0xffffff, emissiveIntensity: 1.5, color: 0x333333, side: THREE.DoubleSide
-  }), 'paper'), CLS.light);
-  const chochin = tagMat(M(0xff6a2a, { emissive: 0xff5a1a, emissiveIntensity: 2.2 }), CLS.light);
+  const wood = finish(0x40261e, 'crossbeam'), woodL = finish(0x744530, 'oldOak');
+  const beam = finish(0x67412c, 'crossbeam'), siding = finish(0x523729, 'oakPlanks');
+  const roofM = finish(0x4a3933, 'agedMetal'), roofL = finish(0x6e5040, 'agedMetal');
+  const roofPanel = finish(0x414c5e, 'shrineTile');
+  const boards = finish(0x795540, 'oakPlanks');
+  const stoneB = tagMat(surfaceMaterial(M(0x88827c), 'ruinStone'), CLS.ground);
+  const stoneBase = wallStone();
+  const shoji = firelight('shoji'), chochin = firelight('lamp');
   const g = new THREE.Group(); g.position.set(0, 0, -24);
   g.add(shrineRoof);
+  shrineHardware(g);
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, p: THREE.Object3D = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; };
   const foundation = add(new THREE.BoxGeometry(10, 0.7, 7), stoneBase, 0, 0.35, 0);
-  addRoundedSurface(foundation, new RoundedBoxGeometry(10, 0.7, 7, 1, 0.07));
+  addRoundedSurface(foundation, stoneUV(new RoundedBoxGeometry(10, 0.7, 7, 1, 0.07), 0, .35));
   add(new THREE.BoxGeometry(9.4, 0.15, 6.4), boards, 0, 0.78, 0);
   // walls (back, sides), a ceiling that goes with the roof; the two middle shoji slid aside make the door
   add(new THREE.BoxGeometry(7.9, 2.6, 0.15), siding, 0, 2.15, -2.53);
@@ -510,9 +502,9 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
   for (const x of [-3, 3]) add(new THREE.PlaneGeometry(1.85, 2.2), shoji, x, 2.0, 2.42);
   for (const x of [-2.75, 2.75]) add(new THREE.PlaneGeometry(1.85, 2.2), shoji, x, 2.0, 2.36);
   for (const x of [-4, -2, 2, 4]) add(new THREE.CylinderGeometry(0.14, 0.15, 2.9, 8), woodL, x, 2.2, 2.55);
-  for (const z of [-2.6, 2.55]) for (const x of [-4, 4]) add(new THREE.CylinderGeometry(0.14, 0.15, 2.9, 8), woodL, x, 2.2, z);
-  add(new THREE.BoxGeometry(8.3, 0.35, 0.2), woodL, 0, 3.35, 2.55);
-  add(new THREE.BoxGeometry(8.3, 0.12, 0.18), woodL, 0, 0.95, 2.55);
+  for (const x of [-4, 4]) add(new THREE.CylinderGeometry(0.14, 0.15, 2.9, 8), woodL, x, 2.2, -2.6);
+  add(new THREE.BoxGeometry(8.3, 0.35, 0.2), beam, 0, 3.35, 2.55);
+  add(new THREE.BoxGeometry(8.3, 0.12, 0.18), beam, 0, 0.95, 2.55);
   add(new THREE.BoxGeometry(9.6, 0.12, 1.3), boards, 0, 0.86, 3.3);
   const wornStep = new RoundedBoxGeometry(2.6, 0.24, 0.45, 1, 0.043);
   for (let i = 0; i < 3; i++) {
@@ -531,7 +523,7 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
     }
     showSurfaceDetail(add(new THREE.BoxGeometry(11.2, 0.14, 0.22), roofL, 0, 3.05, 4.1 * sgn, shrineRoof), false);
     const fascia = bendShrineRoof(new THREE.BoxGeometry(11.14, 0.13, 0.16, 24), sgn, 2.34 * sgn);
-    showSurfaceDetail(add(fascia, woodL, 0, -0.117, sgn * 2.30, panel));
+    showSurfaceDetail(add(fascia, beam, 0, -0.117, sgn * 2.30, panel));
     const endTiles = new THREE.InstancedMesh(eaveTile, roofL, 26);
     for (let i = 0; i < endTiles.count; i++) {
       const x = (i - (endTiles.count - 1) / 2) * 0.42;

@@ -162,7 +162,7 @@ function loadStone(name: string) {
   }));
 }
 const scans = new Map<string, ReturnType<typeof loadStone>>();
-function dressedStone(name: 'slate' | 'rock_01', color: number) {
+export function dressedStone(name: 'slate' | 'rock_01', color: number) {
   const carved = name === 'rock_01';
   const mat = tagMat(surfaceMaterial(M(0x716e69, { vertexColors: carved, metalness: .02,
     roughness: .91, envMapIntensity: .62 }), 'keepWall'), CLS.ground);
@@ -235,6 +235,8 @@ function engravedBronze() {
 }
 let fretwork: ReturnType<typeof engravedBronze> | undefined;
 
+export function bronzeTrim() { return fretwork ??= engravedBronze(); }
+
 function finishes(style: DungeonStyle) {
   const { dye, light, stone } = houses[style], mark = seal(style), map = texture(mark);
   const crest = tagMat(M(0xffffff, { map, bumpMap: map, bumpScale: .056, roughness: .51, metalness: .3,
@@ -247,7 +249,7 @@ function finishes(style: DungeonStyle) {
   const wall = dressedStone('slate', style === 'castilloKuro' ? 0xadaba6 : style === 'cavernas' ? 0x859ca7 : style === 'catacumbas' ? 0x9b98a1 : 0xa59c92);
   const carving = dressedStone('rock_01', style === 'castilloKuro' ? 0xc9bda8 : style === 'cavernas' ? 0x98cace : style === 'catacumbas' ? 0xd4cdd3 : 0xe4d3b8);
   return { style, light, lamp, crest, mosaic, lacquer, floor, wall, carving, glass: stainedGlass(style),
-    fretwork: fretwork ??= engravedBronze(),
+    fretwork: bronzeTrim(),
     runner: brocade(style, mark, false), banner: brocade(style, mark, true) };
 }
 

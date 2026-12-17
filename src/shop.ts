@@ -9,7 +9,8 @@ import { M, CLS, tagMat, tagTree, shadowTree } from './materials';
 import { addCollider } from './physics';
 import { addLight } from './lights';
 import { shrineRoof } from './world';
-import { MT } from './structures';
+import { finish, firelight } from './courtyard-art';
+import { bronzeTrim } from './dungeon-finishes';
 import { sparkBurst } from './katana-fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
@@ -53,11 +54,11 @@ const inRoom = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > ROOM.
 
 // ------------------------------------------------------------ the room
 const W = {
-  wood: MT.woodL, dark: MT.wood,
+  wood: finish(0x75412a, 'oakPlanks'), dark: finish(0x503325, 'crossbeam'),
   steel: tagMat(M(0xdfe6ee, { metalness: 0.9, roughness: 0.2, emissive: 0x3a4a5a, emissiveIntensity: 0.6 }), CLS.light),
   black: tagMat(M(0x16141a, { roughness: 0.4 }), CLS.wood), gold: tagMat(M(0xffd060, { emissive: 0xb07a10, emissiveIntensity: 1.2, metalness: 0.7 }), CLS.light),
   cord: tagMat(M(0xb3261e, { roughness: 0.7 }), CLS.wood), paper: tagMat(M(0xf2eee0, { roughness: 1, side: THREE.DoubleSide, emissive: 0x2a1a10 }), CLS.wood),
-  chochin: tagMat(M(0xff6a2a, { emissive: 0xff5a1a, emissiveIntensity: 2.2 }), CLS.light),
+  chochin: firelight('lamp'),
   noren: tagMat(M(0x1c2a4a, { roughness: 1, side: THREE.DoubleSide }), CLS.wood)
 };
 const room = new THREE.Group();
@@ -111,20 +112,31 @@ stand(3.25, -24.3, -Math.PI / 2, 0x22336e, 0xffd060, true);       // the general
   C(room, 0.01, 0.35, W.dark, -2.4, FY + 2.5, -25.7);
   addLight({ x: -1.5, y: FY + 2.0, z: -24.2, color: 0xffa050, intensity: 7, distance: 9, decay: 1.3 });
   addLight({ x: 1.25, y: FY + 1.0, z: -25.6, color: 0xff7a2a, intensity: 3, distance: 4, decay: 1.5, flicker: 0.6 });
-  for (const s of [-1, 1]) { const n = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.55), W.noren); n.position.set(s * 0.88, FY + 2.0, -21.5); room.add(n); }
+  for (const s of [-1, 1]) {
+    const n = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.55), W.noren);
+    n.position.set(s * 0.88, FY + 2.0, -21.5); room.add(n);
+    B(room, 1.7, .13, .014, bronzeTrim(), s*.88, FY+1.76, -21.5);
+  }
 }
 // a signboard at the foot of the steps
 {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256;
   const x = c.getContext('2d')!;
-  x.fillStyle = '#e8e0cc'; x.fillRect(0, 0, 128, 256); x.fillStyle = '#16141a';
+  x.fillStyle = '#291a16'; x.fillRect(0, 0, 128, 256);
+  x.strokeStyle = '#ce9c5e'; x.lineWidth = 3; x.strokeRect(4,4,120,248);
+  x.lineWidth = 1; x.strokeRect(9,9,110,238);
+  for (const y of [40,216]) {
+    x.save(); x.translate(64,y); x.rotate(Math.PI/4); x.lineWidth=3;
+    x.strokeRect(-11,-11,22,22); x.strokeRect(-5,-5,10,10); x.restore();
+  }
+  x.fillStyle = '#ffe3ae';
   x.textAlign = 'center';
-  x.font = 'bold 34px serif'; x.fillText('ARMAS', 64, 96);
-  x.font = 'bold 22px serif'; x.fillText('Y', 64, 140); x.fillText('ARMADURAS', 64, 184, 116);
+  x.font = 'bold 34px serif'; x.fillText('ARMAS', 64, 96, 103);
+  x.font = 'bold 22px serif'; x.fillText('Y', 64, 140); x.fillText('ARMADURAS', 64, 184, 103);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Group(); sign.position.set(2.3, 0, -18.7); sign.rotation.y = -0.25; room.add(sign);
   for (const s of [-1, 1]) C(sign, 0.04, 1.7, W.dark, s * 0.32, 0, 0);
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.1), tagMat(new THREE.MeshStandardMaterial({ map: t, roughness: 1, side: THREE.DoubleSide }), CLS.wood));
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.1), tagMat(new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xe0c4a6, emissiveIntensity: .8, roughness: 1, side: THREE.DoubleSide }), CLS.wood));
   board.position.set(0, 1.0, 0.05); sign.add(board);
   B(sign, 0.8, 0.06, 0.12, W.dark, 0, 1.58, 0);
   addCollider({ x: 2.3, z: -18.7, r: 0.4, top: 1.7 });

@@ -1,224 +1,178 @@
 import * as THREE from 'three';
-import { M } from './materials';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { grp, mesh } from './samurai';
 import { mangaFinish } from './manga-art';
-import { realHead, SCAN } from './real-head';
-import { headAsset } from './assets';
+import { panel, smithPortrait, stroke, type Point } from './smith-portrait';
+import { outfit, strap, glove, iron, brass, bronze, steel, shadow } from './smith-materials';
 
-const skin = M(0xa97d60, { roughness: 0.79 });
-const skinShade = M(0x724b3f);
-skin.userData.asciiSkin = skinShade.userData.asciiSkin = true;
-const grey = M(0x746d65, { roughness: 0.92 });
-// indigo work shirt quilted with white sashiko stitching
-const sashiko = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#a3afbe'; x.fillRect(0, 0, 64, 64);
-  x.strokeStyle = 'rgba(255,255,255,0.8)'; x.lineWidth = 1.2; x.setLineDash([3, 5]);
-  for (let i = 0; i < 64; i += 8) {
-    x.beginPath(); x.moveTo(i + 4, 0); x.lineTo(i + 4, 64); x.stroke();
-    x.beginPath(); x.moveTo(0, i + 4); x.lineTo(64, i + 4); x.stroke();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.5, 1.5);
-  return t;
-})();
-const indigo = M(0x41587a, { roughness: 0.94, map: sashiko });
-const hachimaki = M(0xb3261e, { roughness: 0.8, side: THREE.DoubleSide });
-const towel = M(0xd9d0be, { roughness: 1 });
-const binding = M(0x555e64, { roughness: 1 });
-const pants = M(0x292933, { roughness: 1 });
-const leather = M(0x67452e, { roughness: 0.86 });
-const leatherEdge = M(0x997358, { roughness: 0.88 });
-const iron = M(0x494851, { metalness: 0.68, roughness: 0.47 });
-const steel = M(0x929097, { metalness: 0.54, roughness: 0.4 });
-const brass = M(0xa68b60, { metalness: 0.51, roughness: 0.49 });
+type Wardrobe = ReturnType<typeof outfit>;
+const pi = Math.PI;
+const stud = new THREE.SphereGeometry(.009,8,6);
 
-type Point = [x: number, y: number, z: number];
-type Profile = [radius: number, height: number][];
-const up = new THREE.Vector3(0, 1, 0);
-const ball = new THREE.SphereGeometry(1, 20, 14);
-const shirt: Profile = [[0.17, 0.88], [0.216, 0.99], [0.211, 1.14], [0.256, 1.35],
-  [0.28, 1.465], [0.25, 1.535], [0.08, 1.589]];
-
-function oval(parent: THREE.Object3D, material: THREE.Material, at: Point, size: Point) {
-  const part = mesh(ball, material, parent, ...at);
-  part.scale.set(...size);
-  return part;
+function buckle(g:THREE.Group,x:number,y:number,z:number,w:number,h:number) {
+  mesh(new RoundedBoxGeometry(w,h,.014,1,.005),bronze,g,x,y,z);
+  mesh(new RoundedBoxGeometry(w-.021,h-.02,.012,1,.005),glove,g,x,y,z+.008);
+  mesh(new RoundedBoxGeometry(.008,h-.011,.009,1,.004),brass,g,x,y,z+.016);
 }
 
-function profile(parent: THREE.Group, material: THREE.Material, rings: Profile, depth: number, arc = Math.PI * 2) {
-  const geometry = new THREE.LatheGeometry(rings.map(([r, y]) => new THREE.Vector2(r, y)), 28, -arc / 2, arc);
-  const part = mesh(geometry, material, parent);
-  part.scale.z = depth;
-  return part;
-}
-
-function tapered(parent: THREE.Group, material: THREE.Material, from: Point, to: Point, base: number, tip: number) {
-  const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), axis = b.clone().sub(a);
-  const part = mesh(new THREE.CylinderGeometry(tip, base, axis.length(), 12), material, parent);
-  part.position.copy(a).lerp(b, 0.5);
-  part.quaternion.setFromUnitVectors(up, axis.normalize());
-  return part;
-}
-
-function lapel(parent: THREE.Group, topX: number, bottomX: number, bottomY: number) {
-  const geometry = new THREE.PlaneGeometry(1, 1, 2, 12);
-  const p = geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) + 0.5;
-    const x = THREE.MathUtils.lerp(bottomX, topX, t) + p.getX(i) * 0.029;
-    const y = THREE.MathUtils.lerp(bottomY, 1.58, t);
-    const ring = shirt.findIndex(([, height]) => height >= y);
-    const [r0, y0] = shirt[ring - 1], [r1, y1] = shirt[ring];
-    const r = THREE.MathUtils.lerp(r0, r1, (y - y0) / (y1 - y0));
-    p.setXYZ(i, x, y, Math.sqrt(r * r - x * x) * 0.665 + 0.01);
-  }
-  geometry.computeVertexNormals();
-  mesh(geometry, binding, parent);
-}
-
-function apron(parent: THREE.Group) {
-  const geometry = new THREE.PlaneGeometry(2, 1, 12, 12);
-  const p = geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i), v = p.getY(i) + 0.5;
-    const width = v > 0.62 ? THREE.MathUtils.lerp(0.225, 0.128, (v - 0.62) / 0.38) : 0.204 + v * 0.034;
-    p.setXYZ(i, u * width, 0.54 + v * 0.87 + 0.026 * u * u * (1 - v), 0.205 - 0.057 * u * u + 0.009 * Math.cos(u * 12 + v * 3) * (1 - v));
-  }
-  geometry.computeVertexNormals();
-  const material = leather.clone();
-  material.side = THREE.DoubleSide;
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 192;
-  const paint = canvas.getContext('2d')!;
-  const shade = paint.createLinearGradient(0, 0, 128, 72);
-  shade.addColorStop(0, '#746252'); shade.addColorStop(0.18, '#c1b09c');
-  shade.addColorStop(0.47, '#96816f'); shade.addColorStop(0.69, '#bca897'); shade.addColorStop(1, '#65564c');
-  paint.fillStyle = shade;
-  paint.fillRect(0, 0, 128, 192);
-  paint.strokeStyle = 'rgba(73,52,38,0.13)';
-  for (let i = 0; i < 117; i++) {
-    const x = (i * 83) % 126, y = (i * 49) % 192;
-    paint.beginPath();
-    paint.moveTo(x, y);
-    paint.lineTo(x + 1 + (i % 5), y + 0.5 + (i % 4));
-    paint.stroke();
-  }
-  paint.strokeStyle = '#c5ae91';
-  paint.setLineDash([2, 3]);
-  paint.strokeRect(5, 5, 118, 182);
-  material.map = new THREE.CanvasTexture(canvas);
-  material.map.colorSpace = THREE.SRGBColorSpace;
-  paint.setLineDash([]);
-  // Small, pressed workshop stamp that holds up in the conversation close-up.
-  paint.translate(77, 29);
-  paint.rotate(Math.PI / 4);
-  paint.strokeStyle = '#625344';
-  paint.lineWidth = 2.4;
-  paint.strokeRect(-9, -9, 18, 18);
-  paint.rotate(-Math.PI / 4);
-  for (let x = -5; x <= 5; x += 5) {
-    paint.beginPath(); paint.moveTo(x - 2, 4); paint.lineTo(x + 2, -4); paint.stroke();
-  }
-  material.color.setHex(0x8a6b54);
-  mesh(geometry, material, parent);
-  const tie = profile(parent, leatherEdge, [[0.213, 0.975], [0.222, 0.989], [0.222, 1.018], [0.208, 1.028]], 0.73);
-  tie.position.z = 0.021;
-  for (const side of [-1, 1]) {
-    tapered(parent, leatherEdge, [side * 0.117, 1.39, 0.189], [side * 0.105, 1.492, 0.164], 0.015, 0.014);
-    tapered(parent, leatherEdge, [side * 0.105, 1.492, 0.164], [side * 0.087, 1.55, 0.131], 0.014, 0.013);
-    const buckle = mesh(new THREE.BoxGeometry(0.047, 0.033, 0.009), brass, parent, side * 0.108, 1.38, 0.2);
-    buckle.rotation.z = side * 0.12;
-    mesh(new THREE.BoxGeometry(0.03, 0.016, 0.01), leather, parent, side * 0.108, 1.381, 0.203).rotation.z = side * 0.12;
-  }
-
-  const pocket = mesh(new THREE.BoxGeometry(0.108, 0.116, 0.023), leather, parent, -0.112, 1.096, 0.205);
-  pocket.rotation.y = -0.16;
-  const welt = mesh(new THREE.BoxGeometry(0.116, 0.019, 0.018), leatherEdge, parent, -0.112, 1.153, 0.215);
-  welt.rotation.y = pocket.rotation.y;
-  tapered(parent, leatherEdge, [-0.131, 1.119, 0.21], [-0.144, 1.235, 0.216], 0.014, 0.011);
-  tapered(parent, iron, [-0.144, 1.235, 0.216], [-0.153, 1.283, 0.222], 0.011, 0.004);
-}
-
-
-function sculptHead(head: THREE.Group) {
-  // a real face (real-head.ts, the same scan as the ronin's): weathered skin, grey hair and a short grey
-  // beard; sized to sit inside his cropped scalp and the hachimaki
-  if (headAsset) {
-    const face = realHead({ tint: 0xe2c2a8, hair: 0x5e5a56, beard: 0x77726c });
-    const k = 0.054;
-    face.group.scale.setScalar(k); face.group.position.set(0, 0.13 - SCAN.crown * k, -0.01);
-    head.add(face.group);
-  } else oval(head, skin, [0, 0, 0], [0.09, 0.12, 0.095]);   // the scan failed to load
-
-  // his cropped grey hair is painted on the scanned scalp (real-head.ts); the hachimaki follows the skull's
-  // oval (longer front to back than it is wide)
-  // red hachimaki: a twisted band round the brow, knotted at the back with two tails
-  const band = profile(head, hachimaki, [[0.094, 0.037], [0.1, 0.048], [0.099, 0.064]], 1.16); band.position.z = -0.006; band.scale.x = 0.95;
-  const twist = profile(head, M(0x7a1712), [[0.1, 0.05], [0.101, 0.053]], 1.17); twist.position.z = -0.006; twist.scale.x = 0.955;
-  oval(head, hachimaki, [0, 0.052, -0.124], [0.024, 0.019, 0.016]);
-  for (const side of [-1, 1]) {
-    const tail = mesh(new THREE.PlaneGeometry(0.03, 0.15, 1, 4).translate(0, -0.075, 0), hachimaki, head, side * 0.012, 0.048, -0.13);
-    tail.rotation.set(0.35, side * 0.25, side * 0.28);
-  }
-  for (const side of [-1, 1]) oval(head, grey, [side * 0.088, 0.029, 0.004], [0.012, 0.027, 0.034]).rotation.x = -0.25;   // sideburns
-}
-
-function forgeMask(head: THREE.Group) {
-  const hood = M(0x1c363a), bronze = M(0xb27138, {roughness:.43, metalness:.59});
-  const glow = M(0xffb433, {emissive:0xff6700, emissiveIntensity:1.8});
-  oval(head, hood, [0,.019,-.032],[.148,.183,.142]);
-  oval(head, iron, [0,-.004,.067],[.113,.146,.076]);
-  for (const s of [-1,1]) {
-    tapered(head, bronze, [0,.036,.148],[.105*s,.073,.104],.018,.009);
-    tapered(head, glow,[.019*s,.01,.146],[.084*s,.031,.126],.008,.004);
-    tapered(head, bronze,[.095*s,.007,.109],[.046*s,-.114,.112],.013,.008);
-    tapered(head, brass,[.09*s,.074,.084],[.152*s,.192,.014],.034,.003);
-    for (let i=0;i<3;i++) tapered(head, binding,[s*(.016+i*.017),-.04,.142-i*.003],[s*(.014+i*.014),-.094,.129-i*.004],.005,.003);
-  }
-  oval(head, glow,[0,.088,.124],[.018,.034,.013]);
-}
-
-export function createSmith(workshop = false) {
-  const root = new THREE.Group(), body = grp(root);
-  root.name = workshop ? 'Eira' : 'Masa';
-  const head = grp(body, 0, 1.722, 0.048);
-  if (workshop) forgeMask(head); else sculptHead(head);
-  const tunic = workshop ? indigo.clone() : indigo;
-  if (workshop) tunic.color.setHex(0x2f645d);
-  tapered(body, skin, [0, 1.52, 0.023], [0, 1.655, 0.042], 0.066, 0.05);   // a neck that fits the manga jaw
-  // tenugui towel slung round the neck, its ends tucked into the shirt
-  const tw = mesh(new THREE.TorusGeometry(0.093, 0.024, 8, 24), towel, body, 0, 1.57, 0.03); tw.rotation.x = Math.PI / 2 + 0.25; tw.scale.set(1, 0.86, 1);
-  for (const side of [-1, 1]) tapered(body, towel, [side * 0.05, 1.55, 0.115], [side * 0.07, 1.42, 0.17], 0.022, 0.018);
-  profile(body, tunic, shirt, 0.665);
-  lapel(body, -0.079, 0.066, 1.37);
-  lapel(body, 0.079, -0.028, 1.437);
-  apron(body);
-
-  const arms = [-1, 1].map(side => {
-    const x = side * 0.128, z = side * 0.06;
-    tapered(body, pants, [x, 0.97, 0], [x + side * 0.033, 0.51, z], 0.122, 0.128).scale.z = 0.92;
-    tapered(body, pants, [x + side * 0.033, 0.53, z], [x + side * 0.054, 0.16, z + 0.019], 0.13, 0.078).scale.z = 0.9;
-    tapered(body, binding, [x + side * 0.052, 0.205, z], [x + side * 0.054, 0.06, z + 0.021], 0.075, 0.062);
-    oval(body, leather, [x + side * 0.056, 0.047, z + 0.068], [0.069, 0.048, 0.126]);
-
-    const arm = grp(body, side * 0.244, 1.464);
-    oval(arm, tunic, [side * 0.03, -0.07, 0], [0.09, 0.11, 0.09]);
-    tapered(arm, tunic, [side * 0.036, -0.05, 0], [side * 0.074, -0.237, -0.011], 0.085, 0.078);
-    tapered(arm, binding, [side * 0.071, -0.202, -0.01], [side * 0.076, -0.239, -0.008], 0.084, 0.081);
-    const elbow = grp(arm, side * 0.074, -0.241, -0.009);
-    oval(elbow, skin, [0, -0.026, 0.002], [0.063, 0.088, 0.063]);
-    tapered(elbow, skin, [0, -0.048, 0.003], [-side * 0.016, -0.26, 0.108], 0.062, 0.038);
-    tapered(elbow, leather, [-side * 0.012, -0.218, 0.087], [-side * 0.019, -0.284, 0.118], 0.047, 0.041);
-    oval(elbow, skin, [-side * 0.020, -0.310, 0.131], [0.048, 0.068, 0.039]).rotation.x = -0.42;
-    oval(elbow, skin, [-side * 0.060, -0.292, 0.143], [0.018, 0.04, 0.019]).rotation.z = side * 0.3;
-    return { shoulder: arm, elbow };
+function tailoring(body:THREE.Group, clothes:Wardrobe, workshop:boolean) {
+  const {coat,scarf,bib}=clothes;
+  // A close-fitted waist, gathered shirt, crossed collar and overlapping folds.
+  panel(body,coat,56,34,(u,v)=>{
+    const a=u*pi, y=.85+v*.745;
+    const chest=Math.exp(-((v-.76)**2)*18);
+    const cinch=.027*Math.cos(v*9)-.167*v**13;
+    const r=.222+chest*.045+cinch+.009*Math.sin(12*a+v*7)*Math.sin(v*pi);
+    return [Math.sin(a)*r,y,Math.cos(a)*r*.628];
   });
+  panel(body,shadow,40,10,(u,v)=>{
+    const r=.183-.096*v;
+    return [Math.sin(pi*u)*r,1.406+.226*v,.018+Math.cos(pi*u)*r*.86];
+  });
+  for(let i=0;i<3;i++) panel(body,scarf,52,10,(u,v)=>{
+    const a=u*pi, front=Math.cos(a), side=Math.sin(a), fold=Math.sin(pi*v);
+    const radius=.144+i*.044+fold*.013+.009*Math.sin(7*a+v);
+    return [side*radius,1.561+.091*v-i*.047-.041*front+.034*side+.008*Math.sin(3*a+v),
+      .019+front*radius*.806];
+  });
+  const apron=(u:number,v:number):Point=>{
+    const width=.232-.092*Math.max(0,(v-.58)/.42);
+    return [u*width,.505+v*.902+.048*u*u*(1-v),.215-.064*u*u+.012*Math.cos(12*u+2*v)*(1-v)];
+  };
+  panel(body,bib,32,32,apron);
+  for(const s of [-1,1]){
+    // Broad leather straps lie flush over the shoulder rather than piercing the bib.
+    panel(body,strap,8,18,(u,v)=>{
+      const a=v*2.14;
+      return [s*(.102+.07*v)+u*.028,1.351+.242*Math.sin(a),.205*Math.cos(a)+.011+.005*(1-u*u)];
+    });
+    buckle(body,s*.105,1.374,.22,.072,.055);
+    for(const y of [1.33,1.44,1.475]) mesh(stud,brass,body,s*(.107+.19*(y-1.38)),y,y>1.46?.195:.211);
+    for(let i=0;i<4;i++){
+      const [x,y,z]=apron(s*.89,.61+i*.103);
+      mesh(stud,bronze,body,x,y,z+.004);
+    }
+  }
+  panel(body,strap,40,6,(u,v)=>[.249*Math.sin(u*pi),.978+.098*v+.021*Math.sin(u*pi),.033+.206*Math.cos(u*pi)]);
+  buckle(body,0,1.029,.243,.137,.103);
+  for(const s of [-1,1]) for(let i=0;i<3;i++){
+    const a=s*(.39+i*.142);
+    mesh(stud,brass,body,.252*Math.sin(a),1.027+.024*Math.sin(a),.034+.208*Math.cos(a));
+  }
+  // A leather tool roll at the hip, with three punches of differing lengths.
+  const roll=grp(body,.181,.967,.155); roll.rotation.set(.12,.55,-.08);
+  mesh(new RoundedBoxGeometry(.127,.181,.064,2,.022),strap,roll);
+  for(let i=-1;i<=1;i++){
+    mesh(new THREE.CylinderGeometry(.009,.012,.147,9),steel,roll,i*.031,.079+.015*i,.024);
+    mesh(new THREE.CylinderGeometry(.014,.014,.022,9),bronze,roll,i*.031,.152+.015*i,.024);
+  }
+  mesh(new RoundedBoxGeometry(.131,.044,.034,1,.007),glove,roll,0,.061,.037);
+  for(const s of [-1,1]) mesh(stud,brass,roll,s*.046,.061,.055);
+  // Mantle pin, set off-centre so the beard and collar remain clear.
+  const pin=grp(body,-.169,1.493,.181);
+  pin.rotation.y=-.47;
+  mesh(new THREE.CylinderGeometry(.054,.054,.019,24).rotateX(pi/2),iron,pin);
+  mesh(new THREE.TorusGeometry(.047,.006,6,28),brass,pin,0,0,.009);
+  mesh(new THREE.OctahedronGeometry(.032),workshop?bronze:steel,pin,0,0,.014).scale.z=.5;
+}
 
-  const [{ shoulder: armR, elbow: elbowR }, { shoulder: armL, elbow: elbowL }] = arms;
-  const hammer = grp(elbowR, 0.021, -0.305, 0.123);
-  tapered(hammer, leather, [0, 0, -0.115], [0, 0.054, 0.302], 0.022, 0.025);
+function sleeve(arm:THREE.Group,side:number,clothes:Wardrobe,workshop:boolean) {
+  panel(arm,clothes.coat,36,20,(u,v)=>{
+    const a=u*pi, r=.089+.014*Math.sin(v*pi)+.005*Math.sin(8*a+v*5)-.074*v**6;
+    return [side*(.078-.071*v)+r*Math.sin(a),-.245+.319*v,r*Math.cos(a)];
+  });
+  // Articulated lames, flared on the outside and chamfered along the bottom.
+  const layers=workshop ? (side===1 ? 3:2) : (side===1 ? 2:1);
+  for(let i=0;i<layers;i++){
+    const plate=(u:number,v:number):Point=>{
+      const a=u*pi,r=(.124+.007*i-.053*v**5)*(1+.021*Math.cos(a*10));
+      return [side*(.069-.018*i-.029*v)+r*Math.sin(a),
+        -.15+.067*i+v*.158+.021*Math.cos(a*3)*side*(1-v),r*Math.cos(a)];
+    };
+    panel(arm,workshop ? iron:strap,40,10,plate);
+    const edge=Array.from({length:35},(_,j)=>plate(j/17-1,0));
+    stroke(arm,workshop?bronze:glove,edge,.007);
+    for(const u of [-.26,0,.26]) mesh(stud,brass,arm,...plate(u,.17));
+  }
+  for (const [y,r,h,m] of [[-.211,.113,.058,clothes.scarf],[-.236,.114,.012,bronze]] as const)
+    mesh(new THREE.CylinderGeometry(r,r,h,24),m,arm,side*.075,y,0);
+}
+
+function gauntlet(elbow:THREE.Group,s:number,workshop:boolean) {
+  const bracer=grp(elbow,0,-.012,-.008);
+  bracer.rotation.set(-.435,0,-s*.067);
+  panel(bracer,glove,32,16,(u,v)=>{
+    const a=pi*u,r=.046+.032*v+.006*Math.sin(v*pi);
+    return [r*Math.sin(a),-.292+.305*v,r*Math.cos(a)];
+  });
+  for(let i=0;i<3;i++){
+    const r=.06+.011*i;
+    mesh(new THREE.CylinderGeometry(r+.007,r,.077,20),workshop?iron:strap,bracer,0,-.222+i*.072,0);
+    mesh(new THREE.CylinderGeometry(r+.004,r+.003,.012,20),bronze,bracer,0,-.254+i*.072,0);
+    mesh(stud,brass,bracer,0,-.221+i*.072,r+.003);
+  }
+  const palm=grp(elbow,-s*.02,-.309,.129);
+  palm.rotation.x=-.14;
+  mesh(new RoundedBoxGeometry(.077,.103,.097,3,.026),glove,palm,s*.019,0,0);
+  for(let i=0;i<4;i++){
+    const z=.034-i*.023;
+    stroke(palm,strap,[[s*.029,-.024,z],[s*.015,-.052,z],[-s*.026,-.043,z],[-s*.035,-.006,z]],.014,.01);
+    mesh(stud,bronze,palm,s*.045,-.034,z);
+  }
+  stroke(palm,glove,[[0,.03,.034],[-s*.042,.021,.03],[-s*.045,-.009,.012]],.021,.014);
+}
+
+function boots(body:THREE.Group,s:number) {
+  const leg=grp(body,s*.148,0,s*.061);
+  panel(leg,shadow,28,20,(u,v)=>{
+    const a=pi*u,r=.077+.038*v+.033*Math.sin(pi*v)+.008*Math.cos(a*9+v*2);
+    return [s*(.051-.075*v)+r*Math.sin(a),.08+.88*v,r*.86*Math.cos(a)-s*.06*v];
+  });
+  mesh(new THREE.CylinderGeometry(.112,.08,.36,20),glove,leg,s*.038,.262,0);
+  for(const y of [.153,.374,.436]) mesh(new THREE.CylinderGeometry(.079+y*.09,.078+y*.09,.037,20),strap,leg,s*.038,y,0);
+  mesh(new RoundedBoxGeometry(.165,.124,.289,3,.056),glove,leg,s*.041,.081,.066);
+  mesh(new RoundedBoxGeometry(.17,.04,.291,1,.017),shadow,leg,s*.041,.021,.066);
+}
+
+// Collapse rigid details within each joint, leaving the scan, the eyes and the
+// six animated transforms independent. Never transform a shared stud in place.
+function batch(g:THREE.Group) {
+  const batches=new Map<THREE.Material,THREE.Mesh[]>();
+  for(const child of g.children){
+    if(child instanceof THREE.Group) batch(child);
+    if(!(child instanceof THREE.Mesh) || child.geometry.attributes.color) continue;
+    if(!batches.has(child.material)) batches.set(child.material,[]);
+    batches.get(child.material)!.push(child);
+  }
+  for(const [mat,parts] of batches){
+    if(parts.length<2) continue;
+    const indexed=parts.every(part=>part.geometry.index);
+    const geos=parts.map(part=>{
+      part.updateMatrix(); g.remove(part);
+      const geo=!indexed && part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
+      return geo.applyMatrix4(part.matrix);
+    });
+    mesh(mergeGeometries(geos),mat,g);
+  }
+}
+
+export function createSmith(workshop=false) {
+  const root=new THREE.Group(),body=grp(root),head=grp(body,0,1.745,.048);
+  root.name=workshop?'Eira':'Masa';
+  const clothes=outfit(workshop);
+  smithPortrait(head,workshop,clothes.scarf);
+  tailoring(body,clothes,workshop);
+  const arms=[-1,1].map(side=>{
+    boots(body,side);
+    const shoulder=grp(body,side*.244,1.464), elbow=grp(shoulder,side*.074,-.241,-.009);
+    sleeve(shoulder,side,clothes,workshop);
+    gauntlet(elbow,side,workshop);
+    return {shoulder,elbow};
+  });
+  const [{shoulder:armR,elbow:elbowR},{shoulder:armL,elbow:elbowL}]=arms;
+  const hammer=grp(elbowR,.021,-.305,.123);
+  stroke(hammer,strap,[[0,-.016,-.115],[0,0,0],[0,.054,.302]],.022,.025);
   const forge = new THREE.Shape();
   forge.moveTo(-0.075, -0.027); forge.lineTo(0.066, -0.027); forge.lineTo(0.071, -0.016);
   forge.lineTo(0.071, 0.023); forge.lineTo(0.052, 0.032); forge.lineTo(-0.075, 0.032); forge.closePath();
@@ -226,6 +180,9 @@ export function createSmith(workshop = false) {
     iron, hammer, 0, 0.05, 0.251);
   mesh(new THREE.BoxGeometry(0.026, 0.075, 0.072), steel, hammer, -0.076, 0.05, 0.28);
   mesh(new THREE.CylinderGeometry(0.027, 0.034, 0.036, 8).rotateZ(Math.PI / 2), steel, hammer, 0.084, 0.05, 0.28);
+  for (const x of [-.049,.042]) mesh(new RoundedBoxGeometry(.011,.078,.08,1,.004),bronze,hammer,x,.053,.28);
+  for (const s of [-1,1]) mesh(new THREE.OctahedronGeometry(.02),brass,hammer,0,.053,.28+s*.036).scale.z=.35;
+  batch(body);
   mangaFinish(root);
   return { root, body, head, armR, armL, elbowR, elbowL };
 }

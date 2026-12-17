@@ -2,7 +2,9 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, M, tagMat, CLS, shadowTree } from './materials';
-import { surfaceMaterial } from './surfaces';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { finish, firelight, stoneUV, wallStone } from './courtyard-art';
+import { bronzeTrim } from './dungeon-finishes';
 import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { floors } from './structures';
@@ -16,18 +18,17 @@ export function buildForgeHouse(scene:T.Scene) {
   house.position.set(X,0,Z);
   house.add(room,shell);
   scene.add(house);
-  function finish(color:number, kind:'wood'|'masonry'|'flagstone'|'stone'|'boards'|'tiles') {
-    return tagMat(surfaceMaterial(M(color),kind),CLS.wood);
-  }
-  const stone=finish(0x706059,'masonry'), rock=finish(0x86756a,'stone'), basalt=finish(0x423943,'stone');
-  const oak=finish(0x572e21,'wood'), ash=finish(0x301e1e,'wood'), board=finish(0x73412a,'boards');
-  const slate=finish(0x234052,'tiles'), pavers=finish(0x776c63,'flagstone');
-  const metal=(c:number)=>tagMat(M(c,{metalness:.62,roughness:.43}),CLS.wood);
-  const brass=metal(0xd6984e), iron=metal(0x27242c), copper=metal(0xa85730);
+  const stone=wallStone(), rock=finish(0x95877a,'ruinStone'), basalt=finish(0x544e50,'ruinStone');
+  const oak=finish(0x70402b,'oldOak'), ash=finish(0x492f27,'crossbeam'), board=finish(0x754632,'oakPlanks');
+  const slate=finish(0x385568,'forgeSlate'), pavers=finish(0x776c63,'flagstone');
+  const brass=finish(0xd6984e,'agedMetal'), iron=finish(0x38353a,'agedMetal'), copper=finish(0xb26239,'agedMetal');
+  const trim=bronzeTrim(), windowLight=firelight('forge');
   const lit=(c:number,k:number)=>tagMat(M(c,{emissive:c,emissiveIntensity:k}),CLS.light);
-  const gold=lit(0xffbf53,1.25), ember=lit(0xff4205,2.1), coal=lit(0xd51b02,.85);
+  const gold=lit(0xffbf53,1.25), ember=lit(0xff4205,2.1), coal=firelight('hearth');
   function block(g:T.Group,mat:T.Material,x:number,y:number,z:number,w:number,h:number,d:number,rz=0) {
-    const o=box(w,h,d,mat); o.position.set(x,y,z); o.rotation.z=rz; g.add(o); return o;
+    const o=mat===rock || mat===basalt ? new T.Mesh(new RoundedBoxGeometry(w,h,d,1,.035),mat) : box(w,h,d,mat);
+    if(mat===stone) stoneUV(o.geometry,x,y,z);
+    o.position.set(x,y,z); o.rotation.z=rz; g.add(o); return o;
   }
   function band(g:T.Group,m:T.Material,x:number,y:number,z:number,r:number,h:number,top=r) {
     const o=new T.Mesh(new T.CylinderGeometry(top,r,h,12),m); o.position.set(x,y,z);g.add(o);
@@ -61,6 +62,7 @@ export function buildForgeHouse(scene:T.Scene) {
     for(const x of [1.4,3.92]){
       block(shell,oak,x*s,1.8,3.64,.265,3.6,.36);
       block(shell,basalt,x*s,.38,3.64,.44,.76,.48);
+      block(shell,trim,x*s,1.01,3.64,.302,.19,.392);
       for(const y of [.79,2.7,3.27]) block(shell,brass,x*s,y,3.64,.325,.073,.41);
     }
     beam(shell,oak,s*3.92,2.42,s*2.97,3.42,3.69,.21);
@@ -88,9 +90,9 @@ export function buildForgeHouse(scene:T.Scene) {
     for(const z of [-4.4,-2.24,0,2.24,4.4])
       block(shell,copper,s*2.28,top(2.28)+.108,z,5.33,.089,.078,-s*angle);
     beam(shell,oak,0,ridge-.05,s*4.63,top(4.63)-.05,4.43,.27);
-    beam(shell,brass,0,ridge-.06,s*4.63,top(4.63)-.06,4.58,.054);
     beam(shell,oak,s*.36,3.5,s*1.97,4.6,3.62,.21);
     beam(shell,oak,s*2.24,3.5,s*2.24,4.52,3.62,.18);
+    beam(shell,trim,0,ridge-.05,s*4.63,top(4.63)-.05,4.574,.154);
     block(shell,copper,s*4.5,3.23,0,.135,.21,8.98);
   }
   block(shell,copper,0,ridge+.12,0,.37,.2,9);
@@ -134,6 +136,7 @@ export function buildForgeHouse(scene:T.Scene) {
       block(g,iron,u,.739,z+.602,.039,.47,.06);
     }
     block(g,iron,x,.87,z+.604,1.39,.056,.07);
+    block(g,trim,x,.39,z+.873,2.01,.136,.027);
     block(g,rock,x,.385,z+.4,2.08,.26,.93);
     block(g,oak,x,2.545,z+.263,2.14,.2,.83);
     addLight({x:X+x,z:Z+z+.95,y:1.18,color:0xff560e,intensity:15,distance:6,decay:1.32,flicker:1});
@@ -141,15 +144,17 @@ export function buildForgeHouse(scene:T.Scene) {
   hearth(shell,-2.67,3.77); hearth(room,-2.14,-3);
   block(shell,stone,-2.67,4.515,3.06,1.17,4.3,1.22);
   for(const y of [4.68,5.94,6.47,6.73]) block(shell,y>6.1?basalt:copper,-2.67,y,3.06,1.34,.146,1.39);
-  block(shell,ember,-2.67,6.79,3.06,.92,.065,.99);
+  block(shell,coal,-2.67,6.79,3.06,.92,.065,.99);
+  for(let i=-2;i<=2;i++) block(shell,iron,-2.67+i*.204,6.838,3.06,.052,.045,1.12);
   // Latticed amber window and deep sill.
   block(shell,oak,2.615,1.817,3.583,1.99,1.755,.139);
-  block(shell,ember,2.615,1.817,3.659,1.749,1.49,.042);
+  block(shell,windowLight,2.615,1.817,3.659,1.749,1.49,.042);
   for(let j=0;j<5;j++) block(shell,ash,1.74+j*.436,1.817,3.707,.076,1.59,.077);
   for(let j=0;j<4;j++) block(shell,ash,2.615,1.071+j*.497,3.712,1.81,.071,.078);
   block(shell,rock,2.615,.966,3.675,2.12,.153,.44);
   for(const x of [2.22,3.21]){
     band(shell,board,x,.502,4.14,.414,.948,.386);
+    band(shell,trim,x,.47,4.14,.411,.129);
     for(const y of [.143,.756,.936]) band(shell,iron,x,y,4.14,.421,.066);
   }
   // Workbench, brass hardware, anvil, shelves and stacks of ingots.
@@ -210,6 +215,7 @@ export function buildForgeHouse(scene:T.Scene) {
     if(!house.visible) return;
     shell.visible=!(y<3.42 && (inWorkshop(x,z) || (Math.abs(x-X)<1.25 && z>Z+3.25 && z<Z+4.45)));
     ember.emissiveIntensity=1.8+.37*Math.sin(time*11)+.21*Math.sin(time*18.4);
+    windowLight.emissiveIntensity=1.27+.12*Math.sin(time*4.2);
     smoke.forEach((p,i)=>{
       const t=(i/9+time*.345)%1;
       p.position.set(-2.67+t*t*1.92+.17*Math.sin(i+time*1.46),6.82+t*3.2,3.06+.21*Math.sin(time*.92+i));

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { KEEP_PAVING, CRYPT_PAVING, OBSIDIAN, BASALT_POOLS, WALL_SEEPAGE } from './dungeon-surfaces';
 import { KURO_HALL, KURO_PATH, KURO_YARD } from './kuro-surfaces';
+import { courtyardFinishes } from './courtyard-finishes';
 import { seeded } from './map';
 import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
 
@@ -237,6 +238,7 @@ interface FinishSpec {
   shader?: string;
 }
 const finishes = {
+  ...courtyardFinishes,
   ruinStone: { scale: .51, stretch: 1, bump: .026, height: 'mineral', color: '', shader: ruinStone, roughness: .91, sunGlow: .18 },
   stone: { scale: 0.46, stretch: 1, bump: 0.020, height: 'mineral', color: 'stoneTint', roughness: 0.78, sunGlow: 0.28 },
   boulder: { scale: 0.46, stretch: 1, bump: 0.033, height: 'mineral', color: '', shader: boulder, roughness: 0.86, sunGlow: 0.22 },
@@ -283,7 +285,7 @@ const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
   const finish: FinishSpec = finishes[style], compile = mat.onBeforeCompile, cacheKey = mat.customProgramCacheKey();
   const stone = ['ruinStone','stone','flagstone','pavers','kuroPath','kuroYard','wornPaving','masonry','boulder','gravel','lane'].includes(style);
-  const exposed = stone || ['boards','wood','tiles','sweptTiles','terrain'].includes(style);
+  const exposed = stone || style in courtyardFinishes || ['boards','wood','tiles','sweptTiles','terrain'].includes(style);
   const photos = style === 'pavers' || style === 'kuroYard' ? groundTextures('stone')
     : style === 'terrain' || style === 'track' || style === 'lane' ? groundTextures('forest') : undefined;
   const pattern = finish.shader ?? '', ascii = asciiFinishes[style] ?? '';
