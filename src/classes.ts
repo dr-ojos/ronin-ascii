@@ -60,7 +60,7 @@ export const CLASSES: Record<ClassId, CharacterClass> = {
   ronin: {
     id: 'ronin', name: 'Ronin', kanji: 'R', address: 'ronin', wanderer: 'un ronin cualquiera de los caminos',
     desc: 'samurái sin señor · katanas, lanzas y espadas',
-    hp: 100, guard: 0, run: 1,
+    hp: 110, guard: 0.06, run: 1,
     forms: bladeForms, weapon: 'katana', technique: 'tajos', technique2: 'iai'
   },
   sohei: {
