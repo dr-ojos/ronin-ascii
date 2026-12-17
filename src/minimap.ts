@@ -1,3 +1,4 @@
+import { provinces } from './frontier';
 // The world drawn in characters: a minimap in the corner (follows the player) and a full map (N).
 // Only what you have explored shows up: a fog-of-war grid is uncovered around the samurai as you walk
 // (further from high ground), and places you discover are uncovered whole. Under the characters lies a
@@ -5,7 +6,8 @@
 // Both maps are drawn at the screen's device pixel ratio so the characters stay crisp.
 // Also announces each place as you walk into it (the first time, it counts as discovered and gives points).
 // What you uncover stays uncovered from one run to the next (and across reloads): map-memory.ts keeps it.
-import { HALF, SIZE, WORLD_R, PLACES, ROADS, RIVER, TEMPLE_GLYPH, TORII_PATH, BRIDGES, biomeAt, groundAt, treeBlocked, rockZone, rockyGround, onMesaCliff, type Place } from './map';
+import { drawAtlas, compass } from './atlas';
+import { HALF, SIZE, inland, PLACES, ALL_ROADS as ROADS, RIVER, TEMPLE_GLYPH, TORII_PATH, BRIDGES, biomeAt, groundAt, treeBlocked, rockZone, rockyGround, onMesaCliff, type Place } from './map';
 import { groundY } from './terrain';
 import { enemies, KINDS } from './enemies';
 import { showMsg } from './hud';
@@ -35,12 +37,13 @@ const smooth = (v: number, a: number, b: number) => { const t = clamp((v - a) / 
 const dprNow = () => Math.min(3, Math.max(1, window.devicePixelRatio || 1));
 
 // ------------------------------------------------------------ fog of war (4 m cells, 0 = unknown, 255 = seen)
+const mapped = (x: number, z: number) => inland(x,z) >= 0;
 const FOG_M = 4, FN = SIZE / FOG_M;
 const fog = new Uint8Array(FN * FN);
 /** cells in the fog grid (account.ts merges two stored maps of this size) */
 export const FOG_CELLS = FN * FN;
 let fogVersion = 0, explored = 0, explorable = 0, fogDirty = false;
-for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) if (Math.hypot(-HALF + (i + 0.5) * FOG_M, -HALF + (j + 0.5) * FOG_M) < WORLD_R) explorable++;
+for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) if (mapped(-HALF + (i + 0.5) * FOG_M, -HALF + (j + 0.5) * FOG_M)) explorable++;
 /** fog at a point, nearest cell */
 function fogAt(x: number, z: number) {
   const i = Math.floor((x + HALF) / FOG_M), j = Math.floor((z + HALF) / FOG_M);
@@ -65,7 +68,7 @@ function reveal(x: number, z: number, R: number, soft = 16) {
       if (d >= R) continue;
       const v = Math.min(255, Math.round((R - d) / soft * 255)), k = j * FN + i;
       if (v <= fog[k]) continue;
-      if (fog[k] < 128 && v >= 128 && Math.hypot(cx, cz) < WORLD_R) explored++;
+      if (fog[k] < 128 && v >= 128 && mapped(cx, cz)) explored++;
       fog[k] = v; changed = true;
     }
   }
@@ -95,7 +98,7 @@ function reliefRGB(x: number, z: number): number[] {
   else if (road > 120) { c = RGB.road; lines = false; }
   else {
     c = mixc(RGB.grass, RGB.high, smooth(h, 18, 70));
-    if (!treeBlocked(x, z) && r > 52 && r < WORLD_R + 10) {
+    if (!treeBlocked(x, z) && r > 52 && inland(x,z) > 3) {
       const b = biomeAt(x, z), tot = b.sakura + b.pine + b.cypress + b.bamboo;
       const f = [0, 0, 0];
       for (const [w, col] of [[b.sakura, RGB.sakura], [b.pine, RGB.pine], [b.cypress, RGB.cypress], [b.bamboo, RGB.bamboo]] as [number, number[]][]) {
@@ -103,7 +106,7 @@ function reliefRGB(x: number, z: number): number[] {
       }
       c = mixc(c, f, Math.min(1, b.density * 0.9));
     }
-    c = mixc(c, mixc(RGB.rock, RGB.snow, smooth(h, 70, 100)), smooth(r, WORLD_R - 30, WORLD_R + 40));
+    c = mixc(c, mixc(RGB.rock, RGB.snow, smooth(h, 70, 100)), 1 - smooth(inland(x,z), 0, 32));
   }
   // hillshade (exaggerated) and contour lines every 4 m, stronger every 20 m
   const k = 1.8, nx = -(hx - hw) / (2 * TM) * k, nz = -(hz - hn) / (2 * TM) * k, nl = Math.hypot(nx, 1, nz);
@@ -146,7 +149,7 @@ const BLANK = gid(' ', COL.grass), UNKNOWN = gid('·', COL.unknown);
 /** one map character for a point of the world */
 function classify(x: number, z: number, step: number): number {
   const r = Math.hypot(x, z), h = groundY(x, z);
-  if (r > WORLD_R + 8) return h > 85 ? gid('^', COL.snow) : gid(h > 40 ? '^' : 'n', COL.rock);
+  if (inland(x,z) < 4) return h > 85 ? gid('^', COL.snow) : gid(h > 40 ? '^' : 'n', COL.rock);
   const [road, water, built] = groundAt(x, z);
   if (water > 120) return gid(hash(x, z) < 0.5 ? '~' : '≈', COL.water);
   if (built > 120) {
@@ -442,6 +445,8 @@ function drawMinimap() {
   ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(mapYaw);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   const half = D / 2 * MINI_PX, sx = (px0 - half + HALF) / TM, sy = (pz0 - half + HALF) / TM, sw = D * MINI_PX / TM;
+  const border = inland(px0,pz0) < half;
+  if (border) drawAtlas(ctx,px0,pz0,1/MINI_PX,false);
   ctx.drawImage(relief, sx, sy, sw, sw, -D / 2, -D / 2, D, D);
   ctx.restore();
   // characters: world-aligned cells, drawn upright where they land
@@ -450,6 +455,7 @@ function drawMinimap() {
   const ci = Math.floor((px0 + HALF) / g.m), cj = Math.floor((pz0 + HALF) / g.m);
   for (let j = Math.max(0, cj - rc); j <= Math.min(g.n - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(g.n - 1, ci + rc); i++) {
     const cell = cellGlyph(g, i, j); if (!cell) continue;
+    if (border && !mapped(g.c(i),g.c(j))) continue;
     const [x, y] = proj(g.c(i), g.c(j));
     if (x < -6 || y < -6 || x > W + 6 || y > H + 6) continue;
     bucket(cell[0], cell[1], x, y);
@@ -504,8 +510,8 @@ function drawMinimap() {
 // ------------------------------------------------------------ the full map (N), with zoom
 const bigEl = document.getElementById('bigmap') as HTMLCanvasElement;
 const bigX = bigEl.getContext('2d')!;
-const ZOOMS = [1, 2, 4, 8];
-let zoomI = 1;
+const ZOOMS = [1, 2, 4, 8, 16];
+let zoomI = 0;
 /** the big map's layout: a square of `side` CSS px showing `span` metres around (vx, vz) */
 interface BigView { side: number; dpr: number; zoom: number; span: number; vx: number; vz: number; pxm: number; cell: number }
 let view: BigView | null = null;
@@ -523,7 +529,8 @@ function bigView(): BigView {
   const span = SIZE / zoom, lim = HALF - span / 2;
   // centred on the samurai; it only shifts when they walk out of the middle of the view
   const keep = view && view.side === side && view.dpr === dpr && view.zoom === zoom
-    && Math.abs(player.pos.x - view.vx) < span * 0.3 && Math.abs(player.pos.z - view.vz) < span * 0.3;
+    && Math.abs(clamp(player.pos.x,-lim,lim) - view.vx) < span * 0.3
+    && Math.abs(clamp(player.pos.z,-lim,lim) - view.vz) < span * 0.3;
   if (keep) return view!;
   const vx = clamp(player.pos.x, -lim, lim), vz = clamp(player.pos.z, -lim, lim), pxm = side / span;
   cacheFogV = -1;
@@ -537,13 +544,14 @@ function renderBig(V: BigView) {
   let g = grids.get(key); if (!g) grids.set(key, g = new Grid(m));
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   ctx.fillStyle = BG; ctx.fillRect(0, 0, S, S);
+  const glow=ctx.createRadialGradient(S/2,S/2,S*.24,S/2,S/2,S*.54);
+  glow.addColorStop(0,'#0c2330'); glow.addColorStop(1,BG);
+  ctx.fillStyle=glow; ctx.fillRect(0,0,S,S);
   const x0 = V.vx - V.span / 2, z0 = V.vz - V.span / 2;
-  // a faint survey grid, so even the unknown has a shape
-  const step = V.zoom >= 4 ? 100 : 200;
-  ctx.strokeStyle = '#0e121c'; ctx.lineWidth = 1; ctx.beginPath();
-  for (let w = Math.ceil((x0 + HALF) / step) * step - HALF; w < x0 + V.span; w += step) { const p = Math.round(proj(w, 0)[0]) + 0.5; ctx.moveTo(p, 0); ctx.lineTo(p, S); }
-  for (let w = Math.ceil((z0 + HALF) / step) * step - HALF; w < z0 + V.span; w += step) { const p = Math.round(proj(0, w)[1]) + 0.5; ctx.moveTo(0, p); ctx.lineTo(S, p); }
-  ctx.stroke();
+  const step = V.zoom===1?500:V.zoom===16?50:V.zoom>=8?100:200;
+  ctx.save(); ctx.translate(S/2,S/2);
+  drawAtlas(ctx,V.vx,V.vz,V.pxm,true);
+  ctx.translate(-S/2,-S/2);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(relief, (x0 + HALF) / TM, (z0 + HALF) / TM, V.span / TM, V.span / TM, 0, 0, S, S);
   ctx.font = `bold ${Math.round(V.cell * 1.45)}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
@@ -555,11 +563,26 @@ function renderBig(V: BigView) {
     bucket(cell[0], cell[1], px, py);
   }
   flush(ctx);
+  ctx.restore();
+  if(V.zoom===1) {
+    ctx.save();
+    ctx.font='600 '+Math.max(9,Math.round(S*.014))+'px Georgia,serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle='#ecd6ac';ctx.strokeStyle='#161616';ctx.lineWidth=3;
+    ctx.lineJoin='round';
+    for(const [,name,x,z] of provinces){
+      // Shift labels on narrow capes inland so the text clears the shoreline.
+      const [u,cy] = proj(x*.91,z*.94), v=cy-14;
+      ctx.strokeText(name,u,v);ctx.fillText(name,u,v);
+    }
+    ctx.restore();
+  }
   // places you know of: their glyph, and their name once you have been there
-  const fs = Math.round(V.cell * 1.6);
+  const fs = Math.max(11,Math.round(V.cell * 1.6));
   ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   for (const p of PLACES) {
     if (!placeKnown(p)) continue;
+    if(V.zoom===1 && provinces.some(([id])=>p.id===id))continue;
     const [px, py] = proj(p.x, p.z), temple = p.glyph === TEMPLE_GLYPH, been = discovered.has(p.id);
     if (px < -200 || py < -20 || px > S + 200 || py > S + 20) continue;
     const isTown = p.id === 'aldea' || p.id === 'pueblo';
@@ -568,16 +591,23 @@ function renderBig(V: BigView) {
     ctx.font = `bold ${Math.round(fs * 1.25)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.globalAlpha = been ? 1 : 0.6;
     ctx.strokeText(p.glyph, px, py); ctx.fillText(p.glyph, px, py);
-    const left = temple && p.x < 100, label = been ? p.name.toLowerCase() + (townFree ? ' ✓' : '') : '?';
+    ctx.globalAlpha=1;
+    if(V.zoom===1)continue;
+    const label = been ? p.name.toLowerCase() + (townFree ? ' ✓' : '') : '?';
+    const left = (temple && p.x < 100) || px + (label.length*.61 + 1)*fs > S;
     ctx.font = `bold ${fs}px ${FONT}`; ctx.textAlign = left ? 'right' : 'left';
-    const lx = px + fs * (left ? -0.9 : 0.9), ly = py + (temple && !left ? fs * 0.55 : 0);
+    const lx = px + fs * (left ? -1.3 : 1.3);
+    const ly = py + (temple && !left ? fs * 0.55 : 0);
     ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
     ctx.globalAlpha = 1;
   }
   // north, legend, scale
   ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.font = `bold 13px ${FONT}`;
-  if (TEMPLE_PLACES.some(placeKnown)) { ctx.fillStyle = COL.temple; ctx.fillText(`${TEMPLE_GLYPH} Templos · sellos de jade en cofres`, 14, 12); }
-  ctx.fillStyle = COL.place; ctx.textAlign = 'center'; ctx.fillText('N', S / 2, 10);
+  if(V.zoom===1){
+    ctx.font='bold 15px Georgia,serif';ctx.fillStyle='#e1c496';
+    ctx.fillText('TIERRAS DEL ECLIPSE',18,16);
+  }else if (TEMPLE_PLACES.some(placeKnown)) { ctx.fillStyle = COL.temple; ctx.fillText(`${TEMPLE_GLYPH} Templos · sellos de jade en cofres`, 14, 12); }
+  compass(ctx,S);
   ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#9aa3b5'; ctx.font = `bold 12px ${FONT}`;
   const known = PLACES.filter(p => discovered.has(p.id)).length;
   ctx.fillText(`explorado ${(explored / explorable * 100).toFixed(1)}%  ·  lugares ${known}/${PLACES.length}`, 14, S - 26);
@@ -630,7 +660,7 @@ export function resetMinimap() {
 const reliefQueue: [number, number][] = [];
 if (loadFog(fog)) {
   for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++)
-    if (fog[j * FN + i] >= 128 && Math.hypot(-HALF + (i + 0.5) * FOG_M, -HALF + (j + 0.5) * FOG_M) < WORLD_R) explored++;
+    if (fog[j * FN + i] >= 128 && mapped(-HALF + (i + 0.5) * FOG_M, -HALF + (j + 0.5) * FOG_M)) explored++;
   const per = TILE * TM / FOG_M;   // fog cells along one relief tile
   for (let tj = 0; tj < TT; tj++) for (let ti = 0; ti < TT; ti++) {
     let any = false;

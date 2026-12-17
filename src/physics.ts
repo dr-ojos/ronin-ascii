@@ -1,7 +1,8 @@
 // Collision against the world's static colliders (circles, rectangles, capsules / segments, lakes)
 // and the edge of the world. Colliders live in a spatial hash, so a huge world costs the same as a small one;
 // each collider has an owner (a streamed chunk) so it can be removed when that chunk is unloaded.
-import { WORLD_R, LAKES, lakeRadius } from './map';
+import { constrainFrontier } from './frontier';
+import { LAKES, lakeRadius } from './map';
 import { state } from './state';
 import type { Collider, XZ } from './types';
 
@@ -128,7 +129,7 @@ export function collide(p: XZ, r: number, feet = -Infinity) {
     }
   }
   if (!state.inDungeon) {
-    const d = Math.hypot(p.x, p.z); if (d > WORLD_R) { p.x *= WORLD_R / d; p.z *= WORLD_R / d; }
+    constrainFrontier(p);
   }
   return floor;
 }

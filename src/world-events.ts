@@ -11,7 +11,7 @@ import { syncEventBoss } from './enemy-ai';
 import { calamityPhaseBreak, clearCalamityWards, updateCalamityWards } from './calamity-ward';
 import { camps } from './encounters';
 import { collide, isFree } from './physics';
-import { WORLD_R, PLACES, RIVER, inLake, lineDist } from './map';
+import { WORLD_R, inland, PLACES, RIVER, inLake, lineDist } from './map';
 import { surfaceY } from './structures';
 import { burst, impactRing } from './fx';
 import { bolt, skyFlash } from './special';
@@ -241,7 +241,7 @@ function findEventSpot(allowNearShrine = false): [number, number] | null {
     const dist = rnd(44, 76);
     const x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
     const r0 = Math.hypot(x, z);
-    if (r0 > WORLD_R - 34) continue;
+    if (inland(x, z) < 34) continue;
     if (!allowNearShrine && r0 < SAFE_R) continue;
     if (inLake(x, z, 6) || lineDist(x, z, RIVER) < 12) continue;
     if (!isFree(x, z, 3.2)) continue;

@@ -6,8 +6,9 @@ import type { JadeTechniqueId, TempleTechniqueId } from './techniques';
 import type { OrbElement } from './elemental-orb';
 import type { EnemyKind } from './types';
 
-/** world square is [-HALF, HALF]²; the walkable area is a disc of radius WORLD_R (mountains beyond) */
-export const HALF = 1400, SIZE = HALF * 2;
+import { FRONTIER, HALF, SIZE, inland, alpine, provinces } from './frontier';
+export { HALF, SIZE, inland };
+/** Reference distance for difficulty and the original encounter rolls. */
 export const WORLD_R = 1250;
 
 export type P2 = [number, number];
@@ -65,7 +66,8 @@ export const PLACES: Place[] = [
   { id: 'mesetas-escalones', name: 'ESCALONES DEL SUR', x: -260, z: 860, r: 170, flat: 0, blend: 0, glyph: 'M' },
   { id: 'mesetas-bruma', name: 'TERRAZAS DE BRUMA', x: -700, z: -160, r: 160, flat: 0, blend: 0, glyph: 'M' },
   { id: 'mesetas-halcon', name: 'ALTIPLANO DEL HALCON', x: -170, z: -800, r: 160, flat: 0, blend: 0, glyph: 'M' },
-  ...TEMPLES
+  ...TEMPLES,
+  ...provinces.map(([id,name,x,z,r])=>({id,name,x,z,r,flat:0,blend:0,glyph:'◇'}))
 ];
 export const place = (id: string) => PLACES.find(p => p.id === id)!;
 
@@ -87,6 +89,8 @@ export const RIVER: Line = {
   width: 9,
   pts: smoothLine([[-1420, -900], [-1150, -820], [-960, -700], [-820, -560], [-700, -420], [-600, -300], [-500, -170], [-440, -40], [-400, 70], [-365, 140], [-340, 165]], 4)
     .concat(smoothLine([[-292, 236], [-275, 300], [-240, 380], [-180, 470], [-120, 570], [-70, 720], [-20, 900], [60, 1100], [120, 1450]], 4))
+    // Keep the established banks and bridge coordinates up to the old edge.
+    .concat(smoothLine([[120,1450],[165,1560],[68,1700],[27,1820],[116,1960],[120,2050]], 4).slice(1))
 };
 /** Extra half-width of the river ribbon mesh so irregular banks never clip on the polygon edge. */
 export const RIVER_BANK_PAD = 2.6;
@@ -182,6 +186,22 @@ export const CANYONS: Canyon[] = [];
   }
 }
 
+// Keep the original road list stable for seeded landmarks and old discoveries.
+const trails: P2[][] = [
+  [[-1100,250],[-1300,166],[-1500,230],[-1680,505],[-1890,620],[-2170,546]],
+  [[-1300,166],[-1327,-70],[-1490,-226],[-1710,-510],[-2010,-616]],
+  [[-560,-1018],[-660,-1160],[-891,-1330],[-1110,-1680],[-1090,-1840]],
+  [[355,-1085],[516,-1128],[760,-1040],[958,-1218],[1080,-1500],[1270,-1620],[1380,-1810]],
+  [[1010,-80],[1220,-242],[1420,-526],[1580,-417],[1890,-365],[2110,-120]],
+  [[820,560],[1120,693],[1380,670],[1420,1120],[1450,1430],[1720,1490]],
+  [[300,1105],[476,1250],[580,1460],[650,1780],[545,2020]],
+  [[-520,505],[-703,856],[-659,1170],[-792,1360],[-800,1630],[-948,1840]],
+  [[-659,1170],[-374,1255],[-91,1190],[162,1255],[476,1250]],
+  [[1420,-526],[1253,-645],[1000,-821],[760,-1040]]
+];
+export const TRAILS:Line[]=trails.map(points=>({pts:smoothLine(points,2),width:3}));
+export const ALL_ROADS=ROADS.concat(TRAILS);
+
 // ------------------------------------------------------------ bridges (where a road crosses the river)
 export interface Bridge { x: number; z: number; dir: number; len: number; width: number }
 function segHit(a: P2, b: P2, c: P2, d: P2): P2 | null {
@@ -191,7 +211,7 @@ function segHit(a: P2, b: P2, c: P2, d: P2): P2 | null {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + r[0] * t, a[1] + r[1] * t] : null;
 }
 export const BRIDGES: Bridge[] = [];
-for (const road of ROADS) for (let i = 0; i < road.pts.length - 1; i++) {
+for (const road of ALL_ROADS) for (let i = 0; i < road.pts.length - 1; i++) {
   const a = road.pts[i], b = road.pts[i + 1];
   for (let j = 0; j < RIVER.pts.length - 1; j++) {
     const h = segHit(a, b, RIVER.pts[j], RIVER.pts[j + 1]);
@@ -255,28 +275,30 @@ export function seeded(seed: number) {
 export interface Biome { density: number; sakura: number; pine: number; cypress: number; bamboo: number; bush: number; rock: number }
 const near = (x: number, z: number, id: string, k = 1) => { const p = place(id); return Math.max(0, 1 - Math.hypot(x - p.x, z - p.z) / (p.r * k)); };
 export function biomeAt(x: number, z: number): Biome {
-  const r = Math.hypot(x, z);
-  const sak = near(x, z, 'cerezos', 1.2), bam = near(x, z, 'bambu', 1.2), pin = near(x, z, 'pinos', 1.1);
+  const rim = 1 - THREE.MathUtils.smoothstep(inland(x,z), 8, 125);
+  const highland = rim * alpine(x,z);
+  const outer=Math.hypot(x,z)>WORLD_R;
+  const sak = near(x, z, 'cerezos', 1.2) + (outer ? near(x,z,'ambar',1.4) : 0), bam = near(x, z, 'bambu', 1.2) + (outer ? near(x,z,'sauces',1.2) : 0), pin = near(x, z, 'pinos', 1.1) + (outer ? near(x,z,'colmillos',1.5) : 0);
   const cem = near(x, z, 'cementerio', 2.5), cas = near(x, z, 'castillo', 2.2);
-  const neg = near(x, z, 'bosquenegro', 1.1), lla = near(x, z, 'llanura', 1.1), rui = near(x, z, 'ruinas', 1.8);
+  const neg = near(x, z, 'bosquenegro', 1.1) + (outer ? near(x,z,'noche',1.3) : 0), lla = near(x, z, 'llanura', 1.1) + (outer ? near(x,z,'sierpe',1.45) : 0), rui = near(x, z, 'ruinas', 1.8);
   const rz = rockZone(x, z);
   // forests vs open meadows: low-frequency noise, denser towards the mountains
   const n = fbm(x * 0.0065 + 3, z * 0.0065 - 7, 3);
-  let density = THREE.MathUtils.smoothstep(n, 0.42, 0.72) * 0.8 + 0.06 + THREE.MathUtils.smoothstep(r, WORLD_R - 320, WORLD_R - 20) * 0.5;
+  let density = THREE.MathUtils.smoothstep(n, 0.42, 0.72) * 0.8 + 0.06 + highland * .5 - (rim - highland) * .55;
   density = Math.max(density * (1 - lla * 0.85), sak * 0.75, bam * 1.1, pin * 0.9, neg * 1.15) * (1 - rz * 0.6);
   return {
-    density: Math.min(1, density),
+    density: Math.max(0, Math.min(1, density)),
     sakura: 0.25 + sak * 6 + cas * 0.6,
-    pine: 0.35 + pin * 5 + neg * 1.5 + rz * 1.5 + THREE.MathUtils.smoothstep(r, WORLD_R - 420, WORLD_R - 60) * 1.2,
+    pine: 0.35 + pin * 5 + neg * 1.5 + rz * 1.5 + highland * 1.2,
     cypress: 0.3 + cem * 3 + cas * 1.5 + pin * 1 + neg * 7 + rui * 2,
     bamboo: 0.12 + bam * 9,
     bush: 0.5 + sak * 0.8 + lla * 1.2,
-    rock: 0.25 + pin * 0.8 + rui * 2 + rz * 4 + THREE.MathUtils.smoothstep(r, WORLD_R - 340, WORLD_R - 60) * 1.5
+    rock: 0.25 + pin * 0.8 + rui * 2 + rz * 4 + rim * 1.5
   };
 }
 
 // ------------------------------------------------------------ rocky country and small hills
-const ROCKY = ['pedregal', 'riscos', 'canchal'].map(place);
+const ROCKY = ['pedregal', 'riscos', 'canchal', 'ascuas', 'umbral', 'cenital'].map(place);
 const FLATS = () => PLACES.filter(p => p.flat > 0);
 let flats: Place[] | null = null;
 /** 0..1: how rocky the land is here (the three rocky regions, plus scattered stony patches everywhere) */
@@ -303,7 +325,7 @@ export const mesaRadius = (m: Mesa, a: number) => m.R * (1 + 0.16 * Math.sin(3 *
   const R = seeded(7777);
   const fits = (x: number, z: number, reach: number) => {
     const d = Math.hypot(x, z);
-    if (d < 150 || d > WORLD_R - 110) return false;
+    if (d < 150 || d > WORLD_R - 110 || inland(x,z) < reach + 24) return false;
     if (PLACES.some(p => p.flat > 0 && Math.hypot(x - p.x, z - p.z) < p.flat + p.blend + reach + 8)) return false;
     if (MESAS.some(m => m.base === 0 && Math.hypot(m.x - x, m.z - z) < m.R * 1.3 + m.L + reach + 10)) return false;
     return !(inLake(x, z, reach + 15) || lineDist(x, z, RIVER) < reach + 16 || ROADS.some(rd => lineDist(x, z, rd) < reach + 12));
@@ -400,6 +422,19 @@ export const HILLS: Hill[] = [];
     HILLS.push({ x, z, R: r, H, rocky });
   }
 }
+// A separate seed keeps old hill positions unchanged.
+{
+  const R=seeded(91234);
+  for(let i=0,added=0;i<10000 && added<420;i++){
+    const x=R()*SIZE-HALF,z=R()*SIZE-HALF;
+    if(Math.hypot(x,z)<1340||inland(x,z)<65)continue;
+    const rocky=rockZone(x,z)>.4||R()<.27,r=rocky?20+R()*18:32+R()*31;
+    if(HILLS.some(h=>(h.x-x)**2+(h.z-z)**2<(.82*(r+h.R))**2))continue;
+    if(TRAILS.some(l=>lineDist(x,z,l)<r*1.3+9)||lineDist(x,z,RIVER)<r+12)continue;
+    HILLS.push({x,z,R:r,H:rocky?14+R()*17:6+R()*13,rocky});
+    added++;
+  }
+}
 const HB = 120, hillBuckets = new Map<number, Hill[]>();
 for (const h of HILLS) for (let i = Math.floor((h.x - h.R * 2) / HB); i <= Math.floor((h.x + h.R * 2) / HB); i++)
   for (let j = Math.floor((h.z - h.R * 2) / HB); j <= Math.floor((h.z + h.R * 2) / HB); j++) {
@@ -409,9 +444,9 @@ for (const h of HILLS) for (let i = Math.floor((h.x - h.R * 2) / HB); i <= Math.
 export const hillsAt = (x: number, z: number) => hillBuckets.get((Math.floor(x / HB) + 64) * 128 + Math.floor(z / HB) + 64) ?? [];
 
 // ------------------------------------------------------------ masks
-// ground mask (3072², ~0.9 m / px): R = road, G = water, B = built (plazas, floors). No grass on any of them.
-// tree mask (1536², ~1.8 m / px): anything > 0 keeps trees and rocks away (roads, water, places).
-export const MASK_RES = 3072, TREE_RES = 1536;
+// ground mask (4096², ~1.27 m / px): R = road, G = water, B = built (plazas, floors). No grass on any of them.
+// tree mask (3072², ~1.7 m / px): anything > 0 keeps trees and rocks away (roads, water, places).
+export const MASK_RES = 4096, TREE_RES = 3072;
 /** footprints added by structures.ts / landmarks.ts before the masks are drawn: [x, z, w, d, rotY] rectangles and [x, z, r] discs
  *  (both bare ground), and clearings [x, z, r] that only keep trees and rocks away */
 export const FOOTPRINTS: { rects: [number, number, number, number, number][]; discs: P2[]; discR: number[]; clearings: [number, number, number][] } = { rects: [], discs: [], discR: [], clearings: [] };
@@ -481,7 +516,7 @@ let treeMask: Uint8Array = new Uint8Array(1);
 export function buildMasks() {
   const g = canvasFor(MASK_RES);
   g.globalCompositeOperation = 'lighter';
-  g.strokeStyle = '#ff0000'; for (const r of ROADS) drawLine(g, r.pts, r.width - 0.2);
+  g.strokeStyle = '#ff0000'; for (const r of ALL_ROADS) drawLine(g, r.pts, r.width - 0.2);
   g.strokeStyle = g.fillStyle = '#00ff00';
   drawRiverMask(g, 0.4);
   for (const l of LAKES) drawLake(g, l, 0.8);
@@ -494,6 +529,21 @@ export function buildMasks() {
     if (Math.max(rockZone(bx + 16, bz + 16), rockZone(bx, bz), rockZone(bx + 32, bz + 32)) < 0.45) continue;
     for (let x = bx; x < bx + 32; x += 4) for (let z = bz; z < bz + 32; z += 4) if (rockyGround(x + 2, z + 2)) g.fillRect(x - 0.4, z - 0.4, 4.8, 4.8);
   }
+  // Outside the contour the ground is rock or submerged. Use the same blue
+  // exclusion channel as the crags for both grass blades and flower shaders.
+  g.beginPath(); g.rect(-HALF,-HALF,SIZE,SIZE);
+  g.moveTo(...FRONTIER[0]);
+  for (const p of FRONTIER) g.lineTo(...p);
+  g.closePath(); g.fill('evenodd');
+  g.strokeStyle = '#0000c0'; g.lineJoin = 'round'; g.lineWidth = 7; g.stroke();
+  // The high crags have a wider treeless snow line than the sea cliffs.
+  g.lineWidth = 39;
+  g.beginPath();
+  for (const [i,[x,z]] of FRONTIER.entries()) {
+    const [u,v] = FRONTIER[(i+1)%FRONTIER.length];
+    if (alpine(x,z)>.5) { g.moveTo(x,z); g.lineTo(u,v); }
+  }
+  g.stroke();
   groundMask = new Uint8Array(g.getImageData(0, 0, MASK_RES, MASK_RES).data);
 
   // Spare alpha channel: a graduated verge. Keep the walkable road mask intact.
@@ -502,7 +552,7 @@ export function buildMasks() {
   // Draw the widest band first across every shape, so junctions blend together.
   for (const [reach, shade] of [[2.6, '#333'], [1.65, '#888'], [0.76, '#ddd'], [0.2, '#fff']] as const) {
     g.strokeStyle = g.fillStyle = shade;
-    for (const r of ROADS) drawLine(g, r.pts, r.width + 2 * reach);
+    for (const r of ALL_ROADS) drawLine(g, r.pts, r.width + 2 * reach);
     for (const [x, z, w, d, yaw] of courts) {
       g.save(); g.translate(x, z); g.rotate(-yaw);
       g.beginPath(); g.roundRect(-w / 2 - reach, -d / 2 - reach, w + 2 * reach, d + 2 * reach, reach);
@@ -521,7 +571,7 @@ export function buildMasks() {
 
   const t = canvasFor(TREE_RES);
   t.strokeStyle = t.fillStyle = '#fff';
-  for (const r of ROADS) drawLine(t, r.pts, r.width + 7);
+  for (const r of ALL_ROADS) drawLine(t, r.pts, r.width + 7);
   drawLine(t, RIVER.pts, RIVER.width + 8); for (const l of LAKES) drawLake(t, l, 6);
   for (const p of PLACES) if (p.flat > 0 && p.id !== 'claro') { t.beginPath(); t.arc(p.x, p.z, p.r, 0, Math.PI * 2); t.fill(); }
   for (const [x, z, w, d, ry] of FOOTPRINTS.rects) { t.save(); t.translate(x, z); t.rotate(-ry); t.fillRect(-w / 2 - 3, -d / 2 - 3, w + 6, d + 6); t.restore(); }

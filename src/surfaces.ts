@@ -408,7 +408,24 @@ ${ascii ? ASCII_HELPERS : ''}
       float trampled = vergeWear(vSurfacePosition.xz, cover.a) * (1.0 - cover.g) * (1.0 - vRock);
       vec3 loam = mix(vec3(0.068, 0.042, 0.029), vec3(0.146, 0.103, 0.065), 0.56 * stain + 0.44 * grit);
       loam *= 0.56 + 0.52 * groundDetail.r + 0.39 * grit;
-      diffuseColor.rgb = mix(diffuseColor.rgb, loam, smoothstep(0.08, 0.99, trampled) * 0.90);` : ''}
+      diffuseColor.rgb = mix(diffuseColor.rgb, loam, smoothstep(0.08, 0.99, trampled) * 0.90);
+      vec2 valley = vSurfacePosition.xz;
+      // Exposed rock beyond the old basin. Project minerals along the
+      // face to avoid stretching the turf texture down a near-vertical wall.
+      if (vRock > .05 && dot(valley,valley) > 1755625.) {
+        vec3 bedrock = surfaceSample(p*.36,worldNormal);
+        float strata = .39*vSurfacePosition.y + .045*valley.x + .031*valley.y
+                     + bedrock.r*.73 + .64*sin(valley.x*.23 + valley.y*.18);
+        float fracture = 1.-smoothstep(.02,.14,abs(fract(strata)-.5));
+        float frost = smoothstep(34.,75.,vSurfacePosition.y + 14.*bedrock.b)
+                    * smoothstep(.18,.66,worldNormal.y + .28*(bedrock.r-.5));
+        vec3 slab = mix(vec3(.025,.034,.047),vec3(.165,.153,.134),bedrock.g);
+        slab *= .47+.74*bedrock.b-.16*fracture+.24*(grain-.5);
+        slab = mix(slab,vec3(.68,.77,.86)*(.72+.4*grit),frost);
+        float exposure = smoothstep(.15,.88,vRock);
+        diffuseColor.rgb = mix(diffuseColor.rgb,slab,exposure);
+        relief = mix(relief,bedrock.g + .36*grit - .18*fracture,exposure);
+      }` : ''}
       roughnessFactor = clamp(min(roughnessFactor, ${finish.roughness.toFixed(2)}) + (0.5 - relief) * 0.18, 0.24, 0.98);
       metalnessFactor = ${finishMetal > 0 ? `max(metalnessFactor, ${finishMetal.toFixed(2)})` : '0.0'};
       ${exposed ? `

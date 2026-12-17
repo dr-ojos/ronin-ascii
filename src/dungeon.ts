@@ -6,7 +6,7 @@ import { scene } from './renderer';
 import { CLS, tagMat, shadowTree } from './materials';
 import { addCollider, removeColliders, collide, isFree } from './physics';
 import { addLight, removeLights } from './lights';
-import { inLake, lineDist, PLACES, RIVER, ROADS, WORLD_R } from './map';
+import { inLake, lineDist, PLACES, RIVER, ALL_ROADS as ROADS, inland } from './map';
 import { groundY } from './terrain';
 import { sam } from './avatar';
 import { snapCamera } from './camera';
@@ -76,7 +76,7 @@ function findPortalSpot(previous?: PortalSpot): PortalSpot | null {
   const { x: px, z: pz } = player.pos;
   const inRange = (x: number, z: number) => {
     const d = Math.hypot(x - px, z - pz);
-    return d >= 85 && d <= 225 && Math.hypot(x, z) < WORLD_R - 24
+    return d >= 85 && d <= 225 && inland(x, z) > 24
       && (!previous || Math.hypot(x - previous.x, z - previous.z) >= 65);
   };
   const paths = ROADS.flatMap(r => r.pts.filter(([x, z], i) => i % 4 === 0 && inRange(x, z)));

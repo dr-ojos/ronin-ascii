@@ -4,10 +4,18 @@ import * as THREE from 'three';
 import { HALF, SIZE, place, vnoise, MASK_RES, groundMask } from './map';
 
 function meadowPalette() {
-  const size = 192, pixels = new Uint8Array(size * size * 4);
+  const size = 360, pixels = new Uint8Array(size * size * 4);
   // Linear reflectance of the mid-blade and relative growth in each region.
   type Field = [string, number, number, number, number];
   const fields: Field[] = [
+    ['colmillos', .056, .099, .103, .62],
+    ['cenital', .16, .131, .068, .65],
+    ['ambar', .238, .126, .038, .93],
+    ['sierpe', .13, .201, .11, .86],
+    ['ascuas', .162, .076, .047, .58],
+    ['sauces', .042, .155, .097, 1.05],
+    ['umbral', .08, .108, .095, .7],
+    ['noche', .029, .058, .069, .84],
     ['claro', 0.048, 0.173, 0.051, 0.80],
     ['aldea', 0.154, 0.175, 0.047, 0.63],
     ['pueblo', 0.173, 0.163, 0.048, 0.74],

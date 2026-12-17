@@ -8,7 +8,7 @@ import { tagMat, CLS, asciiGrid, FLOWER_GLYPHS } from './materials';
 import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise, surfaceWeather } from './surfaces';
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
 import { TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
-import { WORLD_R, groundAt, seeded, treeBlocked } from './map';
+import { groundAt, seeded, treeBlocked } from './map';
 import type { Collider, XZ } from './types';
 import { waterMaterial } from './water';
 import { EzRng, growSkeleton, sakuraOptions, cedarOptions, type EzOptions } from './ez-tree';
@@ -831,7 +831,6 @@ const GRASS_KEEP = /* glsl */`
         if (abs(p.x) < 1.55 && p.y > -16.0 && p.y < 7.0) return 0.0;                 // stone path
         if (p.x > -12.3 && p.x < 18.3 && p.y < -14.7 && p.y > -31.3) return 0.0;               // shrine courtyard
         if (length(p - vec2(${POND.x.toFixed(1)}, ${POND.z.toFixed(1)})) < ${(POND.r + 0.15).toFixed(2)}) return 0.0; // pond
-        if (length(p) > ${(WORLD_R + 20).toFixed(1)}) return 0.0;                     // bare mountains
         vec4 m = groundCover(p);
         verge = vergeWear(p, m.a);
         return 1.0 - smoothstep(0.25, 0.5, max(m.r, max(m.g, m.b)));               // roads, water, plazas

@@ -1,10 +1,11 @@
-// The encounter is rolled while exploring the outer fifth of the world radius.
+// Keep the old eligibility threshold. In the expanded world the caller
+// supplies a distance to the rim instead of limiting the hunt to a disc.
 // Spend one roll per attempt, never one per frame or per candidate location.
 export const LYCAON_OUTSKIRTS = .8;
 export const LYCAON_CHANCE = .4;
 
 export function lycaonSite(px: number, pz: number, facing: number, radius: number,
-  suitable: (x: number, z: number) => boolean, random = Math.random) {
+  suitable: (x: number, z: number) => boolean, random = Math.random, clearance?: (x:number,z:number)=>number) {
   const inner = radius * LYCAON_OUTSKIRTS;
   if (Math.hypot(px, pz) < inner || random() >= LYCAON_CHANCE) return;
   for (let i = 0; i < 64; i++) {
@@ -12,7 +13,7 @@ export function lycaonSite(px: number, pz: number, facing: number, radius: numbe
     const distance = 44 + 28 * random();
     const x = px + Math.sin(angle) * distance, z = pz + Math.cos(angle) * distance;
     const r = Math.hypot(x, z);
-    if (r < inner || r > radius - 38 || !suitable(x, z)) continue;
+    if (r < inner || (clearance ? clearance(x,z)<38 : r > radius - 38) || !suitable(x, z)) continue;
     return { x, z };
   }
 }

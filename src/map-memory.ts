@@ -3,7 +3,7 @@
 // The world is the same every run, so it is one map for every class.
 //
 // Stored compact: each cell rounded to 16 levels of clearness, run-length encoded as (level, run ≤ 255)
-// byte pairs, then base64. An untouched map is ~5 KB; the explored parts are big blobs, so it grows slowly.
+// byte pairs, then base64. An untouched map is ~18 KB; the explored parts are big blobs, so it grows slowly.
 export const MAP_KEY = 'ronin-ascii.map';
 const VERSION = 'v1:';
 
@@ -27,14 +27,22 @@ export function decodeFog(raw: string | null, fog: Uint8Array): boolean {
   if (!raw || !raw.startsWith(VERSION)) return false;
   try {
     const s = atob(raw.slice(VERSION.length)), cells = new Uint8Array(fog.length);
+    if(s.length%2!==0)return false;
     let k = 0;
     for (let i = 0; i + 1 < s.length; i += 2) {
       const v = s.charCodeAt(i) * 17, run = s.charCodeAt(i + 1);
-      if (k + run > cells.length) return false;
+      if (!run || v>255 || k + run > cells.length) return false;
       cells.fill(v, k, k + run); k += run;
     }
-    if (k !== cells.length) return false;
-    fog.set(cells);
+    // v1 had 700 × 700 four-metre cells. Centre those rows on the same
+    // world origin. Both local loading and cloud merging use this decoder.
+    if (k === cells.length) fog.set(cells);
+    else {
+      const old=700, side=Math.sqrt(fog.length), offset=(side-old)/2;
+      if(k!==old*old || offset<0 || !Number.isInteger(offset))return false;
+      fog.fill(0);
+      for(let j=0;j<old;j++)fog.set(cells.subarray(j*old,(j+1)*old),(j+offset)*side+offset);
+    }
     return true;
   } catch { return false; }
 }

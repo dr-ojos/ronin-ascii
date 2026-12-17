@@ -14,7 +14,7 @@ import { buildTerrainMesh, buildSkyline } from './terrain';
 import { addLanternBody, buildStructures, updateStructures, blockers, floors, MT } from './structures';
 import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceWeather, surfaceMaterial } from './surfaces';
 import { updateChunks, chunkBlockers } from './chunks';
-import { buildMasks, place } from './map';
+import { buildMasks, place, SIZE } from './map';
 import { buildWaysides, dressGate } from './waysides';
 import { buildLandmarks } from './landmarks';
 import { buildSettlements } from './settlements';
@@ -25,7 +25,7 @@ import { dungeonElev, player, state } from './state';
 import { rnd } from './utils';
 import { kuroOpeningLightWeight } from './kuro-castle';
 import { sfx } from './sfx';
-import { buildDrift, updateDrift, weatherUniforms, updateWaterWeather } from './water';
+import { waterMaterial, buildDrift, updateDrift, weatherUniforms, updateWaterWeather } from './water';
 
 /** objects of the clearing the camera pulls in front of (the rest of the world: structures.ts / chunks.ts) */
 const camBlockers: THREE.Object3D[] = [];
@@ -383,6 +383,17 @@ const onPath = (x: number, z: number) => Math.abs(x) < 1.6 && z > -16 && z < 7;
 // ground: black soil under the grass, left blank by the ASCII pass (only the blades turn into
 // characters); bare rock on the mountains around the world
 scene.add(buildTerrainMesh());
+// A continuous sea under the cliffs. Extend beyond the terrain grid into
+// the distance fog so the storage rectangle never shows at a headland.
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(SIZE+600,SIZE+600), waterMaterial({
+  key: 'sea', colour: 0x0c3945, swell: 1.45, foam: 2, clear: 4,
+  shore: `shore = max(0., vWp.y - terrainH(p)) * .17;
+    q = p * .48 + 2.6*vec2(wNoise(p*.064),wNoise(p*.08+2.));
+    flow = .92; q2 = vec2(p.x+p.y*.43,p.y-p.x*.43+t*.8);`
+}));
+sea.rotation.x = -Math.PI/2;
+sea.position.y = -15;
+scene.add(sea);
 
 // the rest of the world: landmarks, roads, water. They register the footprints the masks are drawn from.
 buildStructures();

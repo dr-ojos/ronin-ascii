@@ -1,11 +1,12 @@
-// Terrain: rolling hills, levelled ground under every place, lake basins and a ring of mountains
-// that closes the world. One height grid feeds the CPU (groundY: feet, trees, buildings) and the GPU
+// Terrain: rolling hills, levelled ground under every place, lake basins and broken mountain ranges
+// that enclose the passes. One height grid feeds the CPU (groundY: feet, trees, buildings) and the GPU
 // (grass, wind and the ground mesh) with the same bilinear filter, so everything sits on the same ground.
 import * as THREE from 'three';
-import { HALF, SIZE, WORLD_R, PLACES, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
+import { alpine, inland } from './frontier';
+import { HALF, SIZE, PLACES, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
 import { surfaceMaterial } from './surfaces';
 
-export const HN = 449;                       // vertices per side
+export const HN = SIZE / 6.25 + 1;                       // vertices per side
 export const HCELL = SIZE / (HN - 1);        // 6.25 m
 const sm = THREE.MathUtils.smoothstep;
 
@@ -29,8 +30,20 @@ function rawHeight(x: number, z: number) {
   const rz = rockZone(x, z);
   if (rz > 0) { const rg = 1 - Math.abs(2 * fbm(x * 0.022 + 7, z * 0.022 - 3, 2) - 1); h += rz * (rg * rg * 9 - 2.5); }
   h += mesaHeight(x, z);                                                     // plateaus and their cliffs
-  const r = Math.hypot(x, z), m = sm(r, WORLD_R - 80, WORLD_R + 100);
-  h += m * m * (75 + 45 * fbm(x * 0.012, z * 0.012, 3));                   // mountains around the world
+  const d = inland(x,z);
+  if (d < 78) {
+    const high = alpine(x,z);
+    const ridge = 1 - Math.abs(2 * fbm(.015*x,.015*z,4) - 1);
+    const mass = fbm(.005*x+7,.005*z-6,3);
+    const crags = sm(-d,-45,54) ** 2 * (32 + 74*mass + 68*ridge*ridge);
+    const shelf = sm(-d,-65,0) * (2 + 11*mass + ridge*3);
+    // Tall isolated stacks and reefs emerge through the surf. They are part
+    // of the same height texture as the shore, including the foam test.
+    const reef = d < -22 && high < 1
+      ? sm(-d,22,47) * sm(fbm(x*.024+5,z*.018,3),.58,.79) * (27+40*mass) : 0;
+    const coast = THREE.MathUtils.lerp(h+shelf, -35+6*ridge+reef, sm(-d,3,23+8*mass));
+    h = THREE.MathUtils.lerp(coast, h+crags, high);
+  }
   return h;
 }
 
@@ -84,26 +97,36 @@ float terrainH(vec2 p) {
 /** The ground mesh. In ASCII mode the lowland soil is black so only the grass draws characters. */
 export function buildTerrainMesh() {
   const geo = new THREE.BufferGeometry();
-  const pos = new Float32Array(HN * HN * 3), rock = new Float32Array(HN * HN), col = new Float32Array(HN * HN * 3);
+  const count = HN * HN;
+  const pos = new Float32Array(count * 3), rock = new Float32Array(count), col = new Float32Array(count * 3);
   for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) {
     const k = j * HN + i, x = -HALF + i * HCELL, z = -HALF + j * HCELL, h = heights[k];
     pos.set([x, h - 0.15, z], k * 3);
     const hx = heights[j * HN + Math.min(HN - 1, i + 1)] - heights[j * HN + Math.max(0, i - 1)];
     const hz = heights[Math.min(HN - 1, j + 1) * HN + i] - heights[Math.max(0, j - 1) * HN + i];
-    const slope = Math.hypot(hx, hz) / (HCELL * 2), r = Math.hypot(x, z);
-    rock[k] = Math.max(sm(r, WORLD_R - 50, WORLD_R + 10), sm(slope, 0.75, 1.0), rockyGround(x, z) ? 1 : 0);
+    const slope = Math.hypot(hx, hz) / (HCELL * 2);
+    rock[k] = Math.max(1 - sm(inland(x,z), -2, 12 + 30*alpine(x,z)), sm(slope, 0.75, 1.0), rockyGround(x, z) ? 1 : 0);
     const v = 0.75 + fbm(x * 0.05, z * 0.05, 2) * 0.5, snow = sm(h, 70, 100);
-    col.set([0.36 * v + snow * 0.5, 0.38 * v + snow * 0.5, 0.45 * v + snow * 0.5], k * 3);
+    const coastal = (1 - alpine(x,z)) * (1 - sm(inland(x,z), 5, 27));
+    const basalt = v * (1 - .68*alpine(x,z)*(1-sm(inland(x,z),0,54)) - coastal * (.72 + .17 * (1 - sm(h,-14,-4))));
+    col.set([.36*basalt + snow*.5, .38*basalt + snow*.5, .45*basalt + snow*.5], k * 3);
   }
-  const idx: number[] = [];
+  // Independent index ranges over shared attributes let Three cull distant
+  // terrain in the camera and shadow passes. Boundary vertices stay identical.
+  const width=64, across=Math.ceil((HN-1)/width);
+  const tiles=Array.from({length:across*across},()=>[] as number[]);
   for (let j = 0; j < HN - 1; j++) for (let i = 0; i < HN - 1; i++) {
+    const idx=tiles[Math.floor(j/width)*across+Math.floor(i/width)];
     const a = j * HN + i, b = a + 1, c = a + HN, d = c + 1;
     idx.push(a, c, b, b, c, d);
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aRock', new THREE.BufferAttribute(rock, 1));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(idx); geo.computeVertexNormals();
+  // Flat shading uses the face derivatives. Supply vertex normals for shadow bias.
+  const normals=new Float32Array(pos.length);
+  for(let k=0;k<count;k++)normals[k*3+1]=1;
+  geo.setAttribute("normal",new THREE.BufferAttribute(normals,3));
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
   mat.userData.cls = 0.2;
   mat.onBeforeCompile = sh => {
@@ -116,9 +139,18 @@ export function buildTerrainMesh() {
 }`);
   };
   mat.customProgramCacheKey = () => 'terrain';
-  const mesh = new THREE.Mesh(geo, surfaceMaterial(mat, 'terrain', 'mesh'));
-  mesh.receiveShadow = true;
-  return mesh;
+  const group=new THREE.Group(), surface=surfaceMaterial(mat,'terrain','mesh');
+  for(const idx of tiles){
+    const tile=new THREE.BufferGeometry();
+    for(const [name,attr] of Object.entries(geo.attributes))tile.setAttribute(name,attr);
+    tile.setIndex(idx);
+    const box=new THREE.Box3(),p=new THREE.Vector3();
+    for(const i of idx)box.expandByPoint(p.fromArray(pos,i*3));
+    tile.boundingBox=box;tile.boundingSphere=box.getBoundingSphere(new THREE.Sphere());
+    const mesh=new THREE.Mesh(tile,surface);
+    mesh.receiveShadow=true;group.add(mesh);
+  }
+  return group;
 }
 
 /** Three ridges in one draw, fading into the same mist as the distant trees. */
@@ -130,7 +162,11 @@ export function buildSkyline() {
       const a = i * Math.PI * 2 / n, x = Math.cos(a), z = Math.sin(a);
       const ridge = fbm(x * 5 + 11 * layer, z * 5 - 17 * layer, 5);
       const crags = fbm(x * 23, z * 23 + 7 * layer, 3);
-      const h = (0.052 + ridge * ridge * 0.31 + crags * 0.062) * (1 - layer * 0.29);
+      // A tall splintered northern skyline and low, more distant southern islands.
+      const north = alpine(x * 1100, z * 1100);
+      const teeth = 1 - Math.abs(2 * fbm(x * 44 - layer, z * 44, 3) - 1);
+      const h = (.032 + ridge*ridge*.38 + crags*.055 + teeth**3*.04)
+        * (.52 + .93*north) * (1 - layer*.29);
       const k = pos.length / 3;
       for (const height of [-0.25, 0, h * 0.48, h]) {
         pos.push(x * radius, height * radius, z * radius);

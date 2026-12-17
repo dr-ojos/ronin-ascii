@@ -3,10 +3,11 @@
 // Every chunk has its own seed, so walking back finds exactly the same trees.
 import * as THREE from 'three';
 import { scene } from './renderer';
+import { alpine } from './frontier';
 import { createKit, POND, rng, type Kit, type KitMesh } from './nature';
 import { removeSurfaceVariant } from './surfaces';
 import { addCollider, removeColliders, isFree } from './physics';
-import { ROADS, PAVILION, place, biomeAt, treeBlocked, groundAt, seeded, rockZone, hillsAt, WORLD_R, HALF } from './map';
+import { ALL_ROADS as ROADS, PAVILION, place, biomeAt, treeBlocked, groundAt, seeded, rockZone, hillsAt, inland, HALF } from './map';
 
 const CH = 48, LOAD = 120, UNLOAD = 170, DRAW = 115, CLEARING = 56;
 interface Chunk { i: number; j: number; cx: number; cz: number; group: THREE.Group; meshes: KitMesh[]; owner: object }
@@ -35,7 +36,7 @@ function growLowShrubs(kit: Kit, i: number, j: number, abundance: number) {
       const x = cx + dx * u - dz * v, z = cz + dz * u + dx * v;
       const spread = 0.79 + random() * 0.57, height = 0.74 + random() * 0.30;
       const turn = random() * Math.PI * 2, tint = random();
-      if (Math.hypot(x, z) > WORLD_R || treeBlocked(x, z) || Math.max(...groundAt(x, z)) > 40) continue;
+      if (inland(x, z) < 2 || treeBlocked(x, z) || Math.max(...groundAt(x, z)) > 40) continue;
       // The starting shrine's flagstones, courtyard and wading pond also have hand-laid footprints.
       if (Math.abs(x) < 2.6 && z > -17 && z < 8 || x > -13 && x < 19 && z > -32 && z < -14) continue;
       if (Math.hypot(x - POND.x, z - POND.z) < POND.r * 1.15 + 1 || !isFree(x, z, spread * 0.65)) continue;
@@ -90,7 +91,7 @@ function buildChunk(i: number, j: number): Chunk {
   const kit = createKit({ lite: true, addCollider: c => addCollider(c, owner), onPath: (x, z) => groundAt(x, z)[0] > 100 });
   const usable = (x: number, z: number) => {
     const r = Math.hypot(x, z);
-    return r > CLEARING && r < WORLD_R + 30 && Math.abs(x) < HALF - 4 && Math.abs(z) < HALF - 4 && !treeBlocked(x, z);
+    return r > CLEARING && inland(x, z) > 3 && Math.abs(x) < HALF - 4 && Math.abs(z) < HALF - 4 && !treeBlocked(x, z);
   };
 
   // trees on a jittered grid: one candidate per cell, kept with the biome's density
@@ -98,7 +99,7 @@ function buildChunk(i: number, j: number): Chunk {
   for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
     const x = x0 + (a + 0.5) * S + rnd(-S * 0.38, S * 0.38), z = z0 + (b + 0.5) * S + rnd(-S * 0.38, S * 0.38);
     const bio = biomeAt(x, z), roll = R(), pickRoll = R();
-    if (!usable(x, z) || roll > bio.density) continue;
+    if (!usable(x, z) || roll > bio.density || inland(x,z) < 24) continue;
     const tot = bio.sakura + bio.pine + bio.cypress + bio.bamboo;
     let w = pickRoll * tot;
     const kind = (w -= bio.sakura) < 0 ? 0 : (w -= bio.pine) < 0 ? 1 : (w -= bio.cypress) < 0 ? 2 : 3;
@@ -142,13 +143,28 @@ function buildChunk(i: number, j: number): Chunk {
   const flowers = Math.round(520 * (1 - mid.density));
   for (let k = 0; k < flowers; k++) {
     const x = x0 + rnd(0, CH), z = z0 + rnd(0, CH);
-    if (Math.hypot(x, z) < CLEARING || Math.hypot(x, z) > WORLD_R) continue;
+    if (Math.hypot(x, z) < CLEARING || inland(x, z) < 2) continue;
     if (Math.sin(x * 0.21) * Math.sin(z * 0.17 + 1.3) < 0.2) continue;
     const g = groundAt(x, z); if (g[0] + g[1] + g[2] > 60) continue;
     kit.wildflower(x, z);
   }
   growLowShrubs(kit, i, j, mid.bush);
   plantVerge(kit, i, j);
+  // Low shingle at the lip, taller fractured outcrops down the cliff face.
+  // Use the existing streamed rock batch and keep the path to the pass clear.
+  if (inland(x0+CH/2,z0+CH/2) < CH+16) {
+    for (let k=0; k<68; k++) {
+      const x=x0+R()*CH, z=z0+R()*CH, d=inland(x,z);
+      if (d < -14 || d > 9 || groundAt(x,z)[1]>0) continue;
+      const ridge=alpine(x,z);
+      const radius = d<0 ? rnd(1.35,3.4) : rnd(.13,.72);
+      if (d<0 && (d>-radius-1 || R()>.45+.45*ridge)) continue;
+      kit.rock(x,z,radius,false,{
+        sy: d<0 ? rnd(.72,1.85)+ridge*2.25 : rnd(.34,.68),
+        sx: rnd(.58,1), sz: rnd(.62,1), y: d<0 ? radius*.4 : 0
+      });
+    }
+  }
   const group = new THREE.Group(), meshes = kit.build();
   for (const m of meshes) group.add(m.mesh);
   scene.add(group);
@@ -177,7 +193,7 @@ export function updateChunks(px: number, pz: number, budget = 1) {
   for (let i = pi - r; i <= pi + r; i++) for (let j = pj - r; j <= pj + r; j++) {
     if (chunks.has(ckey(i, j))) continue;
     const d = Math.hypot((i + 0.5) * CH - px, (j + 0.5) * CH - pz);
-    if (d < LOAD && Math.hypot((i + 0.5) * CH, (j + 0.5) * CH) < WORLD_R + 120) todo.push([d, i, j]);
+    if (d < LOAD && inland((i + 0.5) * CH, (j + 0.5) * CH) > -CH) todo.push([d, i, j]);
   }
   todo.sort((a, b) => a[0] - b[0]);
   for (let k = 0; k < Math.min(budget, todo.length); k++) { const [, i, j] = todo[k]; chunks.set(ckey(i, j), buildChunk(i, j)); }

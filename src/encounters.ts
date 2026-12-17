@@ -23,7 +23,7 @@ import { veiled } from './lycaon-veil';
 import { advanceVisit, duelKind, planVisit } from './wezaemon-visit';
 import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
 import { collide, isFree, removeColliders } from './physics';
-import { WORLD_R, PLACES, ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
+import { WORLD_R, inland, PLACES, ALL_ROADS as ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
 import * as THREE from 'three';
 import { surfaceY, toWorld } from './structures';
 import { CAMP_SPOTS, HIDDEN_CHESTS, POIS, WILDLIFE_SPOTS } from './landmarks';
@@ -336,7 +336,7 @@ function tryAmbush() {
   if (PLACES.some(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 20)) return false;
   // a little ahead of where you are heading, off to one side
   const a = player.face + rnd(-0.7, 0.7), dist = rnd(26, 34), x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
-  if (Math.hypot(x, z) > WORLD_R - 20 || inLake(x, z, 4) || lineDist(x, z, RIVER) < 8) return false;
+  if (inland(x, z) < 20 || inLake(x, z, 4) || lineDist(x, z, RIVER) < 8) return false;
   const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
   const boss = tier > 0.35 && Math.random() < BOSS_AMBUSH;
   const c = makeCamp(x, z, roster(4 + Math.floor(Math.random() * (1 + tier * 2)), tier, boss), 9, { temp: true });
@@ -428,7 +428,7 @@ function tryMassAttack(px: number, pz: number) {
     for (let attempt = 0; attempt < 18; attempt++) {
       const a = flank + rnd(-.84, .84) + (attempt > 8 ? rnd(-Math.PI, Math.PI) : 0), distance = rnd(15, 25);
       const x = px + Math.sin(a) * distance, z = pz + Math.cos(a) * distance;
-      if (Math.hypot(x, z) > WORLD_R - 6 || inLake(x, z, 3) || lineDist(x, z, RIVER) < RIVER.width / 2 + 3) continue;
+      if (inland(x, z) < 6 || inLake(x, z, 3) || lineDist(x, z, RIVER) < RIVER.width / 2 + 3) continue;
       if (nearbyPlaces.some(p => Math.hypot(p.x - x, p.z - z) < p.r) || !isFree(x, z, 1.3)) continue;
       if (Math.abs(surfaceY(x,z)-surfaceY(px,pz)) > 4) continue;
       if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 3.2)) continue;
@@ -478,7 +478,7 @@ function tryLycaon(px: number, pz: number) {
       if (Math.abs(surfaceY(x+dir*7,z)-y) > 2 || Math.abs(surfaceY(x,z+dir*7)-y) > 2) return false;
     }
     return !!lunarChest || isFree(x,z-9,1.5);
-  });
+  }, Math.random, inland);
   if (!spot) return false;
   const { x, z } = spot;
   const den = makeCamp(x,z,['lycaon'],18,{ name:'Cacería del Eclipse', active:true, temp:true });
@@ -505,7 +505,7 @@ function tryWezaemon(px: number, pz: number) {
   for (let i = 0; i < 14; i++) {
     const a = player.face + rnd(-1.15, 1.15), dist = rnd(16, 21);
     const x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
-    if (Math.hypot(x, z) > WORLD_R - 15 || inLake(x, z, 5) || lineDist(x, z, RIVER) < RIVER.width / 2 + 5) continue;
+    if (inland(x, z) < 15 || inLake(x, z, 5) || lineDist(x, z, RIVER) < RIVER.width / 2 + 5) continue;
     if (!isFree(x, z, 2) || Math.abs(surfaceY(x, z) - surfaceY(px, pz)) > 3) continue;
     const kind = duelKind(Math.random()), dark = kind === 'wezaemonOscuro';
     const c = makeCamp(x, z, [kind], 12, {
@@ -565,7 +565,7 @@ function tryHunter() {
   for (let k = 0; k < 10; k++) {
     // to one side or behind you: you hear it before you see it
     const a = player.face + Math.PI * rnd(0.45, 1.55), dist = rnd(17, 23), x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
-    if (Math.hypot(x, z) > WORLD_R - 20 || inLake(x, z, 3) || lineDist(x, z, RIVER) < 6 || !isFree(x, z, 1.4)) continue;
+    if (inland(x, z) < 20 || inLake(x, z, 3) || lineDist(x, z, RIVER) < 6 || !isFree(x, z, 1.4)) continue;
     const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
     const pool = HUNTERS.filter(([kind, t]) => tier >= t && kind !== lastHunter).map(([kind]) => kind);
     const kind = pool[Math.floor(Math.random() * pool.length)] ?? HUNTERS[0][0];

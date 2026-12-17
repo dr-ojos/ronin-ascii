@@ -17,7 +17,7 @@ import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY, lakeLevel } from './terrain';
 import { riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
-import { ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
+import { ALL_ROADS, ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
 import { reclaimYard } from './kuro-yard';
 import { keepWindows, courtPiers, gatehouse, keepFacade, kuroMasonry, kuroWall, rampart } from './kuro-exterior';
@@ -280,7 +280,7 @@ export function ribbon(line: Line, width: number, mat: THREE.Material, lift: num
 function buildRoads() {
   const c = new THREE.Color();
   const approaches = ['claro', 'aldea', 'castillo', 'pueblo', 'pagoda', 'inari'].map(place);
-  for (const [i, road] of ROADS.entries()) {
+  for (const [i, road] of ALL_ROADS.entries()) {
     // A slight separation prevents two road surfaces flickering at a fork.
     const columns = 3;
     const mesh = ribbon(road, road.width, MT.road, 0.038 + (i % 11) * 0.0014, (x, z) => {

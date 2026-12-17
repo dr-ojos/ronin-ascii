@@ -7,7 +7,7 @@ import { createKit } from './nature';
 import { addCollider } from './physics';
 import { addLight } from './lights';
 import { groundY } from './terrain';
-import { CANYONS, seeded, segDist, FOOTPRINTS, type P2, type Line } from './map';
+import { CANYONS, TRAILS, seeded, segDist, FOOTPRINTS, type P2, type Line } from './map';
 import { stoneLantern, site } from './structures';
 import { HIDDEN_CHESTS } from './landmarks';
 
@@ -28,6 +28,11 @@ function buildCanyon(c: typeof CANYONS[number], seed: number) {
   const R = seeded(seed), rnd = (a: number, b: number) => a + R() * (b - a);
   const kit = createKit({ lite: false, addCollider: () => {}, onPath: () => false });
   const paths = [c.main, ...c.branches], off = c.width / 2 + GAP;
+  // Keep a gap where a wilderness trail continues out of a canyon.
+  // These outgoing paths need clearance but must not grow canyon walls.
+  const [ex,ez]=c.main.pts[c.main.pts.length-1];
+  const mouths=TRAILS.filter(r=>Math.hypot(r.pts[0][0]-ex,r.pts[0][1]-ez)<1)
+    .map(r=>({width:r.width,pts:r.pts.slice(0,36)}));
   const NOOK = 7.5;
   let cx = 0, cz = 0, n = 0;
   const lump = (x: number, z: number, dir: number, tall: number) => {
@@ -48,7 +53,7 @@ function buildCanyon(c: typeof CANYONS[number], seed: number) {
         const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az) || 1;
         const x = bx - (bz - az) / l * side * off, z = bz + (bx - ax) / l * side * off, dir = Math.atan2(bx - ax, bz - az);
         // open where another path comes in, and inside the nooks
-        const open = distToLines(x, z, paths) < off - 0.4 || c.nooks.some(([nx, nz]) => Math.hypot(nx - x, nz - z) < NOOK - 1) || i < 3 && path === c.main;
+        const open = distToLines(x,z,mouths) < off || distToLines(x, z, paths) < off - 0.4 || c.nooks.some(([nx, nz]) => Math.hypot(nx - x, nz - z) < NOOK - 1) || i < 3 && path === c.main;
         if (open) { prev = null; continue; }
         // the walls rise higher deeper into the canyon
         const t = path === c.main ? Math.sin((i / pts.length) * Math.PI) : 0.7;
@@ -64,7 +69,7 @@ function buildCanyon(c: typeof CANYONS[number], seed: number) {
     const ring: P2[] = [];
     for (let a = 0; a < Math.PI * 2; a += 0.42) {
       const x = nx + Math.cos(a) * NOOK, z = nz + Math.sin(a) * NOOK;
-      if (distToLines(x, z, paths) < off - 0.6) { ring.push([NaN, NaN]); continue; }
+      if (distToLines(x,z,mouths)<off || distToLines(x, z, paths) < off - 0.6) { ring.push([NaN, NaN]); continue; }
       lump(x, z, a + Math.PI / 2, rnd(4, 6.5)); ring.push([x, z]);
     }
     ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; if (!isNaN(p[0]) && !isNaN(q[0])) addCollider({ seg: [p[0], p[1], q[0], q[1]], r: 1.25 }); });

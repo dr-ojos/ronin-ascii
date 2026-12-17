@@ -1,3 +1,4 @@
+import { inland, HALF } from './frontier';
 // What you stumble upon in the wilds between the named places:
 //  - oni camps (a bonfire, tents, crested banners and stakes) where encounters.ts puts its oni,
 //  - small corners worth a detour: roadside hokora, rows of jizo, a fallen torii, a sacred tree,
@@ -11,7 +12,7 @@ import { campfire } from './campfire';
 import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY } from './terrain';
-import { WORLD_R, PLACES, ROADS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
+import { WORLD_R, PLACES, ROADS, TRAILS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
 import { MT, G, add, box, post, pyr, stoneLantern, site, solidBox, disc } from './structures';
 import { ruinPillar, carvedStone } from './ruin-pillar';
 import { batchTemple } from './temple-architecture';
@@ -41,9 +42,11 @@ const rnd = (a: number, b: number) => a + R() * (b - a);
 const pick = <T,>(l: T[]) => l[Math.floor(R() * l.length)];
 
 /** room for something of radius r here: dry, flat enough, off the roads, away from places and other things */
-function spotOk(x: number, z: number, r: number, gap: number, roadGap = 6) {
+function spotOk(x: number, z: number, r: number, gap: number, roadGap = 6, frontier = false) {
   const d = Math.hypot(x, z);
-  if (d < SAFE_R || d > WORLD_R - 25 - r) return false;
+  if (frontier) {
+    if(d<WORLD_R+70 || inland(x,z)<55+r || TRAILS.some(rd=>lineDist(x,z,rd)<r+roadGap))return false;
+  } else if(d<SAFE_R || d>WORLD_R-25-r || inland(x,z)<25+r)return false;
   if (inLake(x, z, r + 6) || lineDist(x, z, RIVER) < r + 8) return false;
   if (ROADS.some(rd => lineDist(x, z, rd) < r + roadGap)) return false;
   if (PLACES.some(p => p.flat > 0 && Math.hypot(x - p.x, z - p.z) < p.r + r + 12)) return false;
@@ -280,6 +283,7 @@ export function buildLandmarks() {
   }
   // Append only: discovery and chest keys in existing saves are array indices.
   scatterRemains();
+  populateFrontier();
 }
 
 function scatterRemains() {
@@ -313,5 +317,27 @@ function scatterRemains() {
       POIS.push({ x,z,kind,name:names[id],glyph:POI_NAMES[kind][1] });
       break;
     }
+  }
+}
+
+// Independent stream, appended after the indexed discoveries of the old basin.
+function populateFrontier(){
+  R=seeded(740319);
+  const fauna:Wildlife[]=['lobos','jabalies','oso','aranas','escorpiones'];
+  const sites:OriginalPoi[]=['batalla','circulo','arbol','ruina','torii'];
+  for(let n=0,tries=0;n<280&&tries<9000;tries++){
+    const x=rnd(-HALF,HALF),z=rnd(-HALF,HALF);
+    const camp=n%4<2, landmark=n%4===2, kind=sites[n%sites.length];
+    const r=camp?15:landmark?BUILD[kind][0]:12;
+    if(!spotOk(x,z,r,50,7,true))continue;
+    if(landmark)placePoi(kind,x,z,0);
+    else {
+      claim(x,z,r);
+      if(camp){
+        const s:CampSpot={x,z,r,size:3+Math.floor(R()*3),tier:1,boss:R()<.14,chest:[x,z,0]};
+        campDecor(s);CAMP_SPOTS.push(s);
+      }else WILDLIFE_SPOTS.push({x,z,r,wildlife:fauna[n%fauna.length]});
+    }
+    n++;
   }
 }
