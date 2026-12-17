@@ -47,6 +47,8 @@ import { level } from './progression';
 import { readVault, saveVault } from './vault';
 import { accountEmail } from './account';
 import { angDiff } from './utils';
+import { shieldRadius } from './calamity-ward';
+import { repelFromDome } from './ward-boundary';
 import type { Enemy, EnemyKind, XZ } from './types';
 
 export type CompanionId = CompanionKind | `sombra:${string}`;
@@ -561,6 +563,19 @@ export interface CompanionTarget {
   altitude: number;
 }
 
+// Includes every member of both companion packs and every recruited shadow.
+export function repelCompanions(center: THREE.Vector3, radius: number) {
+  for (const c of allActive()) {
+    const p = c.pos, flying = !!c.def.flying;
+    if (c.hp <= 0 || !repelFromDome(p, center, radius, c.def.radius, keyOf(c) * 2.4, collide, flying ? p.y : undefined)) continue;
+    const ground = surfaceY(p.x, p.z);
+    if (flying) c.altitude = Math.max(0, p.y - ground);
+    else p.y = ground - wadeDepth(p.x, p.z) * WADE_SINK;
+    const root = c.model.root;
+    root.position.set(p.x, c.state === 'rise' ? root.position.y : p.y, p.z);
+  }
+}
+
 /** Exposes all active companions so enemy-ai.ts can target and damage them. */
 export function getActiveCompanionTargets(): CompanionTarget[] {
   const out: CompanionTarget[] = [];
@@ -1014,7 +1029,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
     if (e.hp <= 0) continue;
     const dx = e.g.position.x - center.x, dz = e.g.position.z - center.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > hitRange + 0.45 * e.scale) continue;
+    if (dist > hitRange + (shieldRadius(e) || .45 * e.scale)) continue;
     if (aoe === 0 && dist > 0.5 && (dx * fx + dz * fz) / dist < -0.25) continue;
 
     const dealt = Math.max(0.5, baseDmg * damageTaken(e));
@@ -1078,7 +1093,7 @@ function updateFlyingCompanion(c: ActiveCompanion, dt: number) {
       c.pos.z += dz / dist3 * step;
     }
     if (dist > .01) c.face += angDiff(Math.atan2(dx, dz), c.face) * (1 - Math.exp(-22 * dt));
-    if (dist3 - step < 1.85) {
+    if (dist3 - step < 1.85 + shieldRadius(c.target)) {
       if (dist > .01) c.face = Math.atan2(dx, dz);
       c.hitDone = true;
       dealCompanionAttack(c);
@@ -1179,7 +1194,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     const ex = c.target.g.position.x, ez = c.target.g.position.z;
     const dx = ex - c.pos.x, dz = ez - c.pos.z;
     const dist = Math.hypot(dx, dz);
-    const reach = d.reach + 0.35 * c.target.scale;
+    const reach = d.reach + (shieldRadius(c.target) || .35 * c.target.scale);
     const heading = Math.atan2(dx, dz);
     c.face += angDiff(heading, c.face) * Math.min(1, dt * 12);
 

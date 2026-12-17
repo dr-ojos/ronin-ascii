@@ -26,6 +26,7 @@ import { impactFlash } from './cinematic';
 import { addVfxProp } from './vfx-art';
 import { cutWake } from './technique-shapes';
 import { strokeMaterial } from './technique-finish';
+import { shieldRadius } from './calamity-ward';
 import { markCombatFx } from './materials';
 
 const RANGE = 13;          // metres: who the dance can reach
@@ -88,7 +89,8 @@ function nextFlash(d: Dance) {
     const dir = new THREE.Vector3(p.x - player.pos.x, 0, p.z - player.pos.z);
     if (dir.lengthSq() < 0.04) dir.set(Math.sin(player.face), 0, Math.cos(player.face));
     dir.normalize();
-    d.to.set(p.x, 0, p.z).addScaledVector(dir, reachOf(target));
+    const shield = shieldRadius(target);
+    d.to.set(p.x, 0, p.z).addScaledVector(dir, shield ? -shield - .5 : reachOf(target));
   } else {
     // nobody (left) to cut: the flashes draw a star around where the dance began
     const a = player.face + Math.PI + (d.cut % 2 ? 0.6 : -0.6);
@@ -125,7 +127,7 @@ function cutAlong(d: Dance) {
     if (e.hp <= 0) continue;
     const p = e.g.position;
     const k = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / len2)) : 0;
-    if (Math.hypot(p.x - ax - dx * k, p.z - az - dz * k) > CLEAVE + 0.4 * e.scale) continue;
+    if (Math.hypot(p.x - ax - dx * k, p.z - az - dz * k) > CLEAVE + (shieldRadius(e) || .4 * e.scale)) continue;
     specialDamage(e, CUT * force); e.flash = 1;
     provoke(e);
     if (e.state !== 'return') staggerEnemy(e, 0.6);

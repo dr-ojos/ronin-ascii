@@ -175,7 +175,7 @@ export function updateBossMechanics(dt: number) {
     const fighting = en.state !== 'idle' && en.state !== 'return' && !state.dead;
     const apex = !!KINDS[en.kind].boss?.phase3 || !!en.camp.templeGuard;
     // it only knits its wounds while you leave it alone: keep cutting and it cannot outheal you
-    if (affixes.includes('regenerador') && fighting && state.time - (lastStagger.get(en) ?? -99) > 3)
+    if (affixes.includes('regenerador') && fighting && !isWarded(en) && state.time - (lastStagger.get(en) ?? -99) > 3)
       en.hp = Math.min(en.maxHp, en.hp + en.maxHp * (apex ? 0.005 : 0.007) * dt);
     if (!fighting || state.time < (en.affixT ?? 0)) continue;
     // one affix acts at a time, every few seconds

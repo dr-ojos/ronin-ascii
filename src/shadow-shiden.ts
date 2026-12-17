@@ -29,6 +29,7 @@ import {
   LUNAS_COUNT, LUNAS_RANGE, LUNAS_SPEED, LUNAS_WIDTH, PASO_PAST, PASO_RANGE, SHADOW_ARTS, SPECIAL_CD, type ShadowArt
 } from './shadow-shiden-arts';
 import { rnd } from './utils';
+import { shieldRadius } from './calamity-ward';
 import type { Enemy, EnemyAnimStyle, EnemyKind } from './types';
 
 /** a blow of the shadow on one foe: `power` over its own damage, pushed away from `from` (negative: pulled in) */
@@ -175,7 +176,7 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
     for (const e of enemies) {
       if (!alive(e)) continue;
       const dx = e.g.position.x - origin.x, dz = e.g.position.z - origin.z, d = Math.hypot(dx, dz);
-      if (d > radius + .45 * e.scale) continue;
+      if (d > radius + (shieldRadius(e) || .45 * e.scale)) continue;
       if (span < Math.PI && d > .5 && Math.acos(THREE.MathUtils.clamp((dx * fx + dz * fz) / d, -1, 1)) > span + .2) continue;
       strike(e, power, origin, { knock });
     }

@@ -40,6 +40,8 @@ import { spray } from './particles';
 import { kuroOpeningCombat } from './kuro-castle';
 import { stepTravel } from './attack-timing';
 import type { AttackKind, Enemy } from './types';
+import { shieldRadius } from './calamity-ward';
+import { repelFromDome } from './ward-boundary';
 import { DASH_SPEED, DASH_TIME, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
 
 const JUMP_VEL = 9.8;
@@ -183,7 +185,10 @@ export function tryAttack(kind: AttackKind = 'light') {
   // auto-aim: turn towards the closest oni in reach, otherwise keep the current heading
   const rch = weaponReach(w);
   let best = 4.5 + rch, aim = null;
-  for (const en of enemies) { const d = Math.hypot(en.g.position.x - player.pos.x, en.g.position.z - player.pos.z); if (d < best) { best = d; aim = en; } }
+  for (const en of enemies) {
+    const d = Math.hypot(en.g.position.x - player.pos.x, en.g.position.z - player.pos.z) - shieldRadius(en);
+    if (d < best) { best = d; aim = en; }
+  }
   if (sweep) showMsg(sweeps[attackForm(w.id, w.form)].name.toUpperCase(), .85);
   else if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
@@ -224,6 +229,14 @@ export function moveInput() {
 const tmp = new THREE.Vector3();
 let ghostGap = 0, depth = 0;
 const wade = wader();
+export function repelPlayer(center: THREE.Vector3, radius: number) {
+  const p = player.pos, x = p.x, z = p.z, feet = p.y;
+  if (!repelFromDome(p, center, radius, .45, -Math.PI / 2 - player.face, collide, feet)) return;
+  const floor = collide(p, .45, feet);
+  p.y = Math.max(surfaceY(p.x, p.z) - wadeDepth(p.x, p.z) * WADE_SINK, floor, roofBelow(p, feet, x, z)) + player.jumpY;
+  sam.root.position.copy(p);
+}
+
 export function updatePlayer(dt: number) {
   player.invuln = Math.max(0, player.invuln - dt);
   player.dashCd = Math.max(0, player.dashCd - dt);
@@ -468,7 +481,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
     tmp.subVectors(en.g.position, player.pos); tmp.y = 0;
     const d = tmp.length();
     const ang = Math.abs(angDiff(Math.atan2(tmp.x, tmp.z), heading));
-    if (d >= reach + 0.45 * en.scale || ang > strike.arc) continue;
+    if (d >= reach + (shieldRadius(en) || .45 * en.scale) || ang > strike.arc) continue;
     const incoming = Math.atan2(-tmp.x, -tmp.z);
     const guarding = KINDS[en.kind].look?.shield && (en.state === 'idle' || en.state === 'chase')
       && Math.abs(angDiff(incoming, en.g.rotation.y)) < 1.05;
@@ -523,7 +536,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
       staggerEnemy(en, daze);
       if (daze > 0.9) burst(new THREE.Vector3(en.g.position.x, en.g.position.y + 2 * en.scale, en.g.position.z), 0xffe27a, 10, 1.6, 0.1);
     } else if ((en.state === 'windup' || en.state === 'charge') && !en.big) staggerEnemy(en, 0.5);
-    const contact = en.g.position.clone().addScaledVector(tmp, -Math.min(0.36 * en.scale, d * 0.4));
+    const contact = en.g.position.clone().addScaledVector(tmp, -(shieldRadius(en) || Math.min(.36 * en.scale, d * .4)));
     contact.y += Math.min(1.25 * en.scale, 1.65);
     const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8 : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
     if (!blocked && en.hp > 0) markEnemy(en, player.attackKind === 'combined');

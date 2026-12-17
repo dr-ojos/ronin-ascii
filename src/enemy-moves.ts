@@ -102,6 +102,7 @@ export interface EnemyAttack {
   length: number;
   lanes: ReturnType<typeof attackLanes>;
   hit: boolean;
+  wardHits?: Set<number>;
   /** seconds since the attack was prepared (drives the 1 s ground mark) */
   age: number;
   warning: WarningMesh;

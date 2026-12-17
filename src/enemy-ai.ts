@@ -32,7 +32,7 @@ import { foeRecovery, foeRecoveryAt, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
 import { affixLabel, phaseBreak } from './boss-mechanics';
-import { guardWard } from './calamity-ward';
+import { guardWard, shieldRadius } from './calamity-ward';
 import { onTownCampCleared, startTownMission } from './liberation';
 import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
@@ -551,7 +551,11 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     else if (ink && Math.floor(prev * 2) !== Math.floor(distance * 2)) bossRushTrail(p, yaw, ink);
     const dx = player.pos.x - origin.x, dz = player.pos.z - origin.z;
     const forward = dx * fx + dz * fz;
-    if (!attack.hit && length > 0 && forward >= prev - 0.2 && forward <= distance && Math.abs(dx * fz - dz * fx) < move.width) {
+    // A ward pushes its victims ahead of the charging body. Count contact
+    // at its leading edge, once per target and only inside the marked lane.
+    const edge = shieldRadius(en);
+    const front = edge ? Math.min(length, distance + edge + .45) : distance;
+    if (!attack.hit && length > 0 && forward >= prev - 0.2 && forward <= front && Math.abs(dx * fz - dz * fx) < move.width) {
       attack.hit = true;
       hurtPlayer(moveDamage(en, attack));
     }
@@ -560,7 +564,10 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
         if (comp.flying && comp.altitude >= 2.2) continue;
         const cdx = comp.pos.x - origin.x, cdz = comp.pos.z - origin.z;
         const cFwd = cdx * fx + cdz * fz;
-        if (cFwd >= prev - 0.2 && cFwd <= distance && Math.abs(cdx * fz - cdz * fx) < move.width + comp.radius) {
+        const contact = edge ? Math.min(length, distance + edge + comp.radius) : distance;
+        if (attack.wardHits?.has(comp.slot)) continue;
+        if (cFwd >= prev - 0.2 && cFwd <= contact && Math.abs(cdx * fz - cdz * fx) < move.width + comp.radius) {
+          if (edge) (attack.wardHits ??= new Set()).add(comp.slot);
           hurtCompanion(comp.slot, moveDamage(en, attack), origin);
         }
       }
@@ -742,7 +749,12 @@ export function updateEnemies(dt: number) {
         const brood = en.kind === 'arana' && (camp.massAttack || camp.boss === 'morveth' || camp.boss === 'nayra');
         const planned = brood ? moveDef((en.swings + Math.floor(en.seed)) % 3 ? 'bite' : 'web')
           : moveDef(cycle[en.swings % cycle.length]);
-        const move = planned.shape === 'arc' && planned.heal
+        // A short arc must reach beyond the dome, or the titan will keep
+        // pushing its target away forever. The ground warning uses the same arc.
+        const edge = shieldRadius(en);
+        const move = planned.shape === 'arc' && edge && planned.range < edge + 1.3
+          ? { ...planned, range: edge + 1.3, radius: Math.max(planned.radius, edge + 2) }
+          : planned.shape === 'arc' && planned.heal
           && !enemies.some(ally => rallyTarget(en, ally, g.position, planned.radius)) ? moveDef('staffStrike') : planned;
         const pack = camp.wildlife === 'lobos' && camp.roster.length > 1;
         const waiting = pack && enemies.some(o => o !== en && o.camp === camp && (o.state === 'windup' || o.state === 'charge'));

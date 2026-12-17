@@ -16,6 +16,7 @@ import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
+import { WARD_SHARE } from './ward-boundary';
 import type { Enemy } from './types';
 import type { WorldEventId } from './world-events';
 
@@ -50,7 +51,6 @@ const WARN = 0.75;         // seconds before it leaves that the warning shows
 const WAVE_SPEED = 17;     // m/s of the front
 const WAVE_R = 27;         // m the front travels before it dies
 const JUMP_CLEAR = 0.45;   // m off the ground that let the front pass beneath you
-const WARD_SHARE = { 2: 0.11, 3: 0.14 } as const;   // the ward holds this share of the titan's life
 const STUN = { 2: 2.2, 3: 2.8 } as const;          // seconds stunned
 
 // ------------------------------------------------------------ shaders
@@ -257,6 +257,19 @@ const tmp = new THREE.Vector3();
 
 const wardRadius = (en: Enemy) => 1.8 * en.scale;
 const wardCenter = (en: Enemy, out: THREE.Vector3) => out.set(en.g.position.x, en.g.position.y + 1.15 * en.scale, en.g.position.z);
+
+// Attacks touch the shield's surface. The temporary pulse pushes bodies a
+// little farther during formation, then they can approach the solid edge.
+export function shieldRadius(en: Enemy) {
+  return isWarded(en) ? wardRadius(en) : 0;
+}
+export function solidWard() {
+  for (const w of wards.values()) {
+    if (w.breakT > 0 || w.en.state === 'return' || w.en.state === 'idle') continue;
+    const pulse = Math.sin(Math.PI * Math.min(1, w.fade / .45));
+    return { center: w.en.g.position, radius: wardRadius(w.en) + 1.35 * pulse };
+  }
+}
 
 /** The titan crosses into a new phase: it raises its ward and lets out its shockwave. */
 export function calamityPhaseBreak(en: Enemy, id: WorldEventId, phase: 2 | 3, onBreak: () => void) {

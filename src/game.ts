@@ -2,10 +2,11 @@
 import { cellMat } from './ascii';
 import { sam } from './avatar';
 import { updatePetals } from './world';
-import { updatePlayer } from './player';
+import { repelPlayer, updatePlayer } from './player';
 import { updateKi } from './ki';
 import { updatePotion } from './potion';
-import { updateCompanions } from './companions';
+import { updateCompanions, repelCompanions } from './companions';
+import { solidWard } from './calamity-ward';
 import { updateEnemies } from './enemy-ai';
 import { updateBattle, updateMusic } from './battle';
 import { updateEncounters } from './encounters';
@@ -62,6 +63,12 @@ export function update(dt: number, elapsed = dt) {
   }
   updateArmor(dt);
   updateSpecial(dt);
+  // Resolve last: the titan, its pulls and player techniques can all move this frame.
+  const ward = solidWard();
+  if (ward && !state.dead && !state.inDungeon) {
+    repelPlayer(ward.center, ward.radius);
+    repelCompanions(ward.center, ward.radius);
+  }
   updateFx(dt);
   updateProgression(dt);
   updateLevelFx(dt);
