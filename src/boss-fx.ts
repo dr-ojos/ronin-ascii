@@ -1,94 +1,145 @@
-// A blade trail for the colossal bosses: a ribbon swept by the weapon's edge over the last few tenths of a
-// second, drawn in world space. Hot and nearly white at the edge that is cutting now, it cools to the boss's
-// colour and thins away behind; it brightens on the release and the cut and is gone between blows.
+// Weapon trails and the floating regalia of the oni.
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 
+// The first quad is a camera-facing glint. The rest is the moving edge,
+// sampled in world space so a lunge leaves its tail behind.
 const VERT = /* glsl */ `
-attribute vec2 aUv;          // x: age along the history (0 = now, 1 = oldest), y: 0 at the hilt end, 1 at the tip
-varying vec2 vUv;
+attribute vec3 film;
+uniform vec3 uThrust;
+varying vec3 v;
 void main() {
-  vUv = aUv;
-  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  v = film;
+  vec4 p = viewMatrix * vec4(position, 1.);
+  if (v.z > .5) p.xy += v.xy * .39 * length(modelMatrix[0].xyz);
+  // A thrust travels along the shaft. Open its ribbon across the projected
+  // axis so the edge cannot collapse into a line when seen from the side.
+  if (v.z < 0.) {
+    vec2 axis = (viewMatrix * vec4(uThrust,0.)).xy;
+    p.xy += vec2(-axis.y,axis.x) / max(.01,length(axis))
+          * (v.y-.5) * .18 * (-v.z) * length(modelMatrix[0].xyz);
+  }
+  gl_Position = projectionMatrix * p;
 }`;
 
 const FRAG = /* glsl */ `
-uniform vec3 uCore, uColor;
-uniform float uOpacity;
-varying vec2 vUv;
+uniform vec3 uColor;
+uniform float uGlint;
+varying vec3 v;
 void main() {
-  float age = vUv.x, along = vUv.y;
-  // a crescent: widest and brightest towards the tip, tapering at the hilt and with age
-  float edge = smoothstep(0.0, 0.45, along) * (0.55 + 0.45 * smoothstep(0.6, 1.0, along));
-  float fade = pow(1.0 - age, 1.7) * smoothstep(0.0, 0.05, age + 0.02);
-  vec3 col = mix(uCore, uColor, smoothstep(0.0, 0.35, age));
-  float alpha = edge * fade * uOpacity;
-  if (alpha < 0.004) discard;
-  gl_FragColor = vec4(col * (0.6 + 0.4 * along), alpha);
+  vec3 light;
+  if (v.z > .5) {
+    float d = length(v.xy);
+    float star = exp(-56.*abs(v.x*v.y)) * (1.-smoothstep(.12, .94, d));
+    light = uGlint * (uColor*(.78*star + .85*exp(-5.*d)) + vec3(exp(-48.*d*d)));
+  } else {
+    float age = v.x, r = v.y;
+    float fade = 1.-smoothstep(.06, 1., age);
+    if (v.z < 0.) r = .935 - abs(r-.5);
+    float rim = abs(r-.935);
+    float lip = 1.-smoothstep(0., clamp(fwidth(r), .044, .115), rim);
+    float veil = smoothstep(.08 + .52*age, .92, r);
+    float strand = exp(-62.*abs(r-.68-.13*age)) * fade;
+    light = fade * (uColor*(.29*veil + .43*exp(-12.*rim) + .32*strand)
+          + mix(uColor, vec3(1.), .69)*lip);
+  }
+  gl_FragColor = vec4(light, 1.);
 }`;
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const life = .21, samples = 36, subdivisions = 4;
+const corners = [[-1,-1],[1,-1],[-1,1],[1,1]];
+const tip = new THREE.Vector3(), base = new THREE.Vector3();
+const spline = new THREE.CatmullRomCurve3();
 
 export class BladeTrail {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly pos: Float32Array;
-  private readonly hist: Float32Array;   // n samples × (hilt xyz, tip xyz), newest first
-  private filled = 0;
-  private level = 0;
+  private readonly roots: THREE.Vector3[] = [];
+  private readonly tips: THREE.Vector3[] = [];
+  private readonly ages = new Float32Array(samples);
+  private readonly pool = Array.from({ length: samples }, () => [new THREE.Vector3(), new THREE.Vector3()]);
+  private cursor = 0;
+  private cutting = false;
 
-  /** a, b: the hilt and tip ends of the edge in the anchor's local space; n: samples kept (one a frame) */
-  constructor(private readonly anchor: THREE.Object3D, owner: THREE.Object3D, private readonly a: THREE.Vector3,
-              private readonly b: THREE.Vector3, color: THREE.ColorRepresentation, private readonly n = 22) {
-    this.pos = new Float32Array(n * 2 * 3);
-    this.hist = new Float32Array(n * 6);
-    const uv = new Float32Array(n * 2 * 2), index: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      uv.set([t, 0, t, 1], i * 4);
-      if (i < n - 1) { const k = i * 2; index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  constructor(private readonly anchor: THREE.Object3D, private readonly owner: THREE.Object3D, private readonly a: THREE.Vector3,
+              private readonly b: THREE.Vector3, color: THREE.ColorRepresentation) {
+    const count = 4 + 2 * ((samples - 1) * subdivisions + 1);
+    const geo = new THREE.BufferGeometry(), index = [0,1,2,2,1,3];
+    for (let k = 4; k < count-2; k += 2) index.push(k,k+1,k+2,k+1,k+3,k+2);
+    for (const name of ['position', 'film']) {
+      geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count*3), 3).setUsage(THREE.DynamicDrawUsage));
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aUv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(index);
-    const c = new THREE.Color(color);
     const mat = tagMat(new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      uniforms: { uCore: { value: c.clone().lerp(new THREE.Color(0xffffff), 0.65) }, uColor: { value: c }, uOpacity: { value: 0 } }
+      forceSinglePass: true, blending: THREE.AdditiveBlending,
+      uniforms: { uColor: { value: new THREE.Color(color) }, uGlint: { value: 0 }, uThrust: { value: new THREE.Vector3() } }
     }), CLS.fx);
     this.mesh = markCombatFx(new THREE.Mesh(geo, mat));
     this.mesh.name = 'boss-blade-trail';
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = this.mesh.receiveShadow = false;
+    this.mesh.visible = this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
-    // it lives under the boss (so it goes when the boss goes), but its vertices are already in world space:
-    // the vertex shader skips the model matrix
     owner.add(this.mesh);
   }
 
-  /** call after the pose is final; on: 0..1, how strongly the weapon is cutting now */
-  update(dt: number, on: number) {
-    // rises fast on the release, lingers a moment after the cut
-    this.level += (on - this.level) * Math.min(1, dt * (on > this.level ? 22 : 6));
-    const visible = this.level > 0.01;
-    this.mesh.visible = visible;
-    this.anchor.updateWorldMatrix(true, false);
-    _a.copy(this.a).applyMatrix4(this.anchor.matrixWorld);
-    _b.copy(this.b).applyMatrix4(this.anchor.matrixWorld);
-    // shift the history and put the newest sample first
-    this.hist.copyWithin(6, 0, (this.n - 1) * 6);
-    this.hist.set([_a.x, _a.y, _a.z, _b.x, _b.y, _b.z], 0);
-    if (!visible) { this.filled = 1; return; }
-    this.filled = Math.min(this.n, this.filled + 1);
-    // samples not yet recorded collapse onto the oldest one, so a fresh trail grows out of the blade
-    for (let i = 0; i < this.n; i++) {
-      const j = Math.min(i, this.filled - 1) * 6;
-      this.pos.set(this.hist.subarray(j, j + 6), i * 6);
+  dispose() {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+
+  update(dt: number, glint: number, cut: boolean, interrupted: boolean, thrust = false) {
+    if (dt <= 0) return;
+    const { tips, roots, ages, mesh } = this;
+    if (interrupted || dt >= life || (cut && !this.cutting)) tips.length = roots.length = 0;
+    this.cutting = cut;
+    if (!cut && !tips.length && !glint) { mesh.visible = false; return; }
+    for (let i=0; i<tips.length; i++) ages[i] += dt;
+    while (tips.length && ages[tips.length-1] >= life) { tips.pop(); roots.pop(); }
+
+    // Only record the forward stroke. The return to guard cannot paint a second cut.
+    const { position, film } = mesh.geometry.attributes;
+    if (glint || cut) {
+      this.anchor.updateWorldMatrix(true, false);
+      tip.copy(this.b).applyMatrix4(this.anchor.matrixWorld);
+      if (cut) {
+        if (tips.length && tip.distanceToSquared(tips[0]) > 25 * this.owner.scale.x ** 2) tips.length = roots.length = 0;
+        const i = Math.min(tips.length, samples-1);
+        const [root, end] = this.pool[this.cursor];
+        this.cursor = (this.cursor+1) % samples;
+        if (tips.length === samples) { roots.pop(); tips.pop(); }
+        roots.unshift(root.copy(this.a).applyMatrix4(this.anchor.matrixWorld));
+        tips.unshift(end.copy(tip));
+        if (thrust) mesh.material.uniforms.uThrust.value.subVectors(end, root);
+        ages.copyWithin(1,0,i);
+        ages[0] = 0;
+      }
+      for (let k=0; k<4; k++) {
+        position.setXYZ(k,tip.x,tip.y,tip.z);
+        film.setXYZ(k,corners[k][0],corners[k][1],1);
+      }
     }
-    const g = this.mesh.geometry;
-    g.attributes.position.needsUpdate = true;
-    this.mesh.material.uniforms.uOpacity.value = 0.85 * this.level;
+    mesh.material.uniforms.uGlint.value = glint;
+    const segments = Math.max(0, tips.length-1) * subdivisions;
+    mesh.visible = segments > 0 || glint > 0;
+    if (!mesh.visible) return;
+    const tailSpan = segments ? Math.min(.055, ages[tips.length-1] - ages[0]) : 0;
+    for (let i=0; segments && i<=segments; i++) {
+      const j = Math.min(Math.floor(i/subdivisions), tips.length-2);
+      const age = THREE.MathUtils.lerp(ages[j],ages[j+1],i/subdivisions-j) / life;
+      spline.points = roots; spline.getPoint(i/segments,base);
+      spline.points = tips; spline.getPoint(i/segments,tip);
+      // Narrow the oldest end to a point, even on the first two samples.
+      const taper = THREE.MathUtils.smoothstep(ages[tips.length-1] - age*life, 0, tailSpan);
+      if (thrust) base.copy(tip);
+      else base.lerp(tip, 1-taper);
+      const k = 4+i*2;
+      position.setXYZ(k,base.x,base.y,base.z);
+      position.setXYZ(k+1,tip.x,tip.y,tip.z);
+      const width = thrust ? -Math.max(.001, taper * (1-age)) : 0;
+      film.setXYZ(k,age,0,width);
+      film.setXYZ(k+1,age,1,width);
+    }
+    mesh.geometry.setDrawRange(0,6*(1+segments));
+    position.needsUpdate = film.needsUpdate = true;
   }
 }
 

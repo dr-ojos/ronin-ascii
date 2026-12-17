@@ -81,17 +81,22 @@ export function bladeFilm() {
         }
         float fade=strength*(1.-smoothstep(.04,1.,x))*smoothstep(.0,.22,y);
         vec3 col=hue*body + edge*bright + vec3(core);
-        // A second, serrated edge and broken strands on the inner bevel.
-        // All lines use the swept UVs, including on the off-hand blade.
+        // Player steel stays continuous at the tip. Keep the moving elemental
+        // detail inside the bevel, where it won't break up the silhouette.
         if(etch>0.){
-          float curl = .09*sin(1.3*s-8.*age)+.09*(grain-.5);
-          float inner = line(y-.31-curl,.043)*smoothstep(.21,.56,n);
-          float thread = line(y-.50-.55*curl,.015)*(.3+.7*grain);
-          float broken = line(y-rim-.13,.021)*smoothstep(.29,.64,grain);
-          float veil = smoothstep(.04,.65,y)*(1.-smoothstep(.63,.96,y));
-          col += etch*(hue*veil*(.22+grain*.66)+mix(hue,metal,.46)*inner
-                     +edge*(thread+broken)*.88);
-          col *= 1.-.46*line(y-rim+.135,.044)*step(.25,grain);
+          float d = abs(y-.935);
+          float lip = 1.-smoothstep(0.,clamp(fwidth(y),.029,.095),d);
+          float thread = line(y-.81-.047*x,.013)*smoothstep(.28,.65,grain);
+          float veil = smoothstep(.11,.9,y)*(1.-smoothstep(.91,1.,y));
+          float wake = smoothstep(.16,.58,y)*(1.-smoothstep(.68,.9,y));
+          vec3 steel = mix(vec3(.39,.69,1.),metal,.24);
+          vec3 bevel = mix(steel,edge,.36);
+          float head = 1.-smoothstep(0.,.18,x);
+          col = col*wake*(.24+.16*head)*etch
+              + bevel*veil*(.26+.14*grain)
+              + mix(edge,steel,.52)*(.42*thread+.6*exp(-19.*d))
+              + vec3(.84,.94,1.)*lip*(1.1+.55*head);
+          fade = strength*(1.-smoothstep(.18,1.,x));
         }
         gl_FragColor=vec4(col,fade*gain);
       }`
@@ -155,8 +160,9 @@ export function elementalImpact(contact: THREE.Vector3, heavy: boolean, ink: Ele
 // when a different element takes over during a combo.
 const shell = new THREE.CylinderGeometry(.46,.48,1.68,32,7,true);
 const marks = new WeakMap<Enemy, (element: MeleeElement, duration: number) => void>();
+const plungeDuration = 2.1;
 export function markEnemy(en: Enemy, slam: boolean) {
-  const duration = slam ? 2.1 : 1.55;
+  const duration = slam ? plungeDuration : .76;
   const refresh = marks.get(en);
   if (refresh) return refresh(cutElement,duration);
   const u = {
@@ -233,7 +239,10 @@ export function markEnemy(en: Enemy, slam: boolean) {
     mesh.position.copy(en.g.position);
     mesh.position.y += (element.id === 'fuego' ? 1.12 : .96)*scale;
     u.time.value += dt;
-    u.strength.value = (state.viewMode==='3d' ? .96 : .47)*(1-THREE.MathUtils.smoothstep(p.t/p.life,.64,1));
+    // Let the point of contact read before the residue blooms on the target.
+    const plunge = p.life === plungeDuration;
+    const bloom = plunge ? 1 : .48 * THREE.MathUtils.smoothstep(p.t, 0, .1);
+    u.strength.value = (state.viewMode==='3d' ? .96 : .47)*bloom*(1-THREE.MathUtils.smoothstep(p.t/p.life,plunge ? .64 : .24,1));
     pulse -= dt;
     if (pulse <= 0 && p.t/p.life < .78) {
       pulse = .14;
@@ -249,7 +258,7 @@ export function markEnemy(en: Enemy, slam: boolean) {
   });
   const apply = (e: MeleeElement, life: number) => {
     element=e;
-    effect.t=0; effect.life=life;
+    effect.t=0; effect.life=life; pulse = life === plungeDuration ? 0 : .08;
     u.hue.value.setHex(e.glow);
     u.edge.value.setHex(e.edge);
     u.style.value=styles[e.id];

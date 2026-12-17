@@ -1789,14 +1789,13 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
   let weaponFlame: WeaponFlame | null = null, bladeTrail: BladeTrail | null = null;
   /** edge: the cutting edge (weapon space) the colossal boss's trail is swept from, when it is not the burning length */
   const makeWeaponGlow = (parent: THREE.Object3D, len: number, y: number, z: number, rotX = 0, radius = 0, edge?: [THREE.Vector3, THREE.Vector3], x = 0) => {
-    if (!look.big && !look.colossal) return;
     const dir = new V(0, Math.cos(rotX), Math.sin(rotX)).multiplyScalar(len / 2), mid = new V(x, y, z);
     // the bosses smoulder with fewer, finer tongues: the trail carries the blow, the fire only the threat
-    weaponFlame = new WeaponFlame(parent, mid.clone().sub(dir), mid.clone().add(dir), look.eye ?? 0xffb84d,
+    if (look.big || look.colossal) weaponFlame = new WeaponFlame(parent, mid.clone().sub(dir), mid.clone().add(dir), look.eye ?? 0xffb84d,
       420, look.colossal ? 560 : 650, radius);
-    if (look.colossal) {
+    if (!look.shadowBond && (look.weapon !== 'staff' || look.colossal)) {
       const [a, b] = edge ?? [mid.clone().sub(dir.clone().multiplyScalar(0.7)), mid.clone().add(dir)];
-      bladeTrail = new BladeTrail(parent, root, a, b, look.eye ?? 0xffb84d);
+      bladeTrail = new BladeTrail(parent, root, a, b, big || boss ? look.eye ?? 0xffa139 : 0xff771e);
     }
   };
 
@@ -1847,8 +1846,8 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
       for (const y of [-0.1, 0.42]) mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.2, 6), kit.leather, yari, 0, y, 0);
       mesh(new THREE.ConeGeometry(0.026, 0.25, 4), mEye, yari, 0, 1.725, 0).rotation.y = Math.PI / 4;
       if (look.crown === 'warlord') for (const s of [-1, 1]) mesh(new THREE.ConeGeometry(0.014, 0.12, 4), kit.metal, yari, s * 0.07, 1.64, 0).rotation.z = -s * 0.5;
-      makeWeaponGlow(yari, 1.1, 1.42, 0, 0, 0, [new V(0, 1.45, 0), new V(0, 1.88, 0)]);
     }
+    makeWeaponGlow(yari, 1.1, 1.42, 0, 0, 0, [new V(0, 1.33, 0), new V(0, 1.88, 0)]);
     yari.rotation.x = Math.PI / 2;
     yari.position.set(rHand.x - side * 0.03, rHand.y, rHand.z);
     gripRight(yari, new V(0, 0.42, 0), new V(0, 1, 0));
@@ -1879,7 +1878,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
       }
     }
     if (kit) makeWeaponGlow(sword, 0.66, 0.006, 0.54, Math.PI / 2, 0, [new V(0, 0.0, 0.3), new V(0, 0.02, 0.88)]);
-    else makeWeaponGlow(sword, 1.05, 0.02, 0.68, Math.PI / 2);
+    else makeWeaponGlow(sword, 1.05, 0.02, 0.68, Math.PI / 2, 0, [new V(0, 0, .24), new V(0, .02, .88)]);
     sword.position.copy(rHand);
     gripRight(sword, new V(0, 0, -0.11), new V(0, 0, 1));
   } else if (look.weapon === 'staff') {
@@ -1940,7 +1939,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     fang.moveTo(-0.02, 0.06); fang.quadraticCurveTo(-0.14, 0.04, -0.22, -0.08); fang.quadraticCurveTo(-0.12, -0.02, -0.02, -0.06); fang.closePath();
     mesh(ext(fang, 0.024), kit.armor, head, 0, 0, -0.012);
     axe.scale.set(1.14, 1.12, 1.14);
-    makeWeaponGlow(axe, 0.62, 1.2, 0, 0, 0.05, [new V(0.3, 1.56, 0), new V(0.3, 0.82, 0)], 0.36);
+    makeWeaponGlow(axe, 0.62, 1.2, 0, 0, 0.05, [new V(0.3, 0.82, 0), new V(0.3, 1.56, 0)], 0.36);
     axe.position.copy(rHand);
     axe.rotation.x = Math.PI / 2;
     gripRight(axe, new V(0, 0.42, 0), new V(0, 1, 0));
@@ -1961,7 +1960,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
       mesh(new THREE.BoxGeometry(0.05, 0.13, 0.034), kit.metal, scythe, 0.0, 1.33, 0.011);
       scythe.scale.set(1.12, 1.1, 1.12);
     }
-    makeWeaponGlow(scythe, 0.95, 1.32, 0, 0, 0, kit ? [new V(0.05, 1.27, 0.011), new V(0.66, 1.08, 0.011)] : undefined);
+    makeWeaponGlow(scythe, 0.95, 1.32, 0, 0, 0, [new V(0.05, 1.27, 0.011), new V(0.66, 1.08, 0.011)]);
     scythe.position.copy(rHand);
     scythe.rotation.x = Math.PI / 2;
     gripRight(scythe, new V(0, 0.42, 0), new V(0, 1, 0));
@@ -2481,8 +2480,12 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     }
     // 7. the cut: a trail swept by the edge from the release of the wind-up through the strike
     if (bladeTrail) {
-      const release = want === 1 ? clamp((prog - 0.78) * 4.5, 0, 1) : 0;
-      (bladeTrail as BladeTrail).update(dt, dazed ? 0 : Math.max(release, strikeW));
+      // Follow the same release key as the wrists, including the earlier boss wind-up.
+      const melee = style !== 'cast' && !dazed;
+      const glint = melee && want === 1 ? THREE.MathUtils.smoothstep(atkU, .27, .49) : 0;
+      const cut = melee && (want === 1 ? atkU >= .48 : want === 2 && prog < (style === 'spin' ? .94 : .55));
+      const thrust = style === 'charge' && look.weapon === 'spear';
+      (bladeTrail as BladeTrail).update(dt, glint, cut, !melee, thrust);
     }
   }
   let lastFlash = -1;
@@ -2494,5 +2497,5 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
       material.emissive.setRGB(glow.r+.24*f,glow.g+.097*f,glow.b+.058*f);
     }
   }
-  return { root, update, setFlash, ring, dispose: studs ? () => studs.dispose() : undefined };
+  return { root, update, setFlash, ring, dispose() { studs?.dispose(); bladeTrail?.dispose(); } };
 }

@@ -872,7 +872,8 @@ function pushKey(keys: TrailPt[], b: THREE.Vector3, t: THREE.Vector3, age: numbe
 function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: boolean, swing: number,
   base: THREE.Vector3, tip: THREE.Vector3, lastBase: THREE.Vector3, lastTip: THREE.Vector3, compact: boolean) {
   const { points: keys, streak, vapour } = track;
-  const vLife = VAPOUR_LIFE * (0.7 + 0.3 * trailK) * (compact ? 0.63 : 1);
+  const light = player.attackKind === 'light' && player.combo < 2;
+  const vLife = (light ? .33 : VAPOUR_LIFE) * (0.7 + 0.3 * trailK) * (compact ? 0.63 : 1);
   // A fresh move or a teleport must never draw a bridge to an old blade.
   const active = player.attackT >= 0 && player.melee;
   const next = active ? cutElement : undefined;
@@ -894,7 +895,7 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     }
     streak.mesh.material = track.film;
     if (active && swing > .12 && dist > .002 && dist < 6) {
-      const spacing = compact ? .56 : .32;
+      const spacing = compact ? .64 : light ? .6 : .4;
       path.subVectors(tip,lastTip);
       for (let d = spacing-track.distance; d <= dist; d += spacing) {
         fleckAt.lerpVectors(lastTip,tip,d/dist);
@@ -903,8 +904,8 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
       track.distance = (track.distance+dist)%spacing;
     }
   } else streak.mesh.material = streak.mat;
-  const sLife = (element ? (player.combo >= 2 ? .34 : .29) : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
-  const vapourBrightness = compact ? 0.56 : 1;
+  const sLife = (element ? (light ? .235 : .31) : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
+  const vapourBrightness = (compact ? .56 : 1) * (element && light ? .44 : 1);
   for (const s of keys) s.age += dt;
   while (keys.length && keys[keys.length - 1].age > vLife) keys.pop();
   if (emit && fight > 0.5 && swing > 0.12 && dist < 6) {
@@ -928,8 +929,8 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     const end = element ? THREE.MathUtils.smoothstep(tail, 0, Math.min(.048, keys[kn-1].age)) : isEnd ? .3 : 1;
     const kk = Math.min(1, k * 1.4) * end;
     // streak: from 62% (3D) / 74% (ASCII) of the blade to just past the tip; thins outward as it ages
-    const as = Math.min(1, age / sLife), inner = element ? .09 + .76*as + .18*(1-end) : (hiRes ? 0.62 + 0.32 * as : 0.74 + 0.24 * as);
-    const outer = element ? 1.12-.07*as : 1.03;
+    const as = Math.min(1, age / sLife), inner = element ? .17 + .68*as + .14*(1-end) : (hiRes ? 0.62 + 0.32 * as : 0.74 + 0.24 * as);
+    const outer = element ? 1.06-.025*as : 1.03;
     streak.pos[j] = b.x + dx * inner; streak.pos[j + 1] = b.y + dy * inner; streak.pos[j + 2] = b.z + dz * inner;
     streak.pos[j + 3] = b.x + dx * outer; streak.pos[j + 4] = b.y + dy * outer; streak.pos[j + 5] = b.z + dz * outer;
     streak.uv[uj] = as; streak.uv[uj + 1] = 0; streak.uv[uj + 2] = as; streak.uv[uj + 3] = 1;
@@ -1114,7 +1115,7 @@ export function updateSparks(dt: number, emit: boolean) {
   // emission: a rare crackle along the edge, a light shower while cutting
   if (emit && !w.jinBlade) {
     const hiSparkBoost = hiRes ? (8 * calm + bladeHeat * 28 + swing * fight * 24) : 0;
-    sparkAcc += dt * ((w.fx.sparks ? 0 : 3 * calm) + bladeHeat * 55 + swing * fight * 25 + hiSparkBoost);
+    sparkAcc += dt * ((w.fx.sparks ? 0 : 3 * calm) + (bladeHeat * 55 + swing * fight * 25 + hiSparkBoost) * (player.melee ? .54 : 1));
     while (sparkAcc >= 1) {
       sparkAcc -= 1;
       const s = Math.sqrt(Math.random());
@@ -1191,7 +1192,7 @@ export function updateSparks(dt: number, emit: boolean) {
   const edgeGlow = w.fx.sparks ? 0.42 + 0.09 * Math.sin(state.time * 5.5) : 0;
   bladeMat.emissiveIntensity = (edgeGlow + 0.4 * (0.2 + 0.8 * calm) + swingF * 1.8 + bladeHeat * 0.5) * (0.92 + Math.random() * 0.16);
   bladeLight.position.lerpVectors(bladeBase, bladeTip, 0.6);
-  bladeLight.intensity = (0.5 * (0.3 + 0.7 * calm) + swingF * (player.melee ? 10 : 4) + bladeHeat * 1.5) * fl * (0.8 + w.fx.halo * 0.4);
+  bladeLight.intensity = (0.5 * (0.3 + 0.7 * calm) + swingF * (player.melee ? 6 : 4) + bladeHeat * 1.5) * fl * (0.8 + w.fx.halo * 0.4);
   if (w.design && !cutting) bladeLight.intensity *= .15;
   // the halo breathes at rest and flares with the cut
   const hk = Math.min(1, swingF * 1.2 + bladeHeat * 0.5);
