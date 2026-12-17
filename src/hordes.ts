@@ -24,15 +24,19 @@ export const HORDE_LORDS = {
   ulkra:     { own: 'desollado',     form: 'feral',  host: 'HORDA DE LA JAURÍA',   aura: 0x9dff3c, accent: 0xe6ff9a, tier: .3 },
   grathul:   { own: 'arieteBasalto', form: 'brute',  host: 'HORDA DEL BASALTO',    aura: 0xffa22a, accent: 0xffe0a0, tier: .38 },
   hielmora:  { own: 'acolitoVelo',   form: 'oracle', host: 'HORDA DE LA ESCARCHA', aura: 0x9fe6ff, accent: 0xffffff, tier: .44 },
-  karvax:    { own: 'escorpion', form: 'scorpion', host: 'HORDA DEL AGUIJÓN', aura: 0xff5016, accent: 0xffc66b, tier: .34 },
-  selyth:    { own: 'escorpion', form: 'scorpion', host: 'HORDA DE LA COLMENA', aura: 0x48ffea, accent: 0xe1ffff, tier: .45 },
-  morveth:   { own: 'arana', form: 'spider', host: 'HORDA DEL OSARIO', aura: 0xff293d, accent: 0xffbb84, tier: .28 },
-  nayra:     { own: 'arana', form: 'spider', host: 'HORDA DE LA SEDA', aura: 0xb178ff, accent: 0xafffff, tier: .43 },
+  karvax:    { own: 'escorpion', form: 'scorpion', host: 'HORDA DEL AGUIJÓN', aura: 0xff5016, accent: 0xffc66b, tier: .16 },
+  selyth:    { own: 'escorpion', form: 'scorpion', host: 'HORDA DE LA COLMENA', aura: 0x48ffea, accent: 0xe1ffff, tier: .28 },
+  morveth:   { own: 'arana', form: 'spider', host: 'HORDA DEL OSARIO', aura: 0xff293d, accent: 0xffbb84, tier: .16 },
+  nayra:     { own: 'arana', form: 'spider', host: 'HORDA DE LA SEDA', aura: 0xb178ff, accent: 0xafffff, tier: .28 },
   azhrak:    { own: 'acolitoVelo',   form: 'lord',   host: 'HORDA DE LA TORMENTA', aura: 0xa78bff, accent: 0xe4dcff, tier: .5 }
 } as const satisfies Record<string, HordeLord>;
 export type HordeBoss = keyof typeof HORDE_LORDS;
 export const HORDE_BOSSES = Object.keys(HORDE_LORDS) as HordeBoss[];
 export const isHordeBoss = (kind: string): kind is HordeBoss => kind in HORDE_LORDS;
+export function broodOf(boss: HordeBoss) {
+  const own = HORDE_LORDS[boss].own;
+  return own === 'arana' || own === 'escorpion' ? own : undefined;
+}
 
 const MINION_FORMS: Record<Exclude<HordeKind, HordeBoss>, HordeForm> = {
   desollado: 'feral', arieteBasalto: 'brute', acolitoVelo: 'acolyte',
@@ -45,7 +49,12 @@ export const hordeSpirit = (kind: string) => kind === 'acolitoVelo' || (isHordeB
 /** a lord whose ground the player has reached, never the one that led the last horde */
 export function pickHordeBoss(tier: number, last: HordeBoss | undefined, roll: number): HordeBoss {
   const open = HORDE_BOSSES.filter(b => tier >= HORDE_LORDS[b].tier && b !== last);
-  return open[Math.min(open.length - 1, Math.floor(roll * open.length))];
+  // Give each brood lord 2.5 times the weight of a demon without changing
+  // the encounter timer or allowing the previous lord to lead twice.
+  const weight = (b: HordeBoss) => broodOf(b) ? 5 : 2;
+  let ticket = roll * open.reduce((sum, b) => sum + weight(b), 0);
+  for (const boss of open) if ((ticket -= weight(boss)) < 0) return boss;
+  return open[open.length - 1];
 }
 export interface Horde {
   boss: HordeBoss;
@@ -63,21 +72,23 @@ export interface Horde {
 export const HORDE_CAP = 30;
 /** the most a boss calls during the whole fight, so the duel always ends */
 export const CALL_LIMIT = 48;
+export const SCORPION_ESCORT_CAP = 7;
+export const SCORPION_CALL_LIMIT = 18;
 
-// Four waves: a swarm of hounds, a siege line of rams and acolytes, an
-// elite vanguard and finally the boss with its guard. Each wave overlaps
+// Three waves precede the boss and its guard. Each wave overlaps
 // the stragglers of the one before, so the pressure never really drops.
 export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   const extra = Math.min(8, Math.floor(tier*5) + rank);
+  const brood = broodOf(boss);
   const own: HordeMember = HORDE_LORDS[boss].own;
-  const swarm = (n: number): HordeMember[] => Array(n).fill(own === 'arana' ? own : 'desollado');
-  // Every wave mixes castes so no single answer clears it: braseros to
-  // step away from, heralds to cut down first, weavers to chase and
-  // executioners whose guard only a heavy cut breaks.
-  // Replace one heavy and one caster in distant demon waves. Arachnid
-  // broods keep their composition and the cap stays unchanged.
-  const stone = tier >= .35 && own !== 'arana' && own !== 'escorpion';
-  const waves: HordeMember[][] = [
+  const swarm = (n: number): HordeMember[] => Array(n).fill(brood ?? 'desollado');
+  const stone = tier >= .35;
+  // Move most of the brood into the first three waves so the lord's
+  // attacks stay visible. Only demon hosts mix castes and siege golems.
+  const waves: HordeMember[][] = brood ? [
+    swarm(15+extra), swarm(17+extra), swarm(18+extra),
+    [boss, ...swarm(brood === 'escorpion' ? SCORPION_ESCORT_CAP - 3 : 6+Math.floor(extra/2))]
+  ] : [
     [...swarm(8+extra), 'brasero', 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
     [stone ? 'golemBrasa' : 'arieteBasalto', 'acolitoVelo', ...swarm(7+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
       ...(extra >= 3 ? ['tejedorGrieta', 'arieteBasalto'] as const : [])],
@@ -108,17 +119,20 @@ export function nextWave(h: Horde, survivors: number, dt: number) {
 /** Once the boss is on the field it keeps howling for packs: sooner and
  *  bigger in each phase, while its escort is thin and its call lasts. */
 export function bossCall(h: Horde, escorts: number, phase: number, dt: number): HordeMember[] | undefined {
-  if (h.reserves || h.released < h.waves.length || h.called >= CALL_LIMIT) return;
+  const brood = broodOf(h.boss);
+  const scorpions = brood === 'escorpion';
+  const limit = scorpions ? SCORPION_CALL_LIMIT : CALL_LIMIT;
+  if (h.reserves || h.released < h.waves.length || h.called >= limit) return;
   h.call += dt;
-  const every = phase >= 3 ? 7 : phase === 2 ? 10 : 13;
-  const room = Math.min(5 + phase*4 - escorts, CALL_LIMIT - h.called);
+  const every = (phase >= 3 ? 7 : phase === 2 ? 10 : 13) + (scorpions ? 3 : 0);
+  const room = Math.min((scorpions ? SCORPION_ESCORT_CAP : 5 + phase*4) - escorts, limit - h.called);
   if (h.call < every || room < 2) return;
   h.call = 0;
-  const size = Math.min(room, 3 + phase);
+  const size = Math.min(room, (scorpions ? 2 : 3) + phase);
   const own: HordeMember = HORDE_LORDS[h.boss].own;
-  if (own === 'arana') {
+  if (brood) {
     h.called += size;
-    return Array<HordeMember>(size).fill(own);
+    return Array<HordeMember>(size).fill(brood);
   }
   const pack = Array.from({length: size}, (_, i): HordeMember =>
     phase >= 2 && i === size - 1 ? own : i === 1 ? 'brasero'

@@ -6,6 +6,7 @@
 //    a column of light, the ground fractured under it, sparks, dust and its element's own particles
 // Nothing here applies damage or moves anyone.
 import { warningDisc } from './ground-warning';
+import { FRONT_TIME, shockFront } from './brood-counter';
 import * as THREE from 'three';
 import { markCombatFx, tagMat, CLS } from './materials';
 import { addVfxProp, anamorphicFlareTex, makeEnergyPillarMat, makeFresnelShellMat, makeShockRingMat, spawnGroundTendrils } from './vfx-art';
@@ -116,11 +117,11 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
     m.position.set(at.x, gy + 0.14, at.z);
     addVfxProp(m, [mat], life, p => {
       const u = p.t / p.life;
-      m.scale.setScalar(0.5 + (reach / 0.89) * (1 - (1 - u) ** 2.6));
+      m.scale.setScalar(0.5 + (reach / 0.89) * shockFront(u));
       mat.uniforms.uOpacity.value = o * 1.2 * (1 - u * u);
     });
   };
-  ring(0xffffff, ink.edge, 1, radius * 1.08, 0.4);
+  ring(0xffffff, ink.edge, 1, radius * 1.08, FRONT_TIME);
   ring(ink.edge, ink.glow, 0.8, radius * 1.75, 0.78);
 
   // 4. a column of light out of it, squeezing thin as it fades

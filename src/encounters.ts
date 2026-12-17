@@ -357,7 +357,10 @@ function releaseWave(c: Camp, dt: number) {
   spawnPack(c, wave, h.released * 5, 1 - .06 * (h.released - 1));
   const final = h.released === h.waves.length;
   const name = HORDE_LORDS[h.boss].host;
-  const lines = [HORDE_LORDS[h.boss].own === 'arana' ? '¡Te rodean las arañas!' : '¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
+  const own = HORDE_LORDS[h.boss].own;
+  const lines = own === 'arana' ? ['¡Te rodean las arañas!', '¡Otra camada desciende del nido!', '¡Las arañas cierran el cerco!']
+    : own === 'escorpion' ? ['¡Te rodean los escorpiones!', '¡Más escorpiones salen de la tierra!', '¡Los aguijones cierran el cerco!']
+    : ['¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
   sfx.waveStart(final);
   showMsg(`${name} · ${h.released}/${h.waves.length}\n${final ? KINDS[c.boss!].name : lines[h.released - 1] ?? lines[2]}`, 2.35);
 }
@@ -397,7 +400,7 @@ function spawnPack(c: Camp, kinds: HordeMember[], rotate: number, tempo: number)
     const boss = KINDS[kind].boss;
     if (boss) syncEventBoss(enemy);
     else enemy.tempo = (enemy.tempo ?? 1) * tempo;
-    const tint = boss?.aura ?? (kind === 'arana' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
+    const tint = boss?.aura ?? (kind === 'arana' || kind === 'escorpion' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
       impactRing(enemy.g.position, tint, 5);

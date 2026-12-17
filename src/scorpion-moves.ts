@@ -14,11 +14,11 @@ export function pincerRows(target:XZ,yaw:number,radius:number) {
 
 const clamp={
   title:'Tenaza de hierro',shape:'arc',range:4.4,radius:4.97,angle:1.13,pull:1.15,
-  windup:.91,minWindup:.68,recovery:1.6,power:.9,color:ash
+  windup:.98,minWindup:.8,recovery:1.6,power:.9,color:ash
 } as const;
 const ram={
   title:'Embestida del escorpión',shape:'charge',range:9,length:9.5,width:1.34,duration:.55,
-  windup:1.06,minWindup:.78,recovery:1.58,power:.94,color:ash
+  windup:1.06,minWindup:.9,recovery:1.58,power:.94,color:ash
 } as const;
 const pierce={
   title:'Aguijón de magma',shape:'zones',layout:'single',effect:'fire',range:11,radius:2.17,
@@ -34,7 +34,7 @@ const twins={
 } as const;
 const fang={
   title:'Beso de la reina',shape:'zones',layout:'single',effect:'curse',range:14,radius:2.24,
-  windup:.97,minWindup:.76,recovery:1.77,power:1.05,color:venom
+  windup:1.05,minWindup:.88,recovery:1.77,power:1.05,color:venom
 } as const;
 const needle={
   title:'Espinas del velo',shape:'wave',range:13,length:14,width:.66,fan:3,spread:.32,
@@ -42,7 +42,7 @@ const needle={
 } as const;
 const sidestep={
   title:'Danza de la colmena',shape:'charge',motion:'flank',range:12,length:7,width:.9,duration:.47,
-  windup:.9,minWindup:.66,recovery:1.6,power:.73,color:venom
+  windup:.94,minWindup:.8,recovery:1.6,power:.73,color:venom
 } as const;
 export const scorpionMoves={
   ironPincer:clamp, cinderSting:pierce, faultTeeth:split, carapaceRush:ram,

@@ -68,10 +68,15 @@ test('Horde foes chain their techniques', () => {
   }
 });
 
-test('Every wave mixes several castes, and the new ones each fight their own way', () => {
+test('Demon hosts still mix castes, while arachnids never recruit demons', () => {
   const castes = ['brasero','heraldo','tejedorGrieta','verdugoInfernal'];
   for (const boss of HORDE_BOSSES) for (const [tier,rank] of [[.1,0],[.6,1],[1,3]]) {
     const {waves} = planHorde(tier,rank,boss);
+    const own = HORDE_LORDS[boss].own;
+    if (own === 'arana' || own === 'escorpion') {
+      assert.ok(waves.every(w => w.every(k => k === own || k === boss)));
+      continue;
+    }
     assert.ok(waves.every(w => new Set(w).size >= 4));
     for (const c of castes) assert.ok(waves.flat().includes(c), boss+' lacks '+c);
   }
@@ -155,6 +160,27 @@ test('Ten lords lead hordes: later ones only far from the shrine, never the same
   }
   assert.equal(seen.size,10);
   for (const b of HORDE_BOSSES) assert.ok(pickHordeBoss(HORDE_LORDS[b].tier,undefined,.999) && HORDE_LORDS[b].tier<=.5);
+});
+
+test('Brood lords appear earlier, are equally frequent by species and never repeat', () => {
+  const count = (tier, last) => {
+    const counts = { arana: 0, escorpion: 0 };
+    for (let i = 0; i < 3200; i++) {
+      const boss = pickHordeBoss(tier, last, (i+.5)/3200);
+      assert.notEqual(boss, last);
+      assert.ok(HORDE_LORDS[boss].tier <= tier);
+      const {own} = HORDE_LORDS[boss];
+      if (own in counts) counts[own]++;
+    }
+    return counts;
+  };
+  assert.deepEqual(count(.1), { arana: 0, escorpion: 0 });
+  assert.ok(count(.16).arana > 0 && count(.16).escorpion > 0);
+  assert.deepEqual(count(1), { arana: 1000, escorpion: 1000 });
+  for (const last of HORDE_BOSSES) {
+    const { arana, escorpion } = count(1, last);
+    assert.ok(arana + escorpion > 1600);
+  }
 });
 
 test('Each later lord escorts with its own caste and calls it from the second phase', () => {

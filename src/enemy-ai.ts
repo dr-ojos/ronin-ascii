@@ -272,6 +272,15 @@ export function counterStrike(en: Enemy, id: EnemyMove) {
   beginMove(en, moveDef(id), player.pos);
 }
 
+/** Reacquire after the shock front, just like the following strikes in finishMove. */
+export function counterChain(en: Enemy, move: Move, skipTurn: boolean) {
+  const target = chooseTargetPos(en, false), p = en.g.position;
+  if (Math.hypot(target.x - p.x, target.z - p.z) > move.range) return false;
+  clearEnemyAttack(en);
+  beginMove(en, move, target).skipTurn = skipTurn;
+  return true;
+}
+
 function voiceAttack(en: Enemy) {
   const def = KINDS[en.kind], pan = panOf(en.g.position.x, en.g.position.z);
   const beast = def.beast;
@@ -773,7 +782,7 @@ export function updateEnemies(dt: number) {
       else if (cycle) {
         // In a swarm, most spiderlings rush in to bite. Only two can
         // telegraph silk at once, leaving space to read the queen's warning.
-        const brood = en.kind === 'arana' && (camp.massAttack || camp.boss === 'morveth' || camp.boss === 'nayra');
+        const brood = en.kind === 'arana' && (camp.massAttack || camp.dungeonHorde || camp.boss === 'morveth' || camp.boss === 'nayra');
         const turnMove = brood ? (en.swings + Math.floor(en.seed)) % 3 ? 'bite' : 'web'
           : cycle[en.swings % cycle.length];
         const planned = typeof turnMove === 'string' ? moveDef(turnMove) : turnMove;

@@ -31,6 +31,7 @@ import { itemImage } from './equipment-ui';
 import { KI_BURST } from './ki';
 import { KI_POWER } from './upgrades';
 import { chargingBreaker } from './boss-breaker';
+import { isBroodBoss } from './brood-counter';
 
 const hud = document.getElementById('hud')!, msgEl = document.getElementById('msg')!, promptEl = document.getElementById('prompt')!;
 export const overlay = document.getElementById('overlay')!;
@@ -525,7 +526,8 @@ function updateTHud() {
     r.bossLv.textContent = `NV ${flv}`;
     r.bossRank.setAttribute('aria-label', `Rango ${frk} · nivel ${flv}`);
     const affix = affixLabel(foe);
-    const technique = foe.eventPower && chargingBreaker(foe) ? 'Ruptura · esquiva'
+    const technique = isBroodBoss(foe.kind) && chargingBreaker(foe) ? 'Onda expansiva · esquiva'
+      : foe.eventPower && chargingBreaker(foe) ? 'Ruptura · esquiva'
       : foe === veiled ? 'Velo del eclipse'
       : (fight || def.creature || isWezaemon(foe.kind) || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;

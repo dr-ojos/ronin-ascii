@@ -867,7 +867,7 @@ function rollDungeonSubBosses(archetype: DungeonArchetype, boss: BossPreset) {
 }
 
 /** Builds a variable enemy squad tailored to each room's depth and theme. */
-function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossPreset, subBoss?: EnemyKind): { kinds: EnemyKind[]; elite?: EnemyKind } {
+function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossPreset, subBoss?: EnemyKind, horde = false): { kinds: EnemyKind[]; elite?: EnemyKind } {
   const extraFoes = boss.hardPortal ? RED_PORTAL_COMBAT.reinforcements : 0;
   if (sp.bossRoom) {
     const extraPool: EnemyKind[] = ['espectro', 'duelista', 'piromante', 'hechicero', 'sombra', 'escudero', 'guadanero'];
@@ -883,6 +883,12 @@ function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossP
 
   const depth = Math.min(1, Math.abs(sp.lz) / 340);
   const targetCount = Math.round(7 + depth * 4 + Math.random() * 2) + extraFoes;
+  // Only rooms led by a brood get its exclusive waves. Mixed caves and
+  // rooms reserved for a sub-boss keep their normal garrison.
+  const lead = sp.kinds[0];
+  if (horde && !subBoss && !sp.eliteKind && (lead === 'arana' || lead === 'escorpion')) {
+    return { kinds: Array<EnemyKind>(targetCount).fill(lead) };
+  }
 
   const hasBeasts = sp.kinds.some(k => k === 'arana' || k === 'escorpion');
   const hasUndead = sp.kinds.some(k => k === 'espectro' || k === 'coloso' || k === 'piromante');
@@ -947,8 +953,8 @@ function populateDungeonRun() {
 
   for (const sp of archetype.roomSpecs) {
     const tier = sp.bossRoom ? (inKuroCastle ? 0.85 : 0.76) : sp.bossKind ? 0.68 : 0.44 + Math.min(0.28, Math.abs(sp.lz) / 1000);
-    const rolled = rollDungeonSquad(sp, boss, subBosses.get(sp.id));
     const count = hordes?.get(sp.id);
+    const rolled = rollDungeonSquad(sp, boss, subBosses.get(sp.id), !!count);
     const dungeonHorde = count ? planDungeonHorde(sp, rolled.kinds, count, !!boss.hardPortal) : undefined;
     // Count reserves immediately so kills and room rewards use one roster.
     const kinds = dungeonHorde ? dungeonHorde.waves.flat() : rolled.kinds;

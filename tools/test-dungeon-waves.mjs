@@ -35,6 +35,15 @@ test('The garrison keeps its elite, each reinforcement pack matches its room and
   }
 });
 
+test('A dungeon brood stays one species through the last wave, including red portals', () => {
+  for (const kind of ['arana','escorpion']) for (const hard of [false,true]) {
+    const h = planDungeonHorde(room(-150,[kind,'sombra']),Array(9).fill(kind),3,hard);
+    assert.ok(h.waves.flat().every(k=>k===kind));
+    assert.deepEqual(h.waves.map(w=>w.length),hard ? [9,9,10] : [9,7,8]);
+    assert.equal(h.reserves,hard ? 19 : 15);
+  }
+});
+
 test('A sweep keeps the room occupied, retreat resets the warning, and no pack is paid twice', () => {
   const h = planDungeonHorde(room(-90),['oni','oni','oni'],3,false,()=>.2);
   assert.equal(advanceDungeonHorde(h,h.reserves+3,true,10),undefined);

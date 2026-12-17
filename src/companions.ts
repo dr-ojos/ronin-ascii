@@ -584,9 +584,10 @@ export interface CompanionTarget {
 }
 
 // Includes every member of both companion packs and every recruited shadow.
-export function repelCompanions(center: THREE.Vector3, radius: number) {
+export function repelCompanions(center: THREE.Vector3, radius: number, boss?: Enemy) {
   for (const c of allActive()) {
     const p = c.pos, flying = !!c.def.flying;
+    if (boss && (c.target !== boss || (flying && c.altitude >= 2.3))) continue;
     if (c.hp <= 0 || !repelFromDome(p, center, radius, c.def.radius, keyOf(c) * 2.4, collide, flying ? p.y : undefined)) continue;
     const ground = surfaceY(p.x, p.z);
     if (flying) c.altitude = Math.max(0, p.y - ground);

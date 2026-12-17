@@ -34,14 +34,21 @@ export function planDungeonHorde(room: DungeonRoomSpec, garrison: EnemyKind[], c
   const rush: EnemyKind[] = beasts ? ['desollado','acechador','goblin']
     : crypt ? ['espectro','desollado','oni'] : ['ashigaru','oni','goblin','desollado'];
   const waves = [garrison];
+  const lead = garrison[0];
+  const brood = (lead === 'arana' || lead === 'escorpion') && garrison.every(k => k === lead);
   const extra = (hard ? 2 : 0) + Number(Math.abs(room.lz) > 120);
   for (let i=1; i<count; i++) {
     const last = i === count-1;
+    const size = 6 + extra + Number(last);
+    if (brood) {
+      waves.push(Array<EnemyKind>(size).fill(lead));
+      continue;
+    }
     const wave: EnemyKind[] = beasts ? ['arana', last ? 'escorpion' : 'acechador']
       : crypt ? ['acolitoVelo', last ? 'guadanero' : 'sombra']
       : ['escudero', last ? 'arieteBasalto' : 'duelista'];
     if (last) wave.push(random() < .5 ? 'heraldo' : 'tambor');
-    while (wave.length < 6 + extra + Number(last)) wave.push(rush[Math.floor(random()*rush.length)]);
+    while (wave.length < size) wave.push(rush[Math.floor(random()*rush.length)]);
     waves.push(wave);
   }
   return { waves, released: 1, reserves: waves.slice(1).flat().length, countdown: null };

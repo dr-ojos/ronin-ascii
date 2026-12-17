@@ -7,18 +7,21 @@
 // the reward, and a stunned boss cannot break free. Light blows also stop cancelling its attacks once it
 // has started one, the way the bosses of the best action games keep their armour through a swing.
 import { enemies, KINDS } from './enemies';
-import { clearEnemyAttack } from './enemy-moves';
+import { clearEnemyAttack, moveDef } from './enemy-moves';
+import { dungeonFights } from './dungeon-bosses';
+import { broodCounter, FRONT_TIME, isBroodBoss, shockFront, type BroodBoss } from './brood-counter';
 import { bossInk } from './boss-attack-fx';
 import { breakerArmor, breakerBurst, breakerCharge } from './boss-breaker-fx';
 import { isWarded } from './calamity-ward';
 import { isRonin } from './ronin-maldito';
 import { hurtPlayer } from './damage';
-import { getActiveCompanionTargets, hurtCompanion } from './companions';
+import { getActiveCompanionTargets, hurtCompanion, repelCompanions } from './companions';
+import { repelPlayer } from './player';
 import { collide } from './physics';
 import { showMsg } from './hud';
 import { player, state } from './state';
 import type { ElementInk } from './melee-elements';
-import { counterStrike } from './enemy-ai';
+import { counterChain, counterStrike } from './enemy-ai';
 import type { Enemy } from './types';
 
 /** hits' worth of pressure that sets it off (lower in the later phases) */
@@ -30,7 +33,11 @@ const CALM_AFTER = 0.9;     // seconds without a hit before the pressure starts 
 const DRAIN = 3;            // ...by this much per second
 const LIGHT = 1.0;          // interrupts shorter than this are shrugged off once it is attacking
 
-interface Poise { hp: number; pressure: number; charge: number; armorT: number; readyT: number; hitT: number; dazed: boolean; fxT: number }
+interface Poise {
+  hp: number; pressure: number; charge: number; armorT: number; readyT: number; hitT: number; dazed: boolean; fxT: number;
+  answered: number;
+  wave?: { center: Enemy['g']['position']; age: number; dodged: boolean };
+}
 const poises = new WeakMap<Enemy, Poise>();
 
 // the Rōnin Maldito bursts out of long combos with a wave of his own (ronin-maldito.ts)
@@ -42,7 +49,10 @@ export const breakRadius = (en: Enemy) => Math.min(7, 3.4 + 1.25 * Math.min(en.s
 
 function poiseOf(en: Enemy) {
   let p = poises.get(en);
-  if (!p) { p = { hp: en.hp, pressure: 0, charge: 0, armorT: 0, readyT: 0, hitT: -99, dazed: false, fxT: 0 }; poises.set(en, p); }
+  if (!p) {
+    p = { hp: en.hp, pressure: 0, charge: 0, armorT: 0, readyT: 0, hitT: -99, dazed: false, fxT: 0, answered: 0 };
+    poises.set(en, p);
+  }
   return p;
 }
 /** pressure needed right now: the later phases break free sooner */
@@ -78,6 +88,55 @@ function gather(en: Enemy, p: Poise) {
   en.state = 'recover'; en.t = CHARGE + 0.1; en.strikeT = 0; en.knock.set(0, 0, 0);
   p.charge = CHARGE; p.pressure = 0;
   breakerCharge(en, inkOf(en), breakRadius(en), () => 1 - p.charge / CHARGE, () => p.charge > 0 && en.hp > 0 && !!en.g.parent);
+}
+
+// Brood lords trade the pressure trigger for one response per phase. A real stagger
+// can stop the windup without consuming the response, or interrupt the combo.
+function updateBrood(en: Enemy, kind: BroodBoss, p: Poise, dt: number) {
+  if ((en.dazedT ?? 0) > 0 || isWarded(en)) {
+    p.charge = p.armorT = 0;
+    p.wave = undefined;
+    return;
+  }
+  if (p.wave) {
+    const wave = p.wave;
+    wave.age += dt;
+    const r = breakRadius(en) * shockFront(wave.age / FRONT_TIME);
+    if (player.dashT > 0) wave.dodged = true;
+    if (!wave.dodged) repelPlayer(wave.center, r);
+    repelCompanions(wave.center, r, en);
+    if (wave.age < FRONT_TIME) return;
+    p.wave = undefined;
+    // The dungeon finale is the first turn of phase IV. Launch its own chain
+    // behind the wave and count the turn so the boss won't cast it twice.
+    const finale = p.answered === 4;
+    const move = finale ? dungeonFights[kind][3][0] : broodCounter(kind, p.answered, moveDef);
+    if (!counterChain(en, move, !finale)) {
+      en.state = 'chase'; en.t = p.armorT = 0;
+    }
+    return;
+  }
+  if (p.charge > 0) {
+    if ((p.charge -= dt) > 0) return;
+    p.charge = 0;
+    p.answered++;
+    p.wave = { center: en.g.position.clone(), age: 0, dodged: player.dashT > 0 };
+    en.t = FRONT_TIME + .1;
+    p.armorT = ARMOR;
+    p.readyT = state.time + 3.2;
+    breakerBurst(en, inkOf(en), breakRadius(en));
+    return;
+  }
+  // A heavy hit can cross both thresholds during a single flurry. Resolve them
+  // in order, spaced apart, without interrupting a counter already in flight.
+  const phase = p.answered + 1;
+  if (en.hp >= en.maxHp || phase > (en.phase ?? 1) || state.time < p.readyT) return;
+  // Keep teleport and frost affixes out of the telegraph and rapid follow-ups.
+  en.affixT = Math.max(en.affixT ?? 0, state.time + 4);
+  gather(en, p);
+  const name = KINDS[kind].name.split(',')[0];
+  const warning = phase === 4 ? 'Último aliento' : `${phase + 1} contraataques`;
+  showMsg(`¡ ONDA EXPANSIVA · ESQUIVA !\n${name} · ${warning}`, 1.2);
 }
 
 function shove(dx: number, dz: number, d: number, by: number) {
@@ -133,7 +192,21 @@ export function updateBossBreaker(dt: number) {
   for (const en of enemies) {
     const rank = rankOf(en);
     if (!rank || en.hp <= 0) continue;
+    const brood = isBroodBoss(en.kind) ? en.kind : undefined;
+    if (brood && (state.dead || en.state === 'return' || en.state === 'idle')) {
+      const prev = poises.get(en);
+      if (prev) { prev.charge = 0; poises.delete(en); }
+      continue;
+    }
     const p = poiseOf(en);
+    if (p.armorT > 0) {
+      p.armorT -= dt;
+      if ((p.fxT -= dt) <= 0) { p.fxT = 0.08; breakerArmor(en, inkOf(en)); }
+    }
+    if (brood) {
+      updateBrood(en, brood, p, dt);
+      continue;
+    }
     // a hit is any life it lost since last frame, whoever dealt it
     if (en.hp < p.hp - 1e-3) {
       // Count rapid hits even during long chains. A large critical adds up to two more hits.
@@ -147,10 +220,6 @@ export function updateBossBreaker(dt: number) {
     // coming out of a stun you earned it starts from calm
     if (p.dazed && !dazed) p.pressure = 0;
     p.dazed = dazed;
-    if (p.armorT > 0) {
-      p.armorT -= dt;
-      if ((p.fxT -= dt) <= 0) { p.fxT = 0.08; breakerArmor(en, inkOf(en)); }
-    }
     if (p.charge > 0) {
       if (dazed || isWarded(en) || en.state === 'return' || state.dead) { p.charge = 0; continue; }
       en.state = 'recover'; en.t = Math.max(en.t, 0.1);

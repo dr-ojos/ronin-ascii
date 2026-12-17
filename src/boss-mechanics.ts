@@ -3,7 +3,8 @@
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
 import { isWezaemon } from './event-balance';
-import { isHordeBoss } from './hordes';
+import { broodOf, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
+import { isBroodBoss } from './brood-counter';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
 import { blink, staggerEnemy } from './enemy-ai';
@@ -107,10 +108,13 @@ export function addStagger(en: Enemy, amount: number) {
 export function phaseBreak(en: Enemy) {
   if (isShiden(en)) return;   // Shiden opens each phase with his signature attack instead (shiden-boss.ts)
   const colossal = !!KINDS[en.kind].boss?.phase3;
-  const opening = en.eventPower ? (en.eventPower.duel ? .85 : 1.5) : colossal ? 2.6 : 2.0;
-  en.dazedT = Math.max(en.dazedT ?? 0, opening);
-  staggerEnemy(en, en.dazedT);
-  en.knock.set(0, 0, 0);
+  // Brood lords give the player their opening after the counter, keeping earned stuns intact.
+  if (!isBroodBoss(en.kind)) {
+    const opening = en.eventPower ? (en.eventPower.duel ? .85 : 1.5) : colossal ? 2.6 : 2.0;
+    en.dazedT = Math.max(en.dazedT ?? 0, opening);
+    staggerEnemy(en, en.dazedT);
+    en.knock.set(0, 0, 0);
+  }
   const p = en.g.position, k = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) || 1;
   // the food lands between you and the beast: you have to step in to take it
   const x = p.x + (player.pos.x - p.x) / k * 3, z = p.z + (player.pos.z - p.z) / k * 3;
@@ -133,6 +137,10 @@ export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
 /** call some foes to fight around `around` (also the enraged bosses' reinforcements, battle.ts) */
 export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
   const camp = around.camp, b = around.g.position;
+  if (isHordeBoss(around.kind) && broodOf(around.kind) === 'escorpion') {
+    const escorts = enemies.filter(e => e.camp === camp && e !== around && e.hp > 0).length;
+    n = Math.min(n, (camp.dungeonRoom ? 4 : SCORPION_ESCORT_CAP) - escorts);
+  }
   for (let i = 0; i < n; i++) {
     const kind = kinds[i % kinds.length];
     let x = b.x, z = b.z;
@@ -194,7 +202,7 @@ export function updateBossMechanics(dt: number) {
       frost.push({ at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
     } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 3 : 4)) {
       summoned.set(en, (summoned.get(en) ?? 0) + 1);
-      const minion = isHordeBoss(en.kind) ? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
+      const minion = isHordeBoss(en.kind) ? broodOf(en.kind) ?? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
       summon(en, [minion], 1);
       sfx.roar({ big: false, pan: panOf(p.x, p.z) });
     } else if (a === 'errante') blink(en, true);

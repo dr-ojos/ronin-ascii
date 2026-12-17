@@ -7,7 +7,7 @@
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
 import { isWezaemon } from './event-balance';
-import { HORDE_LORDS, isHordeBoss } from './hordes';
+import { broodOf, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { combatRoster } from './lycaon-veil';
 import { enemies, KINDS } from './enemies';
@@ -35,8 +35,6 @@ const SUMMARY_DELAY = 2.4;     // the summary waits for the camp's own message
 
 /** who a boss calls when it is enraged */
 const REINFORCE: Partial<Record<EnemyKind, EnemyKind[]>> = {
-  morveth: ['arana'], nayra: ['arana'],
-  karvax: ['escorpion', 'desollado', 'arieteBasalto'], selyth: ['escorpion', 'desollado', 'acolitoVelo'],
   vorag: ['desollado', 'arieteBasalto', 'desollado'], noctiluma: ['desollado', 'acolitoVelo', 'desollado'],
   ulkra: ['desollado', 'desollado', 'desollado'], grathul: ['desollado', 'arieteBasalto', 'desollado'],
   hielmora: ['desollado', 'acolitoVelo', 'desollado'], azhrak: ['desollado', 'acolitoVelo', 'arieteBasalto'],
@@ -78,7 +76,8 @@ const engagedNow = () => combatRoster().filter(e => e.hp > 0 && e.state !== 'idl
 
 /** bosses, guardians, beasts and shooters do not wait for a turn */
 export function freeAgent(en: Enemy) {
-  if (en.kind === 'arana' && en.camp.massAttack) return false;
+  if ((en.kind === 'arana' || en.kind === 'escorpion') && wavesOf(en.camp)) return false;
+  if (en.kind === 'escorpion' && (en.camp.boss === 'karvax' || en.camp.boss === 'selyth')) return false;
   const def = KINDS[en.kind];
   return !!(def.boss || def.elite || def.beast || def.ranged || en.camp.wildlife) || en.reach > 6;
 }
@@ -105,6 +104,8 @@ export function takeTurn(en: Enemy) {
   if (freeAgent(en)) return true;
   releaseTokens();
   if (tokens.has(en)) return true;
+  // Leave room to dodge the lord's charge while its escort circles.
+  if (en.kind === 'escorpion' && tokens.size >= 3) return false;
   if ((rest.get(en) ?? 0) > state.time || tokens.size >= maxStrikers()) return false;
   tokens.set(en, { since: state.time, struck: false });
   return true;
@@ -175,9 +176,12 @@ export function onEnrage(boss: Enemy) {
     boss.swings = 0;
     const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
     // each phase opens with a pack of its own, bigger in the last one
-    const own = HORDE_LORDS[boss.kind].own;
-    if (boss.camp.dungeonRoom && (own === 'escorpion' || own === 'arana')) summon(boss, [own], Math.min(2, Math.max(0, 4-left)));
-    else summon(boss, REINFORCE[boss.kind]!, Math.min(boss.phase === 3 ? 7 : 5, Math.max(0, 16-left)));
+    const brood = broodOf(boss.kind);
+    if (brood && boss.camp.dungeonRoom) summon(boss, [brood], Math.min(2, Math.max(0, 4-left)));
+    else if (brood === 'escorpion') {
+      if (boss.camp.massAttack) boss.camp.massAttack.call = 0;
+      summon(boss, [brood], boss.phase === 3 ? 3 : 2);
+    } else summon(boss, brood ? [brood] : REINFORCE[boss.kind]!, Math.min(boss.phase === 3 ? 7 : 5, Math.max(0, 16-left)));
     sfx.waveStart(true);
     return;
   }
