@@ -7,6 +7,7 @@ import { provinces } from './frontier';
 // Also announces each place as you walk into it (the first time, it counts as discovered and gives points).
 // What you uncover stays uncovered from one run to the next (and across reloads): map-memory.ts keeps it.
 import { drawAtlas, compass } from './atlas';
+import { inValley } from './eclipse-valley';
 import { HALF, SIZE, inland, PLACES, ALL_ROADS as ROADS, RIVER, TEMPLE_GLYPH, TORII_PATH, BRIDGES, biomeAt, groundAt, treeBlocked, rockZone, rockyGround, onMesaCliff, type Place } from './map';
 import { groundY } from './terrain';
 import { enemies, KINDS } from './enemies';
@@ -37,7 +38,7 @@ const smooth = (v: number, a: number, b: number) => { const t = clamp((v - a) / 
 const dprNow = () => Math.min(3, Math.max(1, window.devicePixelRatio || 1));
 
 // ------------------------------------------------------------ fog of war (4 m cells, 0 = unknown, 255 = seen)
-const mapped = (x: number, z: number) => inland(x,z) >= 0;
+const mapped = (x: number, z: number) => inland(x,z) >= 0 || inValley(x,z);
 const FOG_M = 4, FN = SIZE / FOG_M;
 const fog = new Uint8Array(FN * FN);
 /** cells in the fog grid (account.ts merges two stored maps of this size) */
@@ -149,6 +150,7 @@ const BLANK = gid(' ', COL.grass), UNKNOWN = gid('·', COL.unknown);
 /** one map character for a point of the world */
 function classify(x: number, z: number, step: number): number {
   const r = Math.hypot(x, z), h = groundY(x, z);
+  if (inValley(x,z)) return groundAt(x,z)[0] > 120 ? gid('·', COL.road) : BLANK;
   if (inland(x,z) < 4) return h > 85 ? gid('^', COL.snow) : gid(h > 40 ? '^' : 'n', COL.rock);
   const [road, water, built] = groundAt(x, z);
   if (water > 120) return gid(hash(x, z) < 0.5 ? '~' : '≈', COL.water);
@@ -220,7 +222,8 @@ function cellGlyph(g: Grid, i: number, j: number): [number, number] | null {
 
 // ------------------------------------------------------------ markers on top (upright, crisp)
 type Proj = (x: number, z: number) => [number, number];
-const placeKnown = (p: Place) => discovered.has(p.id) || fogAt(p.x, p.z) >= 128;
+const placeKnown = (p: Place) => p.id === 'eclipse' && state.eclipseOpen
+  || (!inValley(p.x,p.z) || state.eclipseOpen) && (discovered.has(p.id) || fogAt(p.x, p.z) >= 128);
 function drawPlayer(ctx: CanvasRenderingContext2D, sx: number, sy: number, dx: number, dy: number, size: number) {
   ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(dx, -dy));
   ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(size * 0.72, size * 0.78); ctx.lineTo(0, size * 0.36); ctx.lineTo(-size * 0.72, size * 0.78); ctx.closePath();
@@ -583,7 +586,7 @@ function renderBig(V: BigView) {
   for (const p of PLACES) {
     if (!placeKnown(p)) continue;
     if(V.zoom===1 && provinces.some(([id])=>p.id===id))continue;
-    const [px, py] = proj(p.x, p.z), temple = p.glyph === TEMPLE_GLYPH, been = discovered.has(p.id);
+    const [px, py] = proj(p.x, p.z), temple = p.glyph === TEMPLE_GLYPH, been = discovered.has(p.id) || (p.id === 'eclipse' && state.eclipseOpen);
     if (px < -200 || py < -20 || px > S + 200 || py > S + 20) continue;
     const isTown = p.id === 'aldea' || p.id === 'pueblo';
     const townFree = isTown && isTownLiberated(p.id as TownId);
@@ -594,10 +597,11 @@ function renderBig(V: BigView) {
     ctx.globalAlpha=1;
     if(V.zoom===1)continue;
     const label = been ? p.name.toLowerCase() + (townFree ? ' ✓' : '') : '?';
-    const left = (temple && p.x < 100) || px + (label.length*.61 + 1)*fs > S;
+    const left = (temple && p.x < 100) || p.id === 'osario' || px + (label.length*.61 + 1)*fs > S;
     ctx.font = `bold ${fs}px ${FONT}`; ctx.textAlign = left ? 'right' : 'left';
+    if (inValley(p.x,p.z) && V.zoom < 4 && p.id !== 'abadia') continue;
     const lx = px + fs * (left ? -1.3 : 1.3);
-    const ly = py + (temple && !left ? fs * 0.55 : 0);
+    const ly = py + (temple && !left ? fs * 0.55 : p.id === 'abadia' ? -fs*.85 : 0);
     ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
     ctx.globalAlpha = 1;
   }
@@ -719,7 +723,7 @@ export function updateMinimap(dt: number) {
     const townFree = isTown && isTownLiberated(here!.id as TownId);
     if (here && state.playing && !state.dead && !discovered.has(here.id)) {
       discovered.add(here.id); addPoints(POINTS.place, 'lugar descubierto');
-      const note = isTown && !townFree ? '\nmisión: libera el pueblo de los oni' : '';
+      const note = here.id === 'eclipse' && !state.eclipseOpen ? '\nDerrota a Wetzermon Oscuro para abrir la reja' : isTown && !townFree ? '\nmisión: libera el pueblo de los oni' : '';
       showMsg(`— ${here.name} —\n+${POINTS.place} lugar descubierto${note}`, 3.0);
     } else if (here && placeT <= 0 && state.playing) {
       if (!(isTown && !townFree && !isTownMissionStarted(here.id as TownId))) {

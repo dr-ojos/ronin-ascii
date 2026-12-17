@@ -1,5 +1,7 @@
 // Materials and rounded geometry for the direct 3D view.
 import * as THREE from 'three';
+import { northMaps, northUniforms, trailFinish } from './eclipse-materials';
+import { eclipseShade } from './eclipse-shadows';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { KEEP_PAVING, CRYPT_PAVING, OBSIDIAN, BASALT_POOLS, WALL_SEEPAGE } from './dungeon-surfaces';
 import { KURO_HALL, KURO_PATH, KURO_YARD } from './kuro-surfaces';
@@ -298,6 +300,8 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
   mat.onBeforeCompile = (sh, renderer) => {
     compile.call(mat, sh, renderer);
     if (style === 'terrain') {
+      Object.assign(sh.uniforms,northMaps);
+      sh.uniforms.uEclipseShade = eclipseShade;
       sh.uniforms.uMeadow = meadowMap;
       sh.uniforms.uMask = { value: grassMask() };
     }
@@ -337,7 +341,7 @@ ${smoothVarying}${finishVarying}
 uniform float uDetailedSurfaces;
 uniform sampler2D uSurfaceTile;
 uniform vec3 uSurfaceWeather;
-${style === 'terrain' ? MEADOW_PALETTE + VERGE_GLSL : ''}
+${style === 'terrain' ? northUniforms + MEADOW_PALETTE + VERGE_GLSL : ''}
 uniform vec3 uSunDir;
 ${photos ? 'uniform sampler2D uGroundColor; uniform sampler2D uGroundDetail; uniform float uGroundReady;' : ''}
 
@@ -425,6 +429,31 @@ ${ascii ? ASCII_HELPERS : ''}
         float exposure = smoothstep(.15,.88,vRock);
         diffuseColor.rgb = mix(diffuseColor.rgb,slab,exposure);
         relief = mix(relief,bedrock.g + .36*grit - .18*fracture,exposure);
+      }
+      if (valley.y < -1080. && abs(valley.x) < 165.) {
+        float extent = mix(19.,122.,smoothstep(1250.,1310.,-valley.y));
+        float ash = smoothstep(1150.,1216.,-valley.y)*(1.-smoothstep(extent,extent+28.,abs(valley.x)));
+        vec3 dirt = texture2D(uGroundColor,groundUv + .023*tex.rb).rgb;
+        vec3 gritMap = texture2D(uSurfaceTile, valley*.082).rgb;
+        float chips = dot(dirt,vec3(.34,.55,.11));
+        float edge = vTrack + (gritMap.r-.5)*1.55 + (grain-.5)*.6 + (grit-.5)*.42;
+        float bed = 1.-smoothstep(2.05,3.65,edge);
+        float rut = (1.-smoothstep(.045,.29,abs(vTrack-1.02+(gritMap.b-.5)*.29))) * (.2+.8*gritMap.r);
+        float puddle = smoothstep(.61,.74,gritMap.r*.65+gritMap.b*.23+rut*.37+groundDetail.r*.16);
+        vec3 shale = vec3(.078,.079,.088)*(.24+.81*mineral+.48*grain+chips*3.3);
+        shale *= mix(vec3(.54,.45,.4),vec3(1.18,1.26,1.35),gritMap.b);
+        vec3 soil = texture2D(uGroundColor, groundUv*1.67+gritMap.rg*.023).rgb;
+        vec3 clay = vec3(.19,.102,.054)*(.16+chips*3.8+.46*groundDetail.r+.53*grit);
+        clay *= (.62 + 1.6*soil.r + .35*grain);
+        shale *= (.55 + 1.75*soil.g + .25*gritMap.g);
+        clay *= (.69+.54*gritMap.g)*(1.-rut*.55)*(1.-puddle*.56);
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb,shale,ash),clay,bed);
+        float occlusion = texture2D(uEclipseShade, (valley+vec2(160.,1400.))/320.).r;
+        diffuseColor.rgb *= 1.-occlusion;
+        float region = max(ash,bed);
+        relief = mix(relief,groundDetail.r*1.28+.37*mineral+soil.g*.54-.37*rut,region);
+        roughnessFactor = mix(roughnessFactor,.86-.39*puddle+.24*occlusion,region);
+        ${trailFinish}
       }` : ''}
       roughnessFactor = clamp(min(roughnessFactor, ${finish.roughness.toFixed(2)}) + (0.5 - relief) * 0.18, 0.24, 0.98);
       metalnessFactor = ${finishMetal > 0 ? `max(metalnessFactor, ${finishMetal.toFixed(2)})` : '0.0'};

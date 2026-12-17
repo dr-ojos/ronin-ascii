@@ -18,9 +18,9 @@ function sample(file:string,srgb=false,folder='vestments') {
 // Each family shares one shader. The three scanned surfaces are reused by
 // the Eclipse and horde rigs, including patinated and gilded variants.
 export function vestments(k:EclipseKind) {
-  const cold=k==='polillaSepulcral', ember=k==='canPira';
-  return armourMaterial({cold, aura:eclipseAura[k], metal:cold?0x376164:0x562e29,
-    cloth:cold?0x0c595d:0x73261e},ember);
+  const cold=k==='velaria'||k==='polillaSepulcral', ember=k==='ormun'||k==='canPira';
+  return armourMaterial({cold, aura:eclipseAura[k], metal:cold?0x376164:ember?0x562e29:0x40374e,
+    cloth:cold?0x0c595d:ember?0x73261e:0xac1227},ember);
 }
 
 export function armourMaterial(palette:{cold:boolean;aura:number;metal:number;cloth:number},ember=false) {

@@ -1,3 +1,4 @@
+import { eclipseView } from './eclipse-art';
 // Third-person camera (zoom, photo mode, shake, pulled in front of buildings) and the on-screen
 // moonlight direction used by the ASCII pass for lit / shadowed contours.
 import * as THREE from 'three';
@@ -90,7 +91,15 @@ export function updateCamera(dt: number, bladeLength: number) {
   if(forgeWeight<.001)forgeWeight=0;
   // inside Masa's shop the camera comes in closer (its roof is hidden, shop.ts)
   const camDist = (state.photo ? state.photoDist : portrait ? 3.48 : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw + .18 * forgeWeight);
-  const pitch = THREE.MathUtils.lerp(state.pitch, 0.40, courtyard);
+  // Let the upper tracery enter the frame as the player approaches the pass.
+  // Release the view before going under it and keep free orbit and zoom intact.
+  const smooth = THREE.MathUtils.smoothstep;
+  const approach = !state.inDungeon && !dress && !state.menu && !state.photo && cine?.dist === 1 && !forgeWeight
+    ? (1-smooth(Math.abs(camTarget.x),6,17)) * smooth(Math.cos(state.yaw),.77,.98)
+      * smooth(-camTarget.z,1190,1220) * (1-smooth(-camTarget.z,1237,1249))
+      * smooth(state.camDistUser,10,19) * (1-smooth(Math.abs(state.pitch-.92),.04,.31))
+    : 0;
+  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(state.pitch, .32, approach), .40, courtyard);
   const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : portrait ? 0.082 : dress ? 0.32 : pitch + (cine?.pitch ?? 0);
   const pt = THREE.MathUtils.lerp(basePt, 0.22, fw), cp = Math.cos(pt);
   camera.position.set(
@@ -109,6 +118,7 @@ export function updateCamera(dt: number, bladeLength: number) {
     const hit = camRay.intersectObjects(nearBlockers(player.pos.x, player.pos.z), true)[0];
     if (hit) camera.position.copy(camTarget).addScaledVector(tmp, Math.max(1.5, hit.distance - 0.4));
   }
+  eclipseView(camera.position, camTarget);
   if (state.inDungeon) updateDungeonView(camera.position, camTarget);
   // never dig into a hillside
   const gy = (state.inDungeon ? dungeonFloorY(camera.position.x, camera.position.z) : groundY(camera.position.x, camera.position.z)) + 1.2;

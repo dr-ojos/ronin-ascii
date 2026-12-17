@@ -64,6 +64,7 @@ export const state = {
   cape: 'negra', ownedCapes: ['negra'],
   soldiers: 0,
   skeletonCount: BASE_SKELETONS,
+  eclipseOpen: false,
   defeatedBosses: [] as EnemyKind[],
   ownedCompanions: [] as CompanionId[], companionCharge: 1, companionCharge2: 1,
   // Each shadow fades on its own fifth fall. Boss victories wake them in order.

@@ -23,6 +23,7 @@ import { veiled } from './lycaon-veil';
 import { advanceVisit, duelKind, planVisit } from './wezaemon-visit';
 import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
 import { collide, isFree, removeColliders } from './physics';
+import { inValley } from './eclipse-valley';
 import { WORLD_R, inland, PLACES, ALL_ROADS as ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
 import * as THREE from 'three';
 import { surfaceY, toWorld } from './structures';
@@ -269,6 +270,16 @@ function buildCamps() {
     else if (wildlife === 'escorpiones') kinds = Math.random() < 0.55 ? ['escorpion', 'escorpion'] : ['escorpion', 'escorpion', 'escorpion'];
     else kinds = ['arana', 'arana'];
     camps.push(makeCamp(x, z, kinds, r, { wildlife }));
+  }
+  const wardens: [number, number, EnemyKind[]][] = [
+    [-85, -1333, ['velaria', 'polillaSepulcral', 'polillaSepulcral', 'polillaSepulcral']],
+    [85, -1333, ['ormun', 'canPira', 'canPira', 'canPira']],
+    [0, -1350, ['saurel', 'penitente', 'penitente', 'polillaSepulcral', 'canPira']]
+  ];
+  for (const [x, z, kinds] of wardens) {
+    const c = makeCamp(x, z, kinds, 12);
+    c.chest = makeChest(x || 2.83, z - 8, 0, c.boss ? 'jefe' : 'guardian', 1, true);
+    camps.push(c);
   }
 }
 
@@ -615,6 +626,7 @@ export function updateEncounters(dt: number) {
     scan = SCAN_INTERVAL;
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+      if (!state.eclipseOpen && inValley(c.x,c.z)) continue;
       if (c.boss === 'lycaon') {
         if (!c.roster.length) lycaonReadyAt = state.time + RESPAWN;
         else if (!c.active || (d > DESPAWN_R && veiled?.camp !== c)) {

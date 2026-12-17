@@ -1,6 +1,7 @@
 // The open world's layout: size, named places, roads, lakes, the river and its bridges, forest
 // biomes, and the rasterised masks (no grass on roads / water / plazas, no trees near them).
 // Pure data + a few lookups: terrain.ts, structures.ts, chunks.ts and the minimap all read from here.
+import { GATE_Z, northRoad, sideRoad } from './eclipse-valley';
 import * as THREE from 'three';
 import type { JadeTechniqueId, TempleTechniqueId } from './techniques';
 import type { OrbElement } from './elemental-orb';
@@ -66,6 +67,10 @@ export const PLACES: Place[] = [
   { id: 'mesetas-escalones', name: 'ESCALONES DEL SUR', x: -260, z: 860, r: 170, flat: 0, blend: 0, glyph: 'M' },
   { id: 'mesetas-bruma', name: 'TERRAZAS DE BRUMA', x: -700, z: -160, r: 160, flat: 0, blend: 0, glyph: 'M' },
   { id: 'mesetas-halcon', name: 'ALTIPLANO DEL HALCON', x: -170, z: -800, r: 160, flat: 0, blend: 0, glyph: 'M' },
+  { id: 'eclipse', name: 'PASO DEL ECLIPSE', x: 0, z: GATE_Z + 10, r: 30, flat: 0, blend: 0, glyph: '☾' },
+  { id: 'abadia', name: 'ABADÍA DE LA CENIZA', x: 0, z: -1347, r: 56, flat: 0, blend: 0, glyph: '♜' },
+  { id: 'osario', name: 'NECRÓPOLIS DEL VELO', x: -84, z: -1331, r: 44, flat: 0, blend: 0, glyph: '†' },
+  { id: 'hoguera', name: 'PATIO DE LAS PIRAS', x: 84, z: -1331, r: 44, flat: 0, blend: 0, glyph: '♨' },
   ...TEMPLES,
   ...provinces.map(([id,name,x,z,r])=>({id,name,x,z,r,flat:0,blend:0,glyph:'◇'}))
 ];
@@ -514,9 +519,14 @@ export let groundMask: Uint8Array<ArrayBuffer> = new Uint8Array(4);
 let treeMask: Uint8Array = new Uint8Array(1);
 /** draw both masks; call once structures.ts has registered its footprints */
 export function buildMasks() {
+  // Keep this separate from ROADS. The new pass has no paving or random patrols,
+  // and does not change the seeded placement of hills and camps elsewhere.
+  const trail = Array.from({ length: 262 }, (_, i): P2 => [northRoad(i - 147), GATE_Z - (i - 147)]);
+  const fork = Array.from({ length: 179 }, (_, i): P2 => [i - 89, GATE_Z - sideRoad(i - 89)]);
   const g = canvasFor(MASK_RES);
   g.globalCompositeOperation = 'lighter';
   g.strokeStyle = '#ff0000'; for (const r of ALL_ROADS) drawLine(g, r.pts, r.width - 0.2);
+  drawLine(g, trail, 5.8); drawLine(g, fork, 4.5);
   g.strokeStyle = g.fillStyle = '#00ff00';
   drawRiverMask(g, 0.4);
   for (const l of LAKES) drawLake(g, l, 0.8);
@@ -541,7 +551,7 @@ export function buildMasks() {
   g.beginPath();
   for (const [i,[x,z]] of FRONTIER.entries()) {
     const [u,v] = FRONTIER[(i+1)%FRONTIER.length];
-    if (alpine(x,z)>.5) { g.moveTo(x,z); g.lineTo(u,v); }
+    if (alpine(x,z)>.5 && Math.abs(x)>155) { g.moveTo(x,z); g.lineTo(u,v); }
   }
   g.stroke();
   groundMask = new Uint8Array(g.getImageData(0, 0, MASK_RES, MASK_RES).data);
@@ -553,6 +563,7 @@ export function buildMasks() {
   for (const [reach, shade] of [[2.6, '#333'], [1.65, '#888'], [0.76, '#ddd'], [0.2, '#fff']] as const) {
     g.strokeStyle = g.fillStyle = shade;
     for (const r of ALL_ROADS) drawLine(g, r.pts, r.width + 2 * reach);
+    drawLine(g, trail, 5.8 + 2 * reach); drawLine(g, fork, 4.5 + 2 * reach);
     for (const [x, z, w, d, yaw] of courts) {
       g.save(); g.translate(x, z); g.rotate(-yaw);
       g.beginPath(); g.roundRect(-w / 2 - reach, -d / 2 - reach, w + 2 * reach, d + 2 * reach, reach);
@@ -572,6 +583,7 @@ export function buildMasks() {
   const t = canvasFor(TREE_RES);
   t.strokeStyle = t.fillStyle = '#fff';
   for (const r of ALL_ROADS) drawLine(t, r.pts, r.width + 7);
+  drawLine(t, trail, 15); t.fillRect(-34, -1390, 68, 205);
   drawLine(t, RIVER.pts, RIVER.width + 8); for (const l of LAKES) drawLake(t, l, 6);
   for (const p of PLACES) if (p.flat > 0 && p.id !== 'claro') { t.beginPath(); t.arc(p.x, p.z, p.r, 0, Math.PI * 2); t.fill(); }
   for (const [x, z, w, d, ry] of FOOTPRINTS.rects) { t.save(); t.translate(x, z); t.rotate(-ry); t.fillRect(-w / 2 - 3, -d / 2 - 3, w + 6, d + 6); t.restore(); }

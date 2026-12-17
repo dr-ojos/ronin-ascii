@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { alpine, inland } from './frontier';
 import { HALF, SIZE, PLACES, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
+import { cutRoad, GATE_Z, northHeight, trackDistance } from './eclipse-valley';
 import { surfaceMaterial } from './surfaces';
 
 export const HN = SIZE / 6.25 + 1;                       // vertices per side
@@ -62,7 +63,7 @@ function height(x: number, z: number) {
     const d = Math.hypot(x - l.x, z - l.z), R = lakeRadius(l, Math.atan2(z - l.z, x - l.x));
     if (d < R + 8) h = Math.min(h, lakeLevel[i] - 3 * (1 - sm(d, R - 10, R + 2)) + 0.2);
   });
-  return h;
+  return z < -1090 && Math.abs(x) < 155 ? northHeight(x, z, h, fbm(x * .058, z * .058, 3)) : h;
 }
 
 export const heights = new Float32Array(HN * HN);
@@ -74,7 +75,8 @@ export function groundY(x: number, z: number) {
   const i = Math.max(0, Math.min(HN - 2, Math.floor(gx))), j = Math.max(0, Math.min(HN - 2, Math.floor(gz)));
   const fx = Math.max(0, Math.min(1, gx - i)), fz = Math.max(0, Math.min(1, gz - j));
   const a = heights[j * HN + i], b = heights[j * HN + i + 1], c = heights[(j + 1) * HN + i], d = heights[(j + 1) * HN + i + 1];
-  return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+  const y = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+  return z < -1090 && Math.abs(x) < 100 ? y + cutRoad(trackDistance(x, GATE_Z-z)) : y;
 }
 
 const heightTex = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
@@ -97,8 +99,16 @@ float terrainH(vec2 p) {
 /** The ground mesh. In ASCII mode the lowland soil is black so only the grass draws characters. */
 export function buildTerrainMesh() {
   const geo = new THREE.BufferGeometry();
-  const count = HN * HN;
+  // Refine only the cells crossed by the dirt track. The outer edges still
+  // interpolate the coarse grid exactly, avoiding a second floating road mesh.
+  const dense = new Set<number>(), sub = 12;
+  const mid=(HN-1)/2,gate=mid+GATE_Z/HCELL;
+  for (let j=gate-24;j<gate+26;j++) for(let i=mid-17;i<mid+17;i++) {
+    if (trackDistance((i+.5)*HCELL-HALF, GATE_Z+HALF-(j+.5)*HCELL) < 12) dense.add(j*HN+i);
+  }
+  const count = HN * HN + dense.size * (sub+1)**2;
   const pos = new Float32Array(count * 3), rock = new Float32Array(count), col = new Float32Array(count * 3);
+  const track = new Float32Array(count).fill(30);
   for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) {
     const k = j * HN + i, x = -HALF + i * HCELL, z = -HALF + j * HCELL, h = heights[k];
     pos.set([x, h - 0.15, z], k * 3);
@@ -115,12 +125,24 @@ export function buildTerrainMesh() {
   // terrain in the camera and shadow passes. Boundary vertices stay identical.
   const width=64, across=Math.ceil((HN-1)/width);
   const tiles=Array.from({length:across*across},()=>[] as number[]);
+  let offset = HN*HN;
   for (let j = 0; j < HN - 1; j++) for (let i = 0; i < HN - 1; i++) {
     const idx=tiles[Math.floor(j/width)*across+Math.floor(i/width)];
     const a = j * HN + i, b = a + 1, c = a + HN, d = c + 1;
-    idx.push(a, c, b, b, c, d);
+    if (!dense.has(a)) { idx.push(a, c, b, b, c, d); continue; }
+    for (let row = 0; row <= sub; row++) for (let u = 0; u <= sub; u++) {
+      const k = offset++, x = (i+u/sub)*HCELL-HALF, z = (j+row/sub)*HCELL-HALF;
+      const dist = trackDistance(x, GATE_Z-z);
+      track[k] = dist;
+      pos.set([x, groundY(x,z) - .15 * sm(dist, 3, 6), z], k*3);
+      const lerp = THREE.MathUtils.lerp;
+      rock[k] = lerp(lerp(rock[a], rock[b], u/sub), lerp(rock[c], rock[d], u/sub), row/sub);
+      for (let n=0; n<3; n++) col[k*3+n] = lerp(lerp(col[a*3+n],col[b*3+n],u/sub),lerp(col[c*3+n],col[d*3+n],u/sub),row/sub);
+      if (row < sub && u < sub) idx.push(k,k+sub+1,k+1, k+1,k+sub+1,k+sub+2);
+    }
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aTrack', new THREE.BufferAttribute(track, 1));
   geo.setAttribute('aRock', new THREE.BufferAttribute(rock, 1));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   // Flat shading uses the face derivatives. Supply vertex normals for shadow bias.
@@ -130,11 +152,11 @@ export function buildTerrainMesh() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
   mat.userData.cls = 0.2;
   mat.onBeforeCompile = sh => {
-    sh.vertexShader = 'attribute float aRock; varying float vRock;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock;');
+    sh.vertexShader = 'attribute float aRock, aTrack; varying float vRock, vTrack;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock; vTrack = aTrack;');
     // lowland soil: pure black (so the ASCII pass draws nothing there) and classed like the grass: the
     // ASCII pass samples the class between pixels, and soil of another class showing between the blades
     // would blend into a third class (the lantern glyphs). Mountains: stone.
-    sh.fragmentShader = 'varying float vRock;\n' + sh.fragmentShader.replace(/}\s*$/, `
+    sh.fragmentShader = 'varying float vRock, vTrack;\n' + sh.fragmentShader.replace(/}\s*$/, `
   if (uDetailedSurfaces < 0.5 && vRock < 0.5) gl_FragColor = vec4(0.0, 0.0, 0.0, 0.1); else gl_FragColor.a = 0.2;
 }`);
   };

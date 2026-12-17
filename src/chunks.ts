@@ -155,7 +155,7 @@ function buildChunk(i: number, j: number): Chunk {
   if (inland(x0+CH/2,z0+CH/2) < CH+16) {
     for (let k=0; k<68; k++) {
       const x=x0+R()*CH, z=z0+R()*CH, d=inland(x,z);
-      if (d < -14 || d > 9 || groundAt(x,z)[1]>0) continue;
+      if (d < -14 || d > 9 || Math.abs(x)<155 && z<-1090 || groundAt(x,z)[1]>0) continue;
       const ridge=alpine(x,z);
       const radius = d<0 ? rnd(1.35,3.4) : rnd(.13,.72);
       if (d<0 && (d>-radius-1 || R()>.45+.45*ridge)) continue;

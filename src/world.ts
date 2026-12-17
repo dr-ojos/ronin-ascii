@@ -16,6 +16,8 @@ import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceWeather, sur
 import { updateChunks, chunkBlockers } from './chunks';
 import { buildMasks, place, SIZE } from './map';
 import { buildWaysides, dressGate } from './waysides';
+import { eclipseWeight } from './eclipse-valley';
+import { updateEclipse } from './eclipse-art';
 import { buildLandmarks } from './landmarks';
 import { buildSettlements } from './settlements';
 import { buildCanyons } from './canyons';
@@ -226,7 +228,9 @@ const KURO_OPENING = {
 let atmosRain = -1;
 let dungeonAtmos: 'kuro' | typeof dungeonElev.style | null = null;
 let kuroLightWeight = 0;
-let templeWeight = 0;
+let templeWeight = 0, eclipse = 0, valleySide = 0;
+const cryptMist = new THREE.Color(0x244347), cinderMist = new THREE.Color(0x632f27);
+const storm = { fog: new THREE.Color(0x524956), sun: new THREE.Color(0xffcda9), sky: new THREE.Color(0x323449), fill: new THREE.Color(0x9aafd0) };
 const twilight = {
   sun: new THREE.Color(0xc6cff7), rim: new THREE.Color(0x9eb4eb),
   sky: new THREE.Color(0x202535), mist: new THREE.Color(0x283246)
@@ -324,7 +328,7 @@ function applyAtmosphere(r: number) {
   sunsetDomeMat.uniforms.uRain.value = r;
   starsMat.opacity = 1 - r * 0.92;
   stars.visible = !sunsetMode && starsMat.opacity > 0.05;
-  sunsetDomeMat.uniforms.uDusk.value = Math.max(kuroLightWeight, templeWeight);
+  sunsetDomeMat.uniforms.uDusk.value = Math.max(kuroLightWeight, templeWeight, eclipse);
   if (templeWeight > 0) {
     const w = templeWeight;
     moonLight.color.lerp(twilight.sun, w);
@@ -336,6 +340,21 @@ function applyAtmosphere(r: number) {
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.lerp(twilight.mist, w);
       scene.fog.density = lerp(scene.fog.density, .024 + r * .006, w);
+    }
+  }
+  if (eclipse > 0) {
+    moonLight.color.lerp(storm.sun, eclipse);
+    moonLight.intensity = lerp(moonLight.intensity, 3.45 - r, eclipse);
+    hemiLight.color.lerp(storm.fill, eclipse);
+    hemiLight.intensity = lerp(hemiLight.intensity, 1.19, eclipse);
+    keyLight.intensity = lerp(keyLight.intensity, 2.75, eclipse);
+    rimLight.color.lerp(storm.fill, eclipse);
+    renderer.toneMappingExposure = lerp(renderer.toneMappingExposure, .93, eclipse);
+    (skyline.material as THREE.MeshBasicMaterial).color.lerp(storm.sky, eclipse);
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.lerp(storm.fog, eclipse);
+      scene.fog.color.lerp(valleySide<0?cryptMist:cinderMist, Math.abs(valleySide)*.83);
+      scene.fog.density = lerp(scene.fog.density, .030 + .006*r, eclipse);
     }
   }
   if (kuroLightWeight > 0) {
@@ -608,9 +627,14 @@ export function updateWorld() {
   const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 'kuro' : dungeonElev.style) : null;
   const nextKuroWeight = kuroOpeningLightWeight();
   const dusk = !wantAtmos && sunsetMode ? templeDusk(player.pos.x, player.pos.z) : 0;
-  if (wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {
+  const valley = wantAtmos ? 0 : eclipseWeight(player.pos.x, player.pos.z);
+  updateEclipse(scene, player.pos, state.time, state.eclipseOpen, !wantAtmos);
+  const side = valley * Math.sign(player.pos.x) * THREE.MathUtils.smoothstep(Math.abs(player.pos.x),22,77);
+  if (side !== valleySide || eclipse !== valley || wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {
     if (dungeonAtmos && !wantAtmos) scene.environment = sunsetMode ? sunsetEnv : nightEnv;
     kuroLightWeight = nextKuroWeight;
+    valleySide = side;
+    eclipse = valley;
     templeWeight = dusk;
     applyAtmosphere(state.rainAmt);
   }

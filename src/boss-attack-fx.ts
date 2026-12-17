@@ -21,6 +21,7 @@ import { state } from './state';
 import type { Enemy, EnemyKind } from './types';
 
 const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
+  velaria: 'hielo', ormun: 'fuego', saurel: 'rayo',
   mordrath: 'fuego', dargoth: 'fuego', ossyra: 'hielo',
   karvax: 'fuego', selyth: 'viento', morveth: 'fuego', nayra: 'rayo',
   noctiluma: 'viento', vorag: 'fuego', ulkra: 'viento', grathul: 'fuego', hielmora: 'hielo', azhrak: 'rayo',

@@ -1,13 +1,19 @@
 // Static ink under the fog of war. Only geography is charted ahead of time.
 // Roads, destinations and encounters are overlaid by minimap as they are found.
 import { FRONTIER, HALF, SIZE, alpine, inland } from './frontier';
+import { GATE_Z, NORTH_END, northWidth } from './eclipse-valley';
 import { LAKES, RIVER, lakeRadius, seeded, vnoise, fbm } from './map';
 import { groundY } from './terrain';
 
 type Context = CanvasRenderingContext2D;
 const land = new Path2D();
 land.moveTo(...FRONTIER[0]);
-for (const point of FRONTIER) land.lineTo(...point);
+for (const [x,z] of FRONTIER) {
+  if (Math.abs(x) < 4 && z < -1249) {
+    for (let t=0; t<=GATE_Z-NORTH_END; t++) land.lineTo(-northWidth(t),GATE_Z-t);
+    for (let t=GATE_Z-NORTH_END; t>=0; t--) land.lineTo(northWidth(t),GATE_Z-t);
+  } else land.lineTo(x,z);
+}
 land.closePath();
 
 // Shaded engraving of the actual ridges with a cool wash in the valleys.
@@ -21,7 +27,7 @@ function engraving() {
   const rng = seeded(972);
   for (let j=0; j<n; j++) for (let i=0; i<n; i++) {
     const x=(i+.5)*6.25-HALF, z=(j+.5)*6.25-HALF, d=inland(x,z);
-    if (d < -5) continue;
+    if (d < -5 && (z>GATE_Z || z<NORTH_END || Math.abs(x)>120)) continue;
     const h = groundY(x,z), sun = groundY(x+5,z+5)-groundY(x-5,z-5);
     const relief = 23*Math.tanh(.28*sun);
     const clouds = fbm(x*.006,z*.006,4);
@@ -47,7 +53,7 @@ function ink(ctx:Context) {
   ctx.lineJoin='round';
   for (let j=-HALF; j<HALF; j+=24) for (let i=-HALF; i<HALF; i+=24) {
     const x=i+rng()*19, z=j+rng()*18, d=inland(x,z);
-    if (d<14) continue;
+    if (d<14 || Math.abs(x)<108 && z<-1140) continue;
     const h=groundY(x,z);
     if ((d<76 && alpine(x,z)>.5 || h>13) && rng()<.42) {
       const a=17+rng()*38, b=a*(.56+rng()*.65);
@@ -86,7 +92,7 @@ function createChart() {
   ctx.lineWidth=1.6;
   for (let i=0; i<22000; i++) {
     const x=rng()*SIZE-HALF, z=rng()*SIZE-HALF, d=inland(x,z);
-    if (d>-9 || d<-85) continue;
+    if (d>-9 || d<-85 || z<-1240 && Math.abs(x)<140) continue;
     ctx.strokeStyle='rgba(135,186,197,' + (.09+.24*(1+d/85)) + ')';
     const w=4+10*rng();
     ctx.beginPath(); ctx.moveTo(x-w,z); ctx.quadraticCurveTo(x,z-3,x+w,z); ctx.stroke();

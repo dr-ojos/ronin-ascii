@@ -835,6 +835,9 @@ const GRASS_KEEP = /* glsl */`
         if (abs(p.x) < 1.55 && p.y > -16.0 && p.y < 7.0) return 0.0;                 // stone path
         if (p.x > -12.3 && p.x < 18.3 && p.y < -14.7 && p.y > -31.3) return 0.0;               // shrine courtyard
         if (length(p - vec2(${POND.x.toFixed(1)}, ${POND.z.toFixed(1)})) < ${(POND.r + 0.15).toFixed(2)}) return 0.0; // pond
+        if (p.y < -1180. && abs(p.x) < 26.) {
+          if (-p.y > 1180. + abs(p.x)*.64 + 3.*sin(p.x*.61)) return 0.;
+        }
         vec4 m = groundCover(p);
         verge = vergeWear(p, m.a);
         return 1.0 - smoothstep(0.25, 0.5, max(m.r, max(m.g, m.b)));               // roads, water, plazas

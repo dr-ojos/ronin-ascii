@@ -22,6 +22,7 @@ export interface Vault {
   orbs?: OrbElement[]; rangedElement?: OrbElement;
   capes?: string[]; cape?: string; soldiers?: number;
   skeletonCount?: number;
+  eclipseOpen?: boolean;
   defeatedBosses?: string[];
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
   shadowFallsById?: Record<string, number>;
@@ -66,6 +67,9 @@ export function parseVault(raw: string | null): Vault {
       orbs: strings(v.orbs) as OrbElement[], rangedElement: str(v.rangedElement) as OrbElement | undefined,
       capes: strings(v.capes), cape: str(v.cape), soldiers: soldierCount(v.soldiers),
       skeletonCount: skeletonCount(v.skeletonCount),
+      // Earlier saves recorded the two exclusive drops, but not a duel without loot.
+      eclipseOpen: v.eclipseOpen === true || strings(v.weapons).includes('katana-wetzermon-oscuro')
+        || strings(v.armors).includes('armadura-wetzermon-oscuro'),
       defeatedBosses: strings(v.defeatedBosses),
       companions: strings(v.companions) as CompanionId[], companion: str(v.companion) as CompanionId | undefined,
       companion2: str(v.companion2) as CompanionId | undefined,
@@ -131,6 +135,7 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
     capes: union(a.capes ?? [], b.capes ?? []), cape: b.cape ?? a.cape,
     soldiers: Math.max(soldierCount(a.soldiers), soldierCount(b.soldiers)),
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
+    eclipseOpen: !!(a.eclipseOpen || b.eclipseOpen),
     defeatedBosses,
     companions: mergeCompanions(a, b), companion: b.companion ?? a.companion,
     ...shadowSnapshot(a, b),
@@ -153,7 +158,7 @@ export function saveVault() {
   if (!ready) return;
   const sig = [
     state.cls, state.owned, state.newWeapons, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
-    state.cape, state.ownedCapes, state.soldiers, state.skeletonCount, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', JSON.stringify(state.shadowFallsById), state.fadedShadows,
+    state.cape, state.ownedCapes, state.soldiers, state.skeletonCount, state.eclipseOpen, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', JSON.stringify(state.shadowFallsById), state.fadedShadows,
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon, equippedElementId ?? '',
     state.learnedRunes, JSON.stringify(state.activeRunes),
@@ -168,6 +173,7 @@ export function saveVault() {
     orbs: state.learnedOrbs.slice(), rangedElement: state.rangedElement ?? undefined,
     ...(state.cls === 'jinwoo' ? { cape: state.cape, capes: state.ownedCapes.slice(), soldiers: state.soldiers } : {}),
     skeletonCount: state.skeletonCount,
+    eclipseOpen: state.eclipseOpen,
     defeatedBosses: state.defeatedBosses.slice(),
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,
     shadowFallsById: { ...state.shadowFallsById }, fadedShadows: state.fadedShadows.slice(),

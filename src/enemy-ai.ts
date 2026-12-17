@@ -32,6 +32,7 @@ import { surfaceY, wadeDepth } from './structures';
 import { navTarget } from './navigation';
 import { wader, splash, WADE_SINK } from './water';
 import { addPoints, MON_RATE, POINTS } from './score';
+import { saveVault } from './vault';
 import { dropBossRelic, dropLoot, dropParts, unseal } from './loot';
 import { lifesteal } from './upgrades';
 import { foeRecovery, foeRecoveryAt, foeXp, level } from './progression';
@@ -725,7 +726,7 @@ export function updateEnemies(dt: number) {
       if (en.aura) en.aura.intensity = 4.2;
       sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
       showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !`, 1.8);
-      if (isGolem(en.kind)) {
+      if (isGolem(en.kind) || isEclipseFoe(en.kind)) {
         en.swings = 0;
         if (en.attack) en.attack.skipTurn = true;
       }
@@ -981,9 +982,9 @@ function kill(en: Enemy, i: number, gy: number) {
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
   else if (isEclipseFoe(en.kind)) {
-    const ghost = en.kind === 'polillaSepulcral';
+    const ghost = en.kind === 'velaria' || en.kind === 'polillaSepulcral';
     spray(ghost ? 'vapor' : 'smoke', c, ghost ? 0x59a9a1 : 0x5c413a, 12, 3, .51, {life:.85, gravity:-1.5, grow:1.36});
-    spray('streak', c, eclipseAura[en.kind], 21, 5, .12, {life:.71, gravity:ghost ? -3 : 8, lift:1.7, color2:0xffefcf});
+    spray('streak', c, eclipseAura[en.kind], en.big ? 57 : 21, 5, .12, {life:.71, gravity:ghost ? -3 : 8, lift:1.7, color2:0xffefcf});
   }
   else if (isGolem(en.kind)) {
     const { aura, wraith, elite } = golems[en.kind];
@@ -1015,10 +1016,15 @@ function kill(en: Enemy, i: number, gy: number) {
   if (!def.clone) dropLoot(g.position.x, g.position.z, camp.tier, !!(def.boss || def.elite));
   if (!def.clone) dropParts(en.kind, !!def.elite, !!def.boss, def.points, g.position.x, g.position.z);
   if (def.boss) { recordBossDefeat(en); reviveFadedShadow(en); }
+  const openedNorth = en.kind === 'wezaemonOscuro' && !state.eclipseOpen;
+  if (openedNorth) {
+    state.eclipseOpen = true;
+    saveVault();
+  }
   const relicName = def.boss ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
   const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);
-  if (camp.roster.length === 0) campCleared(camp, en.kind, relicName, eventVictory);
+  if (camp.roster.length === 0) campCleared(camp, en.kind, relicName, eventVictory, openedNorth);
   else if (def.boss && !eventVictory) {
     const escort = camp.chest?.state === 'sealed'
       ? '\nel cofre se abrirá cuando caiga su escolta'
@@ -1037,7 +1043,7 @@ function kill(en: Enemy, i: number, gy: number) {
   }
 }
 
-function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null = null, eventVictory = false) {
+function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null = null, eventVictory = false, openedNorth = false) {
   camp.clearedAt = state.time;
   if (eventVictory) { state.campsCleared++; return; }
   if (camp.wildlife) {
@@ -1072,5 +1078,9 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
     return;
   }
   if (townStatus.liberated) return;
+  if (openedNorth) {
+    showMsg(`${title}${drop}\n↑ Paso del Eclipse abierto · sigue la senda al norte del mapa`, 5);
+    return;
+  }
   showMsg(`${title}\n+${bonus}  ·  +20 vida${drop}${chest}${townStatus.note}`, relicName || townStatus.note ? 3.2 : 2.2);
 }

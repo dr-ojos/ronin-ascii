@@ -21,7 +21,7 @@ import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
 import { createEclipseFoe } from './eclipse-model';
-import { isEclipseFoe, type EclipseKind } from './eclipse-foes';
+import { eclipseAura, isEclipseFoe, type EclipseKind } from './eclipse-foes';
 import { createGolem } from './golems';
 import { golems, isGolem, type GolemKind } from './golem-moves';
 import { createLycaon, LYCAON_LEVEL } from './lycaon';
@@ -56,10 +56,19 @@ type KindDef = {
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
 export const KINDS: Record<EnemyKind, KindDef> = {
+  velaria: { name:'Velaria, Madre del Velo', creature:'velaria', scale:1.54, hp:36, speed:[3.9,4.4], dmg:23, reach:12, windup:1.1, heavy:false, points:1320, glyph:'V', ranged:true,
+    moves:['veilHymn','veilWake','veilHarvest'], elite:{aura:eclipseAura.velaria,enraged:['veilCircle','veilHarvest','veilHymn','veilWake']} },
   polillaSepulcral: { name:'Polilla sepulcral', creature:'polillaSepulcral', scale:1.02, hp:4, speed:[4.2,4.9], dmg:12, reach:9, windup:1.1, heavy:false, points:225, glyph:'m', ranged:true,
     moves:['graveDust','mothDive'] },
+  ormun: { name:'Ormun, Padre de las Piras', creature:'ormun', scale:1.67, hp:44, speed:[3.1,3.6], dmg:26, reach:4.2, windup:1, heavy:true, points:1370, glyph:'U',
+    moves:['kilnHorns','kilnFist','kilnRift'], elite:{aura:eclipseAura.ormun,enraged:['kilnBurst','kilnHorns','kilnRift','kilnFist']} },
   canPira: { name:'Mastín de escoria', creature:'canPira', scale:1.08, hp:5, speed:[5.2,5.9], dmg:14, reach:2.3, windup:.64, heavy:false, points:230, glyph:'h',
     moves:['pyreLeap','pyreBite','pyreBite'] },
+  saurel: { name:'Saurel, Serafín del Eclipse', creature:'saurel', scale:1.91, hp:74, speed:[3.6,4.1], dmg:27, reach:4.6, windup:1.1, heavy:true, points:2680, glyph:'S',
+    moves:['sunFeathers','sunFall','sunClaw'], boss:{aura:eclipseAura.saurel,enraged:['sunPsalm','sunFall','sunClaw','sunFeathers'],
+      phase3:['sunCorona','sunClaw','sunFeathers','sunFall','sunPsalm']} },
+  penitente: { name:'Penitente del Sol Rojo', creature:'penitente', scale:1.16, hp:7, speed:[3.2,3.8], dmg:16, reach:2.7, windup:.82, heavy:true, points:290, glyph:'p',
+    moves:['redMarch','redVow'] },
   mordrath: { name: golems.mordrath.name, creature: 'mordrath', scale: 2.85, hp: 96, speed: [3.1,3.6], dmg: 28, tempo: .96, reach: 5.7, windup: 1.25, heavy: true, points: 3100, glyph: 'M',
               moves: ['titanCrucible','titanHook','titanCleave','titanMarch'],
               boss: { aura: golems.mordrath.aura, enraged: ['titanHarvest','titanCrucible','titanMarch','titanSplinters','titanCleave'],

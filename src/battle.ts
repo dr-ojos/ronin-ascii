@@ -178,6 +178,13 @@ export function onKill(en: Enemy) {
 }
 /** a boss reached its second phase: it calls reinforcements around it */
 export function onEnrage(boss: Enemy) {
+  if (boss.kind === 'saurel') {
+    boss.swings = 0;
+    const alive = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
+    if (alive < 3) summon(boss, boss.phase === 3 ? ['penitente', 'canPira'] : ['polillaSepulcral', 'penitente'], Math.min(2, 3 - alive));
+    sfx.waveStart(true);
+    return;
+  }
   // A solo duel. Each phase starts with its signature chain.
   if (isWezaemon(boss.kind) || boss.kind === 'lycaon') { boss.swings = 0; return; }
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
