@@ -2,10 +2,10 @@ import * as T from 'three';
 import { markCombatFx } from './materials';
 import { spray } from './particles';
 import { lycaonMoves } from './lycaon-moves';
-import { flightHeight, hockAngle, pawCycle, pounce } from './lycaon-motion';
+import { flightHeight, hockAngle, lionStrike, pawCycle, pounce } from './lycaon-motion';
 import type { BeastLook } from './beasts';
 import { wolfMoves } from './wolf-moves';
-import { packRig, type WolfLook } from './wolf-pack-art';
+import { packRig, type PackLook } from './wolf-pack-art';
 import { lycaonRig } from './lycaon-art';
 import type { EnemyModel } from './types';
 
@@ -132,7 +132,7 @@ export function createLycaon(): EnemyModel {
 // Lycaon owns the eclipse crest, attack trails and frost on landing.
 export function createWolfModel(look?: BeastLook): EnemyModel {
   const rig = look ? packRig(look) : lycaonRig();
-  const model = wolfMotion(rig, look);
+  const model = predatorMotion(rig, look);
   const ring = new T.Mesh(
     (look ? new T.RingGeometry(.85, 1.05, 28) : new T.RingGeometry(0.57, 0.62, 64)).rotateX(-PI / 2),
     new T.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0, depthWrite: false }),
@@ -149,13 +149,16 @@ export function createWolfModel(look?: BeastLook): EnemyModel {
   };
 }
 
-export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof lycaonRig>, look?: WolfLook, member = 0) {
+export function predatorMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof lycaonRig>, look?: PackLook, member = 0) {
+  const lion = look?.species === 'lion';
   const storm = 'storm' in rig ? rig.storm : undefined;
   const boss = 'crest' in rig ? rig : undefined;
   const { root: body, hips, spine, neck, head, jaw, plume, limbs, coat } = rig;
-  if (look) body.scale.set(look.alpha ? .83 : .76, .87, 1.02);
+  if (lion) body.scale.set(1.09, .95, 1.12);
+  else if (look) body.scale.set(look.alpha ? .83 : .76, .87, 1.02);
   else body.scale.setScalar(LYCAON_BODY_SCALE);
-  if (look) head.scale.set(1.14, 1.02, .91);
+  if (lion) head.scale.set(1.28, 1.26, 1.05);
+  else if (look) head.scale.set(1.14, 1.02, .91);
   else head.scale.setScalar(.81);
   const root = new T.Group();
   root.add(body);
@@ -178,10 +181,13 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
     stun = 0,
     dead = 0,
     rage = false;
-  const update: EnemyModel['update'] = (dt, o) => {
+  const update = (dt: number, o: Parameters<EnemyModel['update']>[1], lead = 1) => {
     const u = clamp(o.progress ?? 0, 0, 1),
       wind = o.state === 'windup',
       strike = o.state === 'strike';
+    const clock = wind ? u - 1 : strike ? u : 1;
+    const lash = lion ? lionStrike.raise(clock) : 0;
+    const torque = lion ? lead * lionStrike.twist(clock) : 0;
     t += dt;
     if (!dead) rage = (o.phase ?? 1) > 1;
     if (wind && o.move) {
@@ -204,7 +210,7 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
     const speed = o.speed / Math.max(.01, root.scale.x * body.scale.z);
     if (look) chase = T.MathUtils.damp(chase, smooth(speed, 3.3, 5.4), 15, dt);
     const running = chase * trot;
-    const rate = look ? clamp(1.04 + speed * .24, 1.04, 3.18) : clamp(.76 + speed * .43, .84, 1.73);
+    const rate = lion ? clamp(.85 + speed * .245, .9, 2.59) : look ? clamp(1.04 + speed * .24, 1.04, 3.18) : clamp(.76 + speed * .43, .84, 1.73);
     cycle += dt * rate;
     const step = cycle * 2 * PI;
     const span = Math.min(.69 + .15 * running, speed * lerp(.54, .28, running) / rate);
@@ -239,12 +245,12 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
     const power = wind ? smooth(u, 0.17, 0.95) : strike ? 1 - u : 0;
     const hunt = shape === 'charge' && !ambush ? weight : 0;
     const inhale = sin(t * 2.9 - .68);
-    const coil = wind && !ambush ? sin(PI * u) : 0;
+    const coil = lion ? lionStrike.load(clock) : wind && !ambush ? sin(PI * u) : 0;
     const rear = stomp * (1 - release);
     const reach = bite * release;
     const spring = look?.guardian ? reach : 0;
     body.position.y += .085 * spring;
-    const drive = (sprint ? .045 * bound : 0) + pounce.thrust(jump);
+    const drive = (sprint ? .045 * bound : 0) + pounce.thrust(jump) + (lion ? lionStrike.reach(clock) : 0);
     stun = lerp(stun, o.dazed ? 1 : 0, 1 - Math.exp(-dt * 15));
     const fall = smooth(dead, 0.02, 0.67),
       impact = stomp * release;
@@ -252,7 +258,7 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
       swing = sprint ? .45 * bound : lerp(sin(step) * run, .45 * bound, running);
     const hit = o.hit?.weight ?? 0;
     hips.position.set(
-      0.047 * swing - .22 * bank - .083 * rake,
+      0.047 * swing - .07 * lead * lash - .22 * bank - .083 * rake,
       0.955 + .021 * breath - .052 * bob - .115 * hunt - .1 * coil + pounce.pelvis(jump)
         - .17 * impact - .13 * brake - .2 * stun - .4 * fall,
       -.589 + drive - .12 * hunt + bite * (release * .39 - .15) + rake * .06 - .115 * rear + .095 * brake,
@@ -260,13 +266,13 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
     const lean =
       1.47 +
       .04 * inhale + .13 * hunt + pounce.pitch(jump) + .16 * brake
-      + .14 * bound - .029 * bob - .31 * rear -
+      + .14 * bound - .12 * lash - .029 * bob - .31 * rear -
       0.11 * howl +
       (0.29 * release - 0.08) * bite +
       0.17 * impact +
       0.13 * stun -
       0.08 * hit;
-    const twist = .094 * swing + .046 * sin(t * 1.6) + rake * (.31 - .68 * release) + .58 * bank;
+    const twist = torque + .094 * swing + .046 * sin(t * 1.6) + rake * (.31 - .68 * release) + .58 * bank;
     spine.rotation.set(lean, twist, -.061 * swing - .146 * rake - bank, 'YXZ');
     head.position.set(0, 1.19 + .18 * reach + pounce.neck(jump) + .04 * run, -.093 - .024 * inhale - .046 * howl + .035 * bob);
     head.rotation.set(
@@ -299,10 +305,17 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
       aim.setFromEuler(aimAngles.set(.105, gaze, -.12 * bank)).premultiply(inverseChest);
       head.quaternion.slerp(aim, .88 * focus);
     }
-    jaw.rotation.x = 0.21 + 0.043 * breath + 0.31 * hunt + pounce.gape(jump) + 0.52 * howl + 0.49 * stomp + bite * (0.78 - 0.93 * release);
+    // Lift the chin clear of the striking wrist as it crosses the chest.
+    if (lash > 0) {
+      head.position.x -= .085 * lead * lash;
+      head.position.z -= .185 * lash;
+      head.rotation.x -= .16 * lash;
+    }
+    const jawRest = lion ? .034 + .425 * lash + .055 * run + .022 * breath : .21 + .043 * breath;
+    jaw.rotation.x = jawRest + .31 * hunt + pounce.gape(jump) + .52 * howl + .49 * stomp + bite * (.78 - .93 * release);
     const liftTail = .16 + .28 * run + .14 * sin(step - .8) * run - .22 * coil + .28 * brake - .1 * howl;
     tailPitch = lerp(tailPitch, liftTail, 1 - Math.exp(-dt * 9));
-    plume.update(dt, Math.min(1, run + flightHeight(jump) * 1.5), tailPitch + .78 * pounce.tail(jump),
+    plume.update(dt, Math.min(1, run + flightHeight(jump) * 1.5), tailPitch + .78 * pounce.tail(jump) + .3 * lash,
       .21 * sin(t * 2.3) - twist * .78 - bank * 1.8, hips.position.y + .03);
     if (boss) {
       const { crest } = boss;
@@ -360,6 +373,19 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
       front.rotation.set(frontRoll + 1.48 * foreStep.flex * run + pounce.wrist(foreTime) - .45 * swipe + .32 * spring, s * 0.081 + swipe * (0.7 - 1.44 * release), 0.56 * swipe);
       frontToes.rotation.x = -frontRoll - .44 * foreStep.flex * run - .32 * pounce.wrist(foreTime) + .17 * swipe - .18 * spring;
       frontToes.scale.x = 1 + .12 * frontLoad - .08 * foreStep.lift * run + .15 * swipe;
+      if (lash > 0) {
+        if (s === lead) {
+          front.position.lerp(delta.set(lead * lionStrike.across(clock), lionStrike.height(clock), lionStrike.forward(clock)), lash);
+          front.rotation.x += lionStrike.wrist(clock) * lash;
+          front.rotation.y -= torque * lash;
+          front.rotation.z = lead * .33 * lash;
+          frontToes.rotation.x -= .15 * lash;
+          frontToes.scale.x += .24 * lash;
+        } else {
+          front.position.z += .23 * lash;
+          front.position.y += .11 * lash;
+        }
+      }
       // Let the shoulder blade slide instead of lifting the planted foot at full reach.
       const reachLimit = shoulder.position.distanceTo(front.position);
       if (reachLimit > .81) shoulder.position.lerp(front.position, Math.min(.16, 1 - .81 / reachLimit));
@@ -370,7 +396,7 @@ export function wolfMotion(rig: ReturnType<typeof packRig> | ReturnType<typeof l
         if (previousJump < contact && jump >= contact) pawImpact(front, root.scale.x, rage, true);
       }
     }
-    coat.flow.value.set(t * 13, rush + flightHeight(jump) * 1.55 + .36 * run, pounce.pitch(jump - .09) * 3 + .54 * brake);
+    coat.flow.value.set(t * 13, rush + flightHeight(jump) * 1.55 + .36 * run + .82 * lash, pounce.pitch(jump - .09) * 3 + .54 * brake);
     if (!boss) {
       if (storm) storm.emissiveIntensity = wind ? 2.8 + sin(t * 29) : .68 + .26 * sin(t * 5.2);
       coat.rim.value.setHex(storm ? 0x49cbff : 0x859eb9).multiplyScalar(.23 + power * .32);

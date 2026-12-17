@@ -104,6 +104,11 @@
     import { createBeast } from '../../src/beasts.ts';
     import { createCompanionModel } from '../../src/companion-models.ts';
     import { updateParticles } from '../../src/particles.ts';
+    const showLion = new URLSearchParams(location.search).has('leon');
+    let portrait = showLion && new URLSearchParams(location.search).has('rostro');
+    if (showLion) document.querySelector('aside').append(document.createElement('br'), 'F · Rostro del león');
+    const focus = new T.Vector3(),
+      orientation = new T.Quaternion();
     const KINDS = {
       lobo: { scale: 0.69, speed: 5.6, beast: { species: 'wolf', coat: 0x5f6573, trim: 0x98999d, eye: 0xffd293 } },
       loboAlfa: {
@@ -111,7 +116,9 @@
         speed: 6.1,
         beast: { species: 'wolf', coat: 0xbac6d1, trim: 0x657485, eye: 0xffbb66, alpha: true },
       },
-      guardian: { scale: 0.73, speed: 9.8 },
+      guardian: showLion
+        ? { companion: 'leon', scale: 1.35, speed: 8.8, windup: 0.3 }
+        : { companion: 'lobo', scale: 0.73, speed: 9.8, windup: 0.22 },
       raiju: {
         scale: 1.09,
         speed: 5.2,
@@ -148,7 +155,7 @@
     }
     const wolves = Object.keys(KINDS).map((key) => {
       const def = KINDS[key],
-        model = def.beast ? createBeast(def.beast) : createCompanionModel('lobo', 0);
+        model = def.beast ? createBeast(def.beast) : createCompanionModel(def.companion, 0);
       if (model.hpBarGroup) model.hpBarGroup.visible = model.ring.visible = false;
       const root = !def.beast ? model.root : tagTree(model.root, CLS.actor);
       if (def.beast)
@@ -169,15 +176,16 @@
     });
     let selected = ['gris', 'alfa', 'guardian', 'raiju'].findIndex((k) => location.search.includes(k)),
       mode = 6;
+    if (showLion) selected = 2;
     if (selected < 0) selected = 0;
     let time = 0,
       last = performance.now(),
-      angle = -1.15,
+      angle = portrait ? -0.52 : -1.15,
       zoom = 1;
     const labels = [
       'Gris',
       'Alfa',
-      'Guardián',
+      showLion ? 'León' : 'Guardián',
       'Raijū',
       'Reposo',
       'Paso',
@@ -210,7 +218,13 @@
     });
     function reflect() {
       wolves.forEach(({ root }, i) => (root.visible = i === selected));
-      document.querySelector('#name').textContent = ['Lobo gris', 'Lobo alfa', 'Lobo guardián', 'Raijū'][selected];
+      document.querySelector('#name').textContent = [
+        'Lobo gris',
+        'Lobo alfa',
+        showLion ? 'León guardián' : 'Lobo guardián',
+        'Raijū',
+      ][selected];
+      labels[9] = buttons[9].textContent = showLion && selected === 2 ? 'Zarpazo' : 'Mordida';
       buttons[8].hidden = selected === 2;
       buttons[10].hidden = selected !== 3;
       document.querySelector('#action').textContent = labels[mode];
@@ -222,6 +236,7 @@
     reflect();
     onkeydown = (e) => {
       if (!e.repeat && e.code === 'KeyT') buttons[11].click();
+      if (!e.repeat && e.code === 'KeyF' && showLion && selected === 2) portrait = !portrait;
     };
     canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
     canvas.onpointermove = (e) => {
@@ -249,7 +264,7 @@
           ? pounces[selected ? 1 : 0]
           : mode === 9
             ? selected === 2
-              ? { ...bite, windup: 0.22, duration: 0.26 }
+              ? { ...bite, windup: def.windup, duration: 0.26 }
               : bite
             : mode === 10
               ? { shape: 'zones', effect: 'thunder', windup: 1.03 }
@@ -266,13 +281,29 @@
         move,
         progress,
         attackProg: progress,
+        attackStyle: move ? Math.floor(time / (move.windup + duration + 1)) % 2 : 0,
         sprinting: mode === 7 ? 1 : 0,
       });
       updateParticles(dt);
-      const d = (mode === 8 || mode === 10 ? 5.05 : selected === 3 ? 4.35 : 4.02) / zoom,
-        target = mode === 8 || mode === 10 ? 0.94 : selected === 3 ? 0.85 : 0.716;
-      camera.position.set(Math.sin(angle) * d, target + 0.18 * d, Math.cos(angle) * d - 0.09).multiplyScalar(def.scale);
-      camera.lookAt(0, target * def.scale, -0.09 * def.scale);
+      const d =
+          (mode === 8 || mode === 10 ? 5.05 : def.companion === 'leon' ? 4.9 : selected === 3 ? 4.35 : 4.02) / zoom,
+        target = mode === 8 || mode === 10 ? 0.94 : selected === 3 || def.companion === 'leon' ? 0.85 : 0.716;
+      if (portrait && def.companion === 'leon') {
+        const face = model.root.getObjectByName('lion');
+        face.localToWorld(focus.set(0, 0, 0.115));
+        face.getWorldQuaternion(orientation);
+        camera.position
+          .set(Math.sin(angle), 0.08, Math.cos(angle))
+          .applyQuaternion(orientation)
+          .multiplyScalar(2.67 / zoom)
+          .add(focus);
+        camera.lookAt(focus);
+      } else {
+        camera.position
+          .set(Math.sin(angle) * d, target + 0.18 * d, Math.cos(angle) * d - 0.09)
+          .multiplyScalar(def.scale);
+        camera.lookAt(0, target * def.scale, -0.09 * def.scale);
+      }
       if (toggles[0]) renderHybrid(scene, camera);
       else renderer.render(scene, camera);
       requestAnimationFrame(frame);

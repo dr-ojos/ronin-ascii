@@ -1,7 +1,7 @@
 import { golemMotion } from './golem-motion';
 import * as THREE from 'three';
 import { ACTOR_LAYER } from './ascii';
-import { guardianWolf, shadowLion } from './companion-beasts';
+import { guardianPredator } from './companion-beasts';
 import { batchSculpt, glowAt, spiritFinish } from './companion-shadow';
 import { SHADOW_RISE, summonSeal } from './summon-seal';
 import { aura, createAuraPalette } from './companion-aura';
@@ -205,7 +205,7 @@ export function finalizeCompanionRoot(root: THREE.Group, color: number, hpBarY: 
 }
 
 // All five species share the seal, rim, flame, flash response and material lifecycle.
-function finishSpirit(root: THREE.Group, hpBarY: number, radius: number, flying = false, fur?: ReturnType<typeof guardianWolf>['coat']) {
+function finishSpirit(root: THREE.Group, hpBarY: number, radius: number, flying = false, fur?: ReturnType<typeof guardianPredator>['coat']) {
   const spirit = spiritFinish(root, radius, flying ? .83 : hpBarY, flying, fur);
   const ui = finalizeCompanionRoot(root, selectedElement.glow, hpBarY, radius);
   aura.tint(ui.ring.material);
@@ -225,9 +225,8 @@ function finishSpirit(root: THREE.Group, hpBarY: number, radius: number, flying 
 }
 
 function buildPredator(lion: boolean, member: number): CompanionModel {
-  const wolf = lion ? undefined : guardianWolf(member);
-  const beast = wolf ?? shadowLion(member);
-  const ui = finishSpirit(beast.root, lion ? 1.96 : 1.72, lion ? 1.15 : .96, false, wolf?.coat);
+  const beast = guardianPredator(lion, member);
+  const ui = finishSpirit(beast.root, lion ? 1.96 : 1.72, lion ? 1.15 : .96, false, beast.coat);
   return {
     ...ui,
     update(dt, o) { beast.update(dt, o); ui.animate(dt, o); },

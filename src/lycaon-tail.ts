@@ -22,7 +22,7 @@ function bindTail(geometry: BufferGeometry) {
 }
 
 // Pack members share the rest mesh, never the bones or wave history.
-export function createTail(geometry: BufferGeometry, material: Material, phase = 0) {
+export function createTail(geometry: BufferGeometry, material: Material, phase = 0, curl = 0) {
   bindTail(geometry);
   const mesh = new SkinnedMesh(geometry, material);
   const bones = Array.from({ length: joints }, () => new Bone());
@@ -62,7 +62,7 @@ export function createTail(geometry: BufferGeometry, material: Material, phase =
     for (let i = 0; i < joints; i++) {
       const u = (i + .5) / joints;
       const ripple = clock - 5.7 * u;
-      const vertical = -.48 + .62 * u * u + tilt[i] + (.28 + .32 * speed) * Math.sin(ripple) * (.36 + u);
+      const vertical = -.48 + .62 * u * u + curl * (1.24 * u ** 4 - .29) + tilt[i] + (.28 + .32 * speed) * Math.sin(ripple) * (.36 + u);
       const lateral = turn[i] + (.34 + .24 * speed) * Math.sin(ripple + 1.35) * (.49 + u);
       // Keep the plume above the ground when the pelvis sinks.
       const floor = Math.asin(Math.max(-1, Math.min(1, (.18 - height) / segment)));

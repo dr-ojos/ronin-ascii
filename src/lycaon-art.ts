@@ -205,6 +205,48 @@ export function skinNeck(geometry: T.BufferGeometry, material: T.Material, neck:
   return mesh;
 }
 
+export function furLocks(random: () => number) {
+  // Overlapping curved locks with finer split tips follow comb lines, from
+  // short facial hair to the long silver-tipped mantle on the shoulders.
+  const fringe = seeded(118);
+  return function lock(batch: Sculpt, start: XYZ, delta: XYZ, w: number, tone: number, tip: number) {
+    const [x, y, z] = start,
+      [dx, dy, dz] = delta,
+      bend = w * (random() - 0.44);
+    batch.tuft = true;
+    const axis: XYZ = Math.abs(dx) > Math.abs(dy) + Math.abs(dz) ? [0, 1, 0] : [1, 0, 0];
+    batch.stroke(
+      tone,
+      [
+        [x, y, z, w * 0.55, w * 0.48],
+        [x + dx * 0.3 + bend * 0.4, y + dy * 0.26 + w * 0.38, z + dz * 0.3, w, w * 0.54],
+        [x + dx * 0.65 + bend, y + dy * 0.62 + w * 0.29, z + dz * 0.7, w * 0.64, w * 0.28],
+        [x + dx, y + dy, z + dz, 0.001],
+      ],
+      6,
+      axis,
+      tip,
+    );
+    const path = new V(dx, dy, dz);
+    const across = new V().crossVectors(path, new V(...axis)).normalize();
+    const along = new V().crossVectors(across, path).normalize();
+    const base = new T.Color(tone), light = new T.Color(tip);
+    const count = w > .045 ? 20 : 12;
+    for (let i = 0; i < count; i++) {
+      const a = (i + fringe()) * 2 * PI / count;
+      const normal = across.clone().multiplyScalar(sin(a) * .65).addScaledVector(along, cos(a));
+      const at = (u: number, spread: number) => new V(x, y, z)
+        .addScaledVector(path, u).addScaledVector(normal, w * spread)
+        .addScaledVector(new V(bend, w * .42, 0), sin(u * PI));
+      const root = at(.09, .52), mid = at(.49, 1.05 + fringe() * .38);
+      const end = at(.83 + fringe() * .46, .15 + fringe() * .76);
+      batch.hair(root, mid, end, normal, w * (.065 + fringe() * .078), base,
+        light.clone().multiplyScalar(.66 + fringe() * .87), 1);
+    }
+    batch.tuft = false;
+  };
+}
+
 export function lycaonRig() {
   const root = new T.Group(),
     hips = joint(root, 'pelvis'),
@@ -247,45 +289,7 @@ export function lycaonRig() {
     parts.push(batch);
     return batch;
   }
-  // Overlapping curved locks with finer split tips follow comb lines, from
-  // short facial hair to the long silver-tipped mantle on the shoulders.
-  const fringe = seeded(118);
-  function lock(batch: Sculpt, start: XYZ, delta: XYZ, w: number, tone: number, tip: number) {
-    const [x, y, z] = start,
-      [dx, dy, dz] = delta,
-      bend = w * (random() - 0.44);
-    batch.tuft = true;
-    const axis: XYZ = Math.abs(dx) > Math.abs(dy) + Math.abs(dz) ? [0, 1, 0] : [1, 0, 0];
-    batch.stroke(
-      tone,
-      [
-        [x, y, z, w * 0.55, w * 0.48],
-        [x + dx * 0.3 + bend * 0.4, y + dy * 0.26 + w * 0.38, z + dz * 0.3, w, w * 0.54],
-        [x + dx * 0.65 + bend, y + dy * 0.62 + w * 0.29, z + dz * 0.7, w * 0.64, w * 0.28],
-        [x + dx, y + dy, z + dz, 0.001],
-      ],
-      6,
-      axis,
-      tip,
-    );
-    const path = new V(dx, dy, dz);
-    const across = new V().crossVectors(path, new V(...axis)).normalize();
-    const along = new V().crossVectors(across, path).normalize();
-    const base = new T.Color(tone), light = new T.Color(tip);
-    const count = w > .045 ? 20 : 12;
-    for (let i = 0; i < count; i++) {
-      const a = (i + fringe()) * 2 * PI / count;
-      const normal = across.clone().multiplyScalar(sin(a) * .65).addScaledVector(along, cos(a));
-      const at = (u: number, spread: number) => new V(x, y, z)
-        .addScaledVector(path, u).addScaledVector(normal, w * spread)
-        .addScaledVector(new V(bend, w * .42, 0), sin(u * PI));
-      const root = at(.09, .52), mid = at(.49, 1.05 + fringe() * .38);
-      const end = at(.83 + fringe() * .46, .15 + fringe() * .76);
-      batch.hair(root, mid, end, normal, w * (.065 + fringe() * .078), base,
-        light.clone().multiplyScalar(.66 + fringe() * .87), 1);
-    }
-    batch.tuft = false;
-  }
+  const lock = furLocks(random);
   const torso = surface(spine),
     veins = surface(spine, fire);
   torso.stroke(

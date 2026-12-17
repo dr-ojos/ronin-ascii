@@ -3,16 +3,18 @@ import type { BeastLook } from './beasts';
 import { joint, peltMaterial, Sculpt, skinNeck } from './lycaon-art';
 import { createTail, TAIL_LENGTH } from './lycaon-tail';
 import { softGlowTex } from './vfx-art';
+import { lionArmour, lionHead, lionMane, lionTail, lionTuft } from './lion-art';
 import { seeded } from './map';
 
 const { sin, cos, PI } = Math;
 type Point = [number, number, number];
-export type WolfLook = BeastLook & { guardian?: boolean };
-const templates = new WeakMap<BeastLook, Map<string, T.BufferGeometry>>();
+export type PackLook = Omit<BeastLook, 'species'> & { species: BeastLook['species'] | 'lion'; guardian?: boolean };
+const templates = new WeakMap<PackLook, Map<string, T.BufferGeometry>>();
 
 // Use Lycaon's joint coordinates. Keep the leaner silhouette and warm eyes of
 // the wild wolves, with one shared set of rest meshes per coat in the pack.
-export function packRig(look: WolfLook) {
+export function packRig(look: PackLook) {
+  const lion = look.species === 'lion';
   const { alpha, coat: base, thunder, guardian } = look;
   const trim = thunder ? 0x527bad : look.trim;
   const cache = templates.get(look) ?? new Map<string, T.BufferGeometry>();
@@ -28,7 +30,7 @@ export function packRig(look: WolfLook) {
     spine = joint(hips, 'chest');
   const neck = new T.Bone();
   neck.name = 'neck';
-  const head = joint(spine, 'wolf'),
+  const head = joint(spine, lion ? 'lion' : 'wolf'),
     jaw = joint(head, 'jaw', 0, -0.061, 0.074);
   const tail = joint(hips, 'tail', 0, 0.03, -0.15);
   const eyes = new T.MeshBasicMaterial({ color: look.eye, toneMapped: false });
@@ -163,36 +165,42 @@ export function packRig(look: WolfLook) {
       );
     }
   });
-  const brush = surface(tail, 'brush', (s) => {
-    const radius = (u: number) => (0.081 + 0.065 * sin(u * PI)) * (1 - u ** 4);
-    s.stroke(
-      base,
-      Array.from({ length: 19 }, (_, i) => [0, 0, (-TAIL_LENGTH * i) / 18, radius(i / 18) + 0.002]),
-      10,
-      [1, 0, 0],
-      dark,
-    );
-    for (let i = 0; i < 132; i++) {
-      const u = (0.85 * i) / 132,
-        a = i * 2.39996 + random() * 0.25,
-        x = sin(a),
-        y = cos(a);
-      const r = radius(u) * 0.94,
-        len = Math.min(1 - u, 0.17 + random() * 0.135);
-      const spread = radius(u + len) * (1.43 + random() * 0.33) - r;
-      fan(
-        s,
-        [x * r, y * r, -u * TAIL_LENGTH],
-        [spread * x, spread * y, -len * TAIL_LENGTH],
-        [x, y, 0],
-        0.054 * (1 - u ** 4),
-        y > 0.3 ? trim : base,
-        u > 0.6 ? dark : y > 0.4 ? trim : light,
-      );
-    }
-  });
-  tail.scale.setScalar(alpha ? 0.84 : 0.79);
-  const plume = createTail(brush, coat.mat, root.id * 2.4);
+  const brush = surface(
+    tail,
+    'brush',
+    lion
+      ? lionTail
+      : (s) => {
+          const radius = (u: number) => (0.081 + 0.065 * sin(u * PI)) * (1 - u ** 4);
+          s.stroke(
+            base,
+            Array.from({ length: 19 }, (_, i) => [0, 0, (-TAIL_LENGTH * i) / 18, radius(i / 18) + 0.002]),
+            10,
+            [1, 0, 0],
+            dark,
+          );
+          for (let i = 0; i < 132; i++) {
+            const u = (0.85 * i) / 132,
+              a = i * 2.39996 + random() * 0.25,
+              x = sin(a),
+              y = cos(a);
+            const r = radius(u) * 0.94,
+              len = Math.min(1 - u, 0.17 + random() * 0.135);
+            const spread = radius(u + len) * (1.43 + random() * 0.33) - r;
+            fan(
+              s,
+              [x * r, y * r, -u * TAIL_LENGTH],
+              [spread * x, spread * y, -len * TAIL_LENGTH],
+              [x, y, 0],
+              0.054 * (1 - u ** 4),
+              y > 0.3 ? trim : base,
+              u > 0.6 ? dark : y > 0.4 ? trim : light,
+            );
+          }
+        },
+  );
+  tail.scale.setScalar(lion ? 1 : alpha ? 0.84 : 0.79);
+  const plume = createTail(brush, coat.mat, root.id * 2.4, lion ? 1 : 0);
   tail.add(plume.mesh);
 
   function sculptEar(s: Sculpt, x: number) {
@@ -218,155 +226,158 @@ export function packRig(look: WolfLook) {
     );
   }
 
-  surface(head, 'face', (s) => {
-    s.stroke(
-      base,
-      [
-        [0, 0.013, -0.208, 0.12, 0.133],
-        [0, 0.03, -0.062, 0.208, 0.203],
-        [0, 0.025, 0.082, 0.202, 0.15],
-        [0, 0.005, 0.204, 0.105, 0.092],
-        [0, -0.012, 0.347, 0.086, 0.061],
-        [0, -0.019, 0.446, 0.062, 0.044],
-      ],
-      14,
-    );
-    s.stroke(
-      soot,
-      [
-        [0, -0.007, 0.415, 0.078, 0.052],
-        [0, -0.012, 0.465, 0.067, 0.046],
-        [0, -0.024, 0.483, 0.04, 0.031],
-      ],
-      9,
-    );
-    s.stroke(
-      trim,
-      [
-        [0, 0.168, -0.102, 0.063, 0.044],
-        [0, 0.178, 0.024, 0.048, 0.021],
-        [0, 0.118, 0.171, 0.02, 0.01],
-        [0, 0.065, 0.262, 0.003, 0.003],
-      ],
-      7,
-      [1, 0, 0],
-      base,
-    );
-    for (const side of [-1, 1]) {
-      const x = side;
-      if (!guardian) sculptEar(s, x);
-      s.stroke(
-        soot,
-        [
-          [x * 0.075, 0.027, 0.209, 0.008],
-          [x * 0.15, 0.058, 0.171, 0.042],
-          [x * 0.208, 0.095, 0.109, 0.012],
-        ],
-        8,
-        [0, 1, 0],
-      );
+  if (!lion) sculptWolfHead();
+  function sculptWolfHead() {
+    surface(head, 'face', (s) => {
       s.stroke(
         base,
         [
-          [x * 0.062, 0.073, 0.195, 0.015],
-          [x * 0.146, 0.115, 0.138, 0.042],
-          [x * 0.19, 0.147, 0.04, 0.018],
+          [0, 0.013, -0.208, 0.12, 0.133],
+          [0, 0.03, -0.062, 0.208, 0.203],
+          [0, 0.025, 0.082, 0.202, 0.15],
+          [0, 0.005, 0.204, 0.105, 0.092],
+          [0, -0.012, 0.347, 0.086, 0.061],
+          [0, -0.019, 0.446, 0.062, 0.044],
         ],
-        8,
-        [0, 1, 0],
-        light,
-      );
-      s.stroke(
-        pale,
-        [
-          [x * 0.143, -0.025, 0.085, 0.056],
-          [x * 0.088, -0.047, 0.2, 0.042],
-          [x * 0.049, -0.048, 0.389, 0.023],
-        ],
-        8,
+        14,
       );
       s.stroke(
         soot,
         [
-          [x * 0.14, -0.061, 0.081, 0.021],
-          [x * 0.079, -0.072, 0.232, 0.021],
-          [x * 0.044, -0.06, 0.39, 0.01],
+          [0, -0.007, 0.415, 0.078, 0.052],
+          [0, -0.012, 0.465, 0.067, 0.046],
+          [0, -0.024, 0.483, 0.04, 0.031],
+        ],
+        9,
+      );
+      s.stroke(
+        trim,
+        [
+          [0, 0.168, -0.102, 0.063, 0.044],
+          [0, 0.178, 0.024, 0.048, 0.021],
+          [0, 0.118, 0.171, 0.02, 0.01],
+          [0, 0.065, 0.262, 0.003, 0.003],
         ],
         7,
+        [1, 0, 0],
+        base,
       );
-      s.stroke(
-        0xffedd1,
-        [
-          [x * 0.057, -0.062, 0.324, 0.019],
-          [x * 0.055, -0.097, 0.32, 0.014],
-          [x * 0.051, -0.143, 0.305, 0.001],
-        ],
-        6,
-      );
-      for (let i = 0; i < 39; i++) {
-        const u = random(),
-          v = random();
-        fan(
-          s,
-          [x * (0.179 + 0.019 * v), 0.135 - 0.21 * u, 0.09 - 0.185 * v],
-          [x * (0.078 + 0.059 * v), -0.12 * u, -0.154 - 0.112 * v],
-          [x, 0, 0.58],
-          0.045,
-          u > 0.55 ? light : base,
-          u > 0.48 ? pale : trim,
-        );
-      }
-    }
-  });
-  surface(
-    head,
-    'eyes',
-    (s) => {
-      for (const x of [-1, 1])
+      for (const side of [-1, 1]) {
+        const x = side;
+        if (!guardian) sculptEar(s, x);
         s.stroke(
-          0xffffff,
+          soot,
           [
-            [x * 0.092, 0.035, 0.214, 0.004],
-            [x * 0.148, 0.056, 0.209, 0.027, 0.021],
-            [x * 0.184, 0.073, 0.176, 0.023],
-            [x * 0.211, 0.089, 0.133, 0.002],
+            [x * 0.075, 0.027, 0.209, 0.008],
+            [x * 0.15, 0.058, 0.171, 0.042],
+            [x * 0.208, 0.095, 0.109, 0.012],
           ],
-          7,
+          8,
           [0, 1, 0],
         );
-    },
-    eyes,
-  );
-  surface(jaw, 'jaw', (s) => {
-    s.stroke(
-      light,
-      [
-        [0, -0.009, -0.06, 0.11, 0.069],
-        [0, -0.031, 0.096, 0.079, 0.052],
-        [0, -0.022, 0.289, 0.054, 0.038],
-        [0, -0.019, 0.345, 0.04, 0.028],
-      ],
-      9,
+        s.stroke(
+          base,
+          [
+            [x * 0.062, 0.073, 0.195, 0.015],
+            [x * 0.146, 0.115, 0.138, 0.042],
+            [x * 0.19, 0.147, 0.04, 0.018],
+          ],
+          8,
+          [0, 1, 0],
+          light,
+        );
+        s.stroke(
+          pale,
+          [
+            [x * 0.143, -0.025, 0.085, 0.056],
+            [x * 0.088, -0.047, 0.2, 0.042],
+            [x * 0.049, -0.048, 0.389, 0.023],
+          ],
+          8,
+        );
+        s.stroke(
+          soot,
+          [
+            [x * 0.14, -0.061, 0.081, 0.021],
+            [x * 0.079, -0.072, 0.232, 0.021],
+            [x * 0.044, -0.06, 0.39, 0.01],
+          ],
+          7,
+        );
+        s.stroke(
+          0xffedd1,
+          [
+            [x * 0.057, -0.062, 0.324, 0.019],
+            [x * 0.055, -0.097, 0.32, 0.014],
+            [x * 0.051, -0.143, 0.305, 0.001],
+          ],
+          6,
+        );
+        for (let i = 0; i < 39; i++) {
+          const u = random(),
+            v = random();
+          fan(
+            s,
+            [x * (0.179 + 0.019 * v), 0.135 - 0.21 * u, 0.09 - 0.185 * v],
+            [x * (0.078 + 0.059 * v), -0.12 * u, -0.154 - 0.112 * v],
+            [x, 0, 0.58],
+            0.045,
+            u > 0.55 ? light : base,
+            u > 0.48 ? pale : trim,
+          );
+        }
+      }
+    });
+    surface(
+      head,
+      'eyes',
+      (s) => {
+        for (const x of [-1, 1])
+          s.stroke(
+            0xffffff,
+            [
+              [x * 0.092, 0.035, 0.214, 0.004],
+              [x * 0.148, 0.056, 0.209, 0.027, 0.021],
+              [x * 0.184, 0.073, 0.176, 0.023],
+              [x * 0.211, 0.089, 0.133, 0.002],
+            ],
+            7,
+            [0, 1, 0],
+          );
+      },
+      eyes,
     );
-    s.stroke(
-      0x331723,
-      [
-        [0, 0.017, 0.01, 0.08, 0.025],
-        [0, 0.008, 0.242, 0.058, 0.024],
-        [0, 0.003, 0.33, 0.03, 0.007],
-      ],
-      8,
-    );
-    for (const x of [-1, 1])
+    surface(jaw, 'jaw', (s) => {
       s.stroke(
-        0xf9e9d1,
+        light,
         [
-          [0.046 * x, 0.01, 0.196, 0.013],
-          [0.044 * x, 0.054, 0.201, 0.001],
+          [0, -0.009, -0.06, 0.11, 0.069],
+          [0, -0.031, 0.096, 0.079, 0.052],
+          [0, -0.022, 0.289, 0.054, 0.038],
+          [0, -0.019, 0.345, 0.04, 0.028],
         ],
-        6,
+        9,
       );
-  });
+      s.stroke(
+        0x331723,
+        [
+          [0, 0.017, 0.01, 0.08, 0.025],
+          [0, 0.008, 0.242, 0.058, 0.024],
+          [0, 0.003, 0.33, 0.03, 0.007],
+        ],
+        8,
+      );
+      for (const x of [-1, 1])
+        s.stroke(
+          0xf9e9d1,
+          [
+            [0.046 * x, 0.01, 0.196, 0.013],
+            [0.044 * x, 0.054, 0.201, 0.001],
+          ],
+          6,
+        );
+    });
+  }
   const limbs = [-1, 1].map((s) => {
     const thigh = joint(root, 'thigh'),
       shin = joint(root, 'shin'),
@@ -506,11 +517,11 @@ export function packRig(look: WolfLook) {
             [12, 0.032],
           );
           g.stroke(
-            soot,
+            lion ? 0xe1c9a0 : soot,
             [
               [x, -0.228, z + 0.017, 0.019],
-              [x, -0.239, z + 0.047, 0.014],
-              [x, -0.263, z + 0.078, 0.001],
+              [x, -0.239, z + (lion ? 0.063 : 0.047), 0.014],
+              [x, -0.263, z + (lion ? 0.105 : 0.078), 0.001],
             ],
             5,
           );
@@ -520,6 +531,11 @@ export function packRig(look: WolfLook) {
     }
     const front = paw(true),
       hind = paw(false);
+    if (lion) {
+      // Keep bone lengths unchanged. Fill out the forearms and the splayed pads.
+      for (const limb of [thigh, shin, shoulder, fore, hock]) limb.scale.set(1.23, 1, 1.19);
+      for (const paw of [front, hind]) paw.node.scale.set(1.29, 1, 1.13);
+    }
     return {
       s,
       thigh,
@@ -634,96 +650,104 @@ export function packRig(look: WolfLook) {
     }
   }
 
-  const ears: T.Group[] = [];
+  const ears: T.Group[] = [],
+    mantle: T.Group[] = [];
   const markings = guardian ? new T.MeshBasicMaterial({ toneMapped: false }) : undefined;
   if (markings) {
     // Leave the muzzle clear. The flame shell can obscure the eyes during a bite.
-    hips.userData.flame = spine.userData.flame = tail.userData.flame = true;
+    hips.userData.flame = spine.userData.flame = true;
+    tail.userData.flame = !lion;
     coat.mat.userData.flame = true;
-    for (const x of [-1, 1]) {
-      const ear = joint(head, 'ear', x * 0.115, 0.106, -0.025);
-      const shell = joint(ear, 'pinna', -x * 0.115, -0.106, 0.025);
-      surface(shell, 'ear' + x, (g) => sculptEar(g, x));
+    if (lion) {
+      ears.push(...lionHead(head, jaw, eyes, markings, surface));
+      mantle.push(...lionMane(head, markings, surface));
+      lionArmour(head, spine, limbs, markings, surface);
+    } else {
+      for (const x of [-1, 1]) {
+        const ear = joint(head, 'ear', x * 0.115, 0.106, -0.025);
+        const shell = joint(ear, 'pinna', -x * 0.115, -0.106, 0.025);
+        surface(shell, 'ear' + x, (g) => sculptEar(g, x));
+        surface(
+          shell,
+          'ear-sigil' + x,
+          (g) =>
+            g.stroke(
+              0xffffff,
+              [
+                [x * 0.209, 0.21, 0.013, 0.004],
+                [x * 0.22, 0.273, -0.004, 0.012],
+                [x * 0.226, 0.414, -0.101, 0.001],
+              ],
+              5,
+            ),
+          markings,
+        );
+        ears.push(ear);
+      }
       surface(
-        shell,
-        'ear-sigil' + x,
-        (g) =>
-          g.stroke(
-            0xffffff,
-            [
-              [x * 0.209, 0.21, 0.013, 0.004],
-              [x * 0.22, 0.273, -0.004, 0.012],
-              [x * 0.226, 0.414, -0.101, 0.001],
-            ],
-            5,
-          ),
+        head,
+        'mask',
+        (g) => {
+          g.stroke(0xffffff, [
+            [0, 0.073, 0.252, 0.002],
+            [0, 0.158, 0.156, 0.016],
+            [0, 0.217, 0.034, 0.009],
+            [0, 0.23, -0.087, 0.001],
+          ]);
+          for (const x of [-1, 1]) {
+            g.stroke(
+              0xffffff,
+              [
+                [x * 0.075, 0.095, 0.198, 0.002],
+                [x * 0.151, 0.141, 0.14, 0.012],
+                [x * 0.18, 0.172, 0.062, 0.002],
+              ],
+              6,
+            );
+            g.stroke(
+              0xffffff,
+              [
+                [x * 0.168, 0.047, 0.177, 0.006],
+                [x * 0.21, 0.026, 0.108, 0.015],
+                [x * 0.259, -0.011, 0.015, 0.009],
+                [x * 0.315, -0.045, -0.136, 0.001],
+              ],
+              6,
+            );
+          }
+        },
         markings,
       );
-      ears.push(ear);
+      const mane = joint(spine, 'mantle');
+      surface(
+        mane,
+        'mane-runes',
+        (g) => {
+          for (const x of [-1, 1]) {
+            g.stroke(
+              0xffffff,
+              [
+                [x * 0.146, 1.066, -0.198, 0.004],
+                [x * 0.218, 0.91, -0.261, 0.014],
+                [x * 0.24, 0.738, -0.282, 0.01],
+                [x * 0.255, 0.58, -0.31, 0.001],
+              ],
+              6,
+            );
+            g.stroke(
+              0xffffff,
+              [
+                [x * 0.197, 1.036, 0.054, 0.004],
+                [x * 0.29, 0.855, 0.093, 0.011],
+                [x * 0.365, 0.648, 0.119, 0.001],
+              ],
+              6,
+            );
+          }
+        },
+        markings,
+      );
     }
-    surface(
-      head,
-      'mask',
-      (g) => {
-        g.stroke(0xffffff, [
-          [0, 0.073, 0.252, 0.002],
-          [0, 0.158, 0.156, 0.016],
-          [0, 0.217, 0.034, 0.009],
-          [0, 0.23, -0.087, 0.001],
-        ]);
-        for (const x of [-1, 1]) {
-          g.stroke(
-            0xffffff,
-            [
-              [x * 0.075, 0.095, 0.198, 0.002],
-              [x * 0.151, 0.141, 0.14, 0.012],
-              [x * 0.18, 0.172, 0.062, 0.002],
-            ],
-            6,
-          );
-          g.stroke(
-            0xffffff,
-            [
-              [x * 0.168, 0.047, 0.177, 0.006],
-              [x * 0.21, 0.026, 0.108, 0.015],
-              [x * 0.259, -0.011, 0.015, 0.009],
-              [x * 0.315, -0.045, -0.136, 0.001],
-            ],
-            6,
-          );
-        }
-      },
-      markings,
-    );
-    const mane = joint(spine, 'mantle');
-    surface(
-      mane,
-      'mane-runes',
-      (g) => {
-        for (const x of [-1, 1]) {
-          g.stroke(
-            0xffffff,
-            [
-              [x * 0.146, 1.066, -0.198, 0.004],
-              [x * 0.218, 0.91, -0.261, 0.014],
-              [x * 0.24, 0.738, -0.282, 0.01],
-              [x * 0.255, 0.58, -0.31, 0.001],
-            ],
-            6,
-          );
-          g.stroke(
-            0xffffff,
-            [
-              [x * 0.197, 1.036, 0.054, 0.004],
-              [x * 0.29, 0.855, 0.093, 0.011],
-              [x * 0.365, 0.648, 0.119, 0.001],
-            ],
-            6,
-          );
-        }
-      },
-      markings,
-    );
     for (const { s: x, fore } of limbs) {
       surface(
         fore,
@@ -746,25 +770,27 @@ export function packRig(look: WolfLook) {
     const stripe = surface(
       tail,
       'tail-sigil',
-      (g) => {
-        for (const x of [-1, 1]) {
-          g.stroke(
-            0xffffff,
-            [
-              [x * 0.127, 0.08, -0.34, 0.001],
-              [x * 0.165, 0.108, -0.55, 0.013],
-              [x * 0.173, 0.102, -0.72, 0.014],
-              [x * 0.145, 0.092, -0.91, 0.011],
-              [x * 0.086, 0.048, -1.082, 0.006],
-              [0, 0, -TAIL_LENGTH, 0.001],
-            ],
-            6,
-          );
-        }
-      },
+      lion
+        ? lionTuft
+        : (g) => {
+            for (const x of [-1, 1]) {
+              g.stroke(
+                0xffffff,
+                [
+                  [x * 0.127, 0.08, -0.34, 0.001],
+                  [x * 0.165, 0.108, -0.55, 0.013],
+                  [x * 0.173, 0.102, -0.72, 0.014],
+                  [x * 0.145, 0.092, -0.91, 0.011],
+                  [x * 0.086, 0.048, -1.082, 0.006],
+                  [0, 0, -TAIL_LENGTH, 0.001],
+                ],
+                6,
+              );
+            }
+          },
       markings,
     );
     tail.add(plume.overlay(stripe, markings));
   }
-  return { root, hips, spine, neck, head, jaw, plume, limbs, coat, eyes, storm, markings, ears };
+  return { root, hips, spine, neck, head, jaw, plume, limbs, coat, eyes, storm, markings, ears, mantle };
 }

@@ -131,7 +131,7 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
     desc: 'Fuerte y valiente. Sus zarpazos y embestidas infligen gran daño en área y aturden.',
     price: 11000, minLevel: 22, get color() { return selectedElement.glow; },
     hpRatio: 0.68, dmg: 2.2, speed: 8.8, reach: 2.55, windup: 0.30, attackCd: 1.15, rechargeTime: 28,
-    scale: 1.08, radius: 0.68, aoeRadius: 2.35, stagger: 0.65,
+    scale: 1.35, radius: 0.68, aoeRadius: 2.35, stagger: 0.65,
   },
   golem: {
     id: 'golem', name: 'Gólem de Piedra', short: 'Gólem', kanji: 'G', role: 'Tanque colosal',

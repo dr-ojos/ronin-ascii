@@ -82,3 +82,16 @@ export function hockAngle(extension: number, line: number, load: number) {
   const follow = reach * (2 - reach);
   return line * follow + (1.14 + .12 * load) * (1 - reach * reach);
 }
+
+// The companion's hit lands at zero, between its windup and recovery.
+// Swing across the target and roll the wrist before replanting the pads.
+export const lionStrike = {
+  load: track([-1,0],[-.42,1],[0,.29],[.36,.58],[1,0]),
+  reach: track([-1,0],[-.48,-.11],[0,.19],[.26,.21],[1,0]),
+  twist: track([-1,0],[-.35,-.24],[0,.19],[.27,.28],[1,0]),
+  raise: track([-1,0],[-.55,.28],[-.21,1],[.18,1],[1,0]),
+  across: track([-1,.24],[-.36,.71],[0,.045],[.28,-.18],[1,.24]),
+  height: track([-1,.27],[-.34,1.03],[0,.88],[.42,.53],[1,.27]),
+  forward: track([-1,.32],[-.46,.53],[0,1.096],[.26,.96],[1,.32]),
+  wrist: track([-1,0],[-.42,.59],[0,-.34],[.42,.48],[1,0]),
+};
