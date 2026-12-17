@@ -30,7 +30,7 @@ import { state } from './state';
 export function update(dt: number, elapsed = dt) {
   state.time += dt;
   cellMat.uniforms.uHit.value = Math.max(0, cellMat.uniforms.uHit.value - dt * 3);
-  updateMsg(dt);
+  updateMsg(elapsed);
   updateMusic(dt);
   updatePetals(dt);
   updateMenu(dt);

@@ -85,14 +85,16 @@ function openChest(c: Chest) {
   c.state = 'open'; c.openT = 0.0001; removeLights(c);
   state.chests++;
   const mon = Math.round((c.kind === 'jefe' ? 300 : c.kind === 'guardian' ? 210 : c.kind === 'oculto' ? 130 : 70) * (1 + c.tier * 1.5) / 10) * 10;
-  const coins = addPoints(mon, 'mon del cofre', false, 1);
+  const coins = addPoints(mon, 'puntos del cofre', false, 1);
   const jade = c.kind === 'jefe' ? 3 : c.kind === 'guardian' ? 2 : 1;
   state.jade += jade;
   addPart('hierro', 1 + jade);
   addPart('resina', 1);
   saveVault();
   const heal = c.kind === 'oculto' ? 0 : c.kind === 'jefe' ? 50 : c.kind === 'guardian' ? 40 : 30;
+  const hpBefore = player.hp;
   if (heal) player.hp = Math.min(player.maxHp, player.hp + heal);
+  const restored = Math.round(player.hp - hpBefore);
   const potions = c.kind === 'jefe' ? 2 : c.kind === 'guardian' || c.kind === 'oculto' ? 1 : Math.random() < 0.5 ? 1 : 0;
   const gotPotions = potions ? addPotions(potions) : 0;
   const chance = c.kind === 'jefe' || c.kind === 'guardian' ? 1 : c.kind === 'oculto' ? 0.75 : 0.4;
@@ -103,10 +105,11 @@ function openChest(c: Chest) {
   sfx.chime(!!up);
   const title = c.kind === 'oculto' ? 'Cofre escondido' : c.kind === 'jefe' ? 'Tesoro del jefe' : c.kind === 'guardian' ? 'Tesoro del guardián' : 'Cofre de la guarida';
   const items = [`+${coins} mon`, `+${jade} jade`];
-  if (heal) items.push(`+${heal} vida`);
+  if (restored) items.push(`+${restored} vida`);
   if (gotPotions) items.push(`+${gotPotions} ${gotPotions === 1 ? 'poción' : 'pociones'}`);
-  showMsg(`${title}\n${items.join(' · ')}\n+${1 + jade} hierro lunar · +1 resina ámbar`
-    + (up ? `\n${UPGRADES[up].name} ${roman(lvl(up))} · ${UPGRADES[up].desc}` : ''), up ? 3.4 : 2.4);
+  const upgrade = up ? `\n${UPGRADES[up].name} ${roman(lvl(up))} · ${UPGRADES[up].desc}` : '';
+  showMsg(`${title}${upgrade}\n${items.join(' · ')}\n+${1 + jade} hierro lunar · +1 resina ámbar`,
+    up ? 2.35 : 2, up ? 'upgrade' : undefined);
 }
 
 // ------------------------------------------------------------ drops: mon, onigiri and boss relics

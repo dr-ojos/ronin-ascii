@@ -255,23 +255,21 @@ function setSkill(s: Skill, o: {
 }
 
 let dashMax = 0.75;
-// One notice above the controls. Keep only the latest weapon upgrade
+// One notice above the player. Keep only the latest weapon upgrade
 // while a combat cue occupies the space, even when both arrive on the same frame.
 let msgTimer = 0;
-let pendingMastery: { text: string; duration: number } | undefined;
+let pendingMastery: string | undefined;
+let masteryReadTime = 0;
 
 export function showMastery(w: Weapon, level: number, damage: number, maxed: boolean) {
-  pendingMastery = {
-    text: `${w.name} +${level} · Daño +${damage} %` + (maxed ? '\nMasa puede despertarla con piezas.' : ''),
-    duration: maxed ? 3.4 : 2.2
-  };
+  pendingMastery = `${w.name} +${level} · Daño +${damage} %` + (maxed ? '\nMasa puede despertarla con piezas.' : '');
   if (msgEl.dataset.kind === 'mastery') msgTimer = 0;
 }
 
-export function showMsg(t: string, d = 1.8, style?: 'portal' | 'mastery') {
+export function showMsg(t: string, d = 1.8, style?: 'portal' | 'mastery' | 'upgrade') {
   if (!t) {
     msgTimer = 0;
-    msgEl.style.opacity = '0';
+    msgEl.classList.remove('visible');
     msgEl.replaceChildren();
     return;
   }
@@ -282,9 +280,16 @@ export function showMsg(t: string, d = 1.8, style?: 'portal' | 'mastery') {
   heading.textContent = warning ? `⚠ ${title}` : title;
   msgEl.dataset.kind = warning ? 'warning' : style ?? 'info';
   msgEl.replaceChildren(heading);
-  if (details.length) msgEl.append('\n' + details.join('\n'));
-  msgEl.style.opacity = '1';
-  msgTimer = d;
+  for (const line of details) {
+    const detail = document.createElement('span');
+    detail.textContent = line;
+    msgEl.append(detail);
+  }
+  msgEl.classList.add('visible');
+  // Preserve shorter combat cues. Allow a little more reading time for loot and instructions.
+  const limit = details.length >= 2 || t.length > 80 ? 2.35 : details.length || t.length > 40 ? 1.85 : 1.4;
+  msgTimer = Math.min(d, limit);
+  if (style === 'mastery') masteryReadTime = 0;
 }
 
 export function updateMsg(dt: number) {
@@ -298,14 +303,14 @@ export function updateMsg(dt: number) {
   if (msgTimer > 0) {
     msgTimer = Math.max(0, msgTimer - dt);
     // If interrupted before it could be read, the upgrade gets another chance.
-    if (pendingMastery && msgEl.dataset.kind === 'mastery' && msgTimer <= pendingMastery.duration - 1) {
-      pendingMastery = undefined;
+    if (pendingMastery && msgEl.dataset.kind === 'mastery') {
+      masteryReadTime += dt;
+      if (masteryReadTime >= 1) pendingMastery = undefined;
     }
-    if (!msgTimer) msgEl.style.opacity = '0';
+    if (!msgTimer) msgEl.classList.remove('visible');
   }
   if (!msgTimer && pendingMastery) {
-    const { text, duration } = pendingMastery;
-    showMsg(text, duration, 'mastery');
+    showMsg(pendingMastery, 2, 'mastery');
   }
 }
 

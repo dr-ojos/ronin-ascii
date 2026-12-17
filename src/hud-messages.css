@@ -1,28 +1,57 @@
-/* One peripheral notice, aligned to the existing lower-left shortcuts. */
+/* Keep the action visible between the notice and the hotbar. */
 #msg {
+  --accent: #ffe3a1;
   position: fixed;
-  left: 16px;
-  bottom: 120px;
+  left: 50%;
+  top: 32%;
+  transform: translate(-50%, -50%);
   z-index: 2;
-  width: fit-content;
-  max-width: min(300px, calc(30vw - 20px));
-  box-sizing: border-box;
-  padding: 5px 14px 5px 8px;
+  width: min(62vw, 760px);
   pointer-events: none;
-  white-space: pre-line;
+  text-align: center;
+  text-wrap: balance;
   overflow-wrap: anywhere;
-  font: 500 12px/1.4 system-ui, sans-serif;
+  font: 600 clamp(15px, 1.15vw, 19px)/1.4 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  color: #ccd4df;
-  background: linear-gradient(90deg, #060a12c9, #060a12aa 85%, transparent);
-  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+  color: #fffaf0;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2px #0d0a09b3;
+  text-shadow: 0 1px 2px #000, 0 2px 5px #000, 0 0 10px #000b;
   opacity: 0;
-  transition: opacity .18s ease-out;
+  translate: 0 -5px;
+  transition: opacity .22s ease-in, translate .22s ease-in;
 }
-#msg strong { font-size: 13px; font-weight: 650; color: #edf1f5 }
-#msg[data-kind="warning"] strong { color: #ffc09d }
-#msg[data-kind="mastery"] strong { color: #caebdd }
+#msg.visible {
+  opacity: 1;
+  translate: 0;
+  transition: opacity .1s ease-out, translate .16s ease-out;
+}
+#msg strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+  color: var(--accent);
+  font: 700 clamp(21px, 1.8vw, 32px)/1.2 "Palatino Linotype", Palatino, Georgia, serif;
+  letter-spacing: .045em;
+}
+#msg strong::before, #msg strong::after {
+  content: "";
+  flex: 0 1 3.5em;
+  height: .34em;
+  background: linear-gradient(90deg, transparent, var(--accent));
+  clip-path: polygon(0 45%, 91% 40%, 95% 0, 100% 50%, 95% 100%, 91% 60%, 0 55%);
+}
+#msg strong::after { transform: scaleX(-1) }
+#msg span { display: block }
+#msg strong + span { margin-top: .24em }
+#msg[data-kind="warning"] { --accent: #ffac81 }
+#msg[data-kind="portal"] { --accent: #e0caff }
+#msg[data-kind="mastery"] { --accent: #a9ffdc }
+#msg[data-kind="upgrade"] strong + span { color: #acffdc; font-weight: 750 }
+/* Give level-ups and boss introductions the space above the player. */
+body.leveling #msg, body:has(#announce .an-boss) #msg { top: 66% }
 body[data-menu] #msg, body:has(#hud[data-map="1"]) #msg { display: none }
-@media (max-height: 600px) {
-  #msg { padding-block: 3px; line-height: 1.3 }
+@media (prefers-reduced-motion: reduce) {
+  #msg, #msg.visible { translate: none }
 }
