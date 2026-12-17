@@ -150,8 +150,6 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
 let ready = false, lastSig = '';
 /** the resets call this once the vault is back in `state` */
 export function vaultReady() { ready = true; lastSig = ''; }
-/** stops saving (account.ts, before reloading the page with what came from the cloud) */
-export function holdVault() { ready = false; }
 
 export function saveVault() {
   if (!ready) return;

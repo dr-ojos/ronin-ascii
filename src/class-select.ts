@@ -1,13 +1,13 @@
 // The class picker on the title (and death) screen: one card per class. Picking one re-arms and re-dresses the
 // avatar at once, so the figure behind the title shows who you are about to play; the run itself starts
 // with the usual reset (input.ts).
-import { CLASSES, CLASS_IDS, cls, storeClass, type ClassId } from './classes';
+import { CLASSES, CLASS_IDS, cls, loadClass, storeClass, type ClassId } from './classes';
 import { loadLook } from './look';
 import { startingTechniques, TECHNIQUES, SLOT_KEY } from './techniques';
 import { state } from './state';
 import { level, loadProgress, xpFrac } from './progression';
 import { readVault } from './vault';
-import { restoreElement } from './melee-elements';
+import { restoreElement, equippedElementId } from './melee-elements';
 import { refreshElementPicker } from './element-picker';
 
 const pick = document.getElementById('class-pick')!;
@@ -42,9 +42,9 @@ export function connectAvatar(prepare: () => void) {
   outfit();
 }
 
-function previewClass() {
+function previewClass(keepPendingElement = false) {
   const vault = readVault();
-  restoreElement(vault.meleeElement);
+  if (!keepPendingElement || vault.meleeElement || equippedElementId) restoreElement(vault.meleeElement);
   if (outfit) outfit();
   else {
     const { technique, technique2 } = startingTechniques(cls(), vault);
@@ -54,8 +54,22 @@ function previewClass() {
   render();
 }
 
+let picked = false;
+export const hasLocalSelection = () => picked || document.getElementById('overlay')?.dataset.step === 'pick';
+
+/** Re-read the merged profile without navigating away or losing keyboard focus. */
+export function refreshSavedClasses() {
+  const before = state.cls, focused = pick.contains(document.activeElement);
+  loadClass();
+  loadProgress();
+  loadLook();
+  previewClass(before === state.cls);
+  if (focused) pick.querySelector<HTMLElement>('.on')?.focus({ preventScroll: true });
+}
+
 export function chooseClass(id: ClassId) {
   if (state.playing && !state.dead) return;     // only between runs
+  picked = true;
   if (id === state.cls) return;
   storeClass(id);
   loadProgress();

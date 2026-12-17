@@ -63,10 +63,6 @@ export function mergeFogs(a: string, b: string, cells: number): string {
 export function loadFog(fog: Uint8Array): boolean {
   try { return decodeFog(localStorage.getItem(MAP_KEY), fog); } catch { return false; }
 }
-let held = false;
-/** stops saving (account.ts, before reloading the page with what came from the cloud) */
-export function holdFog() { held = true; }
 export function storeFog(fog: Uint8Array) {
-  if (held) return;
   try { localStorage.setItem(MAP_KEY, encodeFog(fog)); } catch { /* no storage */ }
 }

@@ -4,8 +4,8 @@
 //
 // Signing in pulls the cloud save and merges it with this browser's: the higher experience wins for each
 // class's level, the items won and the land mapped are joined (nothing is lost from either side), the best score is the higher,
-// and the rest (look, class, settings) comes from the cloud. If that changes anything here the page reloads
-// between runs, so every module reads the merged save from the start. After that, every change is pushed.
+// and the rest comes from the cloud. Apply the merge between runs without interrupting the picker.
+// A warrior selected during startup takes priority over the account's previous choice.
 //
 // Firebase is only loaded when firebase-config.ts names a project; without one the game has no accounts.
 import type { Auth, User } from 'firebase/auth';
@@ -13,15 +13,17 @@ import type { Firestore } from 'firebase/firestore';
 import { cloudEnabled, firebaseConfig } from './firebase-config';
 import { state } from './state';
 import { saveProgress } from './progression';
-import { holdVault, mergeVaults, parseVault, saveVault, VAULT_PREFIX } from './vault';
-import { holdFog, MAP_KEY, mergeFogs } from './map-memory';
+import { CLASS_KEY } from './classes';
+import { mergeVaults, parseVault, saveVault, VAULT_PREFIX } from './vault';
+import { MAP_KEY, mergeFogs } from './map-memory';
 
 // Authentication can start on the cover. Sync only after the game has
 // restored the current outfit and the map, so flush() sees a complete save.
-type MapSync = Pick<typeof import('./minimap'), 'saveMinimap' | 'FOG_CELLS'>;
-let map: MapSync | undefined;
-export function connectSaveData(data: MapSync) {
-  map = data;
+type SaveData = Pick<typeof import('./minimap'), 'saveMinimap' | 'loadMinimap' | 'FOG_CELLS'>
+  & Pick<typeof import('./class-select'), 'refreshSavedClasses' | 'hasLocalSelection'>;
+let game: SaveData | undefined;
+export function connectSaveData(data: SaveData) {
+  game = data;
   syncUser();
 }
 
@@ -88,39 +90,40 @@ function mergeSaves(local: Saves, remote: Saves, cells: number): Saves {
   return out;
 }
 /** the modules write their own keys first, so the copy has the latest */
-function flush() { saveProgress(); saveVault(); map?.saveMinimap(); }
+function flush() { saveProgress(); saveVault(); game?.saveMinimap(); }
 
 // ------------------------------------------------------------ the cloud
 const saveRef = (c: Cloud, u: User) => c.fs.doc(c.db, 'saves', u.uid);
 /** between runs: the title screen or the death screen */
-const idle = () => new Promise<void>(res => { const t = () => (!state.playing || state.dead) ? res() : setTimeout(t, 1000); t(); });
-
-function syncUser() {
-  if (account.user && map) {
-    pull(account.user, map.FOG_CELLS).catch(e => { account.failed = errorText(e); refresh(); });
+async function idle() {
+  while (state.menu || (state.playing && !(state.dead && state.showcase))) {
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
 
-async function pull(user: User, cells: number) {
+function syncUser() {
+  if (account.user && game) {
+    pull(account.user, game).catch(e => { account.failed = errorText(e); refresh(); });
+  }
+}
+
+async function pull(user: User, data: SaveData) {
   const c = cloud!;
   const snap = await c.fs.getDoc(saveRef(c, user));
   const remote = decode(snap.exists() ? snap.data().keys : null);
   await idle();
   if (account.user?.uid !== user.uid) return;          // signed out meanwhile
   flush();
-  const local = readLocal(), merged = mergeSaves(local, remote, cells);
+  const local = readLocal(), merged = mergeSaves(local, remote, data.FOG_CELLS);
+  // Check at application time: the player may have picked while getDoc was in flight.
+  if (data.hasLocalSelection()) merged[CLASS_KEY] = state.cls;
   const changed = Object.keys(merged).filter(k => merged[k] !== local[k]);
-  // a guard against a reload loop, should a merge ever not settle
-  const reloads = Number(sessionStorage.getItem('ronin-ascii-sync-reloads')) || 0;
-  if (changed.length && reloads < 2) {
-    sessionStorage.setItem('ronin-ascii-sync-reloads', String(reloads + 1));
-    holdVault(); holdFog();                            // what the game holds now must not overwrite the merge
-    for (const k of changed) localStorage.setItem(k, merged[k]);
-    state.playing = false;   // no "leave the game?" prompt (input.ts) for our own reload
-    location.reload();
-    return;
-  }
-  sessionStorage.removeItem('ronin-ascii-sync-reloads');
+  for (const k of changed) localStorage.setItem(k, merged[k]);
+  // Refresh in memory before push() flushes the old values over the merge.
+  if (changed.includes(MAP_KEY)) data.loadMinimap();
+  if (changed.includes(PREFIX + 'best')) state.best = Number(merged[PREFIX + 'best']) || 0;
+  if (changed.some(k => k === CLASS_KEY || k.startsWith(VAULT_PREFIX)
+    || k.startsWith(PREFIX + 'progress.') || k.startsWith(PREFIX + 'look'))) data.refreshSavedClasses();
   account.synced = true;
   await push(true);
 }

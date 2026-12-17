@@ -687,10 +687,14 @@ export function resetMinimap() {
 }
 
 // ------------------------------------------------------------ the map you remember
-// Loaded once: the explored count is recounted and the relief under the uncovered land is queued, a few
+// On startup and after a cloud merge, recount exploration and queue the relief, a few
 // tiles per tick so the load does not stall the first frames.
 const reliefQueue: [number, number][] = [];
-if (loadFog(fog)) {
+export function loadMinimap() {
+  if (!loadFog(fog)) return;
+  explored = [0, 0];
+  reliefQueue.length = 0;
+  fogDirty = false;
   for (let j = 0; j < FM; j++) for (let i = 0; i < FN; i++)
     if (fog[j * FN + i] >= 128 && mapped(-HALF + (i + 0.5) * FOG_M, -TOP + (j + 0.5) * FOG_M)) explored[+inNorth(-HALF+(i+.5)*FOG_M,-TOP+(j+.5)*FOG_M)]++;
   const per = TILE * TM / FOG_M;   // fog cells along one relief tile
@@ -702,6 +706,7 @@ if (loadFog(fog)) {
   }
   fogVersion++;
 }
+loadMinimap();
 function paintQueued(n: number) {
   if (!reliefQueue.length) return;
   for (const [ti, tj] of reliefQueue.splice(0, n)) {

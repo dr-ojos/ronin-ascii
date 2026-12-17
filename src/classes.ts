@@ -84,13 +84,16 @@ export const CLASSES: Record<ClassId, CharacterClass> = {
 };
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];
 
-const KEY = 'ronin-ascii.class';
-try {
-  const saved = localStorage.getItem(KEY);
-  // Retired classes keep their own vault and XP untouched.
-  if (saved === 'monarca') state.cls = 'jinwoo';
-  else if (saved && Object.hasOwn(CLASSES, saved)) state.cls = saved as ClassId;
-} catch { /* no storage */ }
+export const CLASS_KEY = 'ronin-ascii.class';
+export function loadClass() {
+  try {
+    const saved = localStorage.getItem(CLASS_KEY);
+    // Retired classes keep their own vault and XP untouched.
+    if (saved === 'monarca') state.cls = 'jinwoo';
+    else if (saved && Object.hasOwn(CLASSES, saved)) state.cls = saved as ClassId;
+  } catch { /* no storage */ }
+}
+loadClass();
 
 export const cls = () => CLASSES[state.cls];
 export const hasFixedArmor = () => !!cls().fixedArmor;
@@ -102,5 +105,5 @@ export const canWield = (w: { design?: unknown; form?: WeaponForm; cls?: ClassId
 /** only changes the stored choice: class-select.ts re-dresses and re-arms the avatar */
 export function storeClass(id: ClassId) {
   state.cls = id;
-  try { localStorage.setItem(KEY, id); } catch { /* ignore */ }
+  try { localStorage.setItem(CLASS_KEY, id); } catch { /* ignore */ }
 }

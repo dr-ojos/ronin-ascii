@@ -14,7 +14,7 @@ import { updateSparks, updateWeaponJewels } from './katana-fx';
 import { clearInspection, frameDesign } from './dawn-stage';
 import { displayedWeapon } from './weapons';
 import { updateRain, updateWorld, updateSky, setSunsetLighting } from './world';
-import { updateMinimap, saveMinimap, FOG_CELLS } from './minimap';
+import { updateMinimap, saveMinimap, loadMinimap, FOG_CELLS } from './minimap';
 import { updateCamera, updateLightDir } from './camera';
 import { overlay, updateHud } from './hud';
 import { updatePickupTags } from './loot';
@@ -29,7 +29,7 @@ import { state, player } from './state';
 import { setDetailedSurfaces } from './surfaces';
 import { fitGlyphs, setActorAscii } from './surface-glyphs';
 import './input';
-import { connectAvatar } from './class-select';
+import { connectAvatar, refreshSavedClasses, hasLocalSelection } from './class-select';
 import { outfitClass } from './class-outfit';
 import './level-menu';
 import { connectSaveData } from './account';
@@ -41,7 +41,7 @@ import { sfx } from './sfx';
 import { updateVillagers } from './villagers';
 
 connectAvatar(outfitClass);
-connectSaveData({ saveMinimap, FOG_CELLS });
+connectSaveData({ saveMinimap, loadMinimap, FOG_CELLS, refreshSavedClasses, hasLocalSelection });
 export { toggleInfo };
 
 setSunsetLighting(true);
