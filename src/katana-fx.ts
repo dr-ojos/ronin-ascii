@@ -483,7 +483,7 @@ function cuttingEdge(w: Weapon, t: number) {
 /** height of the blade's centre line at `t` (0 root … 1 point): curved blades rise off the hilt's axis */
 function bladeRise(w: Weapon, t: number) {
   const { scale, profile } = bladeMetrics(w);
-  return (w.form === 'dual' || w.form === 'odachi' || w.jinBlade || w.sigil || w.id === 'katana-wetzermon') ? bladeSection(profile, t).center * scale : 0;
+  return (w.form === 'dual' || w.form === 'odachi' || w.jinBlade || w.sigil || w.id === 'katana-wetzermon' || w.id === 'katana-wetzermon-oscuro') ? bladeSection(profile, t).center * scale : 0;
 }
 const katanaWorldQ = new THREE.Quaternion(), katanaInvQ = new THREE.Quaternion(), localDown = new THREE.Vector3();
 function updateEdgeSparks(w: Weapon, heat: number, displaying: boolean) {

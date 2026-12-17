@@ -47,6 +47,44 @@ export const thunderArmor: Armor = {
   fullSuit: 'wetzermon',
 };
 
+export const eclipseKatana: Weapon = {
+  ...thunderKatana,
+  id: 'katana-wetzermon-oscuro',
+  name: 'Katana de Wetzermon Oscuro',
+  desc: 'Hoja del eclipse. Golpea más rápido que la del Trueno, carga más técnica y aturde durante más tiempo.',
+  dmg: 9.5,
+  speed: 0.72,
+  reach: 1.4,
+  charge: 0.06,
+  daze: 1.45,
+  glow: 0xb955ff,
+  fx: {
+    ...thunderKatana.fx,
+    glow: 0xb955ff,
+    hot: 0xf7ddff,
+    cool: 0x5922c8,
+    sparks: [0xd798ff, 0xffffff, 0x824aff],
+  },
+};
+
+export const eclipseArmor: Armor = {
+  ...thunderArmor,
+  id: 'armadura-wetzermon-oscuro',
+  name: 'Armadura de Wetzermon Oscuro',
+  desc: 'Coraza del eclipse. Sus placas negras regeneran vida, aceleran la carrera y acortan la espera entre esquivas.',
+  hp: 190,
+  guard: 0.53,
+  regen: 2,
+  dash: 0.73,
+  run: 1.08,
+  fullSuit: 'wetzermonOscuro',
+};
+
+// Independent rolls at different times. Owning one relic never improves the odds of the other.
+export function eclipseDrop(kind: BossRelic['kind'], unavailable: boolean, roll: number) {
+  return !unavailable && roll < (kind === 'weapon' ? 0.15 : 0.10);
+}
+
 const prizes: BossRelic[] = [
   { kind: 'weapon', id: thunderKatana.id, color: thunderKatana.glow },
   { kind: 'armor', id: thunderArmor.id, color: 0xffda98 },

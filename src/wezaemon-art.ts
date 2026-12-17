@@ -683,7 +683,7 @@ function sculptGuardian(wearable = false, plates = palePlates) {
   return { kit, rig: { root, body, hips, spine, head, hair, limbs, strips, armor, eyes, bladeLight, surface } };
 }
 
-function forgeBoot(kit: ReturnType<typeof workshop>, shin: T.Group, side: number) {
+function forgeBoot(kit: ReturnType<typeof workshop>, shin: T.Group, side: number, plates: typeof palePlates) {
   const { pivot, shell, cord } = kit;
   const boot = pivot(shin, 0, -bootAnkle);
   boot.name = side < 0 ? 'wetzermon-boot-right' : 'wetzermon-boot-left';
@@ -701,30 +701,31 @@ function forgeBoot(kit: ReturnType<typeof workshop>, shin: T.Group, side: number
     [68, 58, 44, 53], [135, 66, 30, 67], [211, 62, 23, 69], [237, 32, 16, 68],
   ]);
   // Heel cup and silver binding continue the spiral of the greave.
-  shell(boot, steel, [[-100, 57, 64, -19], [-88, 66, 70, -18], [-49, 65, 65, -18], [-14, 57, 55, -23]]);
+  shell(boot, plates.greave, [[-100, 57, 64, -19], [-88, 66, 70, -18], [-49, 65, 65, -18], [-14, 57, 55, -23]]);
   cord(boot, pearl, 4, [-64,-55,-36], [-43,-60,-74], [0,-64,-86], [43,-60,-74], [64,-55,-36]);
   shell(boot, ink, [[-24, 64, 70], [2, 65, 68], [42, 53, 58]]);
-  shell(boot, pearl, [[-21, 65, 71], [-12, 70, 76], [19, 65, 70], [28, 55, 59]]);
-  shell(boot, steel, [[-14, 70, 76], [7, 68, 74], [20, 65, 70]]);
+  shell(boot, plates.inner, [[-21, 65, 71], [-12, 70, 76], [19, 65, 70], [28, 55, 59]]);
+  shell(boot, plates.greave, [[-14, 70, 76], [7, 68, 74], [20, 65, 70]]);
   shell(boot, ink, [[-6, 28, 28], [2, 28, 28], [6, 21, 21]]).rotateZ(-side * Math.PI / 2).translate(side * 68, 0, 0);
-  shell(boot, pearl, [[5, 19, 19], [9, 16, 16]]).rotateZ(-side * Math.PI / 2).translate(side * 68, 0, 0);
+  shell(boot, plates.inner, [[5, 19, 19], [9, 16, 16]]).rotateZ(-side * Math.PI / 2).translate(side * 68, 0, 0);
   // Three overlapping lames narrow into a raised toe cap.
   for (let i = 0; i < 3; i++) {
     const z = 35 + i * 36, y = 34 + i * 10, w = 65 + i * 3;
     last(ink, [[z, w, 91-y, y], [z+46, w+2, 83-y, y+12]]);
-    last(i === 0 ? pearl : steel, [
+    last(i === 0 ? plates.inner : plates.greave, [
       [z, w-3, 93-y, y], [z+7, w+1, 96-y, y], [z+34, w+4, 89-y, y+7], [z+40, w, 82-y, y+10],
     ]);
     cord(boot, pearl, 3, [-w, -y-4, z+31], [-w*.77, 75-2*y, z+31], [0, 82-2*y, z+31], [w*.77, 75-2*y, z+31], [w,-y-4,z+31]);
   }
-  last(pearl, [[148, 69, 40, 56], [160, 76, 43, 55], [204, 78, 37, 60], [235, 60, 30, 61], [247, 33, 19, 65]]);
+  last(plates.inner, [[148, 69, 40, 56], [160, 76, 43, 55], [204, 78, 37, 60], [235, 60, 30, 61], [247, 33, 19, 65]]);
   cord(boot, bone, 3, [0, -12, 158], [0, -19, 190], [0, -31, 231], [0, -48, 247]);
   return boot;
 }
 
-export function wetzermonArmorRig() {
-  const { kit, rig } = sculptGuardian(true);
-  const limbs = rig.limbs.map(limb => ({ ...limb, boot: forgeBoot(kit, limb.shin, limb.s) }));
+export function wetzermonArmorRig(dark = false) {
+  const plates = dark ? darkPlates : palePlates;
+  const { kit, rig } = sculptGuardian(true, plates);
+  const limbs = rig.limbs.map(limb => ({ ...limb, boot: forgeBoot(kit, limb.shin, limb.s, plates) }));
   kit.finish();
   return { ...rig, limbs };
 }
@@ -1210,10 +1211,11 @@ function relicModel() {
   return { model, blade };
 }
 
-let relic: ReturnType<typeof relicModel> | undefined;
-export function wetzermonSword() {
-  const { model, blade } = relic ??= relicModel();
+const relics: Partial<Record<'thunder' | 'eclipse', ReturnType<typeof relicModel>>> = {};
+export function wetzermonSword(dark = false) {
+  const { model, blade } = relics[dark ? 'eclipse' : 'thunder'] ??= relicModel();
   const copy = model.clone();
-  copy.getObjectByName('wezaemon-katana')!.onBeforeRender = () => blade.update(performance.now() * .001, .48, false);
+  if (dark) copy.name = 'katana-wetzermon-oscuro';
+  copy.getObjectByName('wezaemon-katana')!.onBeforeRender = () => blade.update(performance.now() * .001, .48, false, dark);
   return copy;
 }

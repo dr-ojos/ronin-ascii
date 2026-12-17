@@ -256,7 +256,7 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
     if (isBig && c.kind === 'oculto' && dist(c.x, c.z) > 45) continue;
     // in a world this big, the full map only shows the chests of lairs you have found (and those around you)
     if (isBig && dist(c.x, c.z) > 300 && !seenChests.has(c)) continue;
-    ctx.fillStyle = c.kind === 'guardian' ? (c.state === 'sealed' ? '#7a5a9a' : '#d0a0ff') : c.state === 'sealed' ? '#8a7440' : '#ffd060';
+    ctx.fillStyle = c.kind === 'eclipse' ? '#c650ff' : c.kind === 'guardian' ? (c.state === 'sealed' ? '#7a5a9a' : '#d0a0ff') : c.state === 'sealed' ? '#8a7440' : '#ffd060';
     text('$', c.x, c.z);
   }
   // Masa's shop, in the shrine at the start

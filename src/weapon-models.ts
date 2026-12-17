@@ -233,14 +233,18 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
       sam.offhand.add(twin);
     }
   }
-  let thunder: THREE.Group | undefined;
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon = false) => {
-    if (wetzermon && !thunder) {
-      thunder = wetzermonSword();
-      thunder.traverse(o => o.layers.enable(ACTOR_LAYER));
-      sam.katana.add(thunder);
+  const guardianBlades: Partial<Record<'thunder' | 'eclipse', THREE.Group>> = {};
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon?: 'thunder' | 'eclipse') => {
+    if (wetzermon && !guardianBlades[wetzermon]) {
+      const model = wetzermonSword(wetzermon === 'eclipse');
+      model.traverse(o => o.layers.enable(ACTOR_LAYER));
+      sam.katana.add(model);
+      guardianBlades[wetzermon] = model;
     }
-    if (thunder) thunder.visible = wetzermon;
+    for (const key of ['thunder', 'eclipse'] as const) {
+      const blade = guardianBlades[key];
+      if (blade) blade.visible = key === wetzermon;
+    }
     showCrafted(design);
     showSpecial(legend, sigil, form === 'dual');
     shortL.blade.material = aurora ? rose : steel;

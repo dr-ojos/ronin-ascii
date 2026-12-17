@@ -15,7 +15,7 @@ import type { MangaBlade } from './manga-swords';
 import type { ClassId } from './classes';
 import { weaponNotices } from './weapon-rewards';
 import { LYCAON_BLADES } from './lycaon-relics';
-import { thunderKatana } from './wetzermon-relics';
+import { eclipseKatana, thunderKatana } from './wetzermon-relics';
 import { LEGENDS, type Legend } from './legendary';
 import { HERO_BLADES, type Sigil } from './hero-blades';
 import { CLASS_ARSENAL } from './arsenal';
@@ -199,7 +199,7 @@ export const WEAPONS: Weapon[] = [
     fx: { glow: 0xff622a, hot: 0xffe49c, cool: 0xa81c0e, gravity: -1, halo: 2.1, trail: 2.5, sparks: [0xff5522, 0xffb838, 0xff2820], extra: 'feathers' } }
 ];
 // the rest of the sōhei's, the xiákè's and the hwarang's stock: 21 weapons to buy for every class (arsenal.ts)
-WEAPONS.push(...CLASS_ARSENAL, ...LEGENDS, ...HERO_BLADES, thunderKatana, ...LYCAON_BLADES);
+WEAPONS.push(...CLASS_ARSENAL, ...LEGENDS, ...HERO_BLADES, thunderKatana, eclipseKatana, ...LYCAON_BLADES);
 for (const w of WEAPONS) if (w.lv) LEVEL_REQ[w.id] = w.lv;
 const workshop = FAMILIES.flatMap(f => CORES.map(c => commission(f,c,0)));
 WEAPONS.push(...workshop);
@@ -322,7 +322,7 @@ export const displayedWeapon = () => displayed;
 export const tipZ = (w: Weapon) => w.design?.family.tip ?? (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
 export function applyWeapon(w = weapon()) {
   displayed = w;
-  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil, w.design, w.id === thunderKatana.id);
+  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil, w.design, w.id === thunderKatana.id ? 'thunder' : w.id === eclipseKatana.id ? 'eclipse' : undefined);
   bladeMat.color.set(w.steel); bladeMat.emissive.set(w.glow);
 }
 applyWeapon();

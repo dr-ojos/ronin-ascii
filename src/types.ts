@@ -222,7 +222,7 @@ export interface Camp {
 /** a chest in the world (loot.ts) */
 export interface Chest {
   x: number; z: number; ry: number;
-  kind: 'guarida' | 'jefe' | 'oculto' | 'guardian';
+  kind: 'guarida' | 'jefe' | 'oculto' | 'guardian' | 'eclipse';
   tier: number;
   state: 'sealed' | 'closed' | 'open';
   g?: THREE.Object3D;

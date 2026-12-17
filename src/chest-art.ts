@@ -12,6 +12,7 @@ const styles = {
   oculto: { wood: 0xb17a4c, band: 0x535356, rim: 0xb89565, jewel: 0x63d4ab, rise: 0.205, ribs: 2 },
   guarida: { wood: 0xa84228, band: 0x875439, rim: 0xe7ac55, jewel: 0xff9223, rise: 0.296, ribs: 3 },
   guardian: { wood: 0x684280, band: 0x53637b, rim: 0xd4d9e3, jewel: 0xc276ff, rise: 0.342, ribs: 3 },
+  eclipse: { wood: 0x0b0a10, band: 0x201e2a, rim: 0x877796, jewel: 0xbd4dff, rise: 0.383, ribs: 5 },
   jefe: { wood: 0x58282a, band: 0xa36431, rim: 0xffc667, jewel: 0xff3012, rise: 0.383, ribs: 5 }
 };
 const box = new THREE.BoxGeometry(),
@@ -81,9 +82,9 @@ function template(kind: Chest['kind']) {
   const cached = templates.get(kind);
   if (cached) return cached;
   const style = styles[kind],
-    boss = kind === 'jefe',
+    boss = kind === 'jefe' || kind === 'eclipse',
     rare = boss || kind === 'guardian';
-  const wood = agedOak(style.wood),
+  const wood = kind === 'eclipse' ? forged(style.wood) : agedOak(style.wood),
     metal = forged(style.band),
     rim = forged(style.rim, true);
   const crystal = tagMat(
@@ -282,7 +283,7 @@ function template(kind: Chest['kind']) {
         const x = s * (0.12 + i * 0.066),
           h = (boss ? 0.227 : 0.162) - i * 0.035;
         put(lid, jewel, metal, x, rise + 0.053 + h * 0.45, zc, 0.048, h * 0.61, 0.109, 0, 0, -s * 0.36);
-        put(lid, jewel, boss ? rim : crystal, x, rise + 0.064 + h * 0.45, zc, 0.019, h * 0.62, 0.112, 0, 0, -s * 0.36);
+        put(lid, jewel, kind === 'jefe' ? rim : crystal, x, rise + 0.064 + h * 0.45, zc, 0.019, h * 0.62, 0.112, 0, 0, -s * 0.36);
       }
     put(lid, ring, rim, 0, rise + 0.084, zc, 0.103, 0.104, 0.105, Math.PI / 2);
     put(lid, jewel, crystal, 0, rise + 0.087, zc, 0.062, 0.036, 0.073);
@@ -387,6 +388,6 @@ export function chestModel(kind: Chest['kind'], state: Chest['state']) {
   glow.name = 'glow';
   glow.position.y = hinge;
   g.add(lid, loot, glow);
-  g.scale.setScalar(kind === 'jefe' ? 1.35 : kind === 'guardian' ? 1.18 : 1);
+  g.scale.setScalar(kind === 'jefe' || kind === 'eclipse' ? 1.35 : kind === 'guardian' ? 1.18 : 1);
   return { g, lid };
 }

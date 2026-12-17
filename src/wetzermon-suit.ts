@@ -14,10 +14,10 @@ type Bones = Record<string, T.Object3D>;
 
 // Use the entire guardian sculpt. Retarget it to the avatar after locomotion
 // and hand IK, keeping its rigid plates independent of the class underneath.
-export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Record<string, T.Matrix4>, restRoot: T.Matrix4) {
-  const r = wetzermonArmorRig();
+export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Record<string, T.Matrix4>, restRoot: T.Matrix4, dark = false) {
+  const r = wetzermonArmorRig(dark);
   const { body, hips, spine, head, limbs, hair } = r;
-  r.root.name = 'armadura-wetzermon';
+  r.root.name = dark ? 'armadura-wetzermon-oscuro' : 'armadura-wetzermon';
   // The equipped weapon keeps its own grip, damage, trails and preview.
   const effects = regalia(r);
   body.scale.setScalar(0.000815);

@@ -1,12 +1,11 @@
 // Rewards. Chests: one in every camp (sealed with an ofuda until the camp is cleared), a crowned one
 // where a giant lives, a violet one watched by a sub-boss (always an upgrade inside), and plain ones hidden near the corners of the wilds. Walk up and press E:
 // (or cut it open with the katana): mon (points), healing and often an upgrade (upgrades.ts). Slain oni also drop mon and onigiri.
-import { isWezaemon } from './event-balance';
 import * as THREE from 'three';
 import { chestModel } from './chest-art';
 import { scene, camera } from './renderer';
 import { M, CLS, tagMat } from './materials';
-import { addCollider, GLOBAL } from './physics';
+import { addCollider, collide, GLOBAL, removeColliders } from './physics';
 import { addLight, removeLights, type LightAnchor } from './lights';
 import { surfaceY } from './structures';
 import { burst } from './fx';
@@ -22,7 +21,7 @@ import { grantWeapon, owns, weaponById } from './weapons';
 import { armorById, canWear, grantArmor, ownsArmor } from './armor';
 import { LYCAON_BLADES, lycaonPrize } from './lycaon-relics';
 import { heroBladeModel } from './hero-blade-art';
-import { duelPrize, thunderArmor, thunderKatana } from './wetzermon-relics';
+import { duelPrize, eclipseArmor, eclipseDrop, eclipseKatana, thunderArmor, thunderKatana } from './wetzermon-relics';
 import { wetzermonArmorPickup, wetzermonSword } from './wezaemon-art';
 import { dressUp } from './outfit';
 import { saveVault } from './vault';
@@ -34,11 +33,13 @@ import type { Chest, EnemyKind } from './types';
 export const chests: Chest[] = [];
 export function makeChest(x: number, z: number, ry: number, kind: Chest['kind'], tier: number, sealed: boolean, owner: unknown = GLOBAL): Chest {
   const c: Chest = { x, z, ry, kind, tier, state: sealed ? 'sealed' : 'closed', openT: 0 };
-  addCollider({ x, z, r: kind === 'jefe' ? 0.9 : kind === 'guardian' ? 0.8 : 0.7 }, owner);
+  addCollider({ x, z, r: kind === 'jefe' || kind === 'eclipse' ? 0.9 : kind === 'guardian' ? 0.8 : 0.7 }, kind === 'eclipse' ? c : owner);
   chests.push(c);
   return c;
 }
 export function removeChest(c: Chest) {
+  if (nearest === c) nearest = null;
+  if (c.kind === 'eclipse') removeColliders(c);
   dropChest(c);
   const i = chests.indexOf(c);
   if (i >= 0) chests.splice(i, 1);
@@ -51,7 +52,7 @@ function buildChest(c: Chest) {
   const { g, lid } = chestModel(c.kind,c.state);
   g.position.set(c.x, surfaceY(c.x, c.z), c.z); g.rotation.y = c.ry;
   scene.add(g); c.g = g; c.lid = lid;
-  if (c.state === 'closed') addLight({ x: c.x, y: g.position.y + 1, z: c.z, color: 0xffc050, intensity: 3, distance: 7, decay: 1.5, owner: c });
+  if (c.state === 'closed') addLight({ x: c.x, y: g.position.y + 1, z: c.z, color: c.kind === 'eclipse' ? 0xbd4dff : 0xffc050, intensity: 3, distance: 7, decay: 1.5, owner: c });
 }
 function dropChest(c: Chest) {
   if (c.g) {
@@ -73,8 +74,10 @@ export function unseal(c: Chest) {
   }
 }
 export function resetChests() {
+  nearest = null;
   for (let i = chests.length - 1; i >= 0; i--) {
     const c = chests[i];
+    if (c.kind === 'eclipse') { removeChest(c); continue; }
     if (c.dungeon) { dropChest(c); chests.splice(i, 1); continue; }
     dropChest(c); c.openT = 0; c.state = c.kind === 'oculto' ? 'closed' : 'sealed';
   }
@@ -82,34 +85,39 @@ export function resetChests() {
 }
 
 function openChest(c: Chest) {
+  if (c.state !== 'closed') return;
+  const eclipse = c.kind === 'eclipse', boss = eclipse || c.kind === 'jefe';
   c.state = 'open'; c.openT = 0.0001; removeLights(c);
   state.chests++;
-  const mon = Math.round((c.kind === 'jefe' ? 300 : c.kind === 'guardian' ? 210 : c.kind === 'oculto' ? 130 : 70) * (1 + c.tier * 1.5) / 10) * 10;
+  const suit = eclipse && eclipseDrop('armor', ownsArmor(eclipseArmor.id), Math.random())
+    ? grantArmor(eclipseArmor.id, true) : null;
+  if (suit) dressUp();
+  const mon = Math.round((boss ? 300 : c.kind === 'guardian' ? 210 : c.kind === 'oculto' ? 130 : 70) * (1 + c.tier * 1.5) / 10) * 10;
   const coins = addPoints(mon, 'puntos del cofre', false, 1);
-  const jade = c.kind === 'jefe' ? 3 : c.kind === 'guardian' ? 2 : 1;
+  const jade = boss ? 3 : c.kind === 'guardian' ? 2 : 1;
   state.jade += jade;
   addPart('hierro', 1 + jade);
   addPart('resina', 1);
   saveVault();
-  const heal = c.kind === 'oculto' ? 0 : c.kind === 'jefe' ? 50 : c.kind === 'guardian' ? 40 : 30;
+  const heal = c.kind === 'oculto' ? 0 : boss ? 50 : c.kind === 'guardian' ? 40 : 30;
   const hpBefore = player.hp;
   if (heal) player.hp = Math.min(player.maxHp, player.hp + heal);
   const restored = Math.round(player.hp - hpBefore);
-  const potions = c.kind === 'jefe' ? 2 : c.kind === 'guardian' || c.kind === 'oculto' ? 1 : Math.random() < 0.5 ? 1 : 0;
+  const potions = boss ? 2 : c.kind === 'guardian' || c.kind === 'oculto' ? 1 : Math.random() < 0.5 ? 1 : 0;
   const gotPotions = potions ? addPotions(potions) : 0;
-  const chance = c.kind === 'jefe' || c.kind === 'guardian' ? 1 : c.kind === 'oculto' ? 0.75 : 0.4;
+  const chance = boss || c.kind === 'guardian' ? 1 : c.kind === 'oculto' ? 0.75 : 0.4;
   const up = Math.random() < chance ? rollUpgrade() : null;
   if (up) grant(up);
   const y = c.g ? c.g.position.y : surfaceY(c.x, c.z);
-  burst(new THREE.Vector3(c.x, y + 0.9, c.z), 0xffd060, up ? 120 : 60, up ? 6 : 4, 0.14);
-  sfx.chime(!!up);
-  const title = c.kind === 'oculto' ? 'Cofre escondido' : c.kind === 'jefe' ? 'Tesoro del jefe' : c.kind === 'guardian' ? 'Tesoro del guardián' : 'Cofre de la guarida';
+  burst(new THREE.Vector3(c.x, y + 0.9, c.z), eclipse ? 0xbd4dff : 0xffd060, up ? 120 : 60, up ? 6 : 4, 0.14);
+  sfx.chime(!!up || !!suit);
+  const title = c.kind === 'oculto' ? 'Cofre escondido' : eclipse ? 'Cofre negro' : boss ? 'Tesoro del jefe' : c.kind === 'guardian' ? 'Tesoro del guardián' : 'Cofre de la guarida';
   const items = [`+${coins} mon`, `+${jade} jade`];
   if (restored) items.push(`+${restored} vida`);
   if (gotPotions) items.push(`+${gotPotions} ${gotPotions === 1 ? 'poción' : 'pociones'}`);
   const upgrade = up ? `\n${UPGRADES[up].name} ${roman(lvl(up))} · ${UPGRADES[up].desc}` : '';
-  showMsg(`${title}${upgrade}\n${items.join(' · ')}\n+${1 + jade} hierro lunar · +1 resina ámbar`,
-    up ? 2.35 : 2, up ? 'upgrade' : undefined);
+  showMsg(`${title}${suit ? " · " + suit.name + " equipada" : ""}${upgrade}\n${items.join(' · ')}\n+${1 + jade} hierro lunar · +1 resina ámbar`,
+    suit ? 4.5 : up ? 2.35 : 2, up ? 'upgrade' : undefined);
 }
 
 // ------------------------------------------------------------ drops: mon, onigiri and boss relics
@@ -247,8 +255,8 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
       model.position.set(0, .29, side * .035);
       m.add(model);
     }
-  } else if (relic.id === thunderKatana.id) {
-    const model = wetzermonSword();
+  } else if (relic.id === thunderKatana.id || relic.id === eclipseKatana.id) {
+    const model = wetzermonSword(relic.id === eclipseKatana.id);
     model.rotation.set(0, Math.PI / 2, 1.21, 'ZYX');
     model.position.y = .28;
     m.add(model);
@@ -289,11 +297,34 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
   pickups.push({ m, kind: relic.kind, value: 0, itemId: relic.id, color: relic.color, light, life: 180, vy: 5.5, y, tag });
 }
 
+// Keep the chest beside the fallen guardian, clear of the blade and the player.
+function dropEclipseChest(x: number, z: number) {
+  const face = Math.atan2(player.pos.x - x, player.pos.z - z), y = surfaceY(x, z);
+  for (let i = 0; i < 8; i++) {
+    const a = face + Math.PI / 2 + i * Math.PI / 4;
+    const p = { x: x + 1.8 * Math.sin(a), z: z + 1.8 * Math.cos(a) };
+    collide(p, 1);
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d < 1.35 || d > 2.5 || Math.abs(surfaceY(p.x, p.z) - y) > 0.8) continue;
+    if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1.6) continue;
+    x = p.x; z = p.z;
+    break;
+  }
+  makeChest(x, z, Math.atan2(player.pos.x - x, player.pos.z - z), 'eclipse', 1, false);
+}
+
 /** a major boss fell: drop its signature special weapon or armor if not yet owned */
 export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | null {
   const unavailable = (r: BossRelic) => (r.kind === 'weapon' ? owns(r.id) : ownsArmor(r.id))
     || pickups.some(p => p.itemId === r.id);
-  const draw = kind === 'lycaon' ? lycaonPrize : isWezaemon(kind) ? duelPrize : undefined;
+  if (kind === 'wezaemonOscuro') {
+    dropEclipseChest(x, z);
+    const blade: BossRelic = { kind: 'weapon', id: eclipseKatana.id, color: eclipseKatana.glow };
+    if (!eclipseDrop('weapon', unavailable(blade), Math.random())) return 'Cofre negro';
+    addRelicPickup(blade, eclipseKatana.name, eclipseKatana.desc, x, z);
+    return 'Cofre negro · ' + eclipseKatana.name;
+  }
+  const draw = kind === 'lycaon' ? lycaonPrize : kind === 'wezaemon' ? duelPrize : undefined;
   const relic = draw ? draw(unavailable, Math.random()) : BOSS_RELICS[kind];
   if (!draw && !relic) return null;
   if (relic?.kind === 'armor') {
@@ -354,7 +385,8 @@ export function updateLoot(dt: number) {
       : c.state === 'open' && c.openT < 1 ? 0.75 * (1 - c.openT) : 0;
     if (c.state !== 'open' && d < nd) { nd = d; near = c; }
   }
-  if (near && !state.dead) state.prompt = near.state === 'sealed' ? (near.kind === 'guardian' ? 'sellado con un ofuda · vence a su guardián para abrirlo' : 'sellado con un ofuda · limpia la guarida para abrirlo') : '[ E ] o un tajo para abrir el cofre';
+  if (near && !state.dead) state.prompt = near.state === 'sealed' ? (near.kind === 'guardian' ? 'sellado con un ofuda · vence a su guardián para abrirlo' : 'sellado con un ofuda · limpia la guarida para abrirlo')
+    : near.kind === 'eclipse' ? '[ E ] o un tajo para abrir el cofre negro' : '[ E ] o un tajo para abrir el cofre';
   nearest = near;
   // drops: pop up, settle, bob; drawn to you when close
   for (let i = pickups.length - 1; i >= 0; i--) {
@@ -443,7 +475,7 @@ export function hitChests(px: number, pz: number, face: number, reach: number, s
     if (!c.g || c.state === 'open') continue;
     const dx = c.x - px, dz = c.z - pz, d = Math.hypot(dx, dz);
     const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - face), Math.cos(Math.atan2(dx, dz) - face)));
-    if (d > reach + (c.kind === 'jefe' ? 0.9 : 0.6) || (!spin && ang > arc)) continue;
+    if (d > reach + (c.kind === 'jefe' || c.kind === 'eclipse' ? 0.9 : 0.6) || (!spin && ang > arc)) continue;
     n++;
     if (c.state === 'closed') openChest(c);
     else {

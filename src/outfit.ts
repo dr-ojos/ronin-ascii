@@ -991,10 +991,11 @@ const jinStreams = [0, 1].map(i => {
   root.add(fx.mesh);
   return fx;
 });
+const guardianSuits: Partial<Record<'wetzermon' | 'wetzermonOscuro', ReturnType<typeof createWetzermonSuit>>> = {};
 let guardianSuit: ReturnType<typeof createWetzermonSuit> | undefined;
 export function dressUp(cur = armor(), capePreview?: string) {
   guardianSuit?.remove();
-  const guardian = cur.fullSuit === 'wetzermon';
+  const guardian = cur.fullSuit;
   if (guardian) cur = ARMORS[0];
   const aura = state.cls === 'jinwoo' ? cur.hero?.aura : undefined;
   for (const fx of jinStreams) fx.mesh.visible = !!aura;
@@ -1095,7 +1096,7 @@ export function dressUp(cur = armor(), capePreview?: string) {
     if (o.userData.helmet) o.visible = !own && o.visible;
   });
   if (guardian) {
-    guardianSuit ??= createWetzermonSuit(sam, bones, restWorldInv, restRootWorld);
+    guardianSuit = guardianSuits[guardian] ??= createWetzermonSuit(sam, bones, restWorldInv, restRootWorld, guardian === 'wetzermonOscuro');
     guardianSuit.wear();
   }
 }

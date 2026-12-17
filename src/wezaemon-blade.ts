@@ -93,10 +93,10 @@ export function thunderBlade(parent: T.Group) {
   return {
     tip,
     guard,
-    update(clock: number, power: number, hot: boolean) {
+    update(clock: number, power: number, hot: boolean, dark = false) {
       time.value = clock;
       energy.value = power;
-      tint.value.setHex(hot ? 0xff491e : 0x36eaff);
+      tint.value.setHex(dark ? 0xb955ff : hot ? 0xff491e : 0x36eaff);
     },
   };
 }
