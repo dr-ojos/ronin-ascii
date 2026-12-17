@@ -201,6 +201,8 @@ export interface Camp {
   /** roster includes the reserves until the last wave enters the fight */
   massAttack?: import('./hordes').Horde;
   wezaemonVisit?: import('./wezaemon-visit').WezaemonVisit;
+  /** The permanent sentry on the southern approach, never a wandering duel. */
+  eclipseGuard?: boolean;
   /** a wandering sub-boss that came hunting you on its own (encounters.ts) */
   hunter?: boolean;
   /** camps with a chest at their centre (opened once cleared) */

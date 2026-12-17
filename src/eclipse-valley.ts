@@ -1,9 +1,15 @@
 // Local coordinates in metres. The original disc meets the pass at t = 0.
 // The western and eastern branches curve out of the same fork in the ravine.
 import { MathUtils } from 'three';
-import type { XZ } from './types';
+import type { Camp, EnemyKind, XZ } from './types';
 const { smoothstep: smooth, lerp, clamp } = MathUtils;
 export const GATE_Z = -1250;
+export const gatePost = { x: 0, z: GATE_Z + 6 };
+export const GATE_RADIUS = 30;
+export function opensEclipseGate(kind: EnemyKind, camp: Camp, at: XZ) {
+  return kind === 'wezaemonOscuro' && camp.eclipseGuard === true
+    && Math.hypot(at.x, at.z - GATE_Z) <= GATE_RADIUS;
+}
 export const NORTH_END = -1374;
 export const northRoad = (t: number) => (5.2 * Math.sin(t * .066) - 2.9 * Math.sin(t * .113))
   * smooth(Math.abs(t), 5, 30) * (1 - smooth(t, 63, 92));

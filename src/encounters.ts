@@ -13,7 +13,7 @@
 import { provinceAt, inNorth } from './frontier';
 import { realms, retinue, isRegional,lookOf } from './realms';
 import { sanctums, TRAILS, ROADS as innerRoads } from './map';
-import { inValley, GATE_Z, northWidth } from './eclipse-valley';
+import { inValley, GATE_Z, GATE_RADIUS, gatePost, northWidth } from './eclipse-valley';
 import { isLegion, legion } from './legion';
 import { HORDE_LORDS, valleyLord, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
@@ -284,6 +284,9 @@ function buildCamps() {
     c.chest=makeChest(x-9*Math.sin(ry),z-9*Math.cos(ry),ry,'jefe',1,true);
     camps.push(c);
   }
+  camps.push(makeCamp(gatePost.x, gatePost.z, ['wezaemonOscuro'], 2, {
+    eclipseGuard: true, leash: 18, name: 'Guardián del Paso del Eclipse'
+  }));
   const wardens: [number, number, EnemyKind[]][] = [
     [-85, -1333, ['velaria', 'polillaSepulcral', 'polillaSepulcral', 'polillaSepulcral']],
     [85, -1333, ['ormun', 'canPira', 'canPira', 'canPira']],
@@ -299,6 +302,13 @@ function buildCamps() {
 function activate(c: Camp) {
   prepareRoster(c);
   c.active = true;
+  if (c.eclipseGuard) {
+    spawnEnemy(c, 'wezaemonOscuro', c.x, c.z);
+    const guard = enemies[enemies.length - 1];
+    guard.g.rotation.y = 0;
+    syncEventBoss(guard);
+    return;
+  }
   const placed: { x: number; z: number }[] = [];
   const orientation = c.wildlife ? Math.random() * Math.PI * 2 : 0;
   for (const [index, kind] of c.roster.entries()) {
@@ -550,7 +560,8 @@ function tryWezaemon(px: number, pz: number) {
     const x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
     if (inland(x, z) < 15 || inLake(x, z, 5) || lineDist(x, z, RIVER) < RIVER.width / 2 + 5) continue;
     if (!isFree(x, z, 2) || Math.abs(surfaceY(x, z) - surfaceY(px, pz)) > 3) continue;
-    const kind = duelKind(Math.random()), dark = kind === 'wezaemonOscuro';
+    if (inNorth(x, z) !== inNorth(px, pz) || Math.hypot(x, z - GATE_Z) <= GATE_RADIUS) continue;
+    const kind = duelKind(Math.random(), state.eclipseOpen), dark = kind === 'wezaemonOscuro';
     const c = makeCamp(x, z, [kind], 12, {
       active: true, temp: true, leash: 58, name: dark ? 'Duelo de Wetzermon Oscuro' : 'Duelo de Wetzermon',
       wezaemonVisit: planVisit(Math.random(), Math.random(), dark)
@@ -658,6 +669,20 @@ export function updateEncounters(dt: number) {
     scan = SCAN_INTERVAL;
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+      if (c.eclipseGuard) {
+        // The vault is loaded after reset(). A cleared gate stays empty across runs.
+        if (state.eclipseOpen) {
+          if (c.active) deactivate(c);
+          c.roster.length = 0;
+          continue;
+        }
+        // If displaced beyond the pass before dying, guard it again on the next approach.
+        if (!c.roster.length) {
+          c.active = false;
+          if (d <= GATE_RADIUS) continue;
+          c.roster = c.kinds.slice();
+        }
+      }
       if (!state.inDungeon && (inNorth(c.x,c.z)!==inNorth(player.pos.x,player.pos.z)||!state.eclipseOpen && inNorth(c.x,c.z))) {
         if(c.active) deactivate(c);
         continue;

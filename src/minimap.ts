@@ -751,7 +751,7 @@ export function updateMinimap(dt: number) {
     const townFree = isTown && isTownLiberated(here!.id as TownId);
     if (here && state.playing && !state.dead && !discovered.has(here.id)) {
       discovered.add(here.id); addPoints(POINTS.place, 'lugar descubierto');
-      const note = here.id === 'eclipse' && !state.eclipseOpen ? '\nDerrota a Wetzermon Oscuro para abrir la reja' : isTown && !townFree ? '\nmisión: libera el pueblo de los oni' : '';
+      const note = here.id === 'eclipse' && !state.eclipseOpen ? '\nDerrota a Wetzermon Oscuro junto a la reja para abrir el paso' : isTown && !townFree ? '\nmisión: libera el pueblo de los oni' : '';
       showMsg(`— ${here.name} —\n+${POINTS.place} lugar descubierto${note}`, 3.0);
     } else if (here && placeT <= 0 && state.playing) {
       if (!(isTown && !townFree && !isTownMissionStarted(here.id as TownId))) {

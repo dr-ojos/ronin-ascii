@@ -67,9 +67,8 @@ export function parseVault(raw: string | null): Vault {
       orbs: strings(v.orbs) as OrbElement[], rangedElement: str(v.rangedElement) as OrbElement | undefined,
       capes: strings(v.capes), cape: str(v.cape), soldiers: soldierCount(v.soldiers),
       skeletonCount: skeletonCount(v.skeletonCount),
-      // Earlier saves recorded the two exclusive drops, but not a duel without loot.
-      eclipseOpen: v.eclipseOpen === true || strings(v.weapons).includes('katana-wetzermon-oscuro')
-        || strings(v.armors).includes('armadura-wetzermon-oscuro'),
+      // Only the saved pass unlock counts. Roaming duels share the same relics.
+      eclipseOpen: v.eclipseOpen === true,
       defeatedBosses: strings(v.defeatedBosses),
       companions: strings(v.companions) as CompanionId[], companion: str(v.companion) as CompanionId | undefined,
       companion2: str(v.companion2) as CompanionId | undefined,

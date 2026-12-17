@@ -11,6 +11,7 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
+import { opensEclipseGate } from './eclipse-valley';
 import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
 import { isLegion, legion } from './legion';
 import { eclipseAura, isEclipseFoe } from './eclipse-foes';
@@ -1033,7 +1034,7 @@ function kill(en: Enemy, i: number, gy: number) {
   if (!def.clone) dropLoot(g.position.x, g.position.z, camp.tier, !!(def.boss || def.elite));
   if (!def.clone) dropParts(en.kind, !!def.elite, !!def.boss, def.points, g.position.x, g.position.z);
   if (def.boss) { recordBossDefeat(en); reviveFadedShadow(en); }
-  const openedNorth = en.kind === 'wezaemonOscuro' && !state.eclipseOpen;
+  const openedNorth = !state.eclipseOpen && opensEclipseGate(en.kind, camp, g.position);
   if (openedNorth) {
     state.eclipseOpen = true;
     saveVault();

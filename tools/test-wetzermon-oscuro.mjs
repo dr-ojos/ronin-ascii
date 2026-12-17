@@ -3,9 +3,23 @@ import assert from 'node:assert/strict';
 import { duelKind, planVisit, advanceVisit } from '../src/wezaemon-visit.ts';
 import { eventRole, eventPower } from '../src/event-balance.ts';
 import { wezaemonMoves as moves } from '../src/wezaemon-moves.ts';
+import { gatePost, GATE_Z, opensEclipseGate } from '../src/eclipse-valley.ts';
 
-test('one in four wandering duels is dark and cannot time out during combat', () => {
-  const kinds = Array.from({ length: 100 }, (_, i) => duelKind(i / 100));
+test('only the dark sentry defeated by the gate unlocks the pass', () => {
+  const guard = { eclipseGuard: true };
+  assert.ok(gatePost.z > GATE_Z && gatePost.z - GATE_Z < 10);
+  assert.ok(opensEclipseGate('wezaemonOscuro', guard, gatePost));
+  assert.ok(!opensEclipseGate('wezaemon', guard, gatePost));
+  assert.ok(!opensEclipseGate('wezaemonOscuro', { wezaemonVisit: planVisit(0, 0, true) }, gatePost));
+  assert.ok(!opensEclipseGate('wezaemonOscuro', guard, { x: 0, z: GATE_Z + 60 }));
+});
+
+test('only normal Wetzermon wanders while the pass is closed', () => {
+  for (let i = 0; i < 100; i++) assert.equal(duelKind(i / 100, false), 'wezaemon');
+});
+
+test('after the gate opens one in four wandering duels is dark and cannot time out during combat', () => {
+  const kinds = Array.from({ length: 100 }, (_, i) => duelKind(i / 100, true));
   assert.equal(kinds.filter(k => k === 'wezaemonOscuro').length, 25);
   assert.equal(kinds.filter(k => k === 'wezaemon').length, 75);
   const role = eventRole('wezaemonOscuro', {});

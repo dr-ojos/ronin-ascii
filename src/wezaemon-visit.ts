@@ -4,8 +4,8 @@ export interface WezaemonVisit {
   warned: boolean;
 }
 
-export function duelKind(roll: number) {
-  return roll < .25 ? 'wezaemonOscuro' : 'wezaemon';
+export function duelKind(roll: number, eclipseOpen: boolean) {
+  return eclipseOpen && roll < .25 ? 'wezaemonOscuro' : 'wezaemon';
 }
 
 export function planVisit(roll: number, duration: number, dark = false): WezaemonVisit {
