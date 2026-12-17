@@ -403,7 +403,7 @@ function act(i = sel) {
   // Shop actions render via menuStatus or open another menu.
   if (def?.id !== 'shop') render();
 }
-function altAct(i = sel) { const r = cur?.rows()[i]; if (!r || r.head || !r.altAct) return; sel = i; r.altAct(); render(); }
+function altAct(i = sel) { const r = cur?.rows()[i]; if (!r || r.head || !r.altAct) return; sel = i; confirmRow = undefined; r.altAct(); render(); }
 function side(d: number) { const r = cur?.rows()[sel]; if (!r) return; (d < 0 ? r.left : r.right)?.(); render(); }
 
 /** input.ts asks first: true when the menu used the key */

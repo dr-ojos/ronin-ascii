@@ -23,7 +23,8 @@ import { foeLevelBonus } from './ronin-maldito';
 import { sfx } from './sfx';
 import { TECHNIQUES } from './techniques';
 import { MAX_RANGED_CHARGES, ORB_INFO } from './elemental-orb';
-import { companionStatuses, shadowStatus } from './companions';
+import { companionStatuses, shadowStatuses, type CompanionStatus } from './companions';
+import { SHADOW_SLOTS } from './companion-movement';
 import { cls } from './classes';
 import { freePoints, level, MAX_LEVEL, rankAt, type RankId, threatLabel, xp, xpFrac, xpNeed } from './progression';
 import { itemImage } from './equipment-ui';
@@ -109,7 +110,7 @@ type THudRefs = {
   kiRow: HTMLElement; kiBar: HTMLProgressElement; kiVal: HTMLElement;
   snare: HTMLElement; stun: HTMLElement; mute: HTMLElement;
   score: HTMLElement; mult: HTMLElement; mon: HTMLElement; jade: HTMLElement; gain: HTMLElement;
-  slot1: Skill; slot2: Skill; comp1: Skill; comp2: Skill; shadow: Skill; potion: Skill; orb: Skill; dash: Skill;
+  slot1: Skill; slot2: Skill; comp1: Skill; comp2: Skill; shadows: Skill[]; potion: Skill; orb: Skill; dash: Skill;
   xpLv: HTMLElement; xpBar: HTMLProgressElement; xpTxt: HTMLElement;
   world: HTMLElement; weaponTxt: HTMLElement; armorTxt: HTMLElement; meta: HTMLElement; ups: HTMLElement;
   mission: HTMLElement; mTitle: HTMLElement; mBar: HTMLProgressElement; mSub: HTMLElement;
@@ -164,7 +165,7 @@ function mountTHud(): THudRefs {
     `<section class="th-hotbar" aria-label="Habilidades">` +
       `<div class="th-skills">` +
         `<div class="th-grp">${skill('slot1', 'O', 'Técnica O')}${skill('slot2', 'P', 'Técnica P')}</div>` +
-        `<div class="th-grp">${skill('comp1', 'R', 'Compañero')}${skill('comp2', 'R2', 'Segundo compañero')}${skill('shadow', 'C', 'Sombra', ' th-sk-shadow')}</div>` +
+        `<div class="th-grp">${skill('comp1', 'R', 'Compañero')}${skill('comp2', 'R2', 'Segundo compañero')}${SHADOW_SLOTS.map(slot => skill('shadow' + slot, 'C', 'Sombra', ' th-sk-shadow')).join('')}</div>` +
         `<div class="th-grp">${skill('potion', 'X', 'Poción')}${skill('orb', 'Ñ', 'Orbe elemental')}${skill('dash', 'V', 'Esquiva')}</div>` +
       `</div>` +
       `<div class="th-xp-row"><span class="th-xp-lv" data-r="xpLv"></span>` +
@@ -220,7 +221,7 @@ function mountTHud(): THudRefs {
     kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
     snare: q('snare'), stun: q('stun'), mute: q('mute'),
     score: q('score'), mult: q('mult'), mon: q('mon'), jade: q('jade'), gain: q('gain'),
-    slot1: sk('slot1'), slot2: sk('slot2'), comp1: sk('comp1'), comp2: sk('comp2'), shadow: sk('shadow'),
+    slot1: sk('slot1'), slot2: sk('slot2'), comp1: sk('comp1'), comp2: sk('comp2'), shadows: SHADOW_SLOTS.map(slot => sk('shadow' + slot)),
     potion: sk('potion'), orb: sk('orb'), dash: sk('dash'),
     xpLv: q('xpLv'), xpBar: q('xpBar'), xpTxt: q('xpTxt'),
     world: q('world'), weaponTxt: q('weaponTxt'), armorTxt: q('armorTxt'), meta: q('meta'), ups: q('ups'),
@@ -391,10 +392,10 @@ function updateTHud() {
   tech(r.slot2, state.technique2, state.special2);
 
   const comps = companionStatuses();
-  const comp = (s: Skill, c: ReturnType<typeof shadowStatus>) => {
+  const comp = (s: Skill, c?: CompanionStatus) => {
     if (!c) { s.el.hidden = true; return; }
     const color = hex(c.def.color);
-    const name = c.def.shadow ? `Sombra · ${c.def.short}` : c.def.short;
+    const name = c.def.short;
     const icon = c.def.shadow ? itemImage('sombras', c.def.shadow) : itemImage('companeros', c.id);
     const art = c.def.shadow ? 'shadow' : 'portrait';
     if (c.alive) {
@@ -409,7 +410,8 @@ function updateTHud() {
   };
   comp(r.comp1, comps[0]);
   comp(r.comp2, comps[1]);
-  comp(r.shadow, shadowStatus());
+  const shadows = shadowStatuses();
+  r.shadows.forEach((skill, i) => comp(skill, shadows[i]));
 
   setSkill(r.potion, { icon: ICON_POTION, name: 'Poción', color: '#5cff9d', p: state.potions > 0 ? 1 : 0, ready: state.potions > 0, val: `×${state.potions}`, kind: 'count' });
 

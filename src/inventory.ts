@@ -24,11 +24,11 @@ import {
 } from './weapon-upgrades';
 import { toggleLevelMenu } from './level-menu';
 import {
-  freePoints, level, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
+  freePoints, level, rankAt, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
 } from './progression';
 import {
   COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
-  shadowRecruitBlock, SHADOW_PRICE_TEXT, undyingShadow
+  shadowRecruitBlock, SHADOW_PRICE_TEXT, ownedShadows, maxShadows, shadowFalls, shadowStatuses, undyingShadow
 } from './companions';
 import {
   armorChips, armorStatBars, cap, clamp01, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
@@ -41,8 +41,8 @@ function ownedWeapons() {
   return [...fresh, ...WEAPONS.filter(w => owns(w.id) && !state.newWeapons.includes(w.id))];
 }
 
-/** the shadow swap waiting for its confirming second press */
-let swapArmed: { id: string; at: number } | undefined;
+/** Which shadow to replace when every slot is occupied. */
+let swapIndex = 0;
 
 function elementRows(): MenuRow[] {
   const effects = {
@@ -283,21 +283,26 @@ function inventoryRows(): MenuRow[] {
     }
   }
 
-  // The boss shadow has its own place (C), apart from the companions.
-  const held = state.ownedCompanions.find(id => COMPANIONS[id].shadow);
+  const held = ownedShadows(), limit = maxShadows();
   const pending = state.defeatedBosses.slice().reverse().map(shadowId).filter(id => !ownsCompanion(id));
-  if (held || pending.length) {
+  if (held.length || pending.length) {
+    const statuses = shadowStatuses();
+    const full = held.length >= limit;
     rows.push({
       label: 'Sombras de jefes', kanji: 'S', head: true,
-      sub: held ? `Te sigue la ${COMPANIONS[held].name} · C llamar · compra otra para cambiarla`
-        : `Alza una con C · ${SHADOW_PRICE_TEXT} · solo una a la vez`
+      sub: `Rango ${rankAt(level())} · ${held.length}/${limit} sombras · C para invocar` +
+        (limit < 5 ? (limit === 1 ? ' · 3 en A y 5 en S' : ' · 5 en S') : '')
     });
-    for (const id of held ? [held, ...pending] : pending) {
+    for (const id of [...held, ...pending]) {
       const c = COMPANIONS[id];
-      const available = id !== held;
-      const blocked = available ? shadowRecruitBlock(c.shadow!) : undefined;
+      const current = statuses.find(s => s.id === id);
+      const available = !ownsCompanion(id);
+      const prev = available && full ? held[swapIndex] : undefined;
+      const blocked = available ? shadowRecruitBlock(c.shadow!, prev) : undefined;
       const chips = chipsOf(c);
-      if (!available) chips.push(undyingShadow(id) ? 'Renace siempre' : `Caídas ${state.shadowFalls}/${SHADOW_LIVES}`);
+      if (!available) chips.push(undyingShadow(id) ? 'Renace siempre' : `Caídas ${shadowFalls(id)}/${SHADOW_LIVES}`);
+      const status = current?.alive ? `${current.hp}/${current.maxHp} HP`
+        : current && current.charge < 1 ? `Recarga ${Math.floor(current.charge * 100)} %` : 'Lista en C';
       rows.push({
         label: c.name,
         image: itemImage('sombras', c.shadow!),
@@ -305,10 +310,11 @@ function inventoryRows(): MenuRow[] {
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
-        value: available ? `${(SHADOW_PRICE_MON / 1000).toLocaleString('es-ES')}k mon · ${SHADOW_PRICE_JADE} jade` : 'en C',
-        cta: available
-          ? (blocked ? (held ? 'No puedes cambiarla ahora' : 'No puedes alzarla ahora') : held ? 'Cambiar por esta sombra' : 'Alzar sombra')
-          : 'Lista en C',
+        value: available ? `${SHADOW_PRICE_MON / 1000}k mon · ${SHADOW_PRICE_JADE} jade` : status,
+        cta: !available ? status : blocked ? 'Fondos insuficientes' : prev ? 'Sustituir sombra' : 'Alzar sombra',
+        confirmCta: prev ? 'Confirmar cambio' : undefined,
+        altCta: 'Elegir otra',
+        altAct: prev && held.length > 1 && !blocked ? () => { swapIndex = (swapIndex + 1) % held.length; } : undefined,
         cls: available ? (blocked ? 'r' : 'b') : 'y',
         equipped: !available,
         disabled: Boolean(blocked),
@@ -316,24 +322,17 @@ function inventoryRows(): MenuRow[] {
         stats: companionStatBars(c),
         chips,
         note: available
-          ? blocked ?? (held
-            ? `Cuesta ${SHADOW_PRICE_TEXT}. Sustituye a tu ${COMPANIONS[held].name}, que se desvanece; la nueva se alza al momento a tu lado.`
-            : `Cuesta ${SHADOW_PRICE_TEXT}. Se alza al momento a tu lado. Solo una sombra puede seguirte; si cae ${SHADOW_LIVES} veces se desvanece, y despierta de nuevo al vencer a un jefe de mazmorra o de calamidad.`)
+          ? blocked ?? (prev
+            ? `Se desvanece tu ${COMPANIONS[prev].name}. El cambio cuesta ${SHADOW_PRICE_TEXT}.`
+            : `Cuesta ${SHADOW_PRICE_TEXT}. Luchará junto a ti de inmediato. Solo puedes reclutar una sombra de cada jefe.`)
           : undyingShadow(id)
-            ? 'Su pacto con el ronin no se rompe: por muchas veces que caiga, vuelve tras la recarga. Pulsa C para llamarla.'
-            : `Ha caído ${state.shadowFalls} de ${SHADOW_LIVES} veces. Pulsa C para llamarla.`,
+            ? 'C llama a todas las sombras listas. Su pacto con el ronin no se rompe: por muchas veces que caiga, vuelve tras la recarga.'
+            : `C llama a todas las sombras listas. Tras ${SHADOW_LIVES} caídas, esta sombra se desvanece. Vence a un jefe de mazmorra o de calamidad para recuperarla.`,
         act() {
-          if (!available) return menuStatus(`${c.name} te sigue · pulsa C para llamarla`);
+          if (!available) return menuStatus(`${c.name} · ${status}`);
           if (blocked) { sfx.warn(); return menuStatus(blocked); }
-          // A swap spends 100 000 mon and loses the shadow you have: it takes a second press.
-          if (held && (swapArmed?.id !== id || performance.now() - swapArmed.at > 6000)) {
-            swapArmed = { id, at: performance.now() };
-            sfx.warn();
-            return menuStatus(`¿Cambiar tu ${COMPANIONS[held].name} por la ${c.name}? Pulsa otra vez para pagar ${SHADOW_PRICE_TEXT}.`);
-          }
-          swapArmed = undefined;
           closeMenu();
-          recruitShadow(c.shadow);
+          recruitShadow(c.shadow, prev);
         }
       });
     }
@@ -397,16 +396,16 @@ export function updateInventoryButton(dt: number) {
   const id = weaponNotices.update(dt, blocked);
   const kind = shadowNotice(dt, blocked || !!id || !!state.prompt);
   shadowCard.hidden = !kind;
-  const swap = kind && state.ownedCompanions.some(c => COMPANIONS[c].shadow);
-  const cardKey = kind ? `${kind}${swap ? ':swap' : ''}` : '';
+  const shadowCount = kind ? ownedShadows().length : 0;
+  const limit = maxShadows();
+  const cardKey = kind ? `${kind}:${shadowCount}/${limit}` : '';
   if (kind && shadowCard.dataset.kind !== cardKey) {
     shadowCard.dataset.kind = cardKey;
     const d = COMPANIONS[shadowId(kind)];
-    // With a shadow already at your side, C calls it: the new one is bought as a swap in the inventory.
-    shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate</strong>` +
-      `<h2>${d.name}</h2><p>` + (swap
-        ? `<kbd>I</kbd> Sombras de jefes · cámbiala por la tuya · ${SHADOW_PRICE_TEXT}`
-        : `<kbd>C</kbd> Reclutar · ${SHADOW_PRICE_TEXT} <span>·</span> <kbd>I</kbd> Sombras de jefes`) + `</p></div>`;
+    const action = shadowCount === 0 ? '<kbd>C</kbd> Reclutar' :
+      `<kbd>I</kbd> Sombras de jefes · ${shadowCount < limit ? 'Reclutar' : 'Sustituir'}`;
+    shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate · ${shadowCount}/${limit}</strong>` +
+      `<h2>${d.name}</h2><p>${action} · ${SHADOW_PRICE_TEXT}</p></div>`;
   }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;
@@ -428,6 +427,7 @@ export function toggleInventory(restoreFocus = false) {
   if (state.menu === 'inventory') return closeMenu();
   if (!state.playing || state.dead || state.photo || state.menu) return;
   viewed.clear();
+  swapIndex = 0;
   inventoryButton.setAttribute('aria-expanded', 'true');
   openMenu({
     id: 'inventory', title: 'INVENTARIO', rows: inventoryRows,
@@ -449,7 +449,7 @@ export function toggleInventory(restoreFocus = false) {
       ['↑↓', 'Elegir'],
       ['←→', 'Categoría'],
       ['E / Enter', 'Equipar'],
-      ['R', 'Mejorar'],
+      ['R', 'Acción secundaria'],
       ['I / Esc', 'Cerrar']
     ],
     foot: '',

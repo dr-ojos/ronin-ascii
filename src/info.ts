@@ -29,7 +29,8 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
     ['Invocar o llamar a tu(s) compañero(s) (2 en nv. 50)', 'R'],
     ['Cambiar de compañero', '⇧R'],
-    ['Alzar la sombra de un jefe derrotado (excepto calamidades)', 'C']
+    ['Alzar la primera sombra o llamar a todas las listas', 'C'],
+    ['Reclutar jefes distintos (excepto calamidades) · 3 en A, 5 en S', 'I → Sombras']
   ]],
   ['MUNDO', [
     ['Hablar · abrir cofres', 'E'],

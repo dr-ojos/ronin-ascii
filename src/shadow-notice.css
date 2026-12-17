@@ -42,3 +42,14 @@ body[data-menu] #shadow-notice:not([hidden]) { display: none }
   background: #052838;
   border-color: #1d98a6;
 }
+
+/* Keep both replacement controls visible together with the outgoing shadow. */
+#menu[data-menu="inventory"] .inv-detail:has(img[src*="/sombras/"]) {
+  .inv-hero { height: clamp(84px, 13vh, 116px); margin-bottom: 9px }
+  .inv-hero img { height: 88%; width: auto; min-height: 0; max-height: 100px }
+  .inv-stats { gap: 5px; padding-block: 8px; margin-bottom: 8px }
+  .inv-desc { margin: 6px 0 8px }
+  .inv-note { margin-bottom: 4px }
+  .inv-actions { flex-direction: row }
+  .inv-cta-alt { width: 42%; flex: none }
+}

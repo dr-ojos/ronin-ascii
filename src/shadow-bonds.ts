@@ -1,5 +1,6 @@
 // Only a real boss can leave a shadow. A calamity titan is excluded even outside its arena.
 import type { EnemyKind } from './types';
+import type { RankId } from './progression';
 import type { Vault } from './vault';
 import type { BossRelic } from './loot';
 import type { CompanionDef } from './companions';
@@ -8,7 +9,7 @@ import type { OniLook } from './oni-costume';
 export const SHADOW_CYAN = 0x00efff;
 export const shadowId = (kind: EnemyKind) => `sombra:${kind}` as const;
 export const isShadowId = (id: string) => id.startsWith('sombra:');
-// A shadow is a costly pact: only one at a time, paid in mon and jade, and it fades after five falls.
+// A shadow is a costly pact: paid in mon and jade, and it fades after five falls.
 export const SHADOW_PRICE_MON = 100_000;
 export const SHADOW_PRICE_JADE = 30;
 export const SHADOW_LIVES = 5;
@@ -22,22 +23,34 @@ export const SHADOW_HIT_GRACE = .5;
 export const SHADOW_REGEN_FIGHT = .012;
 export const SHADOW_REGEN_REST = .06;
 
-/** an older save may hold several shadows: keep the one worn (first slot first), else the first recruited */
-export function keepOneShadow<T extends string>(ids: T[], worn: (T | undefined)[]): T[] {
-  const shadows = ids.filter(isShadowId);
-  if (shadows.length <= 1) return ids;
-  const keep = worn.find(id => id && shadows.includes(id)) ?? shadows[0];
-  return ids.filter(id => !isShadowId(id) || id === keep);
+export const shadowLimit = (rank: RankId) => rank === 'A' ? 3 : rank.startsWith('S') ? 5 : 1;
+
+/** Older saves could put shadows in R slots. Give those priority when trimming to the current rank. */
+export function limitShadows<T extends string>(ids: T[], worn: (T | undefined)[], limit: number): T[] {
+  const unique = [...new Set(ids)];
+  const shadows = unique.filter(isShadowId);
+  if (shadows.length <= limit) return unique;
+  const equipped = worn.filter((id): id is T => !!id && shadows.includes(id));
+  const keep = [...new Set([...equipped, ...shadows])].slice(0, limit);
+  return unique.filter(id => !isShadowId(id) || keep.includes(id));
 }
 
-/** bought companions are kept forever; a boss shadow can fade, so the newest save that tracks it decides */
-export function mergeCompanions<T extends string>(a: Pick<Vault, 'shadowFalls'> & { companions?: T[] }, b: Pick<Vault, 'shadowFalls'> & { companions?: T[] }): T[] {
-  const union = (x: T[], y: T[]) => [...new Set([...x, ...y])];
-  const shadowsOf = (v: { companions?: T[] }) => (v.companions ?? []).filter(isShadowId);
-  const bought = union((a.companions ?? []).filter(id => !isShadowId(id)), (b.companions ?? []).filter(id => !isShadowId(id)));
-  const shadows = b.shadowFalls !== undefined ? shadowsOf(b)
-    : a.shadowFalls !== undefined ? shadowsOf(a) : union(shadowsOf(a), shadowsOf(b));
-  return [...bought, ...shadows];
+type ShadowSave = Pick<Vault, 'shadowFalls' | 'shadowFallsById' | 'fadedShadow' | 'fadedShadows'>;
+const tracksShadows = (v: ShadowSave) => v.shadowFallsById !== undefined || v.shadowFalls !== undefined;
+
+/** The roster, falls and revivals must all come from the same snapshot, including an empty roster. */
+export function shadowSnapshot(a: ShadowSave, b: ShadowSave): ShadowSave {
+  const v = tracksShadows(b) ? b : a;
+  return v.shadowFallsById !== undefined
+    ? { shadowFallsById: v.shadowFallsById, fadedShadows: v.fadedShadows ?? [] }
+    : { shadowFalls: v.shadowFalls, fadedShadow: v.fadedShadow };
+}
+
+export function mergeCompanions<T extends string>(a: ShadowSave & { companions?: T[] }, b: ShadowSave & { companions?: T[] }): T[] {
+  const all = [...(a.companions ?? []), ...(b.companions ?? [])];
+  const latest = tracksShadows(b) ? b : tracksShadows(a) ? a : undefined;
+  const shadows = latest ? latest.companions ?? [] : all;
+  return [...new Set([...all.filter(id => !isShadowId(id)), ...shadows.filter(isShadowId)])];
 }
 
 type Candidate = {

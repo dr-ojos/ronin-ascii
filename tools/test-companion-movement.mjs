@@ -5,14 +5,14 @@ import { approach, followPatrol, formationPoint, PATROL_RATE, patrolPoint, separ
 const center = { x: 15, z: -5 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-test('Both packs and the boss shadow have distinct places clear of the camera axis', () => {
+test('Both packs and all five boss shadows have separate places around the hero', () => {
   for (const yaw of [0, 1.4, -2.8, Math.PI]) {
     const group = [];
-    for (const [slot, count, radius] of [[0, 3, .4], [1, 5, .55], [2, 1, .55]]) {
+    for (const [slot, count, radius] of [[0, 3, .4], [1, 5, .55], ...[2,3,4,5,6].map(s => [s, 1, .55])]) {
       for (let m = 0; m < count; m++) {
         const p = formationPoint(center, yaw, slot, m, radius);
         const right = (p.x - center.x) * Math.cos(yaw) - (p.z - center.z) * Math.sin(yaw);
-        assert.ok((slot === 0 ? right : -right) > 2.5);
+        if (slot <= 2) assert.ok((slot === 0 ? right : -right) > 2.5);
         assert.ok(distance(center, p) > 3.6);
         for (const other of group) assert.ok(distance(p, other) > 1.8);
         group.push(p);

@@ -1,11 +1,13 @@
 import type { XZ } from './types';
 
-export type PackSlot = 0 | 1 | 2;
+export const SHADOW_SLOTS = [2, 3, 4, 5, 6] as const;
+export type PackSlot = 0 | 1 | typeof SHADOW_SLOTS[number];
+const shadowFormation = [[-2.55, -3.8], [2.55, -3.8], [0, -5.3], [-5.45, -4.6], [5.45, -4.6]];
 
 // Screen-right and camera depth. The inner file stays clear of the hero even
 // when a melee attack turns the player through 180 degrees.
 const files = [[0, 0], [.65, 2.15], [.65, -2.15], [2.35, 1.1], [2.35, -1.1], [4.05, 0]];
-const flank = (slot: PackSlot) => slot === 0 ? 1 : -1;
+const flank = (slot: PackSlot) => slot === 0 || slot === 3 || slot === 6 ? 1 : -1;
 
 function offset(center: XZ, yaw: number, right: number, depth: number) {
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
@@ -19,7 +21,10 @@ export function guardPoint(center: XZ, yaw: number, member: number) {
 }
 
 export function formationPoint(center: XZ, yaw: number, slot: PackSlot, member: number, radius: number) {
-  if (slot === 2) return offset(center, yaw, -2.55, -3.8);
+  if (slot >= 2) {
+    const [right, depth] = shadowFormation[slot - 2];
+    return offset(center, yaw, right, depth);
+  }
   const [row, depth] = files[member];
   return offset(center, yaw, flank(slot) * (2.95 + 1.9 * radius + row), depth);
 }

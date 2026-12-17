@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  keepOneShadow, mergeCompanions, restoredBosses, shadowDef, shadowId, SHADOW_HP_RATIO, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON
+  limitShadows, shadowLimit, shadowSnapshot, mergeCompanions, restoredBosses, shadowDef, shadowId, SHADOW_HP_RATIO, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON
 } from '../src/shadow-bonds.ts';
 
 const boss = { name: 'Enma, juez del infierno', scale: 1.7, boss: {}, look: { weapon: 'sword' } };
@@ -61,11 +61,11 @@ test('A shadow costs 100 000 mon and 30 jade, has 90 % of the hero\'s health and
   for (const w of ['staff','bigclub','scythe','sword']) assert.equal(shadowDef('enma', { ...boss, look: { weapon: w } }).hpRatio, .9);
 });
 
-test('An old save with several shadows keeps only the one worn', () => {
+test('Below A, old saves keep the worn shadow', () => {
   const ids = ['lobo','sombra:kuro','sombra:enma','golem'];
-  assert.deepEqual(keepOneShadow(ids, ['golem','sombra:enma']), ['lobo','sombra:enma','golem']);
-  assert.deepEqual(keepOneShadow(ids, [undefined, undefined]), ['lobo','sombra:kuro','golem']);
-  assert.deepEqual(keepOneShadow(['lobo','sombra:kuro'], []), ['lobo','sombra:kuro']);
+  assert.deepEqual(limitShadows(ids, ['golem','sombra:enma'], 1), ['lobo','sombra:enma','golem']);
+  assert.deepEqual(limitShadows(ids, [undefined, undefined], 1), ['lobo','sombra:kuro','golem']);
+  assert.deepEqual(limitShadows(['lobo','sombra:kuro'], [], 1), ['lobo','sombra:kuro']);
 });
 
 test('A faded shadow stays gone after a save merge; bought companions never leave', () => {
@@ -73,4 +73,26 @@ test('A faded shadow stays gone after a save merge; bought companions never leav
   assert.deepEqual(mergeCompanions(stored, { companions: ['golem'], shadowFalls: 0 }), ['lobo','golem']);
   assert.deepEqual(mergeCompanions(stored, { companions: ['sombra:enma'], shadowFalls: 0 }), ['lobo','sombra:enma']);
   assert.deepEqual(mergeCompanions({ companions: ['sombra:a'] }, { companions: ['sombra:b'] }), ['sombra:a','sombra:b']);
+});
+
+test('A holds three distinct shadows, S and higher hold five, independent of the R slots', () => {
+  const ids = ['lobo','sombra:kuro','sombra:kuro','golem','sombra:enma','sombra:shuten',
+    'sombra:yukiOnna','sombra:taikoDemonio','sombra:jefe'];
+  for (const [rank, count] of Object.entries({ E: 1, D: 1, C: 1, B: 1, A: 3, S: 5, 'S+': 5, 'S++': 5 })) {
+    const kept = limitShadows(ids, ['lobo', 'sombra:jefe'], shadowLimit(rank));
+    assert.equal(kept.length, count + 2);
+    assert.equal(new Set(kept).size, kept.length);
+    for (const id of ['lobo', 'golem', 'sombra:jefe']) assert.ok(kept.includes(id));
+  }
+});
+
+test('A newer shadow roster replaces legacy falls, preserves each counter and clears stale revivals', () => {
+  const old = { companions: ['golem'], shadowFalls: 0, fadedShadow: 'sombra:enma' };
+  const current = { companions: ['sombra:enma', 'sombra:kuro'], shadowFallsById: { 'sombra:kuro': 3 }, fadedShadows: [] };
+  assert.deepEqual(mergeCompanions(old, current), ['golem', ...current.companions]);
+  assert.deepEqual(shadowSnapshot(old, current), { shadowFallsById: current.shadowFallsById, fadedShadows: [] });
+  assert.deepEqual(shadowSnapshot(current, {}), shadowSnapshot(old, current));
+  const lost = { shadowFallsById: {}, fadedShadows: current.companions };
+  assert.deepEqual(mergeCompanions(current, lost), []);
+  assert.deepEqual(shadowSnapshot(current, lost), lost);
 });
