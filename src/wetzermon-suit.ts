@@ -52,6 +52,7 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
   };
   // Every section has its own frame so adjusting the distance between two
   // joints never scales the glove, kneecap, helmet or sections below it.
+  const helmetSocket = head.position.clone();
   body.add(spine, head);
   const pelvisTurn = bind('Hips'),
     chestTurn = bind(bones.Spine2 ? 'Spine2' : 'Spine1'),
@@ -177,7 +178,7 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
     axis.set(0, 1, 0).applyQuaternion(spine.quaternion);
     point(bones.Head, direction).sub(spine.position).normalize();
     spine.quaternion.premultiply(correction.setFromUnitVectors(axis, direction));
-    head.position.set(0, 676, 34).applyQuaternion(spine.quaternion).add(spine.position);
+    head.position.copy(helmetSocket).applyQuaternion(spine.quaternion).add(spine.position);
     headTurn(head);
     head.rotateX(-0.16);
     hair.rotation.set(-0.18 - 0.36 * moving + 0.1 * Math.sin(time * 4), 0, 0.17 * Math.sin(time * 3));

@@ -253,7 +253,7 @@ function sculptGuardian(wearable = false, plates = palePlates) {
   body.scale.setScalar(.001);
   const hips = pivot(body, 0, 1110),
     spine = pivot(hips, 0, 125),
-    head = pivot(spine, 0, 676, 34);
+    head = wearable ? pivot(spine, 0, 618, 50) : pivot(spine, 0, 676, 34);
   head.scale.set(0.84, 0.86, 0.86);
   shell(hips, joint, [
     [-96, 120, 94],
@@ -378,13 +378,16 @@ function sculptGuardian(wearable = false, plates = palePlates) {
     [516, 95, 100],
     [526, 81, 87],
   ]);
+  // The player's visor sits two lames lower than the guardian's kabuto.
+  const neckTop = head.position.y;
   shell(spine, ink, [
     [490, 107, 104, 11],
     [549, 78, 81, 16],
-    [637, 70, 72, 23],
-    [676, 62, 62, 24],
+    [neckTop - 39, 70, 72, 23],
+    [neckTop, 62, 62, 24],
   ]);
-  for (let i = 0; i < 4; i++) {
+  const lames = wearable ? 2 : 4;
+  for (let i = 0; i < lames; i++) {
     const y = 519 + i * 28,
       w = 92 - i * 6;
     shell(spine, i === 0 ? steel : plates.inner, [
@@ -396,16 +399,16 @@ function sculptGuardian(wearable = false, plates = palePlates) {
   plate(
     spine,
     plates.outer,
-    [0, 566, 129],
+    [0, wearable ? 538 : 566, 129],
     [
-      [-54, 608, 97],
-      [54, 608, 97],
+      [-54, neckTop - 68, 97],
+      [54, neckTop - 68, 97],
       [63, 541, 101],
       [0, 512, 121],
       [-63, 541, 101],
     ]
   );
-  cord(spine, ink, 3, [-53, 566, 101], [0, 550, 128], [53, 566, 101]);
+  if (!wearable) cord(spine, ink, 3, [-53, 566, 101], [0, 550, 128], [53, 566, 101]);
   if (wearable) forgeVisor(kit, head, eyes, plates);
   else forgeKabuto(kit, head, eyes, plates);
   // Articulated lamellar back and the central lightning channel, visible after the pass.
