@@ -259,6 +259,10 @@
     }
     const options = new URLSearchParams(location.search);
     if (options.get('habilidad') === 'velo') buttons[veil].click();
+    if (options.get('habilidad') === 'trote') {
+      angle = -1.32;
+      buttons[trot].click();
+    }
     if (options.has('lento')) buttons[veil + 4].click();
     function frame(now) {
       const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * (slow ? .35 : 1);

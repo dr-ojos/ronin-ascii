@@ -3,6 +3,7 @@ import { getFurTextures } from './beast-art';
 import { seeded } from './map';
 import { markCombatFx } from './materials';
 import { anamorphicFlareTex, softGlowTex } from './vfx-art';
+import { createTail, TAIL_LENGTH } from './lycaon-tail';
 import { glyphShader } from './surface-glyphs';
 
 const { sin, cos, PI } = Math;
@@ -40,7 +41,8 @@ class Sculpt {
     readonly mat: T.Material,
   ) {}
 
-  stroke(color: number, rings: Ring[], sides = 9, axis: XYZ = [1, 0, 0], tip = color) {
+  stroke(color: number, rings: Ring[], sides = 9, axis: XYZ = [1, 0, 0], tip = color, fur?: [number, number]) {
+    const first = this.xyz.length;
     const points = rings.map(([x, y, z]) => new V(x, y, z));
     const width = new V(...axis),
       depth = new V(),
@@ -78,9 +80,50 @@ class Sculpt {
         }
       }
     }
+    if (fur) this.cover(first, points, sides, color, ...fur);
   }
 
-  finish() {
+  // A curved, tapered guard hair. Wind only displaces the free end.
+  hair(root: T.Vector3, mid: T.Vector3, tip: T.Vector3, normal: T.Vector3, w: number,
+    base: T.Color, end: T.Color, flex: number) {
+    const i = this.xyz.length / 3;
+    const edge = new V().subVectors(tip, root).cross(normal).normalize().multiplyScalar(w);
+    this.xyz.push(root.x-edge.x, root.y-edge.y, root.z-edge.z, root.x+edge.x, root.y+edge.y, root.z+edge.z);
+    edge.multiplyScalar(.59);
+    this.xyz.push(mid.x-edge.x, mid.y-edge.y, mid.z-edge.z, mid.x+edge.x, mid.y+edge.y, mid.z+edge.z, tip.x, tip.y, tip.z);
+    this.uv.push(.42, 0, .58, 0, .45, .48, .55, .48, .5, 1);
+    this.flex.push(0, 0, flex * .32, flex * .32, flex);
+    const tint = base.clone().lerp(end, .38);
+    for (const c of [base, base, tint, tint, end]) this.rgb.push(c.r, c.g, c.b);
+    this.indices.push(i, i+1, i+2, i+2, i+1, i+3, i+2, i+3, i+4);
+  }
+
+  // Sample the actual surface rings so the short coat hugs bent legs and toes.
+  private cover(first: number, points: T.Vector3[], sides: number, color: number, count: number, length: number) {
+    const rand = seeded(1021 + first + count);
+    const base = new T.Color(color), end = new T.Color();
+    const ring = (i: number, j: number) => new V().fromArray(this.xyz, first + 3 * (i * sides + j % sides));
+    for (let k = 0; k < count; k++) {
+      const a = rand() * sides, j = Math.floor(a);
+      const t = (.04 + .89 * rand()) * (points.length - 1), i = Math.floor(t);
+      const sample = (r: number) => ring(r, j).lerp(ring(r, j + 1), a - j);
+      const start = sample(i), finish = sample(i + 1);
+      const root = start.clone().lerp(finish, t - i);
+      const normal = root.clone().sub(points[i].clone().lerp(points[i+1], t-i)).normalize();
+      const size = length * (.56 + .65 * rand());
+      const path = finish.sub(start).normalize();
+      path.multiplyScalar(path.y > 0 ? -1 : 1);
+      path.x += .32 * (rand() - .5);
+      path.z -= .24 * (1 - Math.abs(normal.z));
+      path.normalize().multiplyScalar(size);
+      const mid = root.clone().addScaledVector(path, .48).addScaledVector(normal, .19 * size);
+      const tip = root.clone().add(path).addScaledVector(normal, size * (.18 + .2 * rand()));
+      end.setHex(rand() < .09 ? 0x8391ac : 0x51536e).multiplyScalar(.5 + rand() * .65);
+      this.hair(root.addScaledVector(normal, -.002), mid, tip, normal, .004 + .053 * size, base, end, size * 1.6);
+    }
+  }
+
+  finish(build: (g: T.BufferGeometry, m: T.Material) => T.Mesh = (g, m) => new T.Mesh(g, m)) {
     if (!this.xyz.length) return;
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3));
@@ -89,13 +132,13 @@ class Sculpt {
     g.setAttribute('aTuft', new T.Float32BufferAttribute(this.flex, 1));
     g.setIndex(this.indices);
     g.computeVertexNormals();
-    this.parent.add(new T.Mesh(g, this.mat));
+    this.parent.add(build(g, this.mat));
   }
 }
 
 function peltMaterial() {
   const { map, bump } = getFurTextures('wolf');
-  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, map, bumpMap: bump, bumpScale: 0.009 });
+  const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map, bumpMap: bump, bumpScale: 0.009 });
   const flow = { value: new T.Vector3() };
   const rim = { value: new T.Color(0x984259) },
     fade = { value: 0 };
@@ -115,7 +158,7 @@ function peltMaterial() {
         '#include <opaque_fragment>',
         `
       float edge = 1. - max(0., dot(normal, normalize(vViewPosition)));
-      outgoingLight += uMoonRim * pow(edge, 3.3) + diffuseColor.rgb * .18;
+      outgoingLight += uMoonRim * .55 * pow(edge, 3.8) + diffuseColor.rgb * .18;
       if (uAsh > .0) {
         float ash = texture2D(map, vMapUv).r;
         if (ash < uAsh) discard;
@@ -127,6 +170,28 @@ function peltMaterial() {
   };
   mat.customProgramCacheKey = () => 'lycaon-coat';
   return { mat, rim, fade, flow };
+}
+
+// Blend only the nape into the head correction. The shoulders and the
+// markings below them stay on the chest throughout the stride.
+function skinNeck(geometry: T.BufferGeometry, material: T.Material, neck: T.Bone) {
+  const position = geometry.getAttribute('position');
+  const indices = new Uint16Array(4 * position.count);
+  const weights = new Float32Array(4 * position.count);
+  for (let i = 0; i < position.count; i++) {
+    const w = T.MathUtils.smoothstep(position.getY(i), .76, 1.18);
+    indices[4 * i + 1] = 1;
+    weights[4 * i] = 1 - w;
+    weights[4 * i + 1] = w;
+  }
+  geometry.setAttribute('skinIndex', new T.BufferAttribute(indices, 4));
+  geometry.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
+  const mesh = new T.SkinnedMesh(geometry, material);
+  const chest = new T.Bone();
+  mesh.add(chest);
+  chest.add(neck);
+  mesh.bind(new T.Skeleton([chest, neck]));
+  return mesh;
 }
 
 export function lycaonRig() {
@@ -192,31 +257,21 @@ export function lycaonRig() {
       axis,
       tip,
     );
-    // Fine guard hairs break the outline of each clump. Three-sided strands
-    // share the parent batch, so their depth and shadows work from both sides.
-    const tangent = new V(dx, dy, dz).normalize();
-    const across = new V().crossVectors(tangent, new V(...axis)).normalize();
-    const along = new V().crossVectors(across, tangent);
-    for (let i = 0; i < 5; i++) {
-      const a = (i + fringe()) * PI * 0.4,
-        length = 0.76 + fringe() * 0.41;
-      const offset = across
-        .clone()
-        .multiplyScalar(sin(a) * 0.63 * w)
-        .addScaledVector(along, cos(a) * w);
-      const at = (u: number, spread: number, width: number): Ring => [
-        x + dx * u + offset.x * spread + bend * sin(u * PI),
-        y + dy * u + offset.y * spread + w * 0.45 * sin(u * PI),
-        z + dz * u + offset.z * spread,
-        width,
-      ];
-      batch.stroke(
-        tone,
-        [at(0.15, 0.66, w * 0.086), at(0.48, 1.07, w * 0.134), at(length, fringe() * 0.51, 0.0005)],
-        3,
-        axis,
-        tip,
-      );
+    const path = new V(dx, dy, dz);
+    const across = new V().crossVectors(path, new V(...axis)).normalize();
+    const along = new V().crossVectors(across, path).normalize();
+    const base = new T.Color(tone), light = new T.Color(tip);
+    const count = w > .045 ? 20 : 12;
+    for (let i = 0; i < count; i++) {
+      const a = (i + fringe()) * 2 * PI / count;
+      const normal = across.clone().multiplyScalar(sin(a) * .65).addScaledVector(along, cos(a));
+      const at = (u: number, spread: number) => new V(x, y, z)
+        .addScaledVector(path, u).addScaledVector(normal, w * spread)
+        .addScaledVector(new V(bend, w * .42, 0), sin(u * PI));
+      const root = at(.09, .52), mid = at(.49, 1.05 + fringe() * .38);
+      const end = at(.83 + fringe() * .46, .15 + fringe() * .76);
+      batch.hair(root, mid, end, normal, w * (.065 + fringe() * .078), base,
+        light.clone().multiplyScalar(.66 + fringe() * .87), 1);
     }
     batch.tuft = false;
   }
@@ -236,6 +291,7 @@ export function lycaonRig() {
       [0, 1.2, -0.11, 0.151, 0.166],
     ],
     20,
+    [1, 0, 0], night, [1600, 0.165],
   );
   for (let row = 0; row < 6; row++) {
     const y = 0.53 + row * 0.096,
@@ -319,28 +375,28 @@ export function lycaonRig() {
   const crown = surface(crest, steel),
     lava = surface(crest, fire);
   const brush = surface(tail);
-  brush.stroke(
-    night,
-    [
-      [0, 0, 0, 0.09],
-      [0, -0.12, -0.24, 0.13],
-      [0, -0.25, -0.46, 0.145],
-      [0, -0.33, -0.73, 0.119],
-      [0, -0.29, -1, 0.004],
-    ],
-    12,
-  );
-  for (let i = 0; i < 86; i++) {
-    const a = random() * PI * 2,
-      v = random() * 0.8;
-    lock(
-      brush,
-      [0.095 * sin(a), -0.38 * v + 0.09 * cos(a), -v],
-      [0.105 * sin(a), 0.14 * cos(a) + 0.25 * v - 0.13, -0.21 - random() * 0.17],
-      0.038 + random() * 0.06,
-      night,
-      v > 0.59 ? 0x848ca8 : slate,
-    );
+  const radius = (u: number) => (.083 + .069 * sin(PI * u)) * (1 - u ** 5);
+  const core: Ring[] = Array.from({ length: 21 }, (_, i) => [0, 0, -TAIL_LENGTH * i / 20, radius(i / 20) + .002]);
+  brush.stroke(night, core, 14, [1, 0, 0], slate);
+  const plumeRand = seeded(553);
+  for (let i = 0; i < 168; i++) {
+    const a = i * 2.39996 + plumeRand() * .26;
+    const u = .83 * (i + plumeRand()) / 168;
+    const length = Math.min(1 - u, .13 + .13 * plumeRand());
+    const r = radius(u) * .86;
+    const spread = radius(u + length) * (1.45 + .38 * plumeRand()) - r;
+    lock(brush, [r * sin(a), r * cos(a), -u * TAIL_LENGTH],
+      [spread * sin(a), spread * cos(a) - .026, -length * TAIL_LENGTH],
+      (.033 + .035 * plumeRand()) * (1 - .59 * u ** 3), night, u > .67 ? 0xb3c3db : u > .52 ? 0x697994 : 0x484960);
+  }
+
+  // A skirt of hair growing from the pelvis overlaps the sliding thighs.
+  const rump = surface(hips);
+  for (let i = 0; i < 48; i++) {
+    const a = 2 * PI * (i + plumeRand()) / 48;
+    lock(rump, [.16 * cos(a), .093 + .064 * plumeRand(), .14 * sin(a)],
+      [.152 * cos(a), -.143 - .124 * plumeRand(), .09 * sin(a) - .111],
+      .04 + .02 * plumeRand(), night, i % 6 ? 0x494b64 : 0x70809d);
   }
 
   const limbs = [-1, 1].map((s) => {
@@ -553,7 +609,14 @@ export function lycaonRig() {
       );
     }
     const thigh = joint(root, 'thigh'),
-      shin = joint(root, 'hock');
+      shin = joint(root, 'shin'),
+      hock = joint(root, 'hock');
+    thigh.scale.y = .4 / .46;
+    shin.scale.y = .35 / .46;
+    surface(hock).stroke(night, [
+      [0, .055, 0, .025], [0, .005, -.012, .074], [0, -.067, -.009, .069],
+      [0, -.17, 0, .058], [0, -.235, 0, .074], [0, -.274, 0, .032],
+    ], 11, [1, 0, 0], night, [250, .078]);
     const shoulder = joint(root, 'scapula'),
       fore = joint(root, 'foreleg');
     const haunch = surface(thigh),
@@ -572,6 +635,7 @@ export function lycaonRig() {
         [0, -0.524, 0, 0.016],
       ],
       13,
+      [1, 0, 0], slate, [690, 0.128],
     );
     calf.stroke(
       night,
@@ -584,6 +648,7 @@ export function lycaonRig() {
         [0, -0.48, -0.006, 0.042],
       ],
       11,
+      [1, 0, 0], night, [370, 0.085],
     );
     upper.stroke(
       night,
@@ -596,6 +661,7 @@ export function lycaonRig() {
         [0, -0.468, 0, 0.019],
       ],
       13,
+      [1, 0, 0], night, [620, 0.12],
     );
     lowerLeg.stroke(
       slate,
@@ -608,6 +674,7 @@ export function lycaonRig() {
         [0, -0.459, 0, 0.028],
       ],
       12,
+      [1, 0, 0], slate, [440, 0.093],
     );
     for (let j = 0; j < 32; j++) {
       const a = random() * PI * 2;
@@ -656,8 +723,11 @@ export function lycaonRig() {
     function paw(front: boolean) {
       const node = joint(root, front ? 'front-paw' : 'hind-paw'),
         pad = surface(node),
-        claws = surface(node, steel);
-      if (front && s > 0) joint(node, 'raking-paw', 0, -0.2, 0.297);
+        toes = joint(node, 'toes', 0, -.175, .09),
+        digits = joint(toes, 'digits', 0, .175, -.09),
+        pads = surface(digits),
+        claws = surface(digits, steel);
+      if (front && s > 0) joint(digits, 'raking-paw', 0, -0.2, 0.297);
       pad.stroke(
         slate,
         [
@@ -669,16 +739,17 @@ export function lycaonRig() {
           [0, -0.217, 0.16, 0.099, 0.052],
         ],
         12,
+        [1, 0, 0], slate, [235, 0.058],
       );
       for (let j = 0; j < 4; j++) {
         const x = (j - 1.5) * 0.068,
           z = 0.251 - 0.037 * Math.abs(j - 1.5);
-        pad.stroke(night, [
+        pads.stroke(night, [
           [x * 0.52, -0.194, 0.074, 0.054],
           [x, -0.208, z - 0.059, 0.059, 0.062],
           [x, -0.221, z, 0.047, 0.048],
           [x, -0.232, z + 0.037, 0.023],
-        ]);
+        ], 9, [1, 0, 0], night, [45, .037]);
         claws.stroke(
           silver,
           [
@@ -689,10 +760,19 @@ export function lycaonRig() {
           7,
         );
       }
-      return node;
+      return { node, toes, digits };
     }
-    return { s, thigh, shin, hind: paw(false), shoulder, fore, front: paw(true) };
+    const front = paw(true), hind = paw(false);
+    return { s, thigh, shin, hock, hind: hind.node, hindToes: hind.toes, shoulder, fore,
+      front: front.node, frontToes: front.toes, claws: front.digits };
   });
-  for (const part of parts) part.finish();
-  return { eyeGlow, corona, root, hips, spine, head, jaw, crest, tail, limbs, coat, steel, fire, ice };
+  const neck = new T.Bone();
+  neck.name = 'neck';
+  let plume!: ReturnType<typeof createTail>;
+  for (const part of parts) {
+    if (part === brush) part.finish((g, m) => (plume = createTail(g, m)).mesh);
+    else if (part === torso) part.finish((g, m) => skinNeck(g, m, neck));
+    else part.finish();
+  }
+  return { eyeGlow, corona, root, hips, spine, neck, head, jaw, crest, plume, limbs, coat, steel, fire, ice };
 }

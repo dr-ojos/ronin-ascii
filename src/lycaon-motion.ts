@@ -50,8 +50,23 @@ export function pawCycle(phase: number, gallop: boolean, front: boolean, side: n
   const offset = gallop ? (front ? .49 : 0) + side * .067 : (front === (side > 0) ? .5 : 0);
   const f = phase + offset - Math.floor(phase + offset);
   const stance = gallop ? .28 : .54;
-  if (f <= stance) return { z: .5 - f / stance, lift: 0, flex: 0 };
+  if (f <= stance) {
+    const u = f / stance;
+    return { z: .5 - u, lift: 0, flex: 0, load: Math.sin(Math.PI * u) ** 2, heel: u ** 4 * (5 - 4 * u) };
+  }
   const swing = (f - stance) / (1 - stance);
-  const lift = Math.sin(Math.PI * swing) ** 2;
-  return { z: swing * swing * (3 - 2 * swing) - .5, lift, flex: lift * Math.cos(Math.PI * swing) };
+  const arc = Math.sin(Math.PI * swing) ** 2, early = Math.cos(Math.PI * swing);
+  // Preserve ground velocity at both ends. The wrist folds before the paw
+  // passes under the chest, then extends in advance of touchdown.
+  const z = swing * swing * (3 - 2 * swing) - .5
+    - (1 - stance) / stance * swing * (1 - swing) * (1 - 2 * swing);
+  return { z, lift: arc * (1 + .24 * early), flex: arc * (early + .18), load: 0, heel: (1 - swing) ** 4 * (1 + 4 * swing) };
+}
+
+// Bias the ankle behind the line of the leg. Blend toward the body axis as
+// the paw gathers under the belly, where small shifts would flip the joint.
+export function hockAngle(extension: number, line: number, load: number) {
+  const reach = Math.max(0, Math.min(1, (extension - .38) / .61));
+  const follow = reach * (2 - reach);
+  return line * follow + (1.14 + .12 * load) * (1 - reach * reach);
 }
