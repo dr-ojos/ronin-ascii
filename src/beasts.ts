@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createWolfModel } from './lycaon';
 import { createArachnid } from './arachnids';
 import { M } from './materials';
 import { mangaFinish } from './manga-art';
@@ -213,6 +214,7 @@ function addClovenHoof(parent: THREE.Object3D, mat: THREE.Material, y: number) {
 
 /** Animated directly in the game so quadrupeds and spiders keep sculpted silhouettes in 3D and ASCII. */
 export function createBeast(look: BeastLook): EnemyModel {
+  if (look.species === 'wolf' && !look.thunder) return createWolfModel(look);
   if (look.species === 'scorpion' || look.species === 'spider') return createArachnid(look, RING);
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -411,7 +413,7 @@ export function createBeast(look: BeastLook): EnemyModel {
     addMesh(tail, boarGeo.tail, dark);
     addMesh(tail, boarGeo.tailTuft, dark, 0, -0.24, -0.19, 0.85, 0, 0);
   } else {
-    // ======================== WOLF (Lobo Gris & Lobo Alfa) ========================
+    // ======================== RAIJŪ ========================
     addMesh(body, wolfGeo.torso, coat);
     addMesh(body, wolfGeo.neck, coat);
 

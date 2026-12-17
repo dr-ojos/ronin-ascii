@@ -19,7 +19,7 @@ const wine = 0x822039,
   ivory = 0xffead1,
   brass = 0xc68755;
 
-function joint(parent: T.Group, name: string, x = 0, y = 0, z = 0) {
+export function joint(parent: T.Group, name: string, x = 0, y = 0, z = 0) {
   const node = new T.Group();
   node.name = name;
   node.position.set(x, y, z);
@@ -29,7 +29,7 @@ function joint(parent: T.Group, name: string, x = 0, y = 0, z = 0) {
 
 // One indexed surface per material and moving joint. The major axis of each
 // cross-section follows the previous one through bends in horns and knuckles.
-class Sculpt {
+export class Sculpt {
   xyz: number[] = [];
   rgb: number[] = [];
   uv: number[] = [];
@@ -39,6 +39,7 @@ class Sculpt {
   constructor(
     readonly parent: T.Group,
     readonly mat: T.Material,
+    readonly guardTip?: number,
   ) {}
 
   stroke(color: number, rings: Ring[], sides = 9, axis: XYZ = [1, 0, 0], tip = color, fur?: [number, number]) {
@@ -118,13 +119,12 @@ class Sculpt {
       path.normalize().multiplyScalar(size);
       const mid = root.clone().addScaledVector(path, .48).addScaledVector(normal, .19 * size);
       const tip = root.clone().add(path).addScaledVector(normal, size * (.18 + .2 * rand()));
-      end.setHex(rand() < .09 ? 0x8391ac : 0x51536e).multiplyScalar(.5 + rand() * .65);
+      end.setHex(this.guardTip ?? (rand() < .09 ? 0x8391ac : 0x51536e)).multiplyScalar(.5 + rand() * .65);
       this.hair(root.addScaledVector(normal, -.002), mid, tip, normal, .004 + .053 * size, base, end, size * 1.6);
     }
   }
 
-  finish(build: (g: T.BufferGeometry, m: T.Material) => T.Mesh = (g, m) => new T.Mesh(g, m)) {
-    if (!this.xyz.length) return;
+  geometry() {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3));
@@ -132,11 +132,15 @@ class Sculpt {
     g.setAttribute('aTuft', new T.Float32BufferAttribute(this.flex, 1));
     g.setIndex(this.indices);
     g.computeVertexNormals();
-    this.parent.add(build(g, this.mat));
+    return g;
+  }
+
+  finish(build: (g: T.BufferGeometry, m: T.Material) => T.Mesh = (g, m) => new T.Mesh(g, m)) {
+    if (this.xyz.length) this.parent.add(build(this.geometry(), this.mat));
   }
 }
 
-function peltMaterial() {
+export function peltMaterial() {
   const { map, bump } = getFurTextures('wolf');
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, map, bumpMap: bump, bumpScale: 0.009 });
   const flow = { value: new T.Vector3() };
@@ -174,7 +178,7 @@ function peltMaterial() {
 
 // Blend only the nape into the head correction. The shoulders and the
 // markings below them stay on the chest throughout the stride.
-function skinNeck(geometry: T.BufferGeometry, material: T.Material, neck: T.Bone) {
+function bindNeck(geometry: T.BufferGeometry) {
   const position = geometry.getAttribute('position');
   const indices = new Uint16Array(4 * position.count);
   const weights = new Float32Array(4 * position.count);
@@ -186,6 +190,9 @@ function skinNeck(geometry: T.BufferGeometry, material: T.Material, neck: T.Bone
   }
   geometry.setAttribute('skinIndex', new T.BufferAttribute(indices, 4));
   geometry.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
+}
+export function skinNeck(geometry: T.BufferGeometry, material: T.Material, neck: T.Bone) {
+  if (!geometry.hasAttribute('skinWeight')) bindNeck(geometry);
   const mesh = new T.SkinnedMesh(geometry, material);
   const chest = new T.Bone();
   mesh.add(chest);

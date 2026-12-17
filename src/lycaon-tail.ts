@@ -5,7 +5,7 @@ const joints = 12, segment = TAIL_LENGTH / joints;
 
 // Bind both the undercoat and the individual hairs to the same continuous spine.
 // The rest axis points along -Z. The trailing tips follow the last bone.
-export function createTail(geometry: BufferGeometry, material: Material) {
+function bindTail(geometry: BufferGeometry) {
   const vertices = geometry.getAttribute('position');
   const indices = new Uint16Array(vertices.count * 4), weights = new Float32Array(vertices.count * 4);
   for (let i = 0; i < vertices.count; i++) {
@@ -18,6 +18,11 @@ export function createTail(geometry: BufferGeometry, material: Material) {
   }
   geometry.setAttribute('skinIndex', new Uint16BufferAttribute(indices, 4));
   geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+}
+
+// Pack members share the rest mesh, never the bones or wave history.
+export function createTail(geometry: BufferGeometry, material: Material, phase = 0) {
+  if (!geometry.hasAttribute('skinWeight')) bindTail(geometry);
   const mesh = new SkinnedMesh(geometry, material);
   const bones = Array.from({ length: joints }, () => new Bone());
   bones.forEach((bone, i) => {
@@ -31,7 +36,7 @@ export function createTail(geometry: BufferGeometry, material: Material) {
 
   const tilt = new Float32Array(joints), turn = new Float32Array(joints);
   const previous = new Quaternion(), next = new Quaternion(), angles = new Euler(0, 0, 0, 'YXZ');
-  let clock = 0, initialized = false;
+  let clock = phase, initialized = false;
   function update(dt: number, speed: number, pitch: number, yaw: number, height: number) {
     clock += dt * (3.55 + 4.6 * speed);
     // Carry a turn or landing down the tail over about a quarter second.

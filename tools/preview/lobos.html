@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" />
+  <title>Lobos · Manada</title>
+  <link rel="icon" href="data:," />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #070914;
+      color: #fff4e5;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    header,
+    aside,
+    nav {
+      position: fixed;
+    }
+    header {
+      top: 6vh;
+      left: 4vw;
+      pointer-events: none;
+    }
+    small,
+    button,
+    aside {
+      font:
+        600 12px/1.5 ui-monospace,
+        monospace;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+    small,
+    aside {
+      color: #b8d4f5;
+    }
+    #rank {
+      display: block;
+      margin-top: 1em;
+      color: #76f8ff;
+    }
+    h1 {
+      margin: 0.17em 0;
+      font:
+        normal clamp(40px, 5.2vw, 90px)/1 Georgia,
+        serif;
+      letter-spacing: -0.045em;
+    }
+    p {
+      margin: 0;
+      color: #d5d6e2;
+      font:
+        italic 20px Georgia,
+        serif;
+    }
+    aside {
+      top: 6vh;
+      right: 4vw;
+      text-align: right;
+      line-height: 2;
+      color: #b3c0d1;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      left: 0;
+      right: 0;
+      bottom: 5vh;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 9px clamp(6px, 0.86vw, 13px);
+      color: #e7f1ff;
+      background: #0a101cde;
+      border: 1px solid #aecce64a;
+      cursor: pointer;
+    }
+    button:hover,
+    button[aria-pressed='true'] {
+      background: #ffcd83;
+      color: #15101b;
+    }
+  </style>
+  <header>
+    <small>Bestiario　 /　 Manada</small>
+    <h1 id="name">Lobo gris</h1>
+    <p id="action">Trote</p>
+  </header>
+  <aside>Arrastrar · girar<br />Rueda · zoom<br />T · 3D / Mixto</aside>
+  <nav aria-label="Lobos, movimientos y vista"></nav>
+  <script type="module">
+    import * as T from 'three';
+    import { renderer, scene, camera, canvas } from '../../src/renderer.ts';
+    import { createBeast } from '../../src/beasts.ts';
+    const KINDS = {
+      lobo: { scale: 0.69, speed: 5.6, beast: { species: 'wolf', coat: 0x5f6573, trim: 0x98999d, eye: 0xffd293 } },
+      loboAlfa: {
+        scale: 0.86,
+        speed: 6.1,
+        beast: { species: 'wolf', coat: 0xbac6d1, trim: 0x657485, eye: 0xffbb66, alpha: true },
+      },
+    };
+    import { wolfMoves } from '../../src/wolf-moves.ts';
+    const pounces = [wolfMoves.wolfPounce, wolfMoves.alphaPounce];
+    const bite = wolfMoves.bite;
+    import { ACTOR_LAYER, renderHybrid, resizeAscii, fitActorGrid } from '../../src/ascii.ts';
+    import { CLS, tagTree } from '../../src/materials.ts';
+    import { setActorAscii } from '../../src/surface-glyphs.ts';
+    import { arena } from './wezaemon-stage.js';
+
+    arena();
+    scene.background = new T.Color(0x090f19);
+    scene.add(new T.HemisphereLight(0xe0eaff, 0xac8a75, 1.12));
+    for (const [x, y, z, color, intensity] of [
+      [-3, 5, 4, 0xefedff, 1.9],
+      [2, 2, -3, 0x86c4ff, 2.2],
+      [-3, 2, -3, 0xffc187, 1.42],
+    ]) {
+      const light = new T.DirectionalLight(color, intensity);
+      light.position.set(x, y, z);
+      scene.add(light);
+    }
+    const wolves = ['lobo', 'loboAlfa'].map((key) => {
+      const def = KINDS[key],
+        model = createBeast(def.beast);
+      const root = tagTree(model.root, CLS.actor);
+      root.traverse((o) => {
+        if (o.isMesh && o !== model.ring) o.layers.enable(ACTOR_LAYER);
+      });
+      root.scale.setScalar(def.scale);
+      scene.add(root);
+      const shade = new T.Mesh(
+        new T.CircleGeometry(1, 48),
+        new T.MeshBasicMaterial({ color: 0x030710, transparent: true, opacity: 0.25, depthWrite: false }),
+      );
+      shade.rotation.x = -Math.PI / 2;
+      shade.scale.set(0.32, 0.82, 1);
+      shade.position.y = 0.008;
+      root.add(shade);
+      return { def, model, root };
+    });
+    let selected = location.search.includes('alfa') ? 1 : 0,
+      mode = 4;
+    let time = 0,
+      last = performance.now(),
+      angle = -1.15,
+      zoom = 1;
+    const labels = [
+      'Gris',
+      'Alfa',
+      'Reposo',
+      'Paso',
+      'Trote',
+      'Carrera',
+      'Salto',
+      'Mordida',
+      'Mixto',
+      'Pausa',
+      '×0.35',
+    ];
+    const toggles = [false, false, false];
+    const buttons = labels.map((label, i) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = () => {
+        if (i < 2) selected = i;
+        else if (i < 8) {
+          mode = i;
+          time = 0;
+          toggles[1] = false;
+        } else toggles[i - 8] = !toggles[i - 8];
+        reflect();
+      };
+      document.querySelector('nav').append(b);
+      return b;
+    });
+    function reflect() {
+      wolves.forEach(({ root }, i) => (root.visible = i === selected));
+      document.querySelector('#name').textContent = selected ? 'Lobo alfa' : 'Lobo gris';
+      document.querySelector('#action').textContent = labels[mode];
+      setActorAscii(toggles[0]);
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', i < 8 ? i === selected || i === mode : toggles[i - 8]));
+    }
+    reflect();
+    onkeydown = (e) => {
+      if (!e.repeat && e.code === 'KeyT') buttons[8].click();
+    };
+    canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+    canvas.onpointermove = (e) => {
+      if (canvas.hasPointerCapture(e.pointerId)) angle -= e.movementX * 0.009;
+    };
+    canvas.onwheel = (e) => (zoom = T.MathUtils.clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.65, 2));
+    camera.fov = 30;
+    onresize = () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+      renderer.setSize(innerWidth, innerHeight);
+      resizeAscii();
+      fitActorGrid(innerHeight * 0.45);
+    };
+    onresize();
+    function frame(now) {
+      const dt = toggles[1] ? 0 : Math.min(0.05, (now - last) / 1000) * (toggles[2] ? 0.35 : 1);
+      last = now;
+      time += dt;
+      const { model, def } = wolves[selected];
+      const speed = [0, 1.1, 2.6, def.speed][mode - 2] ?? 0;
+      const move = mode === 6 ? pounces[selected] : mode === 7 ? bite : null;
+      const duration = move?.duration ?? 0.24;
+      const t = move ? time % (move.windup + duration + 1) : 0;
+      const wind = move && t < move.windup,
+        strike = move && !wind && t < move.windup + duration;
+      model.update(dt, {
+        state: wind ? 'windup' : strike ? 'strike' : 'idle',
+        moving: speed ? 1 : 0,
+        speed,
+        move,
+        progress: wind ? t / move.windup : strike ? (t - move.windup) / duration : 0,
+      });
+      const d = (mode === 6 ? 4.7 : 4.02) / zoom,
+        target = mode === 6 ? 0.86 : 0.716;
+      camera.position.set(Math.sin(angle) * d, target + 0.18 * d, Math.cos(angle) * d - 0.09).multiplyScalar(def.scale);
+      camera.lookAt(0, target * def.scale, -0.09 * def.scale);
+      if (toggles[0]) renderHybrid(scene, camera);
+      else renderer.render(scene, camera);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</html>

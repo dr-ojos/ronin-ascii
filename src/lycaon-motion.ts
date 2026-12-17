@@ -46,7 +46,19 @@ export function flightHeight(t: number) {
 
 // A paw sweeps back at ground speed during stance, then lifts and swings forward.
 // During a gallop the rear pair leads and the front pair receives the weight.
-export function pawCycle(phase: number, gallop: boolean, front: boolean, side: number) {
+export function pawCycle(phase: number, gallop: boolean, front: boolean, side: number, running = 0) {
+  if (running <= 0 || gallop) return pawPose(phase, gallop, front, side);
+  const run = pawPose(phase, true, front, side);
+  if (running >= 1) return run;
+  const walk = pawPose(phase, false, front, side);
+  const mix = (a: number, b: number) => a + (b - a) * running;
+  return {
+    z: mix(walk.z, run.z), lift: mix(walk.lift, run.lift), flex: mix(walk.flex, run.flex),
+    load: mix(walk.load, run.load), heel: mix(walk.heel, run.heel),
+  };
+}
+
+function pawPose(phase: number, gallop: boolean, front: boolean, side: number) {
   const offset = gallop ? (front ? .49 : 0) + side * .067 : (front === (side > 0) ? .5 : 0);
   const f = phase + offset - Math.floor(phase + offset);
   const stance = gallop ? .28 : .54;

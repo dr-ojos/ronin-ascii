@@ -3,6 +3,9 @@ import { markCombatFx } from './materials';
 import { spray } from './particles';
 import { lycaonMoves } from './lycaon-moves';
 import { flightHeight, hockAngle, pawCycle, pounce } from './lycaon-motion';
+import type { BeastLook } from './beasts';
+import { wolfMoves } from './wolf-moves';
+import { packRig } from './wolf-pack-art';
 import { lycaonRig } from './lycaon-art';
 import type { EnemyModel } from './types';
 
@@ -122,22 +125,33 @@ export const LYCAON_LEVEL = 105;
 export const LYCAON_BODY_SCALE = 1.18;
 
 export function createLycaon(): EnemyModel {
-  const { eyeGlow, corona, root: body, hips, spine, neck, head, jaw, plume, crest, limbs, coat, fire, ice, steel } = lycaonRig();
-  body.scale.setScalar(LYCAON_BODY_SCALE);
-  head.scale.setScalar(0.81);
+  return createWolfModel();
+}
+
+// The pack uses the same pose solver at its own scale and cadence. Only
+// Lycaon owns the eclipse crest, attack trails and frost on landing.
+export function createWolfModel(look?: BeastLook): EnemyModel {
+  const rig = look ? packRig(look) : lycaonRig();
+  const boss = 'crest' in rig ? rig : undefined;
+  const { root: body, hips, spine, neck, head, jaw, plume, limbs, coat } = rig;
+  if (look) body.scale.set(look.alpha ? .83 : .76, .87, 1.02);
+  else body.scale.setScalar(LYCAON_BODY_SCALE);
+  if (look) head.scale.set(1.14, 1.02, .91);
+  else head.scale.setScalar(.81);
   const root = new T.Group(),
     ring = new T.Mesh(
-      new T.RingGeometry(0.57, 0.62, 64).rotateX(-PI / 2),
+      (look ? new T.RingGeometry(.85, 1.05, 28) : new T.RingGeometry(0.57, 0.62, 64)).rotateX(-PI / 2),
       new T.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0, depthWrite: false }),
     );
   ring.position.y = 0.04;
   root.add(body, ring);
-  const trail = motionTrail(root, limbs[1].claws);
-  const eyeTrail = motionTrail(root, head, true);
+  const trail = boss && motionTrail(root, limbs[1].claws);
+  const eyeTrail = boss && motionTrail(root, head, true);
   const neckTarget = new V(), inverseChest = new T.Quaternion();
   const aim = new T.Quaternion(), aimAngles = new T.Euler(0, 0, 0, 'YXZ');
-  let t = 0,
-    cycle = 0,
+  let t = look ? Math.random() * 6 : 0,
+    cycle = t,
+    chase = 0,
     jump = 3,
     gallop = 1,
     yaw = 0,
@@ -161,29 +175,33 @@ export function createLycaon(): EnemyModel {
       full = !!o.move.innerRadius;
       claw = !!o.move.parry;
     }
-    const ambush = o.move === lycaonMoves.lycaonAmbush;
+    const ambush = look ? o.move?.shape === 'charge' : o.move === lycaonMoves.lycaonAmbush;
     const previousJump = jump;
-    const { windup, duration } = lycaonMoves.lycaonAmbush;
-    if (ambush && wind) jump = (u - 1) * windup / duration;
+    // The normal and alpha pounces have different windup and flight times.
+    const { windup, duration } = look ? (look.alpha ? wolfMoves.alphaPounce : wolfMoves.wolfPounce) : lycaonMoves.lycaonAmbush;
+    if (ambush && wind) jump = (u - 1) * (look ? .52 : windup / duration);
     else if (ambush && strike) jump = u;
     else if (jump < 1 && (jump < 0 || wind || o.dazed || dead)) jump = 3;
     else if (jump < 2.4) jump = Math.max(1, jump + dt / duration);
-    const sprint = !ambush && shape === 'charge' && strike;
-    const trot = o.moving * (wind ? 1 - smooth(u, 0, .24) : 1) * smooth(jump, 1.45, 1.95);
+    const sprint = !look && !ambush && shape === 'charge' && strike;
+    const settling = look && ambush && wind ? 1 : smooth(jump, 1.45, 1.95);
+    const trot = o.moving * (wind ? 1 - smooth(u, 0, .24) : 1) * settling;
     // Match the stride to world speed and the actual size of this wolf.
-    const speed = o.speed / (root.scale.x * LYCAON_BODY_SCALE);
-    const rate = clamp(.76 + speed * .43, .84, 1.73);
+    const speed = o.speed / (root.scale.x * body.scale.z);
+    if (look) chase = T.MathUtils.damp(chase, smooth(speed, 3.3, 5.4), 15, dt);
+    const running = chase * trot;
+    const rate = look ? clamp(1.04 + speed * .24, 1.04, 3.18) : clamp(.76 + speed * .43, .84, 1.73);
     cycle += dt * rate;
     const step = cycle * 2 * PI;
-    const span = Math.min(.69, speed * .54 / rate);
+    const span = Math.min(.69 + .15 * running, speed * lerp(.54, .28, running) / rate);
     const rush = sprint ? smooth(u, 0, .14) * (1 - smooth(u, .82, 1)) : 0;
     const run = sprint ? rush : trot * smooth(gallop, .04, .66);
     const stridePhase = sprint ? u * 1.35 : cycle;
-    const bound = sin(2 * PI * stridePhase) * rush;
+    const bound = sin(2 * PI * stridePhase) * (rush + running);
     if (sprint) gallop = 0;
     else gallop = Math.min(1, gallop + dt * 3);
     const brake = !sprint && shape === 'charge' && jump > 2.4 ? sin(PI * gallop) : 0;
-    body.position.y = flightHeight(jump) + .1 * Math.max(0, bound);
+    body.position.y = flightHeight(jump) * (look ? .78 : 1) + .1 * Math.max(0, bound);
     // Let the feet finish absorbing the impact before rotating back toward the target.
     const turn = Math.atan2(sin(root.rotation.y - yaw), cos(root.rotation.y - yaw));
     const lock = jump >= 1 && jump < 2.3;
@@ -213,8 +231,8 @@ export function createLycaon(): EnemyModel {
     stun = lerp(stun, o.dazed ? 1 : 0, 1 - Math.exp(-dt * 15));
     const fall = smooth(dead, 0.02, 0.67),
       impact = stomp * release;
-    const bob = sprint ? bound : -cos(2 * step - .18) * run,
-      swing = sprint ? .45 * bound : sin(step) * run;
+    const bob = sprint ? bound : lerp(-cos(2 * step - .18) * run, bound, running),
+      swing = sprint ? .45 * bound : lerp(sin(step) * run, .45 * bound, running);
     const hit = o.hit?.weight ?? 0;
     hips.position.set(
       0.047 * swing - .22 * bank - .083 * rake,
@@ -265,19 +283,22 @@ export function createLycaon(): EnemyModel {
     tailPitch = lerp(tailPitch, liftTail, 1 - Math.exp(-dt * 9));
     plume.update(dt, Math.min(1, run + flightHeight(jump) * 1.5), tailPitch + .78 * pounce.tail(jump),
       .21 * sin(t * 2.3) - twist * .78 - bank * 1.8, hips.position.y + .03);
-    crest.rotation.set(
-      -0.4 + 0.056 * inhale - .18 * pounce.nod(jump - .1) - 0.11 * hunt + howl * (0.7 - 0.86 * release),
-      0.041 * sin(t * 2),
-      0.058 * sin(t * 1.6),
-    );
-    crest.position.y = 0.066 + 0.015 * breath + 0.066 * power;
-    crest.scale.setScalar((1 + 0.105 * power + (rage ? 0.09 : 0)) * (1 - smooth(dead, 0.15, 0.72)));
+    if (boss) {
+      const { crest } = boss;
+      crest.rotation.set(
+        -0.4 + 0.056 * inhale - .18 * pounce.nod(jump - .1) - 0.11 * hunt + howl * (0.7 - 0.86 * release),
+        0.041 * sin(t * 2),
+        0.058 * sin(t * 1.6),
+      );
+      crest.position.y = 0.066 + 0.015 * breath + 0.066 * power;
+      crest.scale.setScalar((1 + 0.105 * power + (rage ? 0.09 : 0)) * (1 - smooth(dead, 0.15, 0.72)));
+    }
     body.rotation.z = fall * 1.04;
     for (const { s, thigh, shin, hock, hind, hindToes, shoulder, fore, front, frontToes } of limbs) {
-      const foreStep = pawCycle(stridePhase, sprint, true, s);
-      const hindStep = pawCycle(stridePhase, sprint, false, s);
+      const foreStep = pawCycle(stridePhase, sprint, true, s, running);
+      const hindStep = pawCycle(stridePhase, sprint, false, s, running);
       const stride = (sprint ? .82 : span) * run;
-      const lift = (sprint ? .304 : .226) * run;
+      const lift = (sprint ? .304 : .226 + .066 * running) * run;
       const foreTime = jump + s * .041, hindTime = jump - s * .036;
       const hindLoad = hindStep.load * run, frontLoad = foreStep.load * run;
       const hindRoll = .34 * hindStep.heel * run, frontRoll = .26 * foreStep.heel * run;
@@ -322,20 +343,25 @@ export function createLycaon(): EnemyModel {
       const reachLimit = shoulder.position.distanceTo(front.position);
       if (reachLimit > .81) shoulder.position.lerp(front.position, Math.min(.16, 1 - .81 / reachLimit));
       chain(shoulder, fore, front, .4, .425, s, -1);
-      if (dt && !dead && root.visible && jump < 1.25) {
+      if (boss && dt && !dead && root.visible && jump < 1.25) {
         if (previousJump < 0 && jump >= 0) pawImpact(hind, root.scale.x, rage, false);
         const contact = 1 - s * .034;
         if (previousJump < contact && jump >= contact) pawImpact(front, root.scale.x, rage, true);
       }
     }
     coat.flow.value.set(t * 13, rush + flightHeight(jump) * 1.55 + .36 * run, pounce.pitch(jump - .09) * 3 + .54 * brake);
+    if (!boss) {
+      coat.rim.value.setHex(0x859eb9).multiplyScalar(.23 + power * .32);
+      return;
+    }
+    const { eyeGlow, corona, fire, ice } = boss;
     coat.rim.value.setHex(rage ? 0xfd183d : 0x9e4259).multiplyScalar(0.44 + power * 0.71 + 0.064 * breath);
     eyeGlow.opacity = (0.97 + 0.08 * breath + power * 0.38 + (rage ? 0.13 : 0)) * (1 - fall);
     corona.opacity = (0.31 + 0.065 * breath + power * 0.27 + (rage ? 0.14 : 0)) * (1 - fall);
     fire.color.setRGB(1.46 + power, 0.82 + power, 0.88 + power);
     ice.color.setHex(0x69ffff).multiplyScalar(1.55 + power * 1.3);
-    eyeTrail(dt, !dead && (rush > .05 || (jump > 0 && jump < 1)));
-    trail(dt, !dead && rake > 0.04 && (strike || u > 0.67));
+    eyeTrail?.(dt, !dead && (rush > .05 || (jump > 0 && jump < 1)));
+    trail?.(dt, !dead && rake > 0.04 && (strike || u > 0.67));
   };
   update(0, { state: 'idle', moving: 0, speed: 0 });
   return {
@@ -345,17 +371,17 @@ export function createLycaon(): EnemyModel {
     setFlash(v) {
       coat.mat.emissive.setRGB(v * 0.87, v * 0.38, v * 0.28);
     },
-    dissolve(progress) {
+    dissolve: boss ? (progress) => {
       dead = progress;
       coat.fade.value = smooth(progress, 0.49, 1);
-      fire.visible = ice.visible = steel.visible = progress < 0.76;
-    },
+      boss.fire.visible = boss.ice.visible = boss.steel.visible = progress < 0.76;
+    } : undefined,
     dispose() {
       const mats = new Set<T.Material>();
       root.traverse((o) => {
         if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
         if (o instanceof T.Mesh) {
-          o.geometry.dispose();
+          if (boss || o === ring) o.geometry.dispose();
           mats.add(o.material);
         }
         if (o instanceof T.Sprite) mats.add(o.material);

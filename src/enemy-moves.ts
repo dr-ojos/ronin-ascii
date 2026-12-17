@@ -8,6 +8,7 @@ import { surfaceY } from './structures';
 import { titanMoves, forgeRift } from './mordrath';
 import { eclipseMoves } from './eclipse-foes';
 import { golemMoves } from './golem-moves';
+import { wolfMoves } from './wolf-moves';
 import { lycaonMoves } from './lycaon-moves';
 import { wezaemonMoves } from './wezaemon-moves';
 import { foeWindupAt, level } from './progression';
@@ -83,9 +84,7 @@ const MOVES = {
   rally:      { shape: 'arc', range: 8.5, radius: 7, angle: Math.PI, windup: 0.85, recovery: 1.45, power: 0, heal: 0.24, color: 0x8bdc7a },
   shadowCut:  { shape: 'arc', range: 3.35, radius: 4.0, angle: 1.45, windup: 0.57, recovery: 0.82, power: 1, color: 0xcaa2ff },
   shockwave:  { shape: 'arc', range: 5.9, radius: 7.25, innerRadius: 2.4, angle: Math.PI, windup: 1.03, recovery: 1.45, power: 1.06, color: 0x86d9ff },
-  wolfPounce: { shape: 'charge', range: 4.4, length: 5.2, width: 0.69, duration: 0.29, windup: 0.56, recovery: 1.05, power: 1, color: 0xfecb8c },
-  alphaPounce: { shape: 'charge', range: 5.7, length: 6.6, width: 0.92, duration: 0.34, windup: 0.64, recovery: 1.14, power: 1.08, color: 0xffb772 },
-  bite:       { shape: 'arc', range: 1.8, radius: 2.65, angle: 0.86, windup: 0.49, recovery: 0.82, power: 0.92, color: 0xfecb8c },
+  ...wolfMoves,
   bearSwipe:  { shape: 'arc', range: 3.2, radius: 4.05, angle: 1.52, windup: 0.88, recovery: 1.1, power: 1, color: 0xf69a61 },
   bearRush:   { shape: 'charge', range: 6.5, length: 7.6, width: 1.22, duration: 0.53, windup: 0.97, recovery: 1.65, power: 1.12, color: 0xfa8e5b },
   boarRush:   { shape: 'charge', range: 7, length: 8.9, width: 0.77, duration: 0.48, windup: 0.8, recovery: 1.35, power: 1.08, color: 0xe5ac70 },
