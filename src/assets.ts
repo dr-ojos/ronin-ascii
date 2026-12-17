@@ -26,7 +26,7 @@ if (scan.status === 'fulfilled') {
   const mesh = g.scene.getObjectByName('LeePerrySmith') as THREE.Mesh | undefined;
   if (mesh) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; head = { geo: mesh.geometry, map, normal }; }
 } else console.warn('No se pudo cargar la cabeza escaneada', scan.reason);
-go.textContent = '▶ INICIAR JUEGO'; go.disabled = false;
+go.textContent = 'Iniciar juego'; go.disabled = false;
 
 /** null when the model failed to load: the procedural samurai / oni are used instead */
 export const rigGltf = gltf;

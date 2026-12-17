@@ -14,7 +14,7 @@ import { displayedWeapon } from './weapons';
 import { updateRain, updateWorld, updateSky, setSunsetLighting } from './world';
 import { updateMinimap } from './minimap';
 import { updateCamera, updateLightDir } from './camera';
-import { updateHud } from './hud';
+import { overlay, updateHud } from './hud';
 import { updatePickupTags } from './loot';
 import { updateInventoryButton } from './inventory';
 import { updateInfoButton } from './info';
@@ -44,6 +44,8 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   let elapsed = clock.getDelta();
+  // The opaque cover and account form have no visible 3D scene.
+  if (state.showcase && !state.menu && overlay.dataset.step !== 'pick' && overlay.style.display !== 'none') return;
   if (import.meta.env.DEV) elapsed = devHooks.dt(elapsed);
   let dt = Math.min(elapsed, 0.05);
   // a technique's cinematic slows time (cinematic.ts), on its own clock

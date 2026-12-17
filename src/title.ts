@@ -1,8 +1,5 @@
-// The title screen of Ronin Warriors, in two steps on a panel at the left (index.html #overlay):
-//   1. sign in (Google, or email and password; account.ts), or play without an account;
-//   2. choose the warrior (class-select.ts draws the cards), dress him, read the keys, and start.
-// The chosen warrior stands in the open on the right: camera.ts frames him there while state.showcase is on,
-// and his name, class and level are written beside him. The death screen is step 2 again.
+// The Last Warrior: cover, optional sign-in, then the 3D warrior picker.
+import { difficultyId, rules, selectedDifficulty, selectDifficulty } from './difficulty';
 import {
   accountEnabled, accountError, accountView, ago, onAccount, resetPassword, signInEmail, signInGoogle, signOutAccount, signUpEmail
 } from './account';
@@ -13,24 +10,37 @@ import { look } from './look';
 import { level } from './progression';
 import { toggleInfo } from './info';
 
-// not under 'ronin-ascii.': account.ts would carry it to the cloud
-const GUEST = 'ronin-warriors.guest', SIGNED = 'ronin-warriors.signed-in';
-const remember = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* no storage */ } };
-const recalls = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
-
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('login-form'), email = $<HTMLInputElement>('login-email'), pass = $<HTMLInputElement>('login-pass');
 const status = $('login-status'), who = $('who'), hero = $('hero');
 const busyButtons = ['google-btn', 'login-btn', 'signup-btn', 'forgot-btn'].map(id => $<HTMLButtonElement>(id));
 
-type Step = 'login' | 'pick';
-function setStep(step: Step, focus = false) {
-  if (overlay.dataset.step === step) return;
-  overlay.dataset.step = step;
-  if (focus) (step === 'login' ? $('google-btn') : $('go')).focus({ preventScroll: true });
+const choose = $<HTMLButtonElement>('choose-btn');
+const difficulty = $('difficulty');
+const cover = difficulty.parentElement!;
+function refreshDifficulty() {
+  difficulty.querySelector<HTMLInputElement>(`[value="${selectedDifficulty}"]`)!.checked = true;
+  $('difficulty-hint').textContent = rules().hint;
 }
-// without accounts, or for someone who chose to play without one or was signed in last time, straight to the warriors
-setStep(!accountEnabled() || recalls(GUEST) || recalls(SIGNED) ? 'pick' : 'login');
+difficulty.addEventListener('change', e => {
+  selectDifficulty(difficultyId((e.target as HTMLInputElement).value));
+  refreshDifficulty();
+});
+refreshDifficulty();
+
+type Step = 'home' | 'login' | 'pick';
+function setStep(step: Step) {
+  overlay.dataset.step = step;
+  if (step === 'pick') $('pick-difficulty').append(difficulty);
+  else cover.prepend(difficulty);
+  overlay.scrollTop = 0;
+  (step === 'login' ? $('google-btn') : step === 'pick' ? $('go') : choose).focus({ preventScroll: true });
+}
+choose.textContent = 'Elegir guerrero';
+choose.disabled = false;
+choose.addEventListener('click', () => setStep('pick'));
+$('home-btn').addEventListener('click', () => setStep('home'));
+$('guest-btn').addEventListener('click', () => { say(''); setStep('home'); });
 
 // ------------------------------------------------------------ step 1: sign in
 function say(text: string, error = false) { status.textContent = text; status.classList.toggle('err', error); }
@@ -53,37 +63,28 @@ $('forgot-btn').addEventListener('click', () => {
   if (!email.value.trim()) { say('Escribe tu email y te enviamos un enlace.', true); email.focus(); return; }
   void attempt(() => resetPassword(email.value), 'Te hemos enviado un email para cambiarla.');
 });
-$('guest-btn').addEventListener('click', () => { remember(GUEST, true); setStep('pick', true); });
-
 // ------------------------------------------------------------ step 2: who is playing
 const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 function renderWho() {
-  if (!accountEnabled()) { who.innerHTML = '<span class="dot"></span> tu progreso se guarda en este navegador'; return; }
+  if (!accountEnabled()) { who.innerHTML = '<span class="dot"></span> Progreso guardado en este navegador'; return; }
   const v = accountView();
   if (v.user) {
     const saved = v.failed ? `<span style="color:#ff7a6a">${esc(v.failed)}</span>` : v.synced ? (v.savedAt ? `guardado ${ago(v.savedAt)}` : 'sincronizado') : 'sincronizando…';
     who.innerHTML = `<span class="dot on"></span> <b>${esc(v.user.email || v.user.name || 'conectado')}</b> · ${saved} ` +
       '<button type="button" class="tlink" data-act="out">cerrar sesión</button>';
   } else {
-    who.innerHTML = '<span class="dot"></span> jugando sin cuenta · el progreso solo queda en este navegador ' +
-      '<button type="button" class="tlink" data-act="in">iniciar sesión</button>';
+    who.innerHTML = '<span class="dot"></span> Progreso local ' +
+      '<button type="button" class="tlink" data-act="in">Iniciar sesión</button>';
   }
 }
 who.addEventListener('click', e => {
   const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
-  if (act === 'in') { remember(GUEST, false); say(''); setStep('login', true); }
-  if (act === 'out') { remember(SIGNED, false); void signOutAccount().catch(() => {}); }
+  if (act === 'in') { say(''); setStep('login'); }
+  if (act === 'out') void signOutAccount().catch(() => {});
 });
 
 onAccount(() => {
-  const v = accountView();
-  if (v.user) {
-    remember(SIGNED, true); remember(GUEST, false);
-    if (overlay.dataset.step === 'login') { say(''); setStep('pick', true); }
-  } else if (v.ready) {
-    remember(SIGNED, false);
-    if (!recalls(GUEST) && accountEnabled()) setStep('login');
-  }
+  if (accountView().user && overlay.dataset.step === 'login') { say(''); setStep('home'); }
   renderWho();
 });
 setInterval(() => { if (overlay.style.display !== 'none') renderWho(); }, 30000);   // "guardado hace 2 min"
@@ -116,17 +117,18 @@ $('controls-btn').addEventListener('click', () => {
 
 // ENTER starts the run from step 2 when nothing else has the keyboard
 addEventListener('keydown', e => {
-  if (e.code !== 'Enter' || e.repeat || state.menu || !visible() || overlay.dataset.step !== 'pick') return;
+  if (e.code !== 'Enter' || e.repeat || state.menu || !visible()) return;
   const t = e.target as HTMLElement | null;
   if (t && t !== document.body && t.closest('button, input, a')) return;
+  if (overlay.dataset.step === 'login') return;
   e.preventDefault();
-  $('go').click();
+  (overlay.dataset.step === 'home' ? choose : $('go')).click();
 });
 
 // Drag the 3D figure to examine the back of a cloak or the side of a helmet.
 let dragX = 0;
 overlay.addEventListener('pointerdown', e => {
-  if (e.target !== overlay || innerWidth <= 820 || e.button !== 0) return;
+  if (overlay.dataset.step !== 'pick' || e.target !== overlay || innerWidth <= 820 || e.button !== 0) return;
   overlay.setPointerCapture(e.pointerId);
   dragX = e.clientX;
 });

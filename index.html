@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ronin Warriors</title>
+<title>The Last Warrior</title>
+<link rel="stylesheet" href="/src/title.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23870e20'/%3E%3Cpath fill='%23ffe0a0' d='M6 8L16 4L26 8L19 9V13L25 12V15H19V26L16 28L13 26V15H7V12L13 13V9Z'/%3E%3C/svg%3E">
 <style>
   html,body{margin:0;height:100%;background:#05060a;overflow:hidden;font-family:"Courier New",monospace;color:#cfd6e6}
@@ -318,107 +319,11 @@
   @keyframes lu-out{to{opacity:0;transform:translateY(-14px)}}
   @keyframes lu-flash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
   @media (prefers-reduced-motion:reduce){#levelup *,#levelup,#levelup-flash.on{animation-duration:.01s!important;animation-delay:0s!important}}
-  /* the title screen: a panel on the left, the chosen warrior in the open on the right (camera.ts frames him there) */
-  #overlay{position:fixed;inset:0;display:flex;align-items:center;z-index:3;padding:clamp(14px,3vw,40px);box-sizing:border-box;overflow-y:auto;
-    background:linear-gradient(90deg,rgba(3,4,8,.94) 0%,rgba(3,4,8,.9) 38%,rgba(3,4,8,.35) 62%,rgba(3,4,8,0) 80%)}
-  #overlay .tpanel{width:min(600px,100%);margin:auto 0;display:flex;flex-direction:column;gap:6px}
-  #overlay .logo{margin:0;font-weight:normal;line-height:0}
-  #overlay pre{margin:0;color:#e8e3d3;font-size:clamp(7px,1.25vw,15px);line-height:1.08;text-shadow:0 0 14px rgba(255,80,60,.45)}
-  #overlay pre.logo2{color:#ff5a4a;margin-top:.3em;text-shadow:0 0 16px rgba(255,90,74,.55)}
-  #overlay .k{color:#ff5a4a;font-size:clamp(18px,2.6vw,30px);margin:8px 0 0;letter-spacing:.45em;opacity:.85}
-  #overlay .sub{color:#9aa3b5;font-size:13px;line-height:1.5}
-  #overlay h2{margin:18px 0 8px;font-size:13px;letter-spacing:.3em;color:#6c7488;font-weight:bold;border-bottom:1px solid #1c2233;padding-bottom:6px}
-  #overlay .hint{margin:0 0 10px;color:#9aa3b5;font-size:13px;line-height:1.5}
-  #overlay .step{display:none}
-  #overlay[data-step="login"] .step-login,#overlay[data-step="pick"] .step-pick{display:block}
-  #overlay .tbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;background:#0a0d15;color:#cfd6e6;
-    border:1px solid #2a3348;font:700 13px "Courier New",monospace;letter-spacing:.06em;cursor:pointer}
-  #overlay .tbtn:hover:not(:disabled),#overlay .tbtn:focus-visible{border-color:#ffd27a;color:#ffd27a;outline:none;background:#121827}
-  #overlay .tbtn:disabled{opacity:.5;cursor:wait}
-  #overlay .tbtn.primary{background:#ffd27a;color:#05060a;border-color:#ffd27a}
-  #overlay .tbtn.primary:hover:not(:disabled),#overlay .tbtn.primary:focus-visible{background:#ffe2a6;color:#05060a;box-shadow:0 0 18px rgba(255,210,122,.45)}
-  #overlay .tbtn.big{min-height:54px;font-size:17px;letter-spacing:.18em;width:100%}
-  #overlay .tbtn.google{width:100%}
-  #overlay .tbtn .g{display:inline-grid;place-items:center;width:20px;height:20px;background:#fff;color:#4285f4;font:900 14px Arial,sans-serif;border-radius:50%}
-  #overlay .or{display:flex;align-items:center;gap:10px;margin:12px 0 4px;color:#5c6478;font-size:11px;letter-spacing:.2em}
-  #overlay .or::before,#overlay .or::after{content:"";flex:1;border-top:1px solid #1c2233}
-  #overlay .field{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px;color:#9aa3b5}
-  #overlay .field input{min-height:38px;padding:0 10px;background:#05060a;border:1px solid #2a3348;color:#ffd27a;font:14px "Courier New",monospace}
-  #overlay .field input:focus{outline:none;border-color:#ffd27a}
-  #overlay .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-  #overlay .row .tbtn{flex:1}
-  #overlay .tlink{background:none;border:none;padding:6px 0;color:#8fb4ff;font:12px "Courier New",monospace;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px}
-  #overlay .tlink:hover,#overlay .tlink:focus-visible{color:#ffd27a;outline:none}
-  #overlay .tlink.guest{margin-top:10px;color:#9aa3b5}
-  #overlay .tstatus{min-height:1.4em;margin-top:6px;font-size:13px;color:#ffd27a}
-  #overlay .tstatus.err{color:#ff7a6a}
-  #overlay .who{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:#9aa3b5;margin-top:12px}
-  #overlay .who .dot{width:8px;height:8px;border-radius:50%;background:#5c6478}
-  #overlay .who .dot.on{background:#87efbd;box-shadow:0 0 8px #87efbd}
-  #overlay .who b{color:#e8e3d3;font-weight:normal}
-  #overlay .classes{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px}
-  #overlay .classes .cls:nth-child(-n+3){grid-column:span 4}
-  #overlay .classes .cls{grid-column:span 3;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;gap:2px 10px;padding:8px 11px;background:#0a0d15;border:1px solid #2a3348;
-    color:#9aa3b5;font:13px "Courier New",monospace;cursor:pointer;text-align:left}
-  #overlay .classes .cls .kj{grid-row:span 2;font-size:20px;color:var(--sig,#cfd6e6);line-height:1.1}
-  #overlay .cls[data-cls=lumen]{--sig:#bcf271}
-  #overlay .cls[data-cls=jinwoo]{--sig:#afa1ff}
-  #overlay .cls[data-cls=igris]{--sig:#ff6958}
-  @media(max-width:1100px){
-    #overlay .classes .cls{padding:7px 5px;gap:2px 6px}
-    #overlay .classes .cls .kj{font-size:16px}
-    #overlay .classes .cls .nm{letter-spacing:0}
-  }
-  @media(max-width:550px),(min-width:821px) and (max-width:1110px){
-    #overlay .classes .cls{grid-template-columns:1fr;justify-items:center;font-size:12px;padding-inline:2px}
-    #overlay .classes .cls .kj{grid-row:auto}
-  }
-  #overlay .classes .cls .nm{font-weight:bold;letter-spacing:.08em}
-  #overlay .classes .cls .lv{font-size:11px;color:#94a1bb}
-  #overlay .classes .cls:hover,#overlay .classes .cls:focus-visible{border-color:#8a744f;color:#ffd27a;outline:none}
-  #overlay .classes .cls.on{border-color:#ffd27a;color:#ffd27a;background:#141a26;box-shadow:inset 0 0 0 1px #ffd27a,0 0 14px rgba(255,210,122,.2)}
-  #overlay .classes .cls.on .kj{color:var(--sig,#ffd27a)}
-  @media(min-width:821px){
-    #overlay .tpanel{width:min(47vw,580px)}
-    #overlay[data-step=pick] pre{font-size:clamp(7px,min(1.15vw,1.45vh),14px)}
-    #overlay[data-step=pick] .k{display:none}
-    #overlay[data-step=pick] h2{margin-top:12px}
-  }
-  #overlay .cdesc{margin-top:10px;color:#cfd6e6;font-size:13px;line-height:1.55;min-height:3em}
-  #overlay .loadout{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:10px;font-size:12px}
-  #overlay .loadout span,#overlay .loadout kbd{color:#eabd7a}
-  #overlay .loadout kbd{border:1px solid #715c44;padding:1px 4px}
-  #overlay .hero::after{content:"↔  Arrastra para girar";display:block;font-size:12px;color:#e9ded1;letter-spacing:.04em;margin-top:12px}
-  #overlay .actions{margin-top:16px}
-  #overlay .ib{display:inline-grid;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:50%;font-size:11px;font-style:italic}
-  #overlay .hero{position:fixed;right:clamp(16px,3vw,55px);bottom:clamp(16px,4vh,45px);text-align:right;pointer-events:none;text-shadow:0 0 10px #000,0 0 3px #000}
-  #overlay .hero .hn{font-size:clamp(20px,2.6vw,32px);color:#e8e3d3;letter-spacing:.12em}
-  #overlay .hero .hc{font-size:13px;color:#ffd27a;letter-spacing:.2em;margin-top:2px}
-  #overlay .hero .hk{font-size:clamp(40px,6vw,72px);color:#ff5a4a;opacity:.35;line-height:1}
-  @media(max-width:820px){
-    #overlay{align-items:flex-start;background:rgba(3,4,8,.82)}
-    #overlay .tpanel{margin:0 auto}
-    #overlay .hero{display:none}
-  }
   body[data-title] :is(#hud,#minimap,#zone,#hint,#prompt,#tags,#bigmap){visibility:hidden}
   #info-btn{position:fixed;left:16px;bottom:64px;z-index:4;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
     background:#0a0d15;color:#ffd27a;border:1px solid #59617a;box-shadow:0 0 12px #000;font:italic 700 18px Georgia,serif;cursor:pointer}
   #info-btn:is(:hover,:focus-visible){border-color:#ffd27a;background:#141c2c;outline:none}
   #info-btn[hidden],body[data-menu] #info-btn{display:none}
-  #element-pick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-  #element-pick button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
-    border:1px solid #30394d;background:#0a0d15;color:#bbc4d7;font:700 13px "Courier New",monospace;cursor:pointer}
-  #element-pick span{font:20px serif;color:var(--ink);text-shadow:0 0 12px var(--ink)}
-  #element-pick button[aria-pressed=true]{border-color:var(--ink);color:var(--ink);
-    background:linear-gradient(120deg,color-mix(in srgb,var(--ink) 16%,#080b12),#090c14)}
-  #element-pick button[aria-pressed=true]{box-shadow:inset 0 -3px var(--ink)}
-  #element-hint{font-size:12px;color:#bbc4d7;line-height:1.4;margin:6px 0 0}
-  #element-pick button:disabled{cursor:default}
-  #element-pick button:disabled[aria-pressed=false]{opacity:.44}
-  #element-pick button:enabled:hover{color:white;border-color:white}
-  @media(max-width:520px),(min-width:900px) and (max-width:1020px){
-    #element-pick button{flex-direction:column;font-size:12px;gap:1px;padding:4px 0}
-  }
   #combat-tools{position:fixed;left:70px;bottom:64px;z-index:4;display:flex;gap:8px}
   #teleport-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;
     background:#0a0d15;color:#87efbd;border:1px solid #3c6b5c;box-shadow:0 0 12px #000;font:700 13px "Courier New",monospace;cursor:pointer}
@@ -915,19 +820,59 @@
 <div id="combat-tools"></div>
 <button type="button" id="inventory-btn" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog" aria-keyshortcuts="I" hidden><kbd aria-hidden="true">I</kbd> Inventario</button>
 <div id="hint">H / (i) movimientos y teclas · I inventario · U nivel · B tienda · N mapa</div>
-<div id="overlay" data-step="pick">
+<div id="overlay" data-step="home">
+  <div class="embers" aria-hidden="true"></div>
   <div class="tpanel">
-    <h1 class="logo" aria-label="Ronin Warriors"><pre aria-hidden="true"> ____    ___   _   _  ___  _   _
-|  _ \  / _ \ | \ | ||_ _|| \ | |
-| |_) || | | ||  \| | | | |  \| |
-|  _ &lt; | |_| || |\  | | | | |\  |
-|_| \_\ \___/ |_| \_||___||_| \_|</pre><pre class="logo2" aria-hidden="true">__        __    _     ____   ____   ___   ___   ____   ____
-\ \      / /   / \   |  _ \ |  _ \ |_ _| / _ \ |  _ \ / ___|
- \ \ /\ / /   / _ \  | |_) || |_) | | | | | | || |_) |\___ \
-  \ V  V /   / ___ \ |  _ &lt; |  _ &lt;  | | | |_| ||  _ &lt;  ___) |
-   \_/\_/   /_/   \_\|_| \_\|_| \_\|___| \___/ |_| \_\|____/</pre></h1>
-    <div class="k"></div>
-    <div class="sub">Siete guerreros bajo la luna · Caza monstruos y desafía al shōgun carmesí</div>
+    <h1 class="logo" aria-label="The Last Warrior">
+      <span>The Last</span>
+      <strong>Warrior</strong>
+    </h1>
+    <svg class="sigil" viewBox="0 0 400 65" fill="none" stroke="currentColor" aria-hidden="true">
+      <defs><g id="filigree">
+        <path d="M188 32H69L2 31l67-1h119l-13-6-18 3-32-6 27 9m28 3-17 6-21-4-24 1"/>
+        <path d="m194 27-15-13-26-3 26 8 11 11-21-8-16 1-18-6m57 18-19 12-24-3 22-1 14-9" fill="currentColor" stroke="none"/>
+        <path d="m170 10 8 2 8 6 4-1 3 7m-44 7-13 3-16-3 16-3z"/>
+      </g></defs>
+      <use href="#filigree"/><use href="#filigree" transform="translate(400 0) scale(-1 1)"/>
+      <path d="M200 1l4 17 10 13-10 13-4 19-4-19-10-13 10-13z"/>
+      <path d="m200 11 2 12 7 8-7 8-2 14-2-14-7-8 7-8z" fill="#7d1008"/>
+      <path d="m200 20 5 11-5 11-5-11z" fill="#ff7139"/>
+    </svg>
+    <section class="step step-home">
+      <fieldset id="difficulty" aria-describedby="difficulty-hint">
+        <legend>Dificultad</legend>
+        <div class="modes">
+          <label><input type="radio" name="difficulty" value="principiante">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path d="M24 3Q16 10 6 9l2 15q2 11 16 20 14-9 16-20l2-15Q32 10 24 3Z"/>
+              <path d="M24 8q-7 5-14 5l2 11q1 8 12 16 11-8 12-16l2-11q-7 0-14-5ZM24 8v32"/>
+              <path fill="currentColor" d="m24 12 2 8 8 1-8 2-2 11-2-11-8-2 8-1z"/>
+            </svg>Principiante
+          </label>
+          <label><input type="radio" name="difficulty" value="normal" checked>
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <defs><g id="sword">
+                <path d="M9 8 7 2l6 2 2 4 2-1 1 2-1 2 23 23 3 8-8-3-23-23-2 1-2-2 1-2Z" transform="translate(1 1)"/>
+                <path d="M5 22 5 17 19 3h5l-4 3L8 18z" fill="currentColor"/>
+                <path d="m16 14 25 25M7 4l7 7"/>
+              </g></defs>
+              <use href="#sword"/><use href="#sword" transform="translate(48 0) scale(-1 1)"/>
+            </svg>Normal
+          </label>
+          <label><input type="radio" name="difficulty" value="gamer">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path d="M12 18 5 12 3 3Q0 19 10 24m26-6 7-6 2-9q3 16-7 21"/>
+              <path d="M24 8C13 8 8 15 10 24l2 4-1 5 6 2 2 6 5 2 5-2 2-6 6-2-1-5 2-4C40 15 35 8 24 8Z"/>
+              <path fill="currentColor" d="M14 23q0 10 8 4Zm20 0q0 10-8 4Zm-10 6-2 5 2-1 2 1Z"/>
+              <path d="M21 37v5m3-5v6m3-6v5m-8-28 5 8 5-8-5 3z"/>
+            </svg>Gamer
+          </label>
+        </div>
+        <p id="difficulty-hint" aria-live="polite"></p>
+      </fieldset>
+      <button class="tbtn primary big" type="button" id="choose-btn" disabled>Cargando personajes…</button>
+      <div class="who" id="who"></div>
+    </section>
 
     <section class="step step-login" aria-labelledby="login-title">
       <h2 id="login-title">INICIAR SESIÓN</h2>
@@ -944,22 +889,25 @@
         <button type="button" class="tlink" id="forgot-btn">¿Olvidaste la contraseña?</button>
       </form>
       <div class="tstatus" id="login-status" role="status" aria-live="polite"></div>
-      <button type="button" class="tlink guest" id="guest-btn">Jugar sin cuenta · el progreso solo queda en este navegador</button>
+      <button type="button" class="tlink guest" id="guest-btn">Volver al inicio</button>
     </section>
 
     <section class="step step-pick" aria-labelledby="pick-title">
-      <div class="who" id="who"></div>
+      <button class="tlink back" type="button" id="home-btn">‹ &nbsp; Volver al inicio</button>
+      <div class="k"></div>
+      <div class="sub"></div>
       <h2 id="pick-title">ELIGE TU GUERRERO</h2>
       <div class="classes" id="class-pick" role="radiogroup" aria-labelledby="pick-title"></div>
       <div class="cdesc" id="class-desc"></div>
-      <h2 id="element-title">ELEMENTO DE GOLPES Y COMPAÑEROS</h2>
+      <h2 id="element-title">Elemento de golpes y compañeros</h2>
       <div id="element-pick" role="group" aria-labelledby="element-title" aria-describedby="element-hint"></div>
       <p id="element-hint"></p>
+      <div id="pick-difficulty"></div>
       <div class="actions">
-        <button type="button" class="tbtn primary big" id="go">▶ INICIAR JUEGO</button>
+        <button type="button" class="tbtn primary big" id="go">Iniciar juego</button>
         <div class="row">
           <button type="button" class="tbtn" id="custom-btn">personalizar</button>
-          <button type="button" class="tbtn" id="controls-btn"><span class="ib" aria-hidden="true">i</span> movimientos y teclas</button>
+          <button type="button" class="tbtn" id="controls-btn"><span class="ib" aria-hidden="true">i</span> Movimientos y teclas</button>
         </div>
       </div>
     </section>

@@ -1,5 +1,6 @@
 // Oni: the kinds there are, the live list and spawning (mocap-rigged or procedural) at a camp.
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
+import { rules } from './difficulty';
 import { eventPower, eventRole, isWezaemon } from './event-balance';
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
@@ -457,7 +458,8 @@ function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const elite = !!k.boss || cg, lv = k.fixedLevel ?? level();
   const role = eventRole(kind, camp);
   const power = role && eventPower(role, level(), 1);
-  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHpAt(lv, elite) * (camp.combatScale?.hp ?? 1) * (power?.hp ?? 1));
+  const baseHp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHpAt(lv, elite) * (camp.combatScale?.hp ?? 1) * (power?.hp ?? 1));
+  const hp = k.boss ? Math.max(1, Math.round(baseHp * rules().bossHp)) : baseHp;
   const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmgAt(lv, elite) * (camp.combatScale?.damage ?? 1) * (power?.dmg ?? 1));
   const bw = (k.boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
   const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);

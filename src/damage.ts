@@ -13,12 +13,13 @@ import { levelGrace, secondWind } from './progression';
 import { skyFlash } from './special';
 import { kiFromHurt } from './ki';
 
+import { rules } from './difficulty';
 import { resonance } from './dawn-effects';
 
 export function hurtPlayer(dmg: number) {
   if (player.invuln > 0 || levelGrace() || state.dead) return false;
   if (absorbHit()) return false;   // a sutra of the sōhei's shield takes the blow
-  const taken = resonance.absorb(state.time, dmg * hurtMult());
+  const taken = resonance.absorb(state.time, dmg * hurtMult() * rules().damage);
   if (taken === 0) { player.invuln = .5; impactRing(player.pos, 0x79eaff, 1.5); return false; }
   player.hp -= taken; kiFromHurt(taken); onPlayerHurt(); player.invuln = 0.5; state.lastHurt = state.time; breakStreak(); cellMat.uniforms.uHit.value = 1; state.shake = 0.5; sfx.hurt();
   if (player.hp <= 0 && secondWind()) {

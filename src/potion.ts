@@ -6,8 +6,8 @@ import { showMsg } from './hud';
 import { sfx } from './sfx';
 import { player, state } from './state';
 
-export const MAX_POTIONS = 5;
-const START_POTIONS = 3;
+import { rules } from './difficulty';
+
 const HEAL = 0.4;          // share of max life a potion restores
 const INSTANT = 0.6;       // ...of which this much right away, the rest over REGEN seconds
 const REGEN = 1.5;
@@ -24,9 +24,14 @@ export function tryDrinkPotion() {
   if (state.potions <= 0) { showMsg('no te quedan pociones · los cofres guardan más', 1.6); return; }
   if (player.hp >= player.maxHp) { showMsg('ya tienes la vida llena', 1.2); return; }
   state.potions--; cd = COOLDOWN;
-  const total = player.maxHp * HEAL;
-  player.hp = Math.min(player.maxHp, player.hp + total * INSTANT);
-  regenLeft = total * (1 - INSTANT); regenRate = regenLeft / REGEN;
+  if (rules().fullHeal) {
+    player.hp = player.maxHp;
+    regenLeft = 0;
+  } else {
+    const total = player.maxHp * HEAL;
+    player.hp = Math.min(player.maxHp, player.hp + total * INSTANT);
+    regenLeft = total * (1 - INSTANT); regenRate = regenLeft / REGEN;
+  }
   at.set(player.pos.x, player.pos.y + 1.1, player.pos.z);
   burst(at, 0x5cff9d, 50, 3.5, 0.14); burst(at, 0xffffff, 18, 2, 0.1);
   impactRing(player.pos, 0x5cff9d, 2.6);
@@ -36,7 +41,7 @@ export function tryDrinkPotion() {
 
 /** a chest's potions; returns how many you could carry */
 export function addPotions(n: number) {
-  const got = Math.max(0, Math.min(n, MAX_POTIONS - state.potions));
+  const got = Math.max(0, Math.min(n, rules().capacity - state.potions));
   state.potions += got;
   return got;
 }
@@ -52,4 +57,4 @@ export function updatePotion(dt: number) {
   }
 }
 
-export function resetPotions() { state.potions = START_POTIONS; cd = 0; regenLeft = 0; }
+export function resetPotions() { state.potions = rules().initial; cd = 0; regenLeft = 0; }

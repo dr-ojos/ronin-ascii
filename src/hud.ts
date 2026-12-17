@@ -603,6 +603,6 @@ export function showDeathScreen() {
   const lib = liberatedCount();
   const libTxt = lib.done ? ` · ${lib.done}/${lib.total} pueblos liberados` : '';
   overlay.querySelector('.sub')!.textContent = `nivel ${level()} · ${state.score} puntos · ${state.kills} bajas · ${state.campsCleared} guaridas · ${state.chests} cofres · ${discovered.size} lugares${libTxt}${record}`;
-  document.getElementById('go')!.textContent = '▶ VOLVER A EMPEZAR';
+  document.getElementById('go')!.textContent = 'Volver a empezar';
   overlay.style.display = 'flex';
 }
