@@ -18,6 +18,8 @@ import { surfaceY } from './structures';
 import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
+import { createGolem } from './golems';
+import { golems, isGolem, type GolemKind } from './golem-moves';
 import { createLycaon, LYCAON_LEVEL } from './lycaon';
 import { createWezaemon } from './wezaemon';
 import { level, foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, onLevelUp } from './progression';
@@ -45,11 +47,21 @@ type KindDef = {
   /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
   clone?: boolean;
 } & (
-  | { creature: LairKind | HordeKind; beast?: never; look?: never }
+  | { creature: LairKind | HordeKind | GolemKind; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
 export const KINDS: Record<EnemyKind, KindDef> = {
+  golemBrasa: { name: golems.golemBrasa.name, creature: 'golemBrasa', scale: 1.08, hp: 6, speed: [3.4, 4.1], dmg: 14, reach: 2.6, windup: .86, heavy: true, points: 235, glyph: 'g',
+                moves: ['slagRush', 'slagPunch', 'slagPunch'] },
+  golemAnima: { name: golems.golemAnima.name, creature: 'golemAnima', scale: .95, hp: 4, speed: [3.6, 4.2], dmg: 12, reach: 9, windup: .99, heavy: false, points: 225, glyph: 'v', ranged: true,
+                moves: ['soulSplinter', 'soulClaw'] },
+  dargoth: { name: golems.dargoth.name, creature: 'dargoth', scale: 1.59, hp: 43, speed: [3.1, 3.6], dmg: 26, reach: 4.14, windup: 1.05, heavy: true, points: 1220, glyph: 'D',
+             moves: ['furnaceVault', 'furnaceFist', 'furnaceFault', 'furnaceFist'],
+             elite: { aura: golems.dargoth.aura, enraged: ['furnaceRuin', 'moltenKnell', 'furnaceFist', 'furnaceFault'] } },
+  ossyra: { name: golems.ossyra.name, creature: 'ossyra', scale: 1.4, hp: 35, speed: [4.1, 4.7], dmg: 23, reach: 12, windup: 1.12, heavy: false, points: 1260, glyph: 'O', ranged: true,
+            moves: ['soulShards', 'soulDrift', 'soulReap', 'soulOrbit'],
+            elite: { aura: golems.ossyra.aura, enraged: ['soulTempest', 'soulJudgment', 'soulShards', 'soulOrbit'] } },
   // the club-wielding oni: the common one
   oni:      { name: 'oni', scale: 1, hp: 3, speed: [2.8, 3.6], dmg: 11, reach: 1.55, windup: 0.55, heavy: false, points: 100, glyph: 'o',
               look: { tint: 0x23202a, mask: 0x66301f, weapon: 'club' }, robe: 0x6a2a6a, maskC: 0xe6ddc8 },   // fired-clay skin
@@ -383,7 +395,7 @@ export const KINDS: Record<EnemyKind, KindDef> = {
 };
 export const ELITES: EnemyKind[] = ['kensei', 'tengu', 'raijin'];
 /** the sub-bosses that roam the wilds and come for you on their own, and how far out (tier) they start to appear */
-export const HUNTERS: [EnemyKind, number][] = [['roninMaldito', 0], ['hannya', 0.2], ['yamauba', 0.3], ['shidenNeon', 0.32], ['goriki', 0.4]];
+export const HUNTERS: [EnemyKind, number][] = [['roninMaldito', 0], ['hannya', 0.2], ['yamauba', 0.3], ['shidenNeon', 0.32], ['goriki', 0.4], ['dargoth', .26], ['ossyra', .36]];
 /** the bosses that can lead a camp or a patrol of the wilds, and how far out (tier) they start to appear */
 export const WILD_BOSSES: [EnemyKind, number][] = [
   ['vorag', .28], ['noctiluma', .33], ['ulkra', .36], ['grathul', .42], ['hielmora', .47], ['azhrak', .53], ['jefe', 0], ['daimyoHueso', 0.25], ['senorBosque', 0.3], ['yukiOnna', 0.35],
@@ -466,6 +478,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (kind === 'wezaemon') return spawnAnimated(createWezaemon(), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
+    if (isGolem(k)) return spawnAnimated(createGolem(k), camp, kind, x, z);
     const model = k === 'goblin' || k === 'chamanGoblin' || k === 'kabuto' ? createLairFoe(k) : createHordeFoe(k);
     if (def.tint) model.root.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) o.material.color.setHex(def.tint!); });
     return spawnAnimated(model, camp, kind, x, z);

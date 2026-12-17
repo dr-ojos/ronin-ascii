@@ -844,9 +844,9 @@ function clearDungeonEntities() {
 // ------------------------------------------------------------ Dynamic Large Variable Enemy Horde Generator
 const SWARM_POOLS: Record<'castle' | 'cave' | 'crypt' | 'chaos', EnemyKind[]> = {
   castle: ['oni', 'ashigaru', 'escudero', 'arquero', 'duelista', 'guadanero', 'bruto', 'tambor'],
-  cave: ['arana', 'arana', 'escorpion', 'escorpion', 'acechador', 'sombra', 'hechicero', 'bruto'],
-  crypt: ['espectro', 'espectro', 'hechicero', 'piromante', 'guadanero', 'sombra', 'coloso', 'tambor'],
-  chaos: ['oni', 'escudero', 'duelista', 'arana', 'escorpion', 'espectro', 'piromante', 'hechicero', 'bruto', 'sombra', 'acechador', 'coloso', 'tambor']
+  cave: ['golemBrasa', 'arana', 'arana', 'escorpion', 'escorpion', 'acechador', 'sombra', 'hechicero', 'bruto'],
+  crypt: ['golemAnima', 'espectro', 'espectro', 'hechicero', 'piromante', 'guadanero', 'sombra', 'coloso', 'tambor'],
+  chaos: ['golemBrasa', 'golemAnima', 'oni', 'escudero', 'duelista', 'arana', 'escorpion', 'espectro', 'piromante', 'hechicero', 'bruto', 'sombra', 'acechador', 'coloso', 'tambor']
 };
 function pickFrom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -906,6 +906,8 @@ function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossP
       elite = pickFrom(ELITES);
     }
     if (elite) out.push(elite);
+    if (elite === 'dargoth') out.push('golemBrasa');
+    if (elite === 'ossyra') out.push('golemAnima');
   }
 
   const baseSeeds = sp.kinds.filter(k => k !== sp.bossKind && !isElite(k));

@@ -15,13 +15,17 @@ export const PARTS: Record<PartId, PartDef> = {
   aguijon:   { name: 'aguijón de cristal',     plural: 'aguijones de cristal',    short: 'Aguijón', color: 0x7fe6ff, from: 'escorpiones de cristal, Kárvax y Sélyth' },
   caparazon: { name: 'caparazón de ónice',     plural: 'caparazones de ónice',    short: 'Caparazón', color: 0x9a7aff, from: 'escarabajos de ónice' },
   cuerno:    { name: 'cuerno de oni',          plural: 'cuernos de oni',          short: 'Cuerno', color: 0xff6a4a, from: 'brutos, verdugos y subjefes' },
-  obsidiana: { name: 'esquirla de obsidiana',  plural: 'esquirlas de obsidiana',  short: 'Obsidiana', color: 0xc070ff, from: 'colosos de obsidiana y arietes de basalto' },
+  obsidiana: { name: 'esquirla de obsidiana',  plural: 'esquirlas de obsidiana',  short: 'Obsidiana', color: 0xc070ff, from: 'gólems, colosos de obsidiana y arietes de basalto' },
   alma:      { name: 'alma de jefe',           plural: 'almas de jefe',           short: 'Alma', color: 0xffd27a, from: 'los grandes jefes' }
 };
 export const PART_IDS = Object.keys(PARTS) as PartId[];
 
 /** which part each kind of foe can leave, how likely and how many */
 const DROPS: Partial<Record<EnemyKind, { part: PartId; chance: number; n?: [number, number] }>> = {
+  dargoth: { part: 'obsidiana', chance: 1, n: [2, 2] },
+  ossyra: { part: 'obsidiana', chance: 1, n: [2, 2] },
+  golemBrasa: { part: 'obsidiana', chance: .31 },
+  golemAnima: { part: 'obsidiana', chance: .25 },
   desollado:  { part: 'colmillo', chance: .14 },
   acolitoVelo:   { part: 'seda', chance: .35 },
   arieteBasalto: { part: 'obsidiana', chance: .32 },

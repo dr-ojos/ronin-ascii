@@ -1,6 +1,6 @@
 import type { HordeKind } from './types';
 
-export type HordeMember = HordeKind | 'escorpion' | 'arana';
+export type HordeMember = HordeKind | 'escorpion' | 'arana' | 'golemBrasa' | 'golemAnima';
 
 /** the body plan a horde demon is sculpted from (demon-sculpt.ts) */
 export type HordeForm = 'lord' | 'oracle' | 'brute' | 'feral' | 'acolyte' | 'scorpion' | 'spider';
@@ -74,11 +74,14 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   // Every wave mixes castes so no single answer clears it: braseros to
   // step away from, heralds to cut down first, weavers to chase and
   // executioners whose guard only a heavy cut breaks.
+  // Replace one heavy and one caster in distant demon waves. Arachnid
+  // broods keep their composition and the cap stays unchanged.
+  const stone = tier >= .35 && own !== 'arana' && own !== 'escorpion';
   const waves: HordeMember[][] = [
     [...swarm(8+extra), 'brasero', 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
-    ['arieteBasalto', 'acolitoVelo', ...swarm(7+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
+    [stone ? 'golemBrasa' : 'arieteBasalto', 'acolitoVelo', ...swarm(7+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
       ...(extra >= 3 ? ['tejedorGrieta', 'arieteBasalto'] as const : [])],
-    ['verdugoInfernal', ...swarm(6+extra), 'arieteBasalto', 'arieteBasalto', 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero', 'brasero',
+    ['verdugoInfernal', ...swarm(6+extra), 'arieteBasalto', 'arieteBasalto', stone ? 'golemAnima' : 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero', 'brasero',
       ...(extra >= 3 ? ['verdugoInfernal' as const] : []), ...(own === 'arieteBasalto' ? [own] : [])],
     [boss, ...swarm(5+Math.floor(extra/2)), own, 'verdugoInfernal', 'verdugoInfernal', 'brasero', 'brasero', 'heraldo']
   ];

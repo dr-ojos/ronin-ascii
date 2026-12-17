@@ -9,6 +9,8 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
+import { golems, isGolem } from './golem-moves';
+import { golemImpact, golemTrail } from './golem-fx';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
 import { shardVolley, silkWeb } from './arachnid-fx';
@@ -399,6 +401,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   if (!attack.skipTurn && !attack.followUp && move !== moveDef('counterCut')) en.swings++;
   const ink = bossInk(en.kind, en.phase);
   if (ink) bossStrike(en, attack, ink);
+  if (isGolem(en.kind)) golemImpact(en.kind, attack);
   en.strikeT = 0.24;
   shidenFlourish(en, attack);
   const scorpion = en.kind === 'escorpion';
@@ -419,7 +422,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     return;
   }
   if (move.shape === 'wave') {
-    const waveInk = en.kind === 'arieteBasalto' ? bossInk('vorag') : ink;
+    const waveInk = en.kind === 'arieteBasalto' ? bossInk('vorag') : en.kind === 'golemAnima' ? bossInk('ossyra') : ink;
     for (const lane of attack.lanes) castCrescent(en, attack, lane, move.width, dmg, tip, shidenElement(en.kind), waveInk);
     if (move.motion === 'crush') {
       impactRing(origin, move.color, 2.2);
@@ -669,6 +672,10 @@ export function updateEnemies(dt: number) {
       if (en.aura) en.aura.intensity = 4.2;
       sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
       showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !`, 1.8);
+      if (isGolem(en.kind)) {
+        en.swings = 0;
+        if (en.attack) en.attack.skipTurn = true;
+      }
       conjureReflections(en, 2);   // only Shiden answers: a fire and an ice reflection (shiden-boss.ts)
     }
     // Open the new Shiden phase with its signature attack, even if a previous
@@ -873,6 +880,7 @@ export function updateEnemies(dt: number) {
       }
     }
     // the ground mark: shown only for the last second before the blow
+    if (isGolem(en.kind) && fighting) golemTrail(en, en.kind, dt, walk);
     if (en.attack && wind) updateEnemyWarning(en.attack, dt);
     else if (en.attack) setWarning(en.attack.warning, 0);
     const simpleWarning = wind && !en.attack;
@@ -900,6 +908,11 @@ function kill(en: Enemy, i: number, gy: number) {
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
+  else if (isGolem(en.kind)) {
+    const { aura, wraith, elite } = golems[en.kind];
+    spray(wraith ? 'vapor' : 'smoke', c, wraith ? 0x75b5aa : 0x795744, 14, 4, .64, { life: .9, gravity: -1.6, grow: 1.29 });
+    spray('streak', c, aura, elite ? 68 : 25, 6, .13, { life: .68, gravity: wraith ? -4 : 9, lift: 1.8, color2: 0xfff4dc });
+  }
   else if (en.kind === 'escorpion' || en.kind === 'arana') {
     const crystal = en.kind === 'escorpion';
     spray('streak', c, crystal ? 0x36cdfb : 0xcc362c, 38, 5, .17, {life: .63, color2: crystal ? 0xcbffff : 0xffbd65, lift: 1.7});

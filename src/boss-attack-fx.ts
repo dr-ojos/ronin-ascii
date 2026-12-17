@@ -19,6 +19,7 @@ import { state } from './state';
 import type { Enemy, EnemyKind } from './types';
 
 const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
+  dargoth: 'fuego', ossyra: 'hielo',
   karvax: 'fuego', selyth: 'viento', morveth: 'fuego', nayra: 'rayo',
   noctiluma: 'viento', vorag: 'fuego', ulkra: 'viento', grathul: 'fuego', hielmora: 'hielo', azhrak: 'rayo',
   guardianViento: 'viento', tenguMayor: 'viento', tengu: 'viento', senorBosque: 'viento',
@@ -181,7 +182,7 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
     }
     const full = angle === Math.PI, heavy = full || move.power > 1.25;
     const weapon = KINDS[en.kind].look?.weapon;
-    const blunt = en.kind === 'lycaon' || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
+    const blunt = en.kind === 'dargoth' || en.kind === 'lycaon' || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
     const sign = en.swings % 2 ? 1 : -1;
     if (!blunt) sweep(chest, yaw, radius, angle, ink, sign, !!(KINDS[en.kind].human?.shiden));
     if (full) shock(origin, radius, ink, innerRadius);

@@ -68,6 +68,7 @@ function roster(size: number, tier: number, boss: boolean): EnemyKind[] {
     ['acechador', tier > 0.27 ? 1.7 * tier + 0.4 : 0], ['hechicero', tier > 0.42 ? 1.5 * tier + 0.3 : 0],
     ['guadanero', tier > 0.19 ? 1 + tier : 0], ['piromante', tier > 0.36 ? 0.65 + tier : 0],
     ['verdugo', tier > 0.46 ? tier * 0.8 : 0],
+    ['golemBrasa', tier > .18 ? 1.19 : 0], ['golemAnima', tier > .26 ? .96 : 0],
     ['desollado', 1.5], ['arieteBasalto', tier > .22 ? 1.1 : 0], ['acolitoVelo', tier > .18 ? .85 : 0],
     ['espectro', tier > 0.51 ? tier * 1.5 : 0]
   ];
@@ -395,7 +396,7 @@ function spawnPack(c: Camp, kinds: HordeMember[], rotate: number, tempo: number)
     enemy.t = rnd(.65,1.35) + i*.1;
     const boss = KINDS[kind].boss;
     if (!boss) enemy.tempo = (enemy.tempo ?? 1) * tempo;
-    const tint = boss?.aura ?? (kind === 'arana' ? HORDE_LORDS[h.boss].aura : kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
+    const tint = boss?.aura ?? (kind === 'arana' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
       impactRing(enemy.g.position, tint, 5);
@@ -561,7 +562,9 @@ function tryHunter() {
     lastHunter = kind;
     // alone near the shrine; further out, with one or two of its followers
     const escort = tier > 0.6 ? 2 : tier > 0.35 ? 1 : 0;
-    const c = makeCamp(x, z, [kind, ...roster(escort, tier, false)], 6, { temp: true, hunter: true });
+    const followers = roster(escort, tier, false);
+    if (escort && (kind === 'dargoth' || kind === 'ossyra')) followers[0] = kind === 'dargoth' ? 'golemBrasa' : 'golemAnima';
+    const c = makeCamp(x, z, [kind, ...followers], 6, { temp: true, hunter: true });
     c.leash = 70;   // it hunts: it follows you much further than a camp would
     camps.push(c); activate(c);
     for (const e of enemies) if (e.camp === c) { e.state = 'chase'; e.t = rnd(0.6, 1.0); }

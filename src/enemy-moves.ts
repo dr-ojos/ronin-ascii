@@ -3,6 +3,7 @@ import { warningMaterial } from './ground-warning';
 import { collide } from './physics';
 import { scene } from './renderer';
 import { surfaceY } from './structures';
+import { golemMoves } from './golem-moves';
 import { lycaonMoves } from './lycaon-moves';
 import { wezaemonMoves } from './wezaemon-moves';
 import { foeWindupAt, level } from './progression';
@@ -35,6 +36,7 @@ export type Move = {
 );
 
 const MOVES = {
+  ...golemMoves,
   ...lycaonMoves,
   ...wezaemonMoves,
   ...shidenTechniques,
