@@ -95,7 +95,13 @@ function hang(id: string, boneName: string, obj: THREE.Object3D) {
   bones[boneName].add(obj);
   sets.get(id)!.push(obj);
 }
+// Bone motion forces Three to descend into every prebuilt outfit, even
+// hidden ones. Keep attachment points current on demand via getWorldPosition.
+function updateWorn(this: THREE.Object3D, force?: boolean) {
+  if (this.visible) THREE.Object3D.prototype.updateMatrixWorld.call(this, force);
+}
 function finish(o: THREE.Object3D) {
+  if (o.updateMatrixWorld === THREE.Object3D.prototype.updateMatrixWorld) o.updateMatrixWorld = updateWorn;
   o.traverse(m => {
     const mesh = m as THREE.Mesh;
     if (!mesh.isMesh) return;

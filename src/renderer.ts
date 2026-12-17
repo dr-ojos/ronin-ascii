@@ -17,6 +17,9 @@ document.body.prepend(renderer.domElement);
 export const canvas = renderer.domElement;
 
 export const scene = new THREE.Scene();
+// The world root is always identity. Do not force a matrix traversal of
+// dormant sites when Three updates the visible world and dynamic actors.
+scene.matrixAutoUpdate = false;
 scene.background = new THREE.Color(0x060912);
 scene.fog = new THREE.FogExp2(0x131b34, 0.016);
 export const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 260);

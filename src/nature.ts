@@ -2,12 +2,14 @@
 // wildflowers, fallen petals, mossy rocks, a rippling pond and fireflies — all swaying in one wind field.
 // The trees come from a reusable "kit" so the streamed forest chunks (chunks.ts) grow the same species.
 import * as THREE from 'three';
+import { indexTreeRaycast } from './forest-ray';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tagMat, CLS, asciiGrid, FLOWER_GLYPHS } from './materials';
 import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise, surfaceWeather } from './surfaces';
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
-import { TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
+import { GRASS_TILE, grassVisibility } from './grass-visibility';
+import { heights, HN, HCELL, TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
 import { groundAt, seeded, treeBlocked } from './map';
 import type { Collider, XZ } from './types';
 import { waterMaterial } from './water';
@@ -636,7 +638,9 @@ export function createKit(o: KitOpts) {
     const merged = (geos: THREE.BufferGeometry[], mat: THREE.Material, depth: THREE.Material | null, blocker: boolean) => {
       if (!geos.length) return;
       const g = mergeGeometries(geos); geos.forEach(x => x.dispose());
-      put(new THREE.Mesh(g, mat), depth, blocker);
+      const mesh = new THREE.Mesh(g, mat);
+      if (blocker) indexTreeRaycast(mesh);
+      put(mesh, depth, blocker);
     };
     const inst = (b: Batch, depth: THREE.Material | null, blocker: boolean, shadow = true) => {
       if (!b.m.length) return;
@@ -844,7 +848,7 @@ const MEADOW_HEIGHT = /* glsl */`
   }
 `;
 function buildGrass(scene: THREE.Scene) {
-  const TILE = 84, tufts = 24000;
+  const TILE = GRASS_TILE, tufts = 24000;
   const geo = grassTuft();
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = sh => {
@@ -964,6 +968,13 @@ function buildGrass(scene: THREE.Scene) {
   }
   grass.frustumCulled = false; grass.receiveShadow = true;
   scene.add(grass);
+  const select = grassVisibility(grass, heights, HN, HCELL);
+  const before = scene.onBeforeRender;
+  scene.onBeforeRender = function (...args) {
+    before.apply(this, args);
+    const camera = args[2];
+    if (camera.layers.test(grass.layers)) select(camera, wind.uCenter.value, wind.uPush.value);
+  };
 }
 
 // ------------------------------------------------------------ meadow flowers (text view)

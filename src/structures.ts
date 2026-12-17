@@ -168,6 +168,9 @@ const sites: { o: Obj; x: number; z: number; r: number }[] = [];
 export const blockers: { o: Obj; x: number; z: number; r: number }[] = [];
 export function site(o: Obj, x: number, z: number, r: number, blocker = true) {
   shadowTree(o); scene.add(o); sites.push({ o, x, z, r });
+  // Even a distant building needs valid world coordinates for the first
+  // camera query after a teleport, before the next render.
+  o.updateMatrixWorld(true);
   if (blocker) blockers.push({ o, x, z, r });
   o.traverse(c => {
     const m = (c as THREE.Mesh).material;
@@ -176,7 +179,11 @@ export function site(o: Obj, x: number, z: number, r: number, blocker = true) {
   return o;
 }
 export function updateStructures(px: number, pz: number) {
-  for (const s of sites) s.o.visible = Math.hypot(s.x - px, s.z - pz) < s.r + 190;
+  for (const s of sites) {
+    const near = Math.hypot(s.x - px, s.z - pz) < s.r + 190;
+    s.o.visible = near;
+    s.o.matrixWorldAutoUpdate = near;
+  }
 }
 
 // ------------------------------------------------------------ small props

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { devHooks } from './dev-hooks';   // first: a dev `?seed=` must replace Math.random before the world is built
 import './assets';   // first: shows "cargando..." while the character model loads
 import { renderer, scene, camera } from './renderer';
+import { createCrowd } from './crowd';
 import { renderWorld, worldSceneDepth } from './world-effects';
 import { cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
@@ -22,6 +23,7 @@ import { updateInfoButton } from './info';
 import { updateTeleport } from './teleport';
 import { syncQuality } from './apply-quality';
 import { update } from './game';
+import { advanceFrame } from './frame-steps';
 import { cineTimeScale, updateCinematic } from './cinematic';
 import { state, player } from './state';
 import { setDetailedSurfaces } from './surfaces';
@@ -42,19 +44,31 @@ setSunsetLighting(true);
 setDetailedSurfaces(true);
 const clock = new THREE.Clock();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
-function frame() {
-  requestAnimationFrame(frame);
-  let elapsed = clock.getDelta();
-  // The opaque cover and account form have no visible 3D scene.
-  if (state.showcase && !state.menu && overlay.dataset.step !== 'pick' && overlay.style.display !== 'none') return;
-  if (import.meta.env.DEV) elapsed = devHooks.dt(elapsed);
-  let dt = Math.min(elapsed, 0.05);
+let resumed = false;
+document.addEventListener('visibilitychange', () => { resumed = true; });
+
+function simulate(dt: number, elapsed: number) {
   // a technique's cinematic slows time (cinematic.ts), on its own clock
   updateCinematic(dt);
   if (!state.menu) dt *= cineTimeScale();
   if (state.hitStop > 0) { state.hitStop -= dt; dt *= 0.1; }
   // photo mode freezes the game: never leave the ronin hidden mid-blink
   if (state.photo) { state.time += dt; state.yaw += dt * 0.35; sam.root.visible = true; } else update(dt, elapsed);
+  return dt;
+}
+
+const drawCrowd = createCrowd();
+
+function frame() {
+  requestAnimationFrame(frame);
+  let elapsed = clock.getDelta();
+  // The opaque cover and account form have no visible 3D scene.
+  if (state.showcase && !state.menu && overlay.dataset.step !== 'pick' && overlay.style.display !== 'none') return;
+  if (import.meta.env.DEV) elapsed = devHooks.dt(elapsed);
+  const active = state.playing && !state.dead && !state.menu && !state.photo && !resumed;
+  resumed = false;
+  // Only simulate extra steps. The avatar, camera and GPU see the final pose once.
+  const dt = advanceFrame(elapsed, active, simulate);
   const weapon = displayedWeapon();
   animSamurai(dt, weapon.form ?? 'katana', weapon.jinBlade);
   updateOutfit(dt);
@@ -87,10 +101,12 @@ function frame() {
   _a.set(fr.x, fr.y, fr.z).project(camera); _b.set(fr.x, fr.y + 1.8, fr.z).project(camera);
   const tall = Math.abs(_b.y - _a.y) * 0.5 * renderer.domElement.height;
   fitGlyphs(tall);
-  if (hybrid) {
-    fitActorGrid(tall);
-    renderHybrid(scene, camera);
-  } else renderWorld();
+  drawCrowd(scene, enemies, () => {
+    if (hybrid) {
+      fitActorGrid(tall);
+      renderHybrid(scene, camera);
+    } else renderWorld();
+  });
   if (state.cls === 'jinwoo' && !state.dead && (player.dashT > 0 || player.attackT >= 0)) renderJinOutline(sam, hybrid ? asciiSceneDepth : worldSceneDepth);
   if (import.meta.env.DEV) devHooks.after();
 }

@@ -217,6 +217,7 @@ class Pool {
   update(dt: number) {
     const vapor = this.vaporClock;
     if (vapor) vapor.value = (vapor.value + dt) % 600;
+    if (!this.count) { this.points.visible = false; return; }
     for (let i = this.count - 1; i >= 0; i--) {
       if ((this.life[i] -= dt) <= 0) { this.kill(i); continue; }
       const age = this.maxLife[i] - this.life[i], k = this.life[i] / this.maxLife[i];
@@ -245,6 +246,7 @@ class Pool {
     }
     this.geo.setDrawRange(0, this.count);
     this.points.visible = this.count > 0;
+    if (!this.count) return;
     for (const name in this.geo.attributes) {
       const at = this.geo.getAttribute(name) as THREE.BufferAttribute;
       at.clearUpdateRanges();

@@ -867,10 +867,12 @@ export function updateEnemies(dt: number) {
 
     if (!en.attack) g.position.addScaledVector(en.knock, dt);
     en.knock.multiplyScalar(Math.exp(-7 * dt));
-    for (const o of enemies) {
-      if (o === en || en.attack) continue;
-      const dx = g.position.x - o.g.position.x, dz = g.position.z - o.g.position.z, dd = Math.hypot(dx, dz), m = 0.6 * (en.scale + o.scale);
-      if (dd < m && dd > 1e-4) { g.position.x += dx / dd * (m - dd) * 0.5; g.position.z += dz / dd * (m - dd) * 0.5; }
+    if (!en.attack) for (const o of enemies) {
+      if (o === en) continue;
+      const dx = g.position.x - o.g.position.x, dz = g.position.z - o.g.position.z, m = 0.6 * (en.scale + o.scale);
+      if (dx * dx + dz * dz >= m * m) continue;
+      const dd = Math.hypot(dx, dz);
+      if (dd > 1e-4) { g.position.x += dx / dd * (m - dd) * 0.5; g.position.z += dz / dd * (m - dd) * 0.5; }
     }
     collide(g.position, 0.5 * en.scale);
     const wd = wadeDepth(g.position.x, g.position.z), gy = surfaceY(g.position.x, g.position.z) - wd * WADE_SINK;

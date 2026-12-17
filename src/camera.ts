@@ -101,11 +101,14 @@ export function updateCamera(dt: number, bladeLength: number) {
   // the shake itself is drawn once the shot is framed (hit-feel.ts); it decays on game time so it lasts through hitstop
   const trauma = state.shake;
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 2.5);
-  camRay.camera = camera;
-  camRay.set(camTarget, tmp.subVectors(camera.position, camTarget).normalize());
-  camRay.far = camDist;
-  const hit = camRay.intersectObjects(nearBlockers(player.pos.x, player.pos.z), true)[0];
-  if (hit && pt < 0.55) camera.position.copy(camTarget).addScaledVector(tmp, Math.max(1.5, hit.distance - 0.4));
+  // Only low angles use obstacle hits to pull the camera forward.
+  if (pt < 0.55) {
+    camRay.camera = camera;
+    camRay.set(camTarget, tmp.subVectors(camera.position, camTarget).normalize());
+    camRay.far = camDist;
+    const hit = camRay.intersectObjects(nearBlockers(player.pos.x, player.pos.z), true)[0];
+    if (hit) camera.position.copy(camTarget).addScaledVector(tmp, Math.max(1.5, hit.distance - 0.4));
+  }
   if (state.inDungeon) updateDungeonView(camera.position, camTarget);
   // never dig into a hillside
   const gy = (state.inDungeon ? dungeonFloorY(camera.position.x, camera.position.z) : groundY(camera.position.x, camera.position.z)) + 1.2;

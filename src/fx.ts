@@ -25,17 +25,24 @@ export function burst(pos: THREE.Vector3, color: THREE.ColorRepresentation, n = 
 
 const SHOCK_PLANE = new THREE.PlaneGeometry(2, 2);
 const rings: { g: THREE.Object3D; mat: THREE.ShaderMaterial; life: number; max: number; peak: number; grow: number }[] = [];
+const idleRings: THREE.ShaderMaterial[] = [];
+function ringMaterial(tint: THREE.ColorRepresentation, opacity: number) {
+  const mat = idleRings.pop() ?? makeShockRingMat(0xffffff, tint, opacity);
+  mat.uniforms.uOuter.value.set(tint);
+  mat.uniforms.uOpacity.value = opacity;
+  return mat;
+}
 export const dashGhost = dashStrokes;
 /** a ring of light that spreads from your feet when you start the dodge */
 export function dashRing(pos: THREE.Vector3, tint=0x7fd8ff) {
-  const mat = makeShockRingMat(0xffffff, tint, 0.85), m = new THREE.Mesh(SHOCK_PLANE, mat);
+  const mat = ringMaterial(tint, 0.85), m = new THREE.Mesh(SHOCK_PLANE, mat);
   m.rotation.x = -Math.PI / 2; m.position.set(pos.x, groundY(pos.x, pos.z) + 0.08, pos.z); scene.add(markCombatFx(m));
   rings.push({ g: m, mat, life: 0.42, max: 0.42, peak: 0.85, grow: 2.2 });
 }
 
 /** a ring of light that runs along the ground from a heavy landing */
 export function impactRing(pos: THREE.Vector3, color: THREE.ColorRepresentation, size = 4) {
-  const mat = makeShockRingMat(0xffffff, color, 0.95);
+  const mat = ringMaterial(color, 0.95);
   const m = new THREE.Mesh(SHOCK_PLANE, mat);
   m.rotation.x = -Math.PI / 2; m.position.set(pos.x, groundY(pos.x, pos.z) + 0.09, pos.z); scene.add(markCombatFx(m));
   rings.push({ g: m, mat, life: 0.5, max: 0.5, peak: 0.95, grow: size });
@@ -48,7 +55,12 @@ export function updateFx(dt: number) {
     const k = Math.max(0, h.life / h.max);
     h.mat.uniforms.uOpacity.value = h.peak * k;
     h.g.scale.setScalar(1 + (1 - k) * h.grow);
-    if (h.life <= 0) { scene.remove(h.g); h.mat.dispose(); rings.splice(i, 1); }
+    if (h.life <= 0) {
+      scene.remove(h.g);
+      if (idleRings.length < 8) idleRings.push(h.mat);
+      else h.mat.dispose();
+      rings.splice(i, 1);
+    }
   }
   for (let i = bursts.length - 1; i >= 0; i--) {
     const b = bursts[i], pa = b.pts.geometry.attributes.position;

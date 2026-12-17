@@ -491,23 +491,31 @@ export function renderHybrid(scene: THREE.Scene, camera: THREE.Camera) {
   // 1. Render 3D world + actors (excluding combat FX layer) into rt + sceneDepth
   camera.layers.set(0);
   renderer.setRenderTarget(rt); renderer.render(scene, camera);
-  // 2. Render actor silhouette mask depth-tested against sceneDepth
-  const bg = scene.background;
-  scene.background = null; scene.overrideMaterial = maskMat; camera.layers.set(ACTOR_LAYER);
-  renderer.setClearColor(0x000000, 1);
-  renderer.setRenderTarget(maskRT); renderer.clear(); renderer.render(scene, camera);
-  scene.overrideMaterial = null;
-  // 3. Render combat FX only into fxRT, sharing sceneDepth so FX occlude properly behind 3D world/actors
+  // The world pass just updated all transforms. Only the layers change here.
+  const prevMatrices = scene.matrixWorldAutoUpdate;
+  const bg = scene.background, override = scene.overrideMaterial;
   const prevAutoClear = renderer.autoClear;
-  renderer.autoClear = false;
-  camera.layers.set(COMBAT_FX_LAYER);
-  renderer.setRenderTarget(fxRT);
-  renderer.setClearColor(0x000000, 0);
-  renderer.clearColor();
-  renderer.render(scene, camera);
-  renderer.autoClear = prevAutoClear;
-  scene.background = bg;
-  camera.layers.set(0); camera.layers.enable(COMBAT_FX_LAYER);
+  scene.matrixWorldAutoUpdate = false;
+  try {
+    // 2. Render actor silhouettes against sceneDepth.
+    scene.background = null; scene.overrideMaterial = maskMat; camera.layers.set(ACTOR_LAYER);
+    renderer.setClearColor(0x000000, 1);
+    renderer.setRenderTarget(maskRT); renderer.clear(); renderer.render(scene, camera);
+    scene.overrideMaterial = override;
+    // 3. Render combat FX against the same depth.
+    renderer.autoClear = false;
+    camera.layers.set(COMBAT_FX_LAYER);
+    renderer.setRenderTarget(fxRT);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clearColor();
+    renderer.render(scene, camera);
+  } finally {
+    scene.matrixWorldAutoUpdate = prevMatrices;
+    renderer.autoClear = prevAutoClear;
+    scene.overrideMaterial = override;
+    scene.background = bg;
+    camera.layers.set(0); camera.layers.enable(COMBAT_FX_LAYER);
+  }
   // 4. Convert combat FX + technique flares to ASCII cells
   const cu = cellMat.uniforms;
   cu.tScene.value = fxRT.texture;

@@ -99,13 +99,20 @@ export function renderJinOutline(avatar: Avatar, sceneDepth: THREE.DepthTexture)
   scene.background = null;
   scene.overrideMaterial = depthMaterial;
   renderer.shadowMap.autoUpdate = false;
-  renderer.setRenderTarget(mask);
-  renderer.clear(false, true, false);
-  renderer.render(scene, camera);
-  scene.background = background;
-  scene.overrideMaterial = override;
-  camera.layers.mask = layers;
-  renderer.shadowMap.autoUpdate = shadows;
+  // The main pass just updated the same scene at this pose.
+  const matrices = scene.matrixWorldAutoUpdate;
+  scene.matrixWorldAutoUpdate = false;
+  try {
+    renderer.setRenderTarget(mask);
+    renderer.clear(false, true, false);
+    renderer.render(scene, camera);
+  } finally {
+    scene.matrixWorldAutoUpdate = matrices;
+    scene.background = background;
+    scene.overrideMaterial = override;
+    camera.layers.mask = layers;
+    renderer.shadowMap.autoUpdate = shadows;
+  }
 
   renderer.setRenderTarget(null);
   renderer.autoClear = false;

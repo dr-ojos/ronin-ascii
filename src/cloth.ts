@@ -29,7 +29,7 @@ export interface ClothOpts {
 }
 
 const _d = new THREE.Vector3(), _v = new THREE.Vector3(), _a = new THREE.Vector3(), _r = new THREE.Vector3();
-const _ab = new THREE.Vector3(), _c = new THREE.Vector3(), _inv = new THREE.Matrix4();
+const _c = new THREE.Vector3(), _inv = new THREE.Matrix4();
 
 export class HangingCloth {
   readonly mesh: THREE.Mesh;
@@ -40,6 +40,9 @@ export class HangingCloth {
   private readonly restL: THREE.Vector3[] = [];   // rest drape, parent space
   private readonly lenV: number[] = [];           // vertical segment rest length per row (parent units)
   private readonly lenH: number[] = [];           // horizontal neighbour rest length per row
+  // Capsule axes are constant through all iterations of one cloth solve.
+  private readonly axes: THREE.Vector3[] = [];
+  private readonly lengthsSq: number[] = [];
   private readonly forward = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
   private init = false;
@@ -109,6 +112,11 @@ export class HangingCloth {
     const h = Math.min(dt, 1 / 30), steps = Math.max(1, Math.ceil(h * 120)), sub = h / steps;
     this.t += h;
     if (h > 1e-5) {
+      for (let i = 0; i < colliders.length; i++) {
+        const axis = this.axes[i] ??= new THREE.Vector3();
+        axis.subVectors(colliders[i].b, colliders[i].a);
+        this.lengthsSq[i] = Math.max(axis.lengthSq(), 1e-6);
+      }
       const pull = THREE.MathUtils.lerp(this.o.drape, this.o.drapeMoving, moving);
       for (let s = 0; s < steps; s++) {
         for (let j = 0; j <= rows; j++) for (let i = 0; i < cols; i++) {
@@ -162,12 +170,13 @@ export class HangingCloth {
         q.addScaledVector(this.forward, -distance);
       }
     }
-    for (const { a, b, r } of colliders) {
-      _ab.subVectors(b, a);
-      const t = THREE.MathUtils.clamp(_c.subVectors(p, a).dot(_ab) / Math.max(_ab.lengthSq(), 1e-6), 0, 1);
-      _c.copy(a).addScaledVector(_ab, t);
-      _d.subVectors(p, _c); const d = _d.length();
-      if (d < r) {
+    for (let i = 0; i < colliders.length; i++) {
+      const { a, r } = colliders[i], axis = this.axes[i];
+      const t = THREE.MathUtils.clamp(_c.subVectors(p, a).dot(axis) / this.lengthsSq[i], 0, 1);
+      _c.copy(a).addScaledVector(axis, t);
+      const d2 = _d.subVectors(p, _c).lengthSq();
+      if (d2 < r * r) {
+        const d = Math.sqrt(d2);
         p.copy(_c).addScaledVector(d > 1e-5 ? _d.divideScalar(d) : _d.set(0, 0, 1), r);
         q.lerp(p, 0.25);
       }

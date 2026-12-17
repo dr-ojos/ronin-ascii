@@ -1,3 +1,4 @@
+import { registerCostume } from './crowd';
 // Realistic characters: a motion-captured human skeleton (Idle / Walk / Run) wearing
 // procedural samurai armour bolted onto its bones, with two-handed katana IK on top of the mocap.
 import { warningDisc } from './ground-warning';
@@ -43,6 +44,13 @@ const JIN_LEFT_GRIP_Z = -0.10;
 
 // ------------------------------------------------------------ bone helpers
 const _q1 = new Q(), _q2 = new Q(), _qd = new Q(), _parentFromSpace = new THREE.Matrix4();
+// getWorldQuaternion already updates the complete ancestor chain. Decompose
+// the parent directly, preserving Three's handling of non-uniform scale.
+const bonePos = new V(), boneScale = new V();
+function parentInverse(bone: THREE.Object3D) {
+  bone.parent!.matrixWorld.decompose(bonePos, _q2, boneScale);
+  _q2.invert();
+}
 function rotateBoneTo(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, space?: THREE.Object3D) {
   if (space) {
     _parentFromSpace.copy(bone.parent!.matrixWorld).invert().multiply(space.matrixWorld);
@@ -51,48 +59,60 @@ function rotateBoneTo(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vecto
   } else {
     _qd.setFromUnitVectors(from.normalize(), to.normalize());
     bone.getWorldQuaternion(_q1).premultiply(_qd);
-    bone.parent!.getWorldQuaternion(_q2).invert();
+    parentInverse(bone);
     bone.quaternion.copy(_q2.multiply(_q1));
   }
-  bone.updateMatrixWorld(true);
+  if (space) bone.updateMatrixWorld(true);
+  else bone.updateWorldMatrix(false, false);
 }
 function rotateBoneWorld(bone: THREE.Object3D, axis: THREE.Vector3, ang: number) {
   if (!ang) return;
   _qd.setFromAxisAngle(axis, ang);
   bone.getWorldQuaternion(_q1).premultiply(_qd);
-  bone.parent!.getWorldQuaternion(_q2).invert();
+  parentInverse(bone);
   bone.quaternion.copy(_q2.multiply(_q1));
-  bone.updateMatrixWorld(true);
+  // getWorldQuaternion refreshed the ancestor chain. A torso twist may
+  // touch many joints in sequence. The pose pass will propagate to the
+  // whole skeleton and attached equipment after these rotations.
+  bone.updateWorldMatrix(false, false);
+}
+// IK is synchronous. Reuse temporaries across arms, legs and actors.
+const ikSpace = new THREE.Matrix4(), aIK = new V(), bIK = new V(), cIK = new V();
+const directionIK = new V(), bendIK = new V(), priorIK = new V(), currentIK = new V(), goalIK = new V();
+function ikPoints(end: THREE.Object3D, lo: THREE.Object3D, space?: THREE.Matrix4) {
+  // Refreshing the end effector includes both parent joints.
+  end.updateWorldMatrix(true, false);
+  bIK.setFromMatrixPosition(lo.matrixWorld);
+  cIK.setFromMatrixPosition(end.matrixWorld);
+  if (space) { bIK.applyMatrix4(space); cIK.applyMatrix4(space); }
 }
 // Analytic two-bone IK. The shop solves in rig space, where rotating a bone preserves its length.
 function ik2(up: THREE.Object3D, lo: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3, weight = 1, space?: THREE.Object3D) {
-  const spaceFromWorld = space && new THREE.Matrix4().copy(space.matrixWorld).invert();
-  const point = (bone: THREE.Object3D) => {
-    const p = bone.getWorldPosition(new V());
-    return spaceFromWorld ? p.applyMatrix4(spaceFromWorld) : p;
-  };
-  const a = point(up), b = point(lo), c = point(end);
+  const spaceFromWorld = space && ikSpace.copy(space.matrixWorld).invert();
+  ikPoints(end, lo, spaceFromWorld);
+  const a = aIK.setFromMatrixPosition(up.matrixWorld), b = bIK, c = cIK;
+  if (spaceFromWorld) a.applyMatrix4(spaceFromWorld);
   const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
-  const toT = target.clone().sub(a);
+  const toT = directionIK.copy(target).sub(a);
   const d = clamp(toT.length(), 0.05, l1 + l2 - 0.002), dir = toT.normalize();
   const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
-  const cur = b.clone().sub(a).normalize();
-  const axis = new V().crossVectors(dir, pole);
+  const cur = currentIK.copy(b).sub(a).normalize();
+  const axis = bendIK.crossVectors(dir, pole);
   // A folded arm can point straight along the pole, where the bending plane is undefined and the
   // elbow flipped from side to side between frames; there, keep the plane the elbow already bends in.
   const trust = THREE.MathUtils.smoothstep(axis.length(), 0.2, 0.45);
-  const keep = new V().crossVectors(dir, cur);
+  const keep = priorIK.crossVectors(dir, cur);
   if (trust < 1 && keep.lengthSq() > 1e-8) {
     axis.normalize().multiplyScalar(trust).addScaledVector(keep.normalize(), 1 - trust);
     if (axis.lengthSq() < 1e-8) axis.copy(keep);
   }
   axis.normalize();
-  const u = dir.clone().applyAxisAngle(axis, Math.acos(cosA));
-  rotateBoneTo(up, cur.clone(), cur.clone().lerp(u, weight), space);
-  const b2 = point(lo), c2 = point(end);
-  const reach = a.clone().addScaledVector(dir, d);
-  const curF = c2.clone().sub(b2).normalize();
-  rotateBoneTo(lo, curF.clone(), curF.clone().lerp(reach.sub(b2).normalize(), weight), space);
+  const u = goalIK.copy(dir).applyAxisAngle(axis, Math.acos(cosA));
+  rotateBoneTo(up, cur, priorIK.copy(cur).lerp(u, weight), space);
+  ikPoints(end, lo, spaceFromWorld);
+  const reach = goalIK.copy(a).addScaledVector(dir, d);
+  const curF = currentIK.copy(c).sub(b).normalize();
+  rotateBoneTo(lo, curF, priorIK.copy(curF).lerp(reach.sub(b).normalize(), weight), space);
 }
 function boneMap(model: THREE.Object3D) {
   const b: Record<string, THREE.Object3D> = {};
@@ -1353,12 +1373,13 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const bs = Math.max(0.45, 1 - (jumpY + rise) * 0.16);
     blob.scale.setScalar(bs);
     (blob.material as THREE.MeshBasicMaterial).opacity = 0.6 * bs;
-    root.updateMatrixWorld(true);
     body.getWorldQuaternion(bq);
     // a two-handed guard faces the opponent square; the captured one-handed guard stands side-on
     const square = Math.max((0.72 - 0.42 * jinCarryWeight) * L.runW, GUARD[form].square * guardW * L.idleW);
     if (square > 0) {
       // Square the shoulders in body space, before adding turns, attacks and weapon IK.
+      B.LeftArm.updateWorldMatrix(true, false);
+      B.RightArm.updateWorldMatrix(true, false);
       shoulderLine.setFromMatrixPosition(B.LeftArm.matrixWorld)
         .sub(shoulderTarget.setFromMatrixPosition(B.RightArm.matrixWorld))
         .applyQuaternion(parentFacing.copy(bq).invert()).normalize();
@@ -1583,6 +1604,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 }
 
 // ------------------------------------------------------------ oni warrior
+let studGeometry: THREE.ConeGeometry | undefined;
 const oniMats = {
   fang: weather(new THREE.MeshStandardMaterial({ color: 0xece2cc, roughness: 0.5 }), 'bone', { scale: 50 }),
   hair: weather(new THREE.MeshStandardMaterial({ color: 0x0c0b0d, roughness: 1 }), 'cloth', { scale: 30, grime: 0.2 }),
@@ -1647,6 +1669,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
   const rPalmShift = palmOf('Right').sub(rHand);
   /** the point of the weapon (its own space) the left hand takes for two-handed blows, and the weapon's long axis */
   let weaponObj: THREE.Object3D | null = null, leftGrip: THREE.Vector3 | null = null;
+  let studs: THREE.InstancedMesh | undefined;
   const weaponAxis = new V(0, 0, 1);
   const gripRight = (obj: THREE.Object3D, left: THREE.Vector3 | null, axis: THREE.Vector3) => {
     obj.position.add(rPalmShift);
@@ -1775,11 +1798,19 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     // kanabo (studded iron club) in the right hand
     const club = new THREE.Group();
     mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.95, 10), kit ? kit.armor : oniMats.club, club, 0, 0.42, 0);
+    // Same local coordinates for the weathering shader, one draw for all
+    // 48 studs in the colour, shadow and silhouette passes.
+    studGeometry ??= new THREE.ConeGeometry(0.011, 0.03, 5);
+    studs = new THREE.InstancedMesh(studGeometry, kit ? kit.metal : oniMats.stud, 48);
+    const st = new THREE.Object3D();
     for (let r = 0; r < 6; r++) for (let j = 0; j < 8; j++) {
       const a = (j / 8) * TAU + r * 0.4, y = 0.25 + r * 0.11, rad = 0.035 + (y / 0.95) * 0.028;
-      const st = mesh(new THREE.ConeGeometry(0.011, 0.03, 5), kit ? kit.metal : oniMats.stud, club, Math.cos(a) * rad, y, Math.sin(a) * rad);
+      st.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
       st.lookAt(Math.cos(a) * 2, y, Math.sin(a) * 2); st.rotateX(Math.PI / 2);
+      st.updateMatrix();
+      studs.setMatrixAt(r * 8 + j, st.matrix);
     }
+    club.add(studs);
     if (look.weapon === 'bigclub') club.scale.set(look.colossal ? 1.52 : 1.7, look.colossal ? 1.24 : 1.35, look.colossal ? 1.52 : 1.7);
     if (kit) {
       // forged iron bands, a leather grip, and the furnace showing through cracks between the studs
@@ -2040,6 +2071,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     }
     part.material = material;
   });
+  if (!boss && !look.shadowBond) registerCostume(root, [mask, chest, belt], flashMats);
   // the colossal bosses wear the plate the heroes wear (hero-skin.ts): bound to this skeleton, forged in their
   // palette and veined with their light, which burns brighter with each phase and on every blow
   let plate: ReturnType<typeof titanSkin> = null;
@@ -2201,7 +2233,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     closeHand(leftFingers, look.weapon === 'bow' ? 1 : look.shield ? 0.85 : gripW);
     rig.body.position.x = 0;
     rig.body.rotation.set(0, -loco.lag, loco.bank);
-    root.updateMatrixWorld(true);
+    // The IK getters refresh their own chains. The renderer updates the final skeleton.
 
     const want = dazed ? 0 : (s.state === 'windup' ? 1 : (s.state === 'strike' ? 2 : 0));
     if (s.style && (!boss || want === 1)) lastStyle = s.style;
@@ -2387,7 +2419,6 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     if (s.hit) {
       const hit = s.hit;
       // Keep the feet from the underlying gait while the hips absorb the hit.
-      root.updateMatrixWorld(true);
       B.RightFoot.getWorldPosition(hitFootR); B.LeftFoot.getWorldPosition(hitFootL);
       B.RightFoot.getWorldQuaternion(hitFootQR); B.LeftFoot.getWorldQuaternion(hitFootQL);
       rig.body.position.x = hit.x * hit.weight * 0.035;
@@ -2430,7 +2461,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
       backDrums.rotation.z = Math.sin(animT * 1.4) * 0.045 + (want === 2 ? 0.09 * Math.sin(animT * 18) : 0);
       backDrums.scale.setScalar(pulse);
     }
-    root.updateMatrixWorld(true);
+    if (capeCloths.length) root.updateMatrixWorld(true);
     simulateCape(dt, moveAmt);
 
     // the titan's plate: its veins smoulder at rest, swell with each phase and flare on the wind-up and the blow
@@ -2448,11 +2479,14 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
       (bladeTrail as BladeTrail).update(dt, dazed ? 0 : Math.max(release, strikeW));
     }
   }
+  let lastFlash = -1;
   function setFlash(f: number) {
     if (f > 0.75 && flinchW < 0.25) { flinchW = 1; flinchDir = -flinchDir; }
+    if (lastFlash === f) return;
+    lastFlash = f;
     for (const [material,glow] of originalGlow) {
       material.emissive.setRGB(glow.r+.24*f,glow.g+.097*f,glow.b+.058*f);
     }
   }
-  return { root, update, setFlash, ring };
+  return { root, update, setFlash, ring, dispose: studs ? () => studs.dispose() : undefined };
 }

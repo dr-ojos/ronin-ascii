@@ -46,6 +46,14 @@ class Ink {
   }
 }
 
+// Disposing the last copy also evicts its linked GPU program. Keep a few
+// idle materials per shader, never sharing uniforms between concurrent cuts.
+const edgePool: THREE.ShaderMaterial[] = [], rushPool: THREE.ShaderMaterial[] = [];
+function recycle(pool: THREE.ShaderMaterial[], mat: THREE.ShaderMaterial) {
+  if (pool.length < 8) pool.push(mat);
+  else mat.dispose();
+}
+
 function figure(key: string, build: (ink: Ink) => void, accent: number, life: number, compact: boolean) {
   let geo = shapes.get(key);
   if (!geo) {
@@ -54,13 +62,13 @@ function figure(key: string, build: (ink: Ink) => void, accent: number, life: nu
     geo = ink.bake();
     shapes.set(key,geo);
   }
-  const mat = tagMat(new THREE.ShaderMaterial({
+  const mat = edgePool.pop() ?? tagMat(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     blending: THREE.AdditiveBlending,
     uniforms: {
-      hue: {value:new THREE.Color(cutElement.glow)}, rim: {value:new THREE.Color(cutElement.edge)},
-      accent: {value:new THREE.Color(accent)}, age: {value:0},
-      gain: {value:(state.viewMode === '3d' ? 1 : .58)*(compact ? .66 : 1)}
+      hue: {value:new THREE.Color()}, rim: {value:new THREE.Color()},
+      accent: {value:new THREE.Color()}, age: {value:0},
+      gain: {value:1}
     },
     vertexShader: /* glsl */`
       attribute vec3 along;
@@ -92,10 +100,16 @@ function figure(key: string, build: (ink: Ink) => void, accent: number, life: nu
         gl_FragColor=vec4(color,fade*gain);
       }`
   }),CLS.fx);
+  mat.uniforms.hue.value.set(cutElement.glow);
+  mat.uniforms.rim.value.set(cutElement.edge);
+  mat.uniforms.accent.value.set(accent);
+  mat.uniforms.age.value = 0;
+  mat.uniforms.gain.value = (state.viewMode === '3d' ? 1 : .58) * (compact ? .66 : 1);
   const mesh = markCombatFx(new THREE.Mesh(geo,mat));
   mesh.name = 'weapon-' + key;
   // Geometry stays cached per figure. Its material owns this cast's colours and clock.
-  const prop = addVfxProp(mesh,[mat],life, p => { mat.uniforms.age.value = p.t/p.life; });
+  const prop = addVfxProp(mesh,[],life, p => { mat.uniforms.age.value = p.t/p.life; });
+  prop.cleanup = () => recycle(edgePool, mat);
   return { mesh, prop, mat };
 }
 
@@ -249,12 +263,12 @@ export function rushTrail(origin: THREE.Vector3, yaw: number, compact: boolean) 
   geometry.setAttribute('position',positions);
   geometry.setAttribute('sampleData',samples);
   geometry.setDrawRange(0,0);
-  const mat = tagMat(new THREE.ShaderMaterial({
+  const mat = rushPool.pop() ?? tagMat(new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true,
     blending:THREE.AdditiveBlending,
     uniforms:{
-      hue:{value:new THREE.Color(cutElement.glow)}, edge:{value:new THREE.Color(cutElement.edge)},
-      elapsed:{value:0}, gain:{value:(compact ? .72 : 1)*(state.viewMode==='3d' ? 1 : .57)}
+      hue:{value:new THREE.Color()}, edge:{value:new THREE.Color()},
+      elapsed:{value:0}, gain:{value:1}
     },
     vertexShader: /* glsl */`
       attribute vec4 sampleData;
@@ -284,10 +298,15 @@ export function rushTrail(origin: THREE.Vector3, yaw: number, compact: boolean) 
         gl_FragColor=vec4(light,fade*gain*(1.-.32*path.w)*(1.-smoothstep(.81,1.,abs(v))));
       }`
   }),CLS.fx);
+  mat.uniforms.hue.value.set(cutElement.glow);
+  mat.uniforms.edge.value.set(cutElement.edge);
+  mat.uniforms.elapsed.value = 0;
+  mat.uniforms.gain.value = (compact ? .72 : 1) * (state.viewMode === '3d' ? 1 : .57);
   const mesh = markCombatFx(new THREE.Mesh(geometry,mat));
   mesh.name='elemental-rush';
   mesh.frustumCulled=false;
-  const prop = addVfxProp(mesh,[mat],.7,p => { mat.uniforms.elapsed.value=p.t; },[geometry]);
+  const prop = addVfxProp(mesh,[],.7,p => { mat.uniforms.elapsed.value=p.t; },[geometry]);
+  prop.cleanup = () => recycle(rushPool, mat);
   const rightX=cos(yaw), rightZ=-sin(yaw), last=origin.clone();
   let length=0, count=0;
   function stamp(at: THREE.Vector3) {

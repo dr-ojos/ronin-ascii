@@ -134,7 +134,8 @@ function clearEnemies() {
 // just before the scene draws (dev only): around the boss, at the height and distance that fit it whole.
 let bossCam: { en: Enemy; face: number; zoom: number; lift: number; lo: number; h: number } | null = null;
 const _bc = new THREE.Vector3();
-world.onBeforeRender = (_r, _s, cam) => {
+const prepareWorld = world.onBeforeRender;
+function frameBoss(cam: THREE.Camera) {
   if (!bossCam || cam !== camera) return;
   const { en, face, zoom, lift, lo, h } = bossCam, g = en.g;
   const yaw = g.rotation.y + face, half = THREE.MathUtils.degToRad(camera.fov / 2);
@@ -143,6 +144,10 @@ world.onBeforeRender = (_r, _s, cam) => {
   camera.position.copy(_bc);
   camera.lookAt(g.position.x, y, g.position.z);
   camera.updateMatrixWorld();
+}
+world.onBeforeRender = function (...args) {
+  frameBoss(args[2]);
+  prepareWorld.apply(this, args);
 };
 const roninHidden: THREE.Object3D[] = [];
 function hideRonin(on: boolean) {

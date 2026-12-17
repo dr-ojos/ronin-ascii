@@ -59,6 +59,9 @@ const VERT = /* glsl */`
 {
   // anchor: the bind-pose position, in metres (local -> world scale, skinning included)
   mat3 gM = mat3(modelMatrix);
+#if defined(CROWD_COSTUME) && defined(USE_INSTANCING)
+  gM = gM * mat3(instanceMatrix);
+#endif
 #ifdef USE_SKINNING
   gM = gM * mat3(skinMatrix);
 #endif
