@@ -75,7 +75,7 @@
       flex-wrap: wrap;
     }
     button {
-      padding: 9px 13px;
+      padding: 9px clamp(6px, .86vw, 13px);
       color: #e7f1ff;
       background: #0a101cde;
       border: 1px solid #aecce64a;
@@ -164,13 +164,14 @@
     });
     camera.fov = 30;
     const clips = [null, moves.lycaonHunt, moves.lycaonClaw, moves.lycaonHowl, moves.lycaonFang, moves.lycaonEclipse];
-    const veil = clips.length;
-    const labels = ['Reposo', 'Carga', 'Zarpazo', 'Aullido', 'Mordida', 'Eclipse', 'Velo del eclipse', 'Fase II', 'Mixto', 'Pausa'];
+    const trot = clips.length, veil = trot + 1;
+    const labels = ['Reposo', 'Carga', 'Zarpazo', 'Aullido', 'Mordida', 'Eclipse', 'Trote', 'Velo del eclipse', 'Fase II', 'Mixto', 'Pausa', '×0.35'];
     let angle = -0.97,
       zoom = 1,
       phase = 1,
       mode = 0,
       mixed = false,
+      slow = false,
       paused = false,
       time = 0,
       last = performance.now();
@@ -183,6 +184,7 @@
           mixed = !mixed;
           setActorAscii(mixed);
         } else if (i === veil + 3) paused = !paused;
+        else if (i === veil + 4) slow = !slow;
         else {
           if (mode === veil) {
             clearStage();
@@ -203,7 +205,7 @@
       return button;
     });
     function reflect() {
-      buttons.forEach((b, i) => b.setAttribute('aria-pressed', i <= veil ? i === mode : [phase === 2, mixed, paused][i - veil - 1]));
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', i <= veil ? i === mode : [phase === 2, mixed, paused, slow][i - veil - 1]));
     }
     reflect();
     onkeydown = (e) => {
@@ -255,9 +257,11 @@
       if (changed && step === 5) impactRing(den, color, 1.15);
       veilStep = step;
     }
-    if (new URLSearchParams(location.search).get('habilidad') === 'velo') buttons[veil].click();
+    const options = new URLSearchParams(location.search);
+    if (options.get('habilidad') === 'velo') buttons[veil].click();
+    if (options.has('lento')) buttons[veil + 4].click();
     function frame(now) {
-      const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000);
+      const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * (slow ? .35 : 1);
       last = now;
       time += dt;
       const veilTime = time % 5 - 3;
@@ -278,8 +282,8 @@
         state: wind ? 'windup' : strike ? 'strike' : 'idle',
         move,
         phase,
-        moving: 0,
-        speed: 0,
+        moving: mode === trot ? 1 : 0,
+        speed: mode === trot ? 5.4 * scale : 0,
         progress: wind ? t / move.windup : strike ? (t - move.windup) / duration : 0,
       });
       for (const { node, contact } of paws) {

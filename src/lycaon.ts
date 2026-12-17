@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { markCombatFx } from './materials';
+import { spray } from './particles';
 import { lycaonMoves } from './lycaon-moves';
+import { flightHeight, pawCycle, pounce } from './lycaon-motion';
 import { lycaonRig } from './lycaon-art';
 import type { EnemyModel } from './types';
 
@@ -30,25 +32,25 @@ function chain(a: T.Group, b: T.Group, end: T.Group, lenA: number, lenB: number,
   b.quaternion.setFromUnitVectors(down, delta.subVectors(end.position, b.position).normalize());
 }
 
-// Three thin wakes pass through the same space as the leading claws.
-function clawTrail(body: T.Group, paw: T.Group) {
-  const n = 13,
+// Store the animated sockets in world space so trails follow the actual arc of the attack.
+function motionTrail(body: T.Group, socket: T.Group, eyes = false) {
+  const lines = eyes ? 2 : 3, width = 2 * lines;
+  const n = 32,
     samples = Array.from({ length: n }, () => ({ matrix: new T.Matrix4(), age: 1 }));
   const geometry = new T.BufferGeometry(),
     indices: number[] = [];
-  const pos = new T.BufferAttribute(new Float32Array(n * 18), 3).setUsage(T.DynamicDrawUsage);
-  const color = new T.BufferAttribute(new Float32Array(n * 18), 3);
+  const pos = new T.BufferAttribute(new Float32Array(n * width * 3), 3).setUsage(T.DynamicDrawUsage);
+  const color = new T.BufferAttribute(new Float32Array(n * width * 3), 3).setUsage(T.DynamicDrawUsage);
   for (let i = 0; i < n; i++)
-    for (let j = 0; j < 3; j++) {
-      const k = i * 6 + j * 2;
-      color.setXYZ(k, 0, 0, 0);
-      color.setXYZ(k + 1, 1 - i / n, 1 - i / n, 1 - i / n);
-      if (i) indices.push(k - 6, k - 5, k, k, k - 5, k + 1);
+    for (let j = 0; j < lines; j++) {
+      const k = i * width + j * 2;
+      if (i) indices.push(k - width, k - width + 1, k, k, k - width + 1, k + 1);
     }
   geometry.setIndex(indices);
   geometry.setAttribute('position', pos);
   geometry.setAttribute('color', color);
   const mat = new T.MeshBasicMaterial({
+    color: eyes ? 0x00faff : 0xff2e48,
     vertexColors: true,
     transparent: true,
     blending: T.AdditiveBlending,
@@ -58,15 +60,17 @@ function clawTrail(body: T.Group, paw: T.Group) {
   });
   const mesh = markCombatFx(new T.Mesh(geometry, mat));
   mesh.frustumCulled = false;
+  mesh.visible = false;
   body.add(mesh);
   const inv = new T.Matrix4(),
     p = new V();
   return (dt: number, live: boolean) => {
+    if (!dt) return;
     for (const s of samples) s.age += dt;
-    if (live && dt > 0) {
+    if (live) {
       const s = samples.pop()!;
-      paw.updateWorldMatrix(true, false);
-      s.matrix.copy(paw.matrixWorld);
+      socket.updateWorldMatrix(true, false);
+      s.matrix.copy(socket.matrixWorld);
       s.age = 0;
       if (samples[0].age > 0.09) for (const old of samples) old.age = 1;
       samples.unshift(s);
@@ -78,22 +82,39 @@ function clawTrail(body: T.Group, paw: T.Group) {
     let count = 0;
     for (const s of samples) {
       if (s.age >= 0.19) break;
-      for (let j = 0; j < 3; j++) {
-        const i = count * 6 + j * 2;
+      for (let j = 0; j < lines; j++) {
+        const i = count * width + j * 2;
+        const fade = 1 - s.age / .19;
+        const tip = eyes ? fade * .38 : 0;
+        color.setXYZ(i, tip, tip, tip);
+        color.setXYZ(i + 1, fade, fade, fade);
         for (let e = 0; e < 2; e++) {
-          p.set((j - 1) * 0.082, -0.234 + j * 0.029, 0.34 - (1 - e) * (0.118 - 0.6 * s.age))
-            .applyMatrix4(s.matrix)
-            .applyMatrix4(inv);
+          if (eyes) {
+            p.set((j * 2 - 1) * (.15 + s.age * 3.1), .044 + (e - .5) * .068 * fade, .215);
+          } else {
+            p.set((j - 1) * .082, -.234 + j * .029, .34 - (1 - e) * .118 * fade);
+          }
+          p.applyMatrix4(s.matrix).applyMatrix4(inv);
           pos.setXYZ(i + e, p.x, p.y, p.z);
         }
       }
       count++;
     }
-    mat.color.setHex(0xff2e48);
-    mat.opacity = 1 - samples[0].age / 0.19;
-    geometry.setDrawRange(0, (count - 1) * 18);
+    geometry.setDrawRange(0, (count - 1) * lines * 6);
+    color.needsUpdate = true;
     pos.needsUpdate = true;
   };
+}
+
+// Kick up frost at the toes, including when a wall shortens the jump.
+function pawImpact(paw: T.Group, scale: number, rage: boolean, landing: boolean) {
+  const at = paw.localToWorld(new V(0, -.22, .19));
+  const tint = rage ? 0xff3254 : 0x60eeff;
+  const drift = new V(0, .18, landing ? 1.4 : -2.3).applyQuaternion(paw.getWorldQuaternion(new T.Quaternion())).multiplyScalar(scale);
+  spray('smoke', at, rage ? 0x825067 : 0x628699, 9, 1.4 * scale, .54 * scale,
+    { jitter: .13 * scale, gravity: -.4 * scale, grow: 2.4, life: .51, drift });
+  spray('streak', at, tint, landing ? 18 : 10, 3.3 * scale, .065 * scale,
+    { lift: .32, gravity: 8 * scale, life: .37, drift, color2: 0xedfcff });
 }
 
 // Keep the visual proportions independent of the encounter's collision radius.
@@ -111,9 +132,16 @@ export function createLycaon(): EnemyModel {
     );
   ring.position.y = 0.04;
   root.add(body, ring);
-  const trail = clawTrail(root, limbs[1].front);
+  const trail = motionTrail(root, limbs[1].front);
+  const eyeTrail = motionTrail(root, head, true);
   let t = 0,
-    step = 0,
+    cycle = 0,
+    jump = 3,
+    gallop = 1,
+    yaw = 0,
+    gaze = 0,
+    tailPitch = .16,
+    bank = 0,
     shape = '',
     full = false,
     claw = false,
@@ -132,12 +160,39 @@ export function createLycaon(): EnemyModel {
       claw = !!o.move.parry;
     }
     const ambush = o.move === lycaonMoves.lycaonAmbush;
-    const spring = ambush && strike ? 4 * u * (1 - u) : 0;
-    const crouch = ambush && wind ? sin(PI * u) : 0;
-    body.position.y = .54 * spring;
-    const sprint = shape === 'charge' && strike;
-    const run = ambush ? 0 : sprint ? 1 : o.moving * (wind ? 1 - smooth(u, 0, 0.21) : 1);
-    step += dt * (sprint ? 19 : 3 + Math.min(o.speed, 7) * 1.32);
+    const previousJump = jump;
+    const { windup, duration } = lycaonMoves.lycaonAmbush;
+    if (ambush && wind) jump = (u - 1) * windup / duration;
+    else if (ambush && strike) jump = u;
+    else if (jump < 1 && (jump < 0 || wind || o.dazed || dead)) jump = 3;
+    else if (jump < 2.4) jump = Math.max(1, jump + dt / duration);
+    const sprint = !ambush && shape === 'charge' && strike;
+    const trot = o.moving * (wind ? 1 - smooth(u, 0, .24) : 1) * smooth(jump, 1.45, 1.95);
+    // Match the stride to world speed and the actual size of this wolf.
+    const speed = o.speed / (root.scale.x * LYCAON_BODY_SCALE);
+    const rate = clamp(.76 + speed * .43, .84, 1.73);
+    cycle += dt * rate;
+    const step = cycle * 2 * PI;
+    const span = Math.min(.69, speed * .54 / rate);
+    const rush = sprint ? smooth(u, 0, .14) * (1 - smooth(u, .82, 1)) : 0;
+    const run = sprint ? rush : trot * smooth(gallop, .04, .66);
+    const stridePhase = sprint ? u * 1.65 : cycle;
+    const bound = sin(2 * PI * stridePhase) * rush;
+    if (sprint) gallop = 0;
+    else gallop = Math.min(1, gallop + dt * 3);
+    const brake = !sprint && shape === 'charge' && jump > 2.4 ? sin(PI * gallop) : 0;
+    body.position.y = flightHeight(jump) + .1 * Math.max(0, bound);
+    // Let the feet finish absorbing the impact before rotating back toward the target.
+    const turn = Math.atan2(sin(root.rotation.y - yaw), cos(root.rotation.y - yaw));
+    const lock = jump >= 1 && jump < 2.3;
+    const maxTurn = (lock ? 1.3 + smooth(jump, 1.08, 1.95) * 8 : 11) * dt;
+    const resetHeading = (ambush && wind) || !root.visible;
+    const pivot = resetHeading ? turn : clamp(turn, -maxTurn, maxTurn);
+    yaw += pivot;
+    body.rotation.y = yaw - root.rotation.y;
+    const lag = 1 - Math.exp(-dt * 11);
+    bank = resetHeading ? 0 : lerp(bank, dt ? clamp(pivot / dt * .019, -.16, .16) : bank, lag);
+    gaze = lerp(gaze, clamp((o.look ?? 0) + turn - pivot, -.45, .45), lag);
     const breath = sin(t * 2.9),
       weight = wind ? smooth(u, 0, 0.52) : strike ? 1 - smooth(u, 0.18, 1) : 0;
     const release = wind ? smooth(u, 0.7, 1) : strike ? 1 : 0;
@@ -147,51 +202,59 @@ export function createLycaon(): EnemyModel {
       rake = claw ? arc : 0,
       stomp = full ? arc : 0;
     const power = wind ? smooth(u, 0.17, 0.95) : strike ? 1 - u : 0;
-    const hunt = shape === 'charge' ? weight : 0;
+    const hunt = shape === 'charge' && !ambush ? weight : 0;
+    const inhale = sin(t * 2.9 - .68);
+    const coil = wind && !ambush ? sin(PI * u) : 0;
+    const rear = stomp * (1 - release);
+    const reach = bite * release;
+    const drive = (sprint ? .085 * bound : 0) + pounce.thrust(jump);
     stun = lerp(stun, o.dazed ? 1 : 0, 1 - Math.exp(-dt * 15));
     const fall = smooth(dead, 0.02, 0.67),
       impact = stomp * release;
-    const bob = sin(2 * step) * run,
-      swing = cos(step) * run;
+    const bob = sprint ? bound : cos(2 * step - .4) * run,
+      swing = sprint ? .45 * bound : sin(step) * run;
     const hit = o.hit?.weight ?? 0;
     hips.position.set(
-      0.023 * swing,
-      0.955 + 0.013 * breath - 0.036 * bob - 0.077 * hunt - 0.16 * crouch - 0.125 * impact - 0.2 * stun - 0.4 * fall,
-      -0.589 - 0.107 * hunt + bite * (release * 0.27 - 0.12) + rake * 0.06,
+      0.047 * swing - .22 * bank - .083 * rake,
+      0.955 + .021 * breath - .052 * bob - .115 * hunt - .1 * coil + pounce.pelvis(jump)
+        - .17 * impact - .13 * brake - .2 * stun - .4 * fall,
+      -.589 + drive - .12 * hunt + bite * (release * .39 - .15) + rake * .06 - .115 * rear + .095 * brake,
     );
     const lean =
       1.47 +
-      0.023 * breath +
-      0.14 * hunt + 0.19 * spring * (2 * u - 1) -
+      .04 * inhale + .13 * hunt + pounce.pitch(jump) + .16 * brake
+      + .14 * bound - .055 * bob - .31 * rear -
       0.11 * howl +
       (0.29 * release - 0.08) * bite +
       0.17 * impact +
       0.13 * stun -
       0.08 * hit;
-    const twist = 0.048 * swing + 0.037 * sin(t * 1.6) + rake * (0.18 - 0.39 * release);
-    spine.rotation.set(lean, twist, -0.032 * swing - 0.082 * rake, 'YXZ');
-    head.position.set(0, 1.19 + 0.17 * bite * release, -0.093 - 0.022 * breath - 0.046 * howl);
+    const twist = .094 * swing + .046 * sin(t * 1.6) + rake * (.31 - .68 * release) + .58 * bank;
+    spine.rotation.set(lean, twist, -.061 * swing - .146 * rake - bank, 'YXZ');
+    head.position.set(0, 1.19 + .18 * reach + pounce.neck(jump) + .04 * run, -.093 - .024 * inhale - .046 * howl + .035 * bob);
     head.rotation.set(
       -lean +
         0.136 +
-        0.032 * breath +
+        .043 * sin(t * 2.9 - 1.15) + pounce.nod(jump) + .09 * brake + .032 * bob +
         0.32 * stun +
         howl * (-1.04 + release * 1.29) +
         0.16 * bite * release -
         0.19 * stomp +
         0.44 * impact,
-      clamp(o.look ?? 0, -0.39, 0.39) - twist * 0.58,
+      gaze - twist * .74,
       -0.055 * cos(t * 1.46) - rake * 0.18,
       'XYZ',
     );
-    jaw.rotation.x = 0.21 + 0.043 * breath + 0.31 * hunt + 0.41 * spring + 0.52 * howl + 0.49 * stomp + bite * (0.78 - 0.93 * release);
+    jaw.rotation.x = 0.21 + 0.043 * breath + 0.31 * hunt + pounce.gape(jump) + 0.52 * howl + 0.49 * stomp + bite * (0.78 - 0.93 * release);
+    const liftTail = .16 + .28 * run + .14 * sin(step - .8) * run - .22 * coil + .28 * brake - .1 * howl;
+    tailPitch = lerp(tailPitch, liftTail, 1 - Math.exp(-dt * 9));
     tail.rotation.set(
-      0.16 + 0.24 * run + 0.074 * sin(step) * run,
-      0.37 * sin(t * 2.3) + 0.23 * swing - twist * 0.7,
+      tailPitch + pounce.tail(jump),
+      .32 * sin(t * 2.3) + .18 * sin(step - 1.14) * run - twist * .78 - bank * 1.65,
       0.16 * breath,
     );
     crest.rotation.set(
-      -0.4 + 0.056 * breath - 0.11 * hunt + howl * (0.7 - 0.86 * release),
+      -0.4 + 0.056 * inhale - .18 * pounce.nod(jump - .1) - 0.11 * hunt + howl * (0.7 - 0.86 * release),
       0.041 * sin(t * 2),
       0.058 * sin(t * 1.6),
     );
@@ -199,38 +262,50 @@ export function createLycaon(): EnemyModel {
     crest.scale.setScalar((1 + 0.105 * power + (rage ? 0.09 : 0)) * (1 - smooth(dead, 0.15, 0.72)));
     body.rotation.z = fall * 1.04;
     for (const { s, thigh, shin, hind, shoulder, fore, front } of limbs) {
-      // Diagonal pairs alternate at a trot. During the bound, fore and hind
-      // pairs stretch out together with a short delay between left and right.
-      const f = sprint ? step + s * 0.37 : step + (s > 0 ? 0 : PI);
-      const stride = sin(f) * run;
+      const foreStep = pawCycle(stridePhase, sprint, true, s);
+      const hindStep = pawCycle(stridePhase, sprint, false, s);
+      const stride = (sprint ? .98 : span) * run;
+      const lift = (sprint ? .32 : .175) * run;
+      const foreTime = jump + s * .041, hindTime = jump - s * .036;
       thigh.position.copy(hips.position);
-      thigh.position.x += s * 0.153;
-      hind.position.set(s * 0.214, 0.271 + 0.19 * Math.max(0, cos(f)) * run, -0.734 + stride * 0.313 + s * 0.046);
-      hind.position.z -= .39 * spring;
-      hind.position.y += .23 * spring;
-      hind.rotation.set(0, s * 0.116, 0);
+      thigh.position.x += s * .153;
+      thigh.position.z -= s * .06 * swing;
+      hind.position.set(
+        s * (.214 + .03 * brake),
+        .271 + lift * hindStep.lift + pounce.rearY(hindTime),
+        -.734 + stride * hindStep.z + s * .046 + pounce.rearZ(hindTime),
+      );
+      hind.rotation.set(.84 * hindStep.flex * run + pounce.ankle(hindTime), s * .116, 0);
       chain(thigh, shin, hind, 0.46, 0.46, s, 1);
       shoulder.position
-        .set(s * 0.242, 0.809, -0.002)
+        .set(s * .242, .809 + stride * foreStep.z * .19, -.002 + .038 * foreStep.lift * run)
         .applyQuaternion(spine.quaternion)
         .add(hips.position);
       const swipe = s === 1 ? rake : 0;
       front.position.set(
-        s * (0.247 + 0.11 * hunt + 0.106 * impact),
-        0.271 + 0.184 * Math.max(0, -cos(f)) * run,
-        0.298 - stride * 0.298 - s * 0.06 + 0.093 * hunt + 0.21 * bite * release,
+        s * (.247 + .11 * hunt + .106 * impact + .05 * brake + .064 * pounce.foreY(foreTime)),
+        .271 + lift * foreStep.lift + pounce.foreY(foreTime) + .35 * rear,
+        .298 + stride * foreStep.z - s * .06 + .093 * hunt + .21 * reach + pounce.foreZ(foreTime) + .11 * brake,
       );
-      front.position.z += .43 * spring;
-      front.position.y += .22 * spring;
       front.position.lerp(delta.set(0.66 - 0.91 * release, 0.876 - 0.452 * release, 0.437 + 0.642 * release), swipe);
-      front.rotation.set(-0.45 * swipe, s * 0.081 + swipe * (0.7 - 1.44 * release), 0.56 * swipe);
-      chain(shoulder, fore, front, 0.4, 0.425, s, -1);
+      front.rotation.set(.96 * foreStep.flex * run + pounce.wrist(foreTime) - .45 * swipe, s * 0.081 + swipe * (0.7 - 1.44 * release), 0.56 * swipe);
+      // Let the shoulder blade slide instead of lifting the planted foot at full reach.
+      const reachLimit = shoulder.position.distanceTo(front.position);
+      if (reachLimit > .81) shoulder.position.lerp(front.position, Math.min(.16, 1 - .81 / reachLimit));
+      chain(shoulder, fore, front, .4, .425, s, -1);
+      if (dt && !dead && root.visible && jump < 1.25) {
+        if (previousJump < 0 && jump >= 0) pawImpact(hind, root.scale.x, rage, false);
+        const contact = 1 - s * .034;
+        if (previousJump < contact && jump >= contact) pawImpact(front, root.scale.x, rage, true);
+      }
     }
+    coat.flow.value.set(t * 13, rush + flightHeight(jump) * 1.55 + .36 * run, pounce.pitch(jump - .09) * 3 + .54 * brake);
     coat.rim.value.setHex(rage ? 0xfd183d : 0x9e4259).multiplyScalar(0.44 + power * 0.71 + 0.064 * breath);
     eyeGlow.opacity = (0.97 + 0.08 * breath + power * 0.38 + (rage ? 0.13 : 0)) * (1 - fall);
     corona.opacity = (0.31 + 0.065 * breath + power * 0.27 + (rage ? 0.14 : 0)) * (1 - fall);
     fire.color.setRGB(1.46 + power, 0.82 + power, 0.88 + power);
     ice.color.setHex(0x69ffff).multiplyScalar(1.55 + power * 1.3);
+    eyeTrail(dt, !dead && (rush > .05 || (jump > 0 && jump < 1)));
     trail(dt, !dead && rake > 0.04 && (strike || u > 0.67));
   };
   update(0, { state: 'idle', moving: 0, speed: 0 });

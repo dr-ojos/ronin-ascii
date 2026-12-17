@@ -33,6 +33,8 @@ class Sculpt {
   rgb: number[] = [];
   uv: number[] = [];
   indices: number[] = [];
+  flex: number[] = [];
+  tuft = false;
   constructor(
     readonly parent: T.Group,
     readonly mat: T.Material,
@@ -65,6 +67,7 @@ class Sculpt {
           .addScaledVector(depth, sin(angle) * h);
         this.xyz.push(p.x, p.y, p.z);
         this.uv.push(j / sides, t);
+        this.flex.push(this.tuft ? t * t : 0);
         this.rgb.push(tint.r, tint.g, tint.b);
         const a = start + j,
           b = start + ((j + 1) % sides);
@@ -83,6 +86,7 @@ class Sculpt {
     g.setAttribute('position', new T.Float32BufferAttribute(this.xyz, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3));
     g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('aTuft', new T.Float32BufferAttribute(this.flex, 1));
     g.setIndex(this.indices);
     g.computeVertexNormals();
     this.parent.add(new T.Mesh(g, this.mat));
@@ -92,10 +96,19 @@ class Sculpt {
 function peltMaterial() {
   const { map, bump } = getFurTextures('wolf');
   const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, map, bumpMap: bump, bumpScale: 0.009 });
+  const flow = { value: new T.Vector3() };
   const rim = { value: new T.Color(0x984259) },
     fade = { value: 0 };
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uMoonRim: rim, uAsh: fade });
+    Object.assign(shader.uniforms, { uMoonRim: rim, uAsh: fade, uFlow: flow });
+    // Only the ends of fur locks move. The underlying skin and the roots stay attached.
+    shader.vertexShader = 'attribute float aTuft; uniform vec3 uFlow;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      float wave = sin(uFlow.x + 8.0 * position.y + 4.0 * position.x - 5.0 * position.z);
+      float flutter = (.009 + .03 * uFlow.y) * wave;
+      transformed += aTuft * vec3(.47 * flutter, -.052 * uFlow.y, flutter + .055 * uFlow.z);
+      `);
     shader.fragmentShader =
       'uniform vec3 uMoonRim; uniform float uAsh;\n' +
       shader.fragmentShader.replace(
@@ -113,7 +126,7 @@ function peltMaterial() {
     glyphShader(shader, 0, { rest: false, in3d: false, yUp: true, fine: true, luminous: false });
   };
   mat.customProgramCacheKey = () => 'lycaon-coat';
-  return { mat, rim, fade };
+  return { mat, rim, fade, flow };
 }
 
 export function lycaonRig() {
@@ -165,6 +178,7 @@ export function lycaonRig() {
     const [x, y, z] = start,
       [dx, dy, dz] = delta,
       bend = w * (random() - 0.44);
+    batch.tuft = true;
     const axis: XYZ = Math.abs(dx) > Math.abs(dy) + Math.abs(dz) ? [0, 1, 0] : [1, 0, 0];
     batch.stroke(
       tone,
@@ -204,6 +218,7 @@ export function lycaonRig() {
         tip,
       );
     }
+    batch.tuft = false;
   }
   const torso = surface(spine),
     veins = surface(spine, fire);
