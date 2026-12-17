@@ -3,10 +3,13 @@
 // the path of a thousand torii up to the summit shrine, the ronin camp and the lantern cemetery.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { G, add, bake, box, post, pyr, type Obj } from './building-parts';
+export { G, add, box, post, pyr, type Obj } from './building-parts';
+import { ruralHouse, village } from './village-art';
 import { scene } from './renderer';
 import { M, CLS, tagMat, shadowTree } from './materials';
 import { POND, POND_SHORE_GLSL, pondDepth, wind } from './nature';
-import { addRoundedSurface, surfaceMaterial } from './surfaces';
+import { surfaceMaterial } from './surfaces';
 import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { campfire } from './campfire';
@@ -145,47 +148,6 @@ function shojiTexture(dark = false) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-// ------------------------------------------------------------ geometry helpers (unit shapes, scaled per mesh)
-export const G = {
-  box: new THREE.BoxGeometry(1, 1, 1),
-  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 10),
-  cyl6: new THREE.CylinderGeometry(0.5, 0.5, 1, 6),
-  pyr: (() => { const g = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); g.rotateY(Math.PI / 4); g.translate(0, 0.5, 0); return g; })(),
-  sphere: new THREE.SphereGeometry(0.5, 12, 8),
-  plane: new THREE.PlaneGeometry(1, 1)
-};
-
-// Hipped roof with a raised ridge and a slight outward sweep at the eaves.
-const thatchedHip = (() => {
-  const rings = [
-    [[-0.50, 0, -0.50], [-0.50, 0, 0.50], [0.50, 0, 0.50], [0.50, 0, -0.50]],
-    [[-0.40, 0.28, -0.35], [-0.40, 0.28, 0.35], [0.40, 0.28, 0.35], [0.40, 0.28, -0.35]],
-    [[-0.23, 1, 0], [-0.23, 1, 0], [0.23, 1, 0], [0.23, 1, 0]],
-  ];
-  const vertices: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    const [a, b] = [rings[0][i], rings[0][j]];
-    const [c, d] = [rings[1][i], rings[1][j]];
-    const [e, f] = [rings[2][i], rings[2][j]];
-    vertices.push(...a, ...b, ...d, ...a, ...d, ...c, ...c, ...d, ...f);
-    if (e[0] !== f[0]) vertices.push(...c, ...f, ...e);
-  }
-  vertices.push(...rings[0][0], ...rings[0][2], ...rings[0][1], ...rings[0][0], ...rings[0][3], ...rings[0][2]);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-})();
-export type Obj = THREE.Object3D;
-export function add(parent: Obj, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, ry = 0) {
-  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry; parent.add(m); return m;
-}
-export const box = (p: Obj, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => add(p, G.box, mat, x, y + h / 2, z, w, h, d, ry);
-export const post = (p: Obj, r: number, h: number, mat: THREE.Material, x: number, y: number, z: number) => add(p, G.cyl, mat, x, y + h / 2, z, r * 2, h, r * 2);
-/** hip roof / pyramid: footprint w x d, height h, base at y */
-export const pyr = (p: Obj, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => add(p, G.pyr, mat, x, y, z, w, h, d, ry);
-
 /** world-space helpers for a group placed at (x, y, z) rotated by ry */
 export function toWorld(gx: number, gz: number, ry: number, lx: number, lz: number): P2 {
   const c = Math.cos(ry), s = Math.sin(ry);
@@ -209,7 +171,7 @@ export function site(o: Obj, x: number, z: number, r: number, blocker = true) {
   if (blocker) blockers.push({ o, x, z, r });
   o.traverse(c => {
     const m = (c as THREE.Mesh).material;
-    if (m === MT.fire || m === MT.chochin || m === MT.shoji || m === MT.gold || c.userData.noShadow) c.castShadow = false;
+    if (m === MT.fire || m === MT.chochin || m === MT.shoji || m === village.glass || m === MT.gold || c.userData.noShadow) c.castShadow = false;
   });
   return o;
 }
@@ -511,18 +473,10 @@ export const villageDoors: P2[] = [];
 export const villagePorches: {x: number; z: number; yaw: number; w: number}[] = [];
 function house(p: Obj, x: number, z: number, ry: number, w: number, d: number, lit: boolean) {
   const y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
-  box(g, w + 0.8, 0.45, d + 0.8, MT.foundation, 0, -0.1, 0);
-  box(g, w, 2.5, d, MT.siding, 0, 0.35, 0);
+  ruralHouse(g, w, d, lit, true);
   villageDoors.push(toWorld(x, z, ry, 0, d / 2 + 1.48));
   const [px, pz] = toWorld(x, z, ry, 0, d / 2);
   villagePorches.push({ x: px, z: pz, yaw: ry, w });
-  const n = Math.max(2, Math.floor(w / 1.6));
-  for (let i = 0; i < n; i++) add(g, G.plane, lit && i % 3 !== 1 ? MT.shoji : MT.shojiDark, (i - (n - 1) / 2) * (w / n), 1.5, d / 2 + 0.02, w / n * 0.86, 1.9, 1);
-  for (const sx of [-w / 2, w / 2]) for (const sz of [-d / 2, d / 2]) post(g, 0.13, 2.85, MT.woodL, sx, 0.35, sz);
-  box(g, w + 0.6, 0.12, 1.2, MT.woodL, 0, 0.5, d / 2 + 0.7);                  // engawa veranda
-  const roof = pyr(g, w + 2.4, 3.1, d + 2.4, MT.thatch, 0, 2.75, 0);
-  addRoundedSurface(roof, thatchedHip);
-  box(g, w * 0.5, 0.3, 0.5, MT.thatch, 0, 5.7, 0);
   if (lit) { post(g, 0.06, 2.2, MT.wood, w / 2 + 1.6, 0, d / 2 + 1.7); box(g, 0.08, 0.08, 0.9, MT.wood, w / 2 + 1.6, 2.1, d / 2 + 1.35); hangingLantern(g, w / 2 + 1.6, 1.75, d / 2 + 1.0, 0.6); const [lx, lz] = toWorld(x, z, ry, 0, d / 2 + 1.6); addLight({ x: lx, y: y + 2, z: lz, color: 0xffa050, intensity: 5, distance: 12, decay: 1.4 }); }
   solidBox(x, z, w + 0.8, d + 0.8, ry, true, y + 2.75);
   addRoof(x, z, w + 2.4, d + 2.4, ry, (u, v) => {
@@ -567,17 +521,19 @@ function buildVillage() {
   addCollider({ x: pl.x, z: pl.z, r: 1.3 });
   addLight({ x: pl.x, y: y + 3, z: pl.z, color: 0xff9040, intensity: 8, distance: 22, decay: 1.3, flicker: 0.4 });
   // houses facing the plaza, keeping the roads clear
+  const houses = new THREE.Group();
   let made = 0;
   for (let t = 0; t < 200 && made < 14; t++) {
     const a = rnd(0, TAU), r = rnd(23, 46), x = pl.x + Math.cos(a) * r, z = pl.z + Math.sin(a) * r;
     if (ROADS.some(rd => lineDist(x, z, rd) < rd.width / 2 + 6.5)) continue;
     if (FOOTPRINTS.rects.some(([fx, fz]) => Math.hypot(fx - x, fz - z) < 12)) continue;
     const w = rnd(6, 9), d = rnd(5, 6.5), ry = Math.atan2(pl.x - x, pl.z - z);
-    house(g, x, z, ry, w, d, R() < 0.65); made++;
+    house(houses, x, z, ry, w, d, R() < 0.65); made++;
     // a few barrels and a rack by the door
     const [bx, bz] = toWorld(x, z, ry, w / 2 + 0.9, d / 2 - 0.5);
-    add(g, G.cyl, MT.woodL, bx, groundY(bx, bz) + 0.4, bz, 0.7, 0.8, 0.7); addCollider({ x: bx, z: bz, r: 0.4, top: groundY(bx, bz) + .8 });
+    add(houses, G.cyl, village.cedar, bx, groundY(bx, bz) + 0.4, bz, 0.7, 0.8, 0.7); addCollider({ x: bx, z: bz, r: 0.4, top: groundY(bx, bz) + .8 });
   }
+  g.add(bake(houses));
   site(g, pl.x, pl.z, 60);
 }
 

@@ -6,9 +6,10 @@
 // Both are built from hundreds of small pieces and then baked into one mesh per material, so a whole
 // town costs a couple of dozen draw calls.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bake } from './building-parts';
+import { ruralHouse, townhouse, village } from './village-art';
 import { M, CLS, tagMat } from './materials';
-import { showSurfaceDetail, surfaceMaterial } from './surfaces';
+import { surfaceMaterial } from './surfaces';
 import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { groundY } from './terrain';
@@ -37,34 +38,6 @@ const PRISM = (() => {
   g.scale(1 / Math.sqrt(3), 1 / 1.5, 1); return g;
 })();
 const roof = (p: Obj, across: number, h: number, along: number, mat: THREE.Material, x: number, y: number, z: number, ry = 0) => add(p, PRISM, mat, x, y, z, across, h, along, ry);
-
-/** one mesh per material: a whole town becomes a couple of dozen draw calls */
-function bake(g: THREE.Group) {
-  g.updateMatrixWorld(true);
-  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  const facadeByMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  g.traverse(o => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return;
-    const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
-    for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
-    const mat = m.material as THREE.Material;
-    const batch = m.parent?.userData.detailedFacade ? facadeByMat : byMat;
-    let parts = batch.get(mat);
-    if (!parts) batch.set(mat, parts = []);
-    parts.push(geo);
-  });
-  const out = new THREE.Group();
-  for (const batches of [byMat, facadeByMat]) for (const [mat, geos] of batches) {
-    const merged = mergeGeometries(geos, false);
-    geos.forEach(x => x.dispose());
-    if (!merged) continue;
-    const mesh = new THREE.Mesh(merged, mat);
-    if (batches === facadeByMat) showSurfaceDetail(mesh);
-    out.add(mesh);
-  }
-  return out;
-}
 
 // A shared dye and crest for each trade. The petals on each counter badge
 // echo the shop curtains. The signboards name the trade in Spanish.
@@ -111,44 +84,13 @@ function planter(g: Obj, x: number, z: number, flower: THREE.Material) {
   }
 }
 
-function shopFront(g: THREE.Group, w: number, d: number, door: number, lit: boolean) {
-  const trim = new THREE.Group();
-  trim.userData.detailedFacade = true;
-  g.add(trim);
-  const front = d / 2;
-  box(trim, 1.13, 2.18, 0.055, MT.black, door, 0.26, front + 0.042);
-  for (const s of [-1, 1]) {
-    box(trim, 0.12, 2.69, 0.16, MT.woodL, door + s * 0.64, 0.21, front + 0.08);
-    box(trim, 0.16, 2.98, 0.16, MT.woodL, s * (w / 2 - 0.10), 0.28, front + 0.055);
-    box(trim, 0.14, 2.25, 0.10, MT.woodL, s * (w / 2 - 0.135), 3.20, front - 1.39);
-  }
-  box(trim, w - 0.09, 0.14, 0.17, MT.woodL, 0, 2.96, front + 0.06);
-  box(trim, w - 0.22, 0.10, 0.12, MT.woodL, 0, 5.37, front - 1.39);
-  box(trim, w * 0.62, 0.095, 0.10, MT.woodL, 0, 3.86, front - 1.35);
-  box(trim, w * 0.62, 0.08, 0.09, MT.woodL, 0, 4.78, front - 1.35);
-  for (let x = -w * 0.28; x < w * 0.29; x += 0.26) {
-    box(trim, 0.046, 0.91, 0.07, MT.woodL, x, 3.91, front - 1.335);
-  }
-  if (lit) {
-    const window = -door * 0.5 + (door > 0 ? -w / 4 : w / 4);
-    box(trim, w * 0.44, 0.10, 0.14, MT.woodL, window, 0.50, front + 0.064);
-    for (let dx = -w * 0.19; dx < w * 0.20; dx += 0.27) {
-      if (Math.abs(window + dx - door) > 0.70) box(trim, 0.042, 2.04, 0.07, MT.woodL, window + dx, 0.52, front + 0.07);
-    }
-  }
-}
-
 // ------------------------------------------------------------ the town of Asagiri
 type StreetLamp = { x: number; z: number; lit: boolean };
 /** a two-storey town house with a lattice front, a shop curtain and a tiled gable roof (front = local +z) */
 function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number, d: number, lit: boolean, wx: number, wz: number, streetLamps: StreetLamp[]) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
-  box(g, w + 0.3, 0.35, d + 0.3, MT.foundation, 0, -0.15, 0);
-  box(g, w, 3, d, MT.siding, 0, 0.2, 0);
   const door = rnd(-w / 4, w / 4);
   villageDoors.push(toWorld(wx, wz, ry, door, d / 2 + 1));
-  if (lit) add(g, G.plane, MT.shoji, -door * 0.5 + (door > 0 ? -w / 4 : w / 4), 1.6, d / 2 + 0.03, w * 0.42, 2.1, 1);
-  else for (let sx = -w / 2 + 0.3; sx < w / 2 - 0.2; sx += 0.32) if (Math.abs(sx - door) > 0.8) box(g, 0.07, 2.5, 0.07, MT.woodL, sx, 0.35, d / 2 + 0.05);
   const motif = (Math.floor(R() * 2) + villageDoors.length) % 4;
   const front = d / 2;
   shopCurtain(g, door, 2.91, front + 0.23, motif, villageDoors.length);
@@ -159,12 +101,7 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
   box(g, 1.92, 0.22, 0.76, MT.stone, door, -0.05, front + 0.42);
   const side = door < 0 ? 1 : -1;
   planter(g, side * (w / 2 - 1), front + 0.49, MAT.produce[motif % 3]);
-  const eave = box(g, w + 0.6, 0.12, 1.5, MT.roof, 0, 3.15, d / 2 + 0.55); eave.rotation.x = 0.32;  // pent roof
-  box(g, w - 0.2, 2.3, d - 1.4, R() < 0.5 ? MT.plaster : MT.siding, 0, 3.2, -0.7);
-  add(g, G.plane, MT.shojiDark, 0, 4.35, d / 2 - 1.38, w * 0.6, 0.9, 1);                        // mushiko window
-  roof(g, d - 1.4 + 1.8, 1.9, w + 1.1, MT.roof, 0, 5.45, -0.7, Math.PI / 2);
-  box(g, w + 1.1, 0.22, 0.4, MT.roofL, 0, 7.25, -0.7);
-  shopFront(g, w, d, door, lit);
+  townhouse(g, w, d, door, lit, R() < 0.5, PRISM);
   const sx = (w / 2 - rnd(0.65, 1.35)) * side;
   box(g, 0.12, 0.12, 1.52, MT.black, sx, 2.84, front + 0.74);
   const sign = new THREE.Group(); sign.position.set(sx, 2.11, front + 1.04); sign.rotation.y = Math.PI / 2; g.add(sign);
@@ -186,12 +123,8 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
 /** a thatched cottage for the back lanes */
 function cottage(p: Obj, x: number, y: number, z: number, ry: number, w: number, d: number, lit: boolean, wx: number, wz: number) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
-  box(g, w + 0.6, 0.35, d + 0.6, MT.foundation, 0, -0.15, 0);
-  box(g, w, 2.4, d, MT.siding, 0, 0.2, 0);
-  add(g, G.plane, lit ? MT.shoji : MT.shojiDark, 0, 1.4, d / 2 + 0.03, w * 0.55, 1.6, 1);
-  pyr(g, w + 2.2, 3, d + 2.2, MT.thatch, 0, 2.55, 0);
-  box(g, w * 0.45, 0.3, 0.45, MT.thatch, 0, 5.45, 0);
-  if (R() < 0.4) { const b = add(g, G.cyl, MT.woodL, w / 2 + 0.8, 0.6, d / 2 - 0.4, 0.7, 0.8, 0.7); void b; }
+  ruralHouse(g, w, d, lit, false);
+  if (R() < 0.4) add(g, G.cyl, village.cedar, w / 2 + 0.8, 0.4, d / 2 - 0.4, 0.7, 0.8, 0.7);
   const base = p.position.y + y;
   solidBox(wx, wz, w + 0.6, d + 0.6, ry, true, base + 2.55);
   addRoof(wx, wz, w + 2.2, d + 2.2, ry, (u, v) =>
@@ -535,11 +468,11 @@ export function buildSettlements() {
     shopCurtain(g, 0, 2.69, 0.28, i % 4, i);
     porchShade(g, 0, 0, i % 4, i, true);
     for (const s of [-1, 1]) {
-      post(g, 0.088, 2.72, MT.woodL, s * (w / 2 - 0.08), 0, 1.02);
-      box(g, w / 2 - 1, 0.09, 0.12, MT.woodL, s * (w / 4 + 0.5), 1.19, 1.04);
-      for (let u = 1; u < w / 2; u += 0.42) post(g, 0.036, 0.61, MT.woodL, s * u, 0.61, 1.04);
+      post(g, 0.088, 2.72, village.oak, s * (w / 2 - 0.08), 0, 1.02);
+      box(g, w / 2 - 1, 0.09, 0.12, village.beam, s * (w / 4 + 0.5), 1.19, 1.04);
+      for (let u = 1; u < w / 2; u += 0.42) post(g, 0.036, 0.61, village.oak, s * u, 0.61, 1.04);
     }
-    box(g, 1.86, 0.32, 0.65, MT.woodL, 0, -0.02, 1.55);
+    box(g, 1.86, 0.32, 0.65, village.cedar, 0, -0.02, 1.55);
     planter(g, w / 2 - 1, 1.56, MAT.produce[i % 3]);
   }
   site(bake(porches), kiri.x, kiri.z, 52, false);
