@@ -232,7 +232,7 @@ function workshop(dark?: boolean) {
         for (const geo of geos) geo.dispose();
       }
   }
-  return { armor, surface, lamp, bladeLight, shell, plate, cord, pivot, stud, finish };
+  return { armor, surface, lamp, bladeLight, surfaceMesh, shell, plate, cord, pivot, stud, finish };
 }
 
 // The player has an articulated ankle and a 120 mm sole-to-ankle height.
@@ -406,7 +406,8 @@ function sculptGuardian(wearable = false, plates = palePlates) {
     ]
   );
   cord(spine, ink, 3, [-53, 566, 101], [0, 550, 128], [53, 566, 101]);
-  forgeKabuto(kit, head, eyes, plates);
+  if (wearable) forgeVisor(kit, head, eyes, plates);
+  else forgeKabuto(kit, head, eyes, plates);
   // Articulated lamellar back and the central lightning channel, visible after the pass.
   const back = pivot(spine);
   back.rotation.y = Math.PI;
@@ -730,7 +731,13 @@ function sculptGuardian(wearable = false, plates = palePlates) {
   shell(
     hair,
     ink,
-    [
+    wearable ? [
+      [-163, 8, 18, -164],
+      [-131, 48, 58, -124],
+      [-68, 85, 83, -78],
+      [10, 85, 79, -36],
+      [47, 44, 45, -12],
+    ] : [
       [-252, 30, 44, -91],
       [-147, 89, 108, -104],
       [-10, 96, 93, -78],
@@ -779,6 +786,265 @@ function forgeBoot(kit: ReturnType<typeof workshop>, shin: T.Group, side: number
   last(plates.inner, [[148, 69, 40, 56], [160, 76, 43, 55], [204, 78, 37, 60], [235, 60, 30, 61], [247, 33, 19, 65]]);
   cord(boot, bone, 3, [0, -12, 158], [0, -19, 190], [0, -31, 231], [0, -48, 247]);
   return boot;
+}
+
+// A folded strip has two faces meeting at a raised ridge. Close it on the
+// inside so the thin tips and overlapping lames also read from behind.
+type Fold = [Point, Point, Point];
+function forgeVisor(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Material, plates: typeof palePlates) {
+  const { shell, plate, surfaceMesh } = kit;
+  const obsidian = 0x1a1a21,
+    graphite = 0x34343b;
+  const { outer, inner } = plates;
+  const shade = plates === darkPlates ? 0x30303b : 0x96979f;
+  const edge = plates === darkPlates ? 0x9b9fab : bone;
+  const glow = tagMat(
+    new T.MeshBasicMaterial({
+      color: 0x33efff,
+      blending: T.AdditiveBlending,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+    CLS.fx
+  );
+  // Tall, uninterrupted lacquer crown with a narrow central keel.
+  shell(
+    head,
+    obsidian,
+    [
+      [-68, 93, 94, -5],
+      [-18, 115, 121, -3],
+      [55, 126, 140, -2],
+      [114, 112, 130, -5],
+      [163, 87, 109, -7],
+      [200, 53, 76, -9],
+      [224, 19, 36, -12],
+      [228, 5, 19, -13],
+    ],
+    0.86,
+    24
+  );
+  shell(head, ink, [
+    [-117, 38, 46, 81],
+    [-94, 64, 67, 62],
+    [-36, 91, 96, 45],
+    [13, 104, 117, 28],
+    [58, 108, 110, 24],
+  ]);
+  // Recessed jaw, showing through the cut-out between the cheek guards.
+  plate(
+    head,
+    inner,
+    [0, -75, 163],
+    [
+      [-39, -30, 143],
+      [39, -30, 143],
+      [33, -89, 143],
+      [16, -108, 146],
+      [-16, -108, 146],
+      [-33, -89, 143],
+    ]
+  );
+  plate(
+    head,
+    outer,
+    [0, -101, 164],
+    [
+      [-20, -87, 157],
+      [0, -95, 163],
+      [20, -87, 157],
+      [22, -109, 153],
+      [0, -115, 152],
+      [-22, -109, 153],
+    ],
+    5
+  );
+  for (const s of [-1, 1]) {
+    const mirror = ([x, y, z]: Point) => new V(x * s, y, z);
+    function fold(colors: [number, number], inset: Point, rows: Fold[], lip = 0) {
+      const back = mirror(inset);
+      const rings = rows.map((row) => {
+        const [a, b, c] = row.map(mirror);
+        return [a, b, c, c.clone().add(back), a.clone().add(back)];
+      });
+      const [a, b] = rings[0];
+      const reverse = b.clone().sub(a).cross(rings[1][0].clone().sub(a)).dot(back) > 0;
+      const pos: number[] = [],
+        uv: number[] = [],
+        idx: number[] = [],
+        rgb: number[] = [];
+      // Split vertices at the folds for a sharp edge, with continuous enamel across it.
+      function facet(color: number, points: T.Vector3[]) {
+        const offset = pos.length / 3;
+        const tint = new T.Color(color);
+        if (color !== graphite) tint.multiply(new T.Color(1.2, 1.36, 1.5));
+        for (const p of reverse ? points.reverse() : points) {
+          pos.push(p.x, p.y, p.z);
+          uv.push((p.x - s * p.z) / 235, p.y / 235);
+          rgb.push(tint.r, tint.g, tint.b);
+        }
+        for (let j = 2; j < points.length; j++) idx.push(offset, offset + j - 1, offset + j);
+      }
+      for (let i = 1; i < rings.length; i++) {
+        const prev = rings[i - 1],
+          next = rings[i];
+        for (let j = 0; j < 5; j++) {
+          const k = (j + 1) % 5;
+          if (j === 0 && lip) {
+            const lo = prev[0].clone().lerp(prev[1], lip);
+            const hi = next[0].clone().lerp(next[1], lip);
+            facet(graphite, [prev[0], lo, hi, next[0]]);
+            facet(colors[0], [lo, prev[1], next[1], hi]);
+          } else facet(colors[j] ?? graphite, [prev[j], prev[k], next[k], next[j]]);
+        }
+      }
+      facet(graphite, [...rings[0]].reverse());
+      facet(graphite, rings[rings.length - 1]);
+      const geo = surfaceMesh(head, 0xffffff, pos, uv, idx);
+      geo.attributes.color.array.set(rgb);
+    }
+    const face = (color: number | T.Material, ridge: Point, outline: Point[], depth = 5) =>
+      plate(
+        head,
+        color,
+        mirror(ridge).toArray(),
+        outline.map((q) => mirror(q).toArray()),
+        depth
+      );
+    // The brow is the root of the crescent, swept outwards and then nearly vertical.
+    fold(
+      [inner, edge],
+      [0, 0, -15],
+      [
+        [[18, 11, 158], [13, 47, 165], [22, 83, 150]],
+        [[55, 30, 143], [52, 53, 155], [57, 88, 135]],
+        [[103, 54, 101], [112, 78, 118], [103, 113, 101]],
+        [[135, 98, 71], [142, 125, 81], [126, 144, 73]],
+        [[161, 187, 45], [159, 199, 51], [148, 203, 47]],
+        [[174, 266, 33], [173, 268, 34], [172, 267, 33]],
+      ]
+    );
+    // Twin ivory blades set into the dome and short rear-facing spurs.
+    fold(
+      [inner, edge],
+      [0, 0, -7],
+      [
+        [[27, 62, 141], [41, 63, 144], [53, 61, 133]],
+        [[36, 96, 131], [44, 98, 135], [51, 94, 125]],
+        [[32, 128, 121], [44, 135, 122], [53, 137, 110]],
+        [[53, 151, 103], [58, 158, 101], [59, 159, 100]],
+      ]
+    );
+    fold(
+      [shade, inner],
+      [-3, -9, -9],
+      [
+        [[100, 96, 13], [114, 121, 22], [111, 131, 0]],
+        [[141, 123, -20], [149, 141, -10], [146, 144, -25]],
+        [[186, 146, -52], [188, 148, -51], [185, 149, -55]],
+      ]
+    );
+    // Three flared, overlapping temple plates. The lower leaves step back
+    // away from the face, exposing the hinge in profile.
+    for (let i = 0; i < 3; i++) {
+      const y = -34 * i,
+        x = 7 * i,
+        z = -14 * i;
+      fold(
+        [outer, inner],
+        [-9, -3, -6],
+        [
+          [[94 + x, 3 + y, 119 + z], [92 + x, 27 + y, 118 + z], [88 + x, 48 + y, 120 + z]],
+          [[119 + x, 9 + y, 106 + z], [115 + x, 32 + y, 109 + z], [107 + x, 53 + y, 105 + z]],
+          [[149 + x, 24 + y, 62 + z], [146 + x, 48 + y, 61 + z], [130 + x, 69 + y, 60 + z]],
+          [[157 + x, 45 + y, 6 + z], [146 + x, 66 + y, 4 + z], [129 + x, 91 + y, 2 + z]],
+          [[140 + x, 67 + y, -53 + z], [130 + x, 81 + y, -52 + z], [119 + x, 96 + y, -40 + z]],
+        ],
+        0.13
+      );
+    }
+    face(
+      graphite,
+      [47, 11, 157],
+      [
+        [0, -10, 160],
+        [18, 36, 151],
+        [97, 61, 103],
+        [79, -25, 118],
+        [43, -40, 145],
+      ]
+    );
+    face(
+      eyes,
+      [44, 13, 162],
+      [
+        [11, -1, 163],
+        [26, 13, 162],
+        [85, 43, 128],
+        [63, 14, 148],
+        [34, -4, 160],
+      ],
+      2
+    );
+    // Taper the light along the eye slit, with the brightest point just above the cheek.
+    const light = [s * 43, 13, 166],
+      intensity = [1, 1, 1],
+      triangles: number[] = [];
+    const segments = 16;
+    for (let i = 0; i < segments; i++) {
+      const a = (s * i * 2 * Math.PI) / segments,
+        u = 46 * Math.cos(a),
+        v = 26 * Math.sin(a);
+      light.push(s * (43 + u), 13 + 0.52 * u + v, 166 - 0.34 * u - 0.006 * u * u);
+      intensity.push(0, 0, 0);
+      triangles.push(0, i + 1, ((i + 1) % segments) + 1);
+    }
+    const halo = surfaceMesh(head, glow, light, new Array((segments + 1) * 2).fill(0), triangles);
+    halo.setAttribute('color', new T.Float32BufferAttribute(intensity, 3));
+    face(
+      graphite,
+      [8, 30, 162],
+      [
+        [3, 4, 158],
+        [5, 52, 146],
+        [12, 49, 150],
+        [13, 13, 155],
+      ],
+      2
+    );
+    // Bridge and angular cheekbone split around the darker mouth panel.
+    fold(
+      [outer, inner],
+      [0, 0, -11],
+      [
+        [[0, -59, 170], [0, -31, 179], [0, -11, 169]],
+        [[21, -53, 162], [25, -27, 171], [27, -5, 162]],
+        [[44, -43, 151], [48, -30, 154], [45, -9, 150]],
+        [[65, -57, 133], [68, -39, 141], [66, -27, 136]],
+      ]
+    );
+    fold(
+      [outer, inner],
+      [0, 0, -9],
+      [
+        [[33, -40, 158], [50, -34, 160], [69, -54, 142]],
+        [[31, -68, 154], [50, -71, 156], [61, -73, 135]],
+        [[35, -119, 143], [45, -120, 147], [54, -116, 132]],
+      ]
+    );
+    fold(
+      [outer, inner],
+      [-8, 0, -8],
+      [
+        [[56, -80, 138], [60, -60, 147], [57, -38, 148]],
+        [[83, -62, 113], [89, -40, 120], [79, -12, 122]],
+        [[98, -39, 74], [105, -18, 84], [89, 21, 96]],
+      ]
+    );
+  }
 }
 
 export function wetzermonArmorRig(dark = false) {

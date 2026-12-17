@@ -24,7 +24,7 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
   tagTree(r.root, CLS.actor);
   r.root.traverse((node) => {
     if (node instanceof T.Mesh && !node.layers.isEnabled(COMBAT_FX_LAYER)) {
-      node.castShadow = node.receiveShadow = true;
+      node.castShadow = node.receiveShadow = !node.material.transparent;
       node.layers.enable(ACTOR_LAYER);
     }
   });

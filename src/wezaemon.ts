@@ -129,7 +129,7 @@ export function regalia(r: Rig | ReturnType<typeof wetzermonArmorRig>) {
     const hot = phase === 3,
       tint = hot ? 0xff3519 : 0x41ebff,
       blue = hot ? 0xff7849 : 0x35dfff;
-    r.eyes.color.setHex(hot ? 0xff5138 : 0xabffff).multiplyScalar(1 + surge * 2);
+    r.eyes.color.setHex(hot ? 0xff5138 : trail ? 0xabffff : 0x80ffff).multiplyScalar(1 + surge * 2);
     r.body.updateWorldMatrix(true, false);
     inverse.copy(r.body.matrixWorld).invert();
     for (const { strip, side, cloth } of silk) {
@@ -158,6 +158,11 @@ export function regalia(r: Rig | ReturnType<typeof wetzermonArmorRig>) {
       trail?.(t, swing, tint, base, tip, inverse);
       base.applyMatrix4(inverse);
       tip.applyMatrix4(inverse);
+    }
+    // The wearable visor glows steadily at rest and discharges on attacks.
+    if (!trail && surge <= 0.3) {
+      sparks.finish(0);
+      return;
     }
     write = 0;
     const flicker = Math.floor(t * 27);
@@ -188,7 +193,7 @@ export function regalia(r: Rig | ReturnType<typeof wetzermonArmorRig>) {
     }
     for (const s of [-1, 1]) {
       const eye = origin
-        .set(s * 49, 61, 155)
+        .set(s * 49, trail ? 61 : 14, trail ? 155 : 162)
         .applyMatrix4(r.head.matrixWorld)
         .applyMatrix4(inverse);
       end.copy(eye);
