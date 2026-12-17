@@ -19,6 +19,8 @@ import { surfaceY } from './structures';
 import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
+import { createEclipseFoe } from './eclipse-model';
+import { isEclipseFoe, type EclipseKind } from './eclipse-foes';
 import { createGolem } from './golems';
 import { golems, isGolem, type GolemKind } from './golem-moves';
 import { createLycaon, LYCAON_LEVEL } from './lycaon';
@@ -48,11 +50,15 @@ type KindDef = {
   /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
   clone?: boolean;
 } & (
-  | { creature: LairKind | HordeKind | GolemKind; beast?: never; look?: never }
+  | { creature: LairKind | HordeKind | GolemKind | EclipseKind; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
 export const KINDS: Record<EnemyKind, KindDef> = {
+  polillaSepulcral: { name:'Polilla sepulcral', creature:'polillaSepulcral', scale:1.02, hp:4, speed:[4.2,4.9], dmg:12, reach:9, windup:1.1, heavy:false, points:225, glyph:'m', ranged:true,
+    moves:['graveDust','mothDive'] },
+  canPira: { name:'Mastín de escoria', creature:'canPira', scale:1.08, hp:5, speed:[5.2,5.9], dmg:14, reach:2.3, windup:.64, heavy:false, points:230, glyph:'h',
+    moves:['pyreLeap','pyreBite','pyreBite'] },
   mordrath: { name: golems.mordrath.name, creature: 'mordrath', scale: 2.85, hp: 96, speed: [3.1,3.6], dmg: 28, tempo: .96, reach: 5.7, windup: 1.25, heavy: true, points: 3100, glyph: 'M',
               moves: ['titanCrucible','titanHook','titanCleave','titanMarch'],
               boss: { aura: golems.mordrath.aura, enraged: ['titanHarvest','titanCrucible','titanMarch','titanSplinters','titanCleave'],
@@ -495,6 +501,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
+    if (isEclipseFoe(k)) return spawnAnimated(createEclipseFoe(k), camp, kind, x, z);
     if (isGolem(k)) return spawnAnimated(createGolem(k), camp, kind, x, z);
     const model = k === 'goblin' || k === 'chamanGoblin' || k === 'kabuto' ? createLairFoe(k) : createHordeFoe(k);
     if (def.tint) model.root.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) o.material.color.setHex(def.tint!); });

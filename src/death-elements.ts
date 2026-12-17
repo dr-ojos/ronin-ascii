@@ -16,8 +16,8 @@ export type DeathElement = keyof typeof deathElements;
 // Ordinary foes don't have bossInk. Match their signature attack when present.
 const affinities: Partial<Record<EnemyKind, DeathElement>> = {
   piromante: 'fuego', brasero: 'fuego', desollado: 'fuego', arieteBasalto: 'fuego',
-  verdugoInfernal: 'fuego', golemBrasa: 'fuego',
-  raiju: 'rayo', golemAnima: 'hielo', escorpion: 'hielo',
+  verdugoInfernal: 'fuego', golemBrasa: 'fuego', canPira: 'fuego',
+  raiju: 'rayo', golemAnima: 'hielo', escorpion: 'hielo', polillaSepulcral: 'hielo',
   acolitoVelo: 'viento', chamanGoblin: 'viento',
 };
 

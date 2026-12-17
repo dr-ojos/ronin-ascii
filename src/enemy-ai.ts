@@ -12,6 +12,7 @@ import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
 import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
+import { eclipseAura, isEclipseFoe } from './eclipse-foes';
 import { golems, isGolem } from './golem-moves';
 import { golemImpact, golemTrail } from './golem-fx';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
@@ -977,6 +978,11 @@ function kill(en: Enemy, i: number, gy: number) {
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
+  else if (isEclipseFoe(en.kind)) {
+    const ghost = en.kind === 'polillaSepulcral';
+    spray(ghost ? 'vapor' : 'smoke', c, ghost ? 0x59a9a1 : 0x5c413a, 12, 3, .51, {life:.85, gravity:-1.5, grow:1.36});
+    spray('streak', c, eclipseAura[en.kind], 21, 5, .12, {life:.71, gravity:ghost ? -3 : 8, lift:1.7, color2:0xffefcf});
+  }
   else if (isGolem(en.kind)) {
     const { aura, wraith, elite } = golems[en.kind];
     spray(wraith ? 'vapor' : 'smoke', c, wraith ? 0x75b5aa : 0x795744, 14, 4, .64, { life: .9, gravity: -1.6, grow: 1.29 });

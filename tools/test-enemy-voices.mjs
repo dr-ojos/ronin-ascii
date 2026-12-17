@@ -20,6 +20,7 @@ test('Each enemy voice has distinct playable assets for alerts, wind-ups and fal
 
 test('Leaders and escorts retain the right family throughout combat', () => {
   for (const [kind, family, leader] of [
+    ['canPira', 'feral', false], ['polillaSepulcral', 'chitin', false],
     ['oni', 'oni', false], ['goblin', 'goblin', false], ['kabuto', 'chitin', false],
     ['desollado', 'feral', false], ['jefe', 'titan', true], ['hannya', 'spirit', true],
     ['morveth', 'chitin', true], ['ulkra', 'feral', true], ['grathul', 'titan', true],

@@ -68,6 +68,7 @@ function roster(size: number, tier: number, boss: boolean): EnemyKind[] {
     ['acechador', tier > 0.27 ? 1.7 * tier + 0.4 : 0], ['hechicero', tier > 0.42 ? 1.5 * tier + 0.3 : 0],
     ['guadanero', tier > 0.19 ? 1 + tier : 0], ['piromante', tier > 0.36 ? 0.65 + tier : 0],
     ['verdugo', tier > 0.46 ? tier * 0.8 : 0],
+    ['canPira', tier > .6 ? 1 : 0], ['polillaSepulcral', tier > .6 ? 1 : 0],
     ['golemBrasa', tier > .18 ? 1.19 : 0], ['golemAnima', tier > .26 ? .96 : 0],
     ['desollado', 1.5], ['arieteBasalto', tier > .22 ? 1.1 : 0], ['acolitoVelo', tier > .18 ? .85 : 0],
     ['espectro', tier > 0.51 ? tier * 1.5 : 0]

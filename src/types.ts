@@ -70,7 +70,7 @@ export type Wildlife = 'lobos' | 'oso' | 'jabalies' | 'aranas' | 'escorpiones';
 export type LairKind = 'goblin' | 'chamanGoblin' | 'kabuto';
 export type HordeKind = 'desollado' | 'arieteBasalto' | 'acolitoVelo' | import('./horde-minions').MinionKind
   | 'mordrath' | 'vorag' | 'noctiluma' | 'grathul' | 'hielmora' | 'azhrak' | 'ulkra' | 'karvax' | 'selyth' | 'morveth' | 'nayra';
-export type EnemyKind = import('./golem-moves').GolemKind | HordeKind | LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 'acechador' | 'hechicero'
+export type EnemyKind = import('./eclipse-foes').EclipseKind | import('./golem-moves').GolemKind | HordeKind | LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 'acechador' | 'hechicero'
   | 'guadanero' | 'piromante' | 'duelista' | 'tambor' | 'sombra' | 'coloso'
   | 'verdugo' | 'raiju' | 'lobo' | 'loboAlfa' | 'oso' | 'jabali' | 'arana' | 'escorpion' | 'espectro'
   | 'jefe' | 'kuro' | 'tenguMayor' | 'raijinMayor' | 'guardianViento' | 'guardianFuego' | 'guardianAgua' | 'guardianRayo' | 'shuten' | 'enma' | 'senorBosque' | 'yukiOnna'

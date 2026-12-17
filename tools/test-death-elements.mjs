@@ -9,6 +9,8 @@ test('the active enemy power takes precedence over the equipped element', () => 
     assert.equal(deathElement('kensei', 'hielo', id), 'hielo');
     assert.equal(deathElement('raiju', undefined, id), 'rayo');
     assert.equal(deathElement('piromante', undefined, id), 'fuego');
+    assert.equal(deathElement('canPira', undefined, id), 'fuego');
+    assert.equal(deathElement('polillaSepulcral', undefined, id), 'hielo');
     assert.equal(deathElement('oni', undefined, id), id);
   }
 });
