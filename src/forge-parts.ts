@@ -22,6 +22,7 @@ export const PART_IDS = Object.keys(PARTS) as PartId[];
 
 /** which part each kind of foe can leave, how likely and how many */
 const DROPS: Partial<Record<EnemyKind, { part: PartId; chance: number; n?: [number, number] }>> = {
+  mordrath: { part: 'obsidiana', chance: 1, n: [3, 5] },
   dargoth: { part: 'obsidiana', chance: 1, n: [2, 2] },
   ossyra: { part: 'obsidiana', chance: 1, n: [2, 2] },
   golemBrasa: { part: 'obsidiana', chance: .31 },

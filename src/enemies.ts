@@ -53,6 +53,10 @@ type KindDef = {
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
 export const KINDS: Record<EnemyKind, KindDef> = {
+  mordrath: { name: golems.mordrath.name, creature: 'mordrath', scale: 2.85, hp: 96, speed: [3.1,3.6], dmg: 28, tempo: .96, reach: 5.7, windup: 1.25, heavy: true, points: 3100, glyph: 'M',
+              moves: ['titanCrucible','titanHook','titanCleave','titanMarch'],
+              boss: { aura: golems.mordrath.aura, enraged: ['titanHarvest','titanCrucible','titanMarch','titanSplinters','titanCleave'],
+                      phase3: ['titanEclipse','titanSplinters','titanHarvest','titanCrucible','titanMarch'] } },
   golemBrasa: { name: golems.golemBrasa.name, creature: 'golemBrasa', scale: 1.08, hp: 6, speed: [3.4, 4.1], dmg: 14, reach: 2.6, windup: .86, heavy: true, points: 235, glyph: 'g',
                 moves: ['slagRush', 'slagPunch', 'slagPunch'] },
   golemAnima: { name: golems.golemAnima.name, creature: 'golemAnima', scale: .95, hp: 4, speed: [3.6, 4.2], dmg: 12, reach: 9, windup: .99, heavy: false, points: 225, glyph: 'v', ranged: true,

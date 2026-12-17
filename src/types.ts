@@ -69,7 +69,7 @@ export interface XZ { x: number; z: number }
 export type Wildlife = 'lobos' | 'oso' | 'jabalies' | 'aranas' | 'escorpiones';
 export type LairKind = 'goblin' | 'chamanGoblin' | 'kabuto';
 export type HordeKind = 'desollado' | 'arieteBasalto' | 'acolitoVelo' | import('./horde-minions').MinionKind
-  | 'vorag' | 'noctiluma' | 'grathul' | 'hielmora' | 'azhrak' | 'ulkra' | 'karvax' | 'selyth' | 'morveth' | 'nayra';
+  | 'mordrath' | 'vorag' | 'noctiluma' | 'grathul' | 'hielmora' | 'azhrak' | 'ulkra' | 'karvax' | 'selyth' | 'morveth' | 'nayra';
 export type EnemyKind = import('./golem-moves').GolemKind | HordeKind | LairKind | 'oni' | 'ashigaru' | 'arquero' | 'bruto' | 'escudero' | 'acechador' | 'hechicero'
   | 'guadanero' | 'piromante' | 'duelista' | 'tambor' | 'sombra' | 'coloso'
   | 'verdugo' | 'raiju' | 'lobo' | 'loboAlfa' | 'oso' | 'jabali' | 'arana' | 'escorpion' | 'espectro'
@@ -103,7 +103,7 @@ export interface EnemyModel {
     style?: EnemyAnimStyle;
     motion?: import('./enemy-moves').Move['motion'];
     /** the move being thrown (enemy-moves.ts), for models that dress each technique differently */
-    move?: { shape: string; power: number; angle?: number; fan?: number; parry?: boolean; effect?: string; innerRadius?: number; next?: object };
+    move?: { shape: string; power: number; angle?: number; pull?: number; fan?: number; parry?: boolean; effect?: string; innerRadius?: number; next?: object };
     phase?: number;
     dazed?: boolean;
     look?: number;

@@ -358,7 +358,8 @@ function releaseWave(c: Camp, dt: number) {
   const final = h.released === h.waves.length;
   const name = HORDE_LORDS[h.boss].host;
   const own = HORDE_LORDS[h.boss].own;
-  const lines = own === 'arana' ? ['¡Te rodean las arañas!', '¡Otra camada desciende del nido!', '¡Las arañas cierran el cerco!']
+  const lines = h.boss === 'mordrath' ? ['¡Despiertan los gólems de escoria!', '¡Las ánimas se unen a la marcha!', '¡La fragua se abre bajo tus pies!']
+    : own === 'arana' ? ['¡Te rodean las arañas!', '¡Otra camada desciende del nido!', '¡Las arañas cierran el cerco!']
     : own === 'escorpion' ? ['¡Te rodean los escorpiones!', '¡Más escorpiones salen de la tierra!', '¡Los aguijones cierran el cerco!']
     : ['¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
   sfx.waveStart(final);

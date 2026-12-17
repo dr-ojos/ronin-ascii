@@ -7,7 +7,7 @@
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
 import { isWezaemon } from './event-balance';
-import { broodOf, isHordeBoss } from './hordes';
+import { broodOf, golemCall, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { combatRoster } from './lycaon-veil';
 import { enemies, KINDS } from './enemies';
@@ -76,6 +76,7 @@ const engagedNow = () => combatRoster().filter(e => e.hp > 0 && e.state !== 'idl
 
 /** bosses, guardians, beasts and shooters do not wait for a turn */
 export function freeAgent(en: Enemy) {
+  if (en.camp.massAttack?.boss==='mordrath' && en.kind!=='mordrath') return false;
   if ((en.kind === 'arana' || en.kind === 'escorpion') && wavesOf(en.camp)) return false;
   if (en.kind === 'escorpion' && (en.camp.boss === 'karvax' || en.camp.boss === 'selyth')) return false;
   const def = KINDS[en.kind];
@@ -105,6 +106,15 @@ export function takeTurn(en: Enemy) {
   releaseTokens();
   if (tokens.has(en)) return true;
   // Leave room to dodge the lord's charge while its escort circles.
+  if (en.camp.massAttack?.boss==='mordrath') {
+    // The giant is free to strike. Only one caster may line up a volley
+    // during the duel, and the rest keep moving on the flanks.
+    const duel = !en.camp.massAttack.reserves;
+    if (tokens.size >= (duel ? 2 : 4)) return false;
+    if (en.kind==='golemAnima' && duel) for (const other of tokens.keys()) {
+      if (other.kind==='golemAnima' && other.camp===en.camp) return false;
+    }
+  }
   if (en.kind === 'escorpion' && tokens.size >= 3) return false;
   if ((rest.get(en) ?? 0) > state.time || tokens.size >= maxStrikers()) return false;
   tokens.set(en, { since: state.time, struck: false });
@@ -177,7 +187,11 @@ export function onEnrage(boss: Enemy) {
     const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
     // each phase opens with a pack of its own, bigger in the last one
     const brood = broodOf(boss.kind);
-    if (brood && boss.camp.dungeonRoom) summon(boss, [brood], Math.min(2, Math.max(0, 4-left)));
+    if (boss.kind==='mordrath') {
+      const h=boss.camp.massAttack, count=boss.phase===3 ? 4 : 3;
+      const pack=h ? golemCall(h,left,count) : ['golemBrasa','golemAnima'] as const;
+      summon(boss,[...pack],pack.length);
+    } else if (brood && boss.camp.dungeonRoom) summon(boss, [brood], Math.min(2, Math.max(0, 4-left)));
     else if (brood === 'escorpion') {
       if (boss.camp.massAttack) boss.camp.massAttack.call = 0;
       summon(boss, [brood], boss.phase === 3 ? 3 : 2);

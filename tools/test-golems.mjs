@@ -6,7 +6,7 @@ import { enemyVoice } from '../src/enemy-voices.ts';
 
 test('Each possessed golem family has one common and one deeper voiced sub-boss', () => {
   for(const wraith of [false,true]) {
-    const pair=Object.keys(golems).filter(k=>golems[k].wraith===wraith);
+    const pair=Object.keys(golems).filter(k=>k!=='mordrath' && golems[k].wraith===wraith);
     assert.equal(pair.length,2);
     const leader=pair.find(k=>golems[k].elite), common=pair.find(k=>!golems[k].elite);
     assert.ok(isGolem(leader)&&isGolem(common));
@@ -23,6 +23,11 @@ test('Common golems join distant waves without replacing the boss or displacing 
   for(const kind of HORDE_BOSSES) for(const tier of [.15,.35,.8,1]) {
     const h=planHorde(tier,3,kind);
     const present=h.waves.flat().filter(isGolem);
+    if(kind==='mordrath'){
+      assert.deepEqual(present,h.waves.flat());
+      assert.ok(present.every(k=>k==='mordrath'||!golems[k].elite));
+      continue;
+    }
     const expected=tier>=.35&&!['karvax','selyth','morveth','nayra'].includes(kind);
     assert.deepEqual(present,expected?['golemBrasa','golemAnima']:[]);
     assert.ok(h.waves.every(w=>w.length<=HORDE_CAP));

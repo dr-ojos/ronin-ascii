@@ -14,7 +14,21 @@ const tracks=new WeakMap<Enemy,number>();
 // Use distance, not frame count. Keep surface dust close to the ground,
 // and pull sparks off the animated wrist during a wind-up.
 export function golemTrail(en:Enemy,kind:GolemKind,dt:number,speed:number) {
-  const {wraith,elite,aura}=golems[kind],at=en.g.position;
+  const {elite}=golems[kind],at=en.g.position;
+  const wraith=golems[kind].wraith || (kind==='mordrath' && en.attack?.move.color===golems.ossyra.aura);
+  const aura=kind==='mordrath' && wraith?golems.ossyra.aura:golems[kind].aura;
+  if(kind==='mordrath'){
+    for(const side of [-1,1]){
+      const foot=en.g.getObjectByName('foot'+side);
+      if(!foot?.userData.contact)continue;
+      foot.userData.contact=0;
+      foot.getWorldPosition(point);
+      point.y=surfaceY(point.x,point.z)+.06;
+      spray('smoke',point,0x907162,9,2.24,.38,{gravity:-.41,lift:.26,grow:2.14,life:.61});
+      spray('ember',point,0xff6723,5,1.93,.097,{life:.45,lift:1.4,gravity:6});
+    }
+    if(en.state!=='windup')return;
+  }
   const old=tracks.get(en)??0;
   const step=old+dt*(en.state==='windup'?19:wraith?6+speed:speed*(elite?.76:1.12));
   tracks.set(en,step);
@@ -22,6 +36,13 @@ export function golemTrail(en:Enemy,kind:GolemKind,dt:number,speed:number) {
   const side=Math.floor(step)%2?1:-1;
   if(en.state==='windup'){
     const hand=en.g.getObjectByName('fist'+side);
+    if(kind==='mordrath'){
+      const node=en.g.getObjectByName(side===1?'heart':'captive-1');
+      if(node){
+        node.getWorldPosition(point);
+        spray('glow',point,0x48ffdb,2,1.34,.17,{life:.55,jitter:.16,gravity:-2.4,color2:0xe5fffa});
+      }
+    }
     if(!hand)return;
     hand.getWorldPosition(point);
     spray('glow',point,aura,2,1.4,.17,{life:.27,lift:.52,gravity:-1.1,color2:0xffffe1});
@@ -38,8 +59,11 @@ export function golemTrail(en:Enemy,kind:GolemKind,dt:number,speed:number) {
 // leaving the inner refuge clear for the entire duration of Ossyra's blast.
 export function golemImpact(kind:GolemKind,attack:EnemyAttack) {
   const {move,origin,yaw}=attack;
+  if(kind==='mordrath' && move.shape==='zones' && move.layout==='rift')raiseFangs(attack);
   if(move.shape!=='arc')return;
-  const {wraith,elite,aura}=golems[kind],inner=move.innerRadius??0;
+  const {elite}=golems[kind],inner=move.innerRadius??0;
+  const wraith=golems[kind].wraith || (kind==='mordrath' && move.color===golems.ossyra.aura);
+  const aura=kind==='mordrath'?move.color:golems[kind].aura;
   const n=inner?46:elite?27:11;
   const mat=new T.MeshStandardMaterial({color:wraith?0x638886:0x492e27,emissive:aura,emissiveIntensity:.28,flatShading:true});
   const field=markCombatFx(new T.InstancedMesh(fragment,mat,n));
@@ -70,5 +94,47 @@ export function golemImpact(kind:GolemKind,attack:EnemyAttack) {
     }
     field.count=n;
     field.instanceMatrix.needsUpdate=true;
+  });
+}
+
+// Curved volcanic teeth rise in two banks. Keep the tips inside the six
+// marked pools. One instanced draw serves all 24 teeth.
+const fang=new T.CylinderGeometry(.012,1,1,10,8).translate(0,.5,0);
+const surface=fang.attributes.position, tint=[];
+for(let i=0;i<surface.count;i++){
+  const x=surface.getX(i),y=surface.getY(i),z=surface.getZ(i);
+  const chip=1+.11*Math.sin(9*x+7*z+4*y);
+  surface.setXYZ(i,x*chip+y*y*1.28,y,z*chip);
+  const heat=Math.pow(1-y,5)+Math.pow(y,7)+.2*Math.max(0,Math.sin(8*x+4*z+y))**7;
+  tint.push(.086+heat*2,.032+heat*.34,.029+heat*.018);
+}
+fang.setAttribute('color',new T.Float32BufferAttribute(tint,3));
+fang.computeVertexNormals();
+
+function raiseFangs({zones,yaw}:EnemyAttack){
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.32});
+  const teeth=markCombatFx(new T.InstancedMesh(fang,mat,zones.length*4));
+  teeth.frustumCulled=false;
+  teeth.count=0;
+  const bank=zones.flatMap(({x,z},i)=>{
+    const y=surfaceY(x,z);
+    point.set(x,y+.1,z);
+    spray('ember',point,0xff7218,17,3.7,.11,{lift:3,gravity:6,life:.68,color2:0xffff97});
+    return Array.from({length:4},(_,j)=>{
+      const a=yaw+j*1.57+i*.7;
+      return {x:x+.46*Math.sin(a),y,z:z+.46*Math.cos(a),height:j?1.3+.6*Math.random():2.95,side:i<3?1:-1,delay:(i%3)*.04+j*.02};
+    });
+  });
+  addVfxProp(teeth,[mat],1.57,p=>{
+    bank.forEach((b,i)=>{
+      const t=p.t-b.delay;
+      const rise=T.MathUtils.smoothstep(t,0,.18)*(1-T.MathUtils.smoothstep(t,.54,1.4));
+      temp.position.set(b.x,b.y-.19,b.z);
+      temp.rotation.set(0,b.side<0?yaw+Math.PI:yaw,0);
+      temp.scale.set(.38*rise,b.height*rise,.39*rise);
+      temp.updateMatrix();teeth.setMatrixAt(i,temp.matrix);
+    });
+    teeth.count=bank.length;
+    teeth.instanceMatrix.needsUpdate=true;
   });
 }

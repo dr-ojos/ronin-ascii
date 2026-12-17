@@ -21,18 +21,21 @@
   button{cursor:pointer;border:1px solid #52483c;padding:10px 16px;background:transparent}
   button[aria-pressed=true]{color:#1f140c;background:#e6c89a}
   footer{font:14px system-ui;color:#bdb6af;margin-bottom:20px}
+  article.titan{grid-column:1/-1;margin:auto;width:min(100%,72vh,900px)}
+  article.titan h2{margin-top:-5%}
   @media(max-width:680px){section{grid-template-columns:1fr}nav{position:sticky;bottom:0;background:#090b10;padding:8px 0}button{font-size:10px;padding:8px}}
 </style>
 <main>
 <header>Rōnin ASCII &ensp; ✦ &ensp; Bestiario</header>
 <h1>Gólems poseídos</h1>
 <section></section>
-<nav><button aria-pressed="true">Reposo</button><button>Marcha</button><button>Ataque</button><button>Furia</button><button>Comunes</button></nav>
+<nav><button aria-pressed="true">Reposo</button><button>Marcha</button><button>Ataque</button><button>Furia</button><button>Comunes</button><button>Mórdrath</button></nav>
 <footer>Arrastra para girar cada criatura.</footer>
 </main>
 <script type="module">
 import * as T from 'three';
 import {createGolem} from '../../src/golems.ts';
+import {titanMoves} from '../../src/mordrath.ts';
 import {golems,golemMoves} from '../../src/golem-moves.ts';
 const scene=new T.Scene(),camera=new T.OrthographicCamera(-1.75,1.75,1.75,-1.75,.1,14);
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
@@ -48,7 +51,8 @@ const actors=Object.entries(golems).map(([kind,k])=>{
   const ink='#'+k.aura.toString(16);
   box.style.setProperty('--bg',ink+'22');box.style.setProperty('--ink',ink);
   const [name,title]=k.name.split(', ');
-  box.innerHTML='<h2>'+name+'</h2><small>'+(k.elite?'Subjefe · '+title:'Enemigo común')+'</small>';
+  if(kind==='mordrath')box.className='titan';
+  box.innerHTML='<h2>'+name+'</h2><small>'+(kind==='mordrath'?'Jefe de horda · '+title:k.elite?'Subjefe · '+title:'Enemigo común')+'</small>';
   box.prepend(c);panel.appendChild(box);
   let x;
   model.root.rotation.y=k.wraith?-.27:.31;
@@ -57,15 +61,21 @@ const actors=Object.entries(golems).map(([kind,k])=>{
   return {model,box,ctx:c.getContext('2d'),...k};
 });
 const cycles={
+  mordrath:[titanMoves.titanCleave,titanMoves.titanHook,titanMoves.titanMarch,titanMoves.titanCrucible,titanMoves.titanSplinters,titanMoves.titanEclipse,titanMoves.titanEclipse.next,titanMoves.titanEclipse.next.next],
   dargoth:[golemMoves.furnaceFist,golemMoves.furnaceVault,golemMoves.furnaceFault],
   ossyra:[golemMoves.soulReap,golemMoves.soulOrbit,golemMoves.soulDrift,golemMoves.soulShards],
   golemBrasa:[golemMoves.slagPunch,golemMoves.slagRush],
   golemAnima:[golemMoves.soulClaw,golemMoves.soulSplinter]
 };
-let mode=0,phase=1,common=false,t=0;
+let mode=0,phase=1,group=location.hash==='#mordrath'?5:0,t=0;
 const buttons=[...document.querySelectorAll('button')];
+buttons[5].ariaPressed=String(group===5);
 buttons.forEach((b,i)=>b.onclick=()=>{
-  if(i===4){common=!common;b.ariaPressed=String(common)}
+  if(i>=4){
+    group=group===i?0:i;t=0;
+    for(const j of [4,5])buttons[j].ariaPressed=String(group===j);
+    history.replaceState(null,'',group===5?'#mordrath':location.pathname)
+  }
   else if(i===3){phase=phase===1?2:1;b.ariaPressed=String(phase===2)}
   else{mode=i;t=0;buttons.slice(0,3).forEach((v,j)=>v.ariaPressed=String(i===j))}
 });
@@ -73,22 +83,30 @@ const clock=new T.Clock();
 function draw(){
   const dt=Math.min(clock.getDelta(),.05);t+=dt;
   for(const {model,box,ctx,elite,wraith} of actors){
-    box.hidden=elite===common;if(box.hidden)continue;
+    const titan=model.root.name==='mordrath';
+    box.hidden=group!==(titan?5:elite?0:4);if(box.hidden)continue;
     const cycle=cycles[model.root.name];
     const move=cycle[Math.floor(t/2.9)%cycle.length];
     const age=t%2.9,d=move.windup,release=move.duration??.24;
+    if(titan)box.querySelector('small').textContent=mode===2?move.title:'Jefe de horda · el Devorador de Ánimas';
     const state=mode!==2?'idle':age<d?'windup':age<d+release?'strike':'idle';
     const style=move.shape==='charge'?'charge':move.shape==='arc'?'overhead':'cast';
-    model.update(dt,{state,moving:mode===1?1:0,speed:3.8,phase:elite?phase:1,progress:age<d?age/d:(age-d)/release,move,style,motion:move.motion});
-    const y=elite?(wraith?1.36:1.16):(wraith?1.16:1.015);
+    // Simulate actual root displacement for the titan's planted feet.
+    const distance=titan?(mode===1?dt*3.8/2.85:state==='strike' && move.shape==='charge'?dt*move.length/(release*2.85):0):0;
+    if(distance)model.root.translateZ(distance);
+    model.update(dt,{state,moving:mode===1?1:0,speed:3.8,phase:titan&&phase===2?3:elite?phase:1,progress:age<d?age/d:(age-d)/release,move,style,motion:move.motion});
+    const y=titan?1.48:elite?(wraith?1.36:1.16):(wraith?1.16:1.015);
     const far=move.motion==='vault', smash=move.shape==='zones'||move.innerRadius;
     const prepare=mode===2?T.MathUtils.smoothstep(age,0,.55)*(1-T.MathUtils.smoothstep(age,d+release,2.83)):0;
-    const height=prepare*(far?1.12:smash?.62:.125);
+    const height=prepare*(titan?(far?.38:.055):far?1.12:smash?.62:.125);
     camera.position.set(0,2.35+height,6);camera.lookAt(0,y+height,0);
-    const restZoom=elite?(wraith?1.106:1.23):(wraith?1.22:1.37);
-    camera.zoom=T.MathUtils.lerp(restZoom,far?.604:smash?.784:restZoom*.837,prepare);
+    const restZoom=titan?1.004:elite?(wraith?1.106:1.23):(wraith?1.22:1.37);
+    camera.zoom=T.MathUtils.lerp(restZoom,titan?(far?.8:.929):far?.565:smash?.714:restZoom*.837,prepare);
     camera.updateProjectionMatrix();
+    const position=model.root.position.clone();
+    model.root.position.setScalar(0);
     scene.add(model.root);renderer.render(scene,camera);scene.remove(model.root);
+    model.root.position.copy(position);
     ctx.clearRect(0,0,932,932);ctx.save();ctx.translate(466,466+(y+height)*camera.zoom*259);ctx.scale(1,.17);
     const g=ctx.createRadialGradient(0,0,0,0,0,348);g.addColorStop(0,'#000d');g.addColorStop(1,'#0000');
     ctx.fillStyle=g;ctx.fillRect(-390,-390,780,780);ctx.restore();

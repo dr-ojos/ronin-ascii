@@ -1,3 +1,4 @@
+import { createGolem } from './golems';
 import { bossContact } from './boss-motion';
 import * as THREE from 'three';
 import { createSpider } from './spider-lords';
@@ -43,6 +44,7 @@ export function createSpiderBrood(weaver:boolean,young:boolean) {
 }
 
 export function createHordeFoe(kind:HordeKind): EnemyModel {
+  if(kind==='mordrath')return createGolem(kind);
   const form=hordeForm(kind), lord=form==='lord', oracle=form==='oracle', brute=form==='brute';
   const spirit=oracle||form==='acolyte', feral=form==='feral', boss=isHordeBoss(kind);
   const look=LOOKS[kind], aura=boss?HORDE_LORDS[kind as keyof typeof HORDE_LORDS].aura:0xffffff;

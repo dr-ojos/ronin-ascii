@@ -3,7 +3,7 @@
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
 import { isWezaemon } from './event-balance';
-import { broodOf, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
+import { broodOf, golemCall, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
 import { isBroodBoss } from './brood-counter';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
@@ -202,7 +202,13 @@ export function updateBossMechanics(dt: number) {
       frost.push({ at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
     } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 3 : 4)) {
       summoned.set(en, (summoned.get(en) ?? 0) + 1);
-      const minion = isHordeBoss(en.kind) ? broodOf(en.kind) ?? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
+      if (en.kind==='mordrath' && en.camp.massAttack) {
+        const escorts=enemies.filter(e=>e.camp===en.camp && e!==en && e.hp>0).length;
+        const pack=golemCall(en.camp.massAttack,escorts,1);
+        if (pack.length) summon(en,pack,1);
+        continue;
+      }
+      const minion = en.kind==='mordrath' ? 'golemBrasa' : isHordeBoss(en.kind) ? broodOf(en.kind) ?? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
       summon(en, [minion], 1);
       sfx.roar({ big: false, pan: panOf(p.x, p.z) });
     } else if (a === 'errante') blink(en, true);

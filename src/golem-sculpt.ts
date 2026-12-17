@@ -9,9 +9,15 @@ const bone:Atlas=[102,14,310,434];
 const {sin,cos,PI,abs,pow}=Math, tau=2*PI;
 const bevel=(n:number,e:number)=>Math.sign(n)*pow(abs(n),e);
 
-export function carveGolem(wraith:boolean,elite:boolean) {
+export function carveGolem(wraith:boolean,elite:boolean,titan=false) {
   const m=new Shell(!elite);
   let seed=0;
+  // A signed shade selects the spectral atlas on the captive souls.
+  function spectral(draw:()=>void) {
+    const start=m.mask.length;
+    draw();
+    for(let i=start+1;i<m.mask.length;i+=3)m.mask[i]*=-1;
+  }
   // Each boulder has a chipped, bevelled profile with a distinct fracture
   // plane. Offsets are coherent across the seam and collapse at both poles.
   function stone(j:number,at:P,r:P,rot:P=[0,0,0],surface=0,detail=1) {
@@ -223,11 +229,39 @@ export function carveGolem(wraith:boolean,elite:boolean) {
   const neck=m.joint('neck',chest,[0,1.766,.156]);
   const head=m.joint('mask',neck,[0,1.85,.27]);
   legs(root,.95);
-  const broad=wraith?.83:1;
+  const broad=titan?1.164:wraith?.83:1;
   stone(chest,[0,1.57,-.146],[.51*broad,.397,.287],[.13,0,0],0,1.42);
   stone(root,[0,.997,-.04],[.38*broad,.19,.234],[.07,0,0],0);
   carving(chest,[0,1.423,.055],[.571*broad,1.019,.393],1,mantle,0,-.127);
-  carving(head,[0,1.965,.402],wraith?[.19,.53,.207]:[.223,.47,.235],0,skull,0,-.098);
+  if(titan){
+    // Split sternum, hung from the two sides of the rib cage.
+    const heart=m.joint('heart',chest,[0,1.388,.474]);
+    stone(chest,[0,1.395,.374],[.281,.282,.132],[.027,0,.76],bronze);
+    stone(chest,[0,1.392,.431],[.239,.237,.112],[0,0,.75],0);
+    spectral(()=>{
+      carving(heart,[0,1.397,.514],[.139,.36,.12],0,skull,0,-.11);
+      for(const s of [-1,1]){
+        line(heart,[[s*.018,1.229,.58,.001],[s*.095,1.339,.611,.012],[s*.128,1.432,.564,.007],
+          [s*.071,1.551,.555,.001]],2.31);
+      }
+      stone(heart,[0,1.346,.612],[.031,.073,.022],[0,0,0],1.63);
+    });
+    // Ragged metal tabard, layered over the pelvis.
+    const belt=m.joint('tabard',root,[0,1.005,.232]);
+    carving(belt,[0,.919,.273],[.182,.485,.079],2,mantle,0,-.13);
+    for(let i=-2;i<=2;i++){
+      const x=.059*i;
+      spire(belt,[x,.869,.306],[x*1.13,.713,.339],[x*1.45,.46+.076*abs(i),.384],.047,i%2?0:bronze);
+    }
+    stone(neck,[0,1.95,.15],[.283,.241,.256],[-.16,0,0]);
+    carving(head,[0,2.071,.394],[.231,.538,.244],0,skull,0,-.099);
+    const jaw=m.joint('jaw',head,[0,1.955,.418]);
+    stone(jaw,[0,1.874,.504],[.177,.078,.116],[.08,0,.05]);
+    for(let i=-3;i<=3;i++){
+      const x=i*.036;
+      spire(jaw,[x,1.883,.591],[x,1.915,.619],[x*1.16,1.958-.016*(i%2),.633],.022,ivory);
+    }
+  }else carving(head,[0,1.965,.402],wraith?[.19,.53,.207]:[.223,.47,.235],0,skull,0,-.098);
   for(let i=0;i<4;i++){
     const y=1.1+i*.152;
     stone(chest,[0,y,-.435],[.089,.069,.044],[0,0,.73],bronze,.62);
@@ -246,7 +280,38 @@ export function carveGolem(wraith:boolean,elite:boolean) {
       spire(root,p(x,1.038,z),p(x+.035,.79,z+.024),p(x+(wraith?.204:.089),wraith?.615+.053*i:.656+.04*i,z+.057),.103,i%2?bronze:0);
     }
     spire(head,p(.158,1.935,.373),p(.216,1.884,.382),p(.19,1.722,.442),.055,ivory);
-    if(wraith){
+    if(titan){
+      const gate=m.joint('gate'+s,chest,p(.461,1.455,.221));
+      for(let i=0;i<4;i++){
+        const x=.556-.068*i,y=1.682-i*.131;
+        line(gate,[row(x,y+.032,.115,.089),row(x-.027,y,.32,.083),row(.217-.021*i,y-.063,.489,.056),
+          row(.095-.018*i,y-.167,.586,.002)],i%2?bronze:ivory,rib,16,22);
+        line(gate,[row(x-.048,y+.052,.319,.014),row(.226-.022*i,y-.014,.495,.012),
+          row(.131-.02*i,y-.108,.571,.001)],1.48);
+      }
+      // Long, recurved horns, collared in bronze at the roots.
+      const horn=[row(.124,2.17,.302,.14),row(.3,2.253,.325,.127),row(.472,2.346,.311,.101),
+        row(.613,2.55,.249,.072),row(.627,2.776,.193,.045),row(.526,2.966,.165,.023),row(.444,3.024,.185,.001)];
+      line(head,horn,ivory,bone,22,66);
+      for(let i=0;i<4;i++){
+        const a=horn[i],b=horn[i+1];
+        const band=(t:number,f:number):Row=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,(a[3]+(b[3]-a[3])*t)*f];
+        line(head,[band(.06,1.02),band(.21,1.18),band(.31,.99)],bronze,trim,19,6);
+      }
+      line(head,[row(.04,2.206,.349,.103),row(.108,2.408,.336,.081),row(.207,2.571,.302,.052),
+        row(.207,2.737,.207,.026),row(.18,2.808,.128,.001)],0,bone,15,24);
+      line(head,[row(.018,2.158,.636,.024),row(.123,2.207,.58,.052),row(.245,2.253,.48,.053),
+        row(.376,2.336,.429,.003)],bronze,trim,12,16);
+      line(head,[row(.052,2.131,.62,.005),row(.107,2.15,.614,.02),row(.176,2.17,.561,.002)],3.7);
+      line(head,[row(.139,1.874,.55,.043),row(.202,1.948,.628,.038),row(.239,2.071,.647,.001)],ivory,bone,14,16);
+      spire(head,p(.147,2.082,.435),p(.295,2.056,.373),p(.434,2.129,.216),.073,bronze);
+      // A ridged scapula protects the neck, visible from the overhead camera.
+      for(let i=0;i<3;i++){
+        const x=.252+i*.141;
+        line(chest,[row(x,1.621,-.212,.148),row(x+.061,1.981,-.343,.123),row(x+.121,2.183,-.542,.087),
+          row(x+.27,2.54-.122*i,-.758,.001)],i%2?bronze:0,bone,14,18);
+      }
+    }else if(wraith){
       // A split crown growing through the cranium.
       for(let i=0;i<3;i++){
         const x=.069+i*.06;
@@ -289,7 +354,24 @@ export function carveGolem(wraith:boolean,elite:boolean) {
         p(a+.134+i*.053,y+(wraith?.546:.398)*len,-.169-i*.081),.102,wraith?ivory:0);
       spire(clav,p(a-.09,y-.06,.254-i*.036),p(a,y-.067,.262-i*.044),p(a+.109,y+.028,.199-i*.045),.021,.79);
     }
-    carving(clav,p(.709*broad,1.783,.158),[.294*broad,.53,.203],2,shell,s*.406,-.21);
+    if(titan){
+      const soul=m.joint('captive'+s,clav,p(.854,1.813,.208));
+      stone(clav,p(.841,1.827,.021),[.412,.366,.344],[.17,s*.13,-s*.37],0,1.25);
+      spectral(()=>{
+        carving(soul,p(.877,1.832,.286),[.268,.672,.214],0,skull,s*.424,-.217);
+        for(let i=0;i<3;i++){
+          const u=.74+.147*i;
+          line(clav,[row(u,1.897,.06,.115),row(u+.109,2.103,.113,.092),
+            row(u+.318,2.233-i*.091,.053,.056),row(u+.523,2.434-i*.162,-.158,.001)],ivory,bone,16,24);
+        }
+        line(soul,[row(.817,1.698,.481,.055),row(.92,1.536,.524,.043),row(.952,1.38,.43,.001)],ivory);
+        line(soul,[row(1.098,1.699,.382,.053),row(1.131,1.531,.363,.04),row(1.084,1.341,.292,.001)],ivory);
+      });
+      for(let i=0;i<3;i++){
+        const u=.61+.103*i;
+        spire(clav,p(u,2.012,.245),p(u+.071,2.171,.308),p(u+.124,2.357-.074*i,.174),.079,bronze);
+      }
+    }else carving(clav,p(.709*broad,1.783,.158),[.294*broad,.53,.203],2,shell,s*.406,-.21);
     if(wraith){
       for(let i=0;i<3;i++){
         const x=.231+i*.115;
@@ -313,12 +395,34 @@ export function carveGolem(wraith:boolean,elite:boolean) {
       }
       carving(elbow,p(x+.026,1.063,.19+.181*girth),[.184*girth,.369,.116],2,shell,s*.147,-.542);
     }
+    if(titan){
+      // Hooked fingers on the soul hand, a slab of slag on the striking arm.
+      if(s===1)spectral(()=>{
+        carving(elbow,p(x+.044,1.063,.431),[.207,.452,.103],2,mantle,.249,-.57);
+        for(let i=0;i<3;i++){
+          const u=x+.219+i*.022,y=.872+i*.129;
+          line(elbow,[row(u,y,.287,.089),row(u+.113,y+.093,.249,.069),row(u+.194,y+.148,.113,.056),
+            row(u+.232,y+.29,-.149,.001)],ivory,bone,13,15);
+        }
+      });
+      else for(let i=-1;i<2;i++){
+        const u=x+i*.132;
+        stone(elbow,p(u,1.089,.403),[.099,.249,.127],[-.54,s*.14,.06],0);
+        line(elbow,[row(u-.052,.902,.536,.006),row(u,.996,.552,.018),row(u-.024,1.094,.515,.014),row(u+.052,1.216,.458,.001)],1.49);
+      }
+    }
     // Curled knuckles on the heavy hand. The spectral hand ends in long,
     // articulated hooks that curl into the palm during the wind-up.
     stone(fist,p(x,.765,.379),[.219*girth,.166,.156],[.1,0,0]);
     const j=m.joint('fingers'+s,fist,p(x,.754,.451));
     for(let i=0;i<4;i++){
       const dx=(i-1.5)*.102*girth;
+      if(titan && s===1){
+        const claw=m.joint('claw'+i,j,p(x+dx,.751,.47));
+        spectral(()=>line(claw,[row(x+dx,.751,.47,.069),row(x+dx*1.18,.592,.568,.059),
+          row(x+dx*1.41,.391,.562,.036),row(x+dx*1.21,.293+.059*abs(i-1),.417,.001)],ivory,bone,14,18));
+        continue;
+      }
       const h=.58+.029*abs(i-1.5),r=wraith?.039:.062;
       stone(j,p(x+dx,.7,.489),[r,.092,.078],[.17,s*.15,0],0,.61);
       line(j,[row(x+dx,.699,.503,r),row(x+dx*1.13,h,.52,r*.9),row(x+dx*1.13,h-(wraith?.122:.031),.44,r*.71),

@@ -1,6 +1,7 @@
 // Third-person camera (zoom, photo mode, shake, pulled in front of buildings) and the on-screen
 // moonlight direction used by the ASCII pass for lit / shadowed contours.
 import * as THREE from 'three';
+import { enemies } from './enemies';
 import { camera } from './renderer';
 import { kuroCourtyardFraming } from './kuro-castle';
 import { updateKuroGatehouseView, updatePavilionView } from './structures';
@@ -21,9 +22,11 @@ const shopRight = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const camRay = new THREE.Raycaster();
 const gameFov = camera.fov;
+let forgeWeight = 0;
 /** snap the camera target immediately to the player (used after teleports so the camera never whips across the map) */
 export function snapCamera() {
   camTarget.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
+  forgeWeight = 0;
   resetHitFeel();
 }
 export function updateCamera(dt: number, bladeLength: number) {
@@ -71,8 +74,22 @@ export function updateCamera(dt: number, bladeLength: number) {
   // a technique's cinematic pushes the camera in, a little lower (cinematic.ts)
   const focus = state.photo || dress ? null : bossFocus();
   const fw = focus ? focus.weight : 0;
+  // Keep the crown and floor markers together at normal play distance.
+  // Never change the user's zoom, yaw or the framing of a cinematic.
+  const forgeView = !dress && !state.photo && !state.indoors && !state.inDungeon && !fw && cine?.dist === 1;
+  const giant = forgeView && enemies.find(e => e.kind==='mordrath' && e.hp>0 && e.state!=='return');
+  let wide = 0;
+  if (giant) {
+    const at=giant.g.position;
+    const d=Math.hypot(at.x-player.pos.x,at.z-player.pos.z);
+    const ahead=(player.pos.x-at.x)*Math.sin(state.yaw)+(player.pos.z-at.z)*Math.cos(state.yaw);
+    wide=(1-THREE.MathUtils.smoothstep(d,12,22))*THREE.MathUtils.smoothstep(state.camDistUser,8,16)
+      * THREE.MathUtils.smoothstep(ahead,-4,3);
+  }
+  forgeWeight=forgeView ? THREE.MathUtils.damp(forgeWeight,wide,5,dt) : 0;
+  if(forgeWeight<.001)forgeWeight=0;
   // inside Masa's shop the camera comes in closer (its roof is hidden, shop.ts)
-  const camDist = (state.photo ? state.photoDist : portrait ? 3.48 : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw);
+  const camDist = (state.photo ? state.photoDist : portrait ? 3.48 : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw + .18 * forgeWeight);
   const pitch = THREE.MathUtils.lerp(state.pitch, 0.40, courtyard);
   const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : portrait ? 0.082 : dress ? 0.32 : pitch + (cine?.pitch ?? 0);
   const pt = THREE.MathUtils.lerp(basePt, 0.22, fw), cp = Math.cos(pt);
@@ -104,6 +121,7 @@ export function updateCamera(dt: number, bladeLength: number) {
     camera.lookAt(lookTarget);
   } else {
     lookTarget.copy(camTarget);
+    lookTarget.y += forgeWeight * 2.92;
     lookTarget.z -= courtyard * 11.5;
     lookTarget.y += courtyard * 0.65;
     camera.lookAt(lookTarget);

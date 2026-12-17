@@ -1,6 +1,7 @@
 import type { Move } from './enemy-moves';
 
 export const golems={
+  mordrath:{name:'Mórdrath, el Devorador de Ánimas',aura:0xff5214,elite:true,wraith:false},
   dargoth:{name:'Dárgoth, el Horno Encadenado',aura:0xff5414,elite:true,wraith:false},
   ossyra:{name:'Ossyra, la Custodia Hueca',aura:0x38ffcf,elite:true,wraith:true},
   golemBrasa:{name:'Gólem de escoria',aura:0xff7626,elite:false,wraith:false},

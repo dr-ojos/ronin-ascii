@@ -3,7 +3,7 @@ import type { HordeKind } from './types';
 export type HordeMember = HordeKind | 'escorpion' | 'arana' | 'golemBrasa' | 'golemAnima';
 
 /** the body plan a horde demon is sculpted from (demon-sculpt.ts) */
-export type HordeForm = 'lord' | 'oracle' | 'brute' | 'feral' | 'acolyte' | 'scorpion' | 'spider';
+export type HordeForm = 'lord' | 'oracle' | 'brute' | 'feral' | 'acolyte' | 'scorpion' | 'spider' | 'golem';
 export interface HordeLord {
   /** the escort that marches with it and answers its call */
   own: HordeMember;
@@ -28,6 +28,7 @@ export const HORDE_LORDS = {
   selyth:    { own: 'escorpion', form: 'scorpion', host: 'HORDA DE LA COLMENA', aura: 0x48ffea, accent: 0xe1ffff, tier: .28 },
   morveth:   { own: 'arana', form: 'spider', host: 'HORDA DEL OSARIO', aura: 0xff293d, accent: 0xffbb84, tier: .16 },
   nayra:     { own: 'arana', form: 'spider', host: 'HORDA DE LA SEDA', aura: 0xb178ff, accent: 0xafffff, tier: .28 },
+  mordrath:  { own: 'golemBrasa', form: 'golem', host: 'HORDA DE LA FRAGUA ABISAL', aura: 0xff5214, accent: 0x51ffde, tier: .35 },
   azhrak:    { own: 'acolitoVelo',   form: 'lord',   host: 'HORDA DE LA TORMENTA', aura: 0xa78bff, accent: 0xe4dcff, tier: .5 }
 } as const satisfies Record<string, HordeLord>;
 export type HordeBoss = keyof typeof HORDE_LORDS;
@@ -51,7 +52,11 @@ export function pickHordeBoss(tier: number, last: HordeBoss | undefined, roll: n
   const open = HORDE_BOSSES.filter(b => tier >= HORDE_LORDS[b].tier && b !== last);
   // Give each brood lord 2.5 times the weight of a demon without changing
   // the encounter timer or allowing the previous lord to lead twice.
-  const weight = (b: HordeBoss) => broodOf(b) ? 5 : 2;
+  // Split the demon share with the forge, preserving both brood frequencies.
+  const demons = open.filter(b => !broodOf(b) && b !== 'mordrath').length;
+  const forge = open.includes('mordrath');
+  const weight = (b: HordeBoss) => broodOf(b) ? 5 : !forge ? 2
+    : b === 'mordrath' ? demons * .5 : 1.5;
   let ticket = roll * open.reduce((sum, b) => sum + weight(b), 0);
   for (const boss of open) if ((ticket -= weight(boss)) < 0) return boss;
   return open[open.length - 1];
@@ -75,8 +80,27 @@ export const CALL_LIMIT = 48;
 export const SCORPION_ESCORT_CAP = 7;
 export const SCORPION_CALL_LIMIT = 18;
 
-// Three waves precede the boss and its guard. Each wave overlaps
-// the stragglers of the one before, so the pressure never really drops.
+export const GOLEM_ESCORT_CAP = 7;
+export const GOLEM_CALL_LIMIT = 18;
+
+// Phase transitions, timed calls and the summoner affix draw on one reserve.
+export function golemCall(h:Horde, escorts:number, requested:number) {
+  const count=Math.max(0,Math.min(requested,GOLEM_ESCORT_CAP-escorts,GOLEM_CALL_LIMIT-h.called));
+  if (!count) return [];
+  const pack=Array.from({length:count},(_,i):HordeMember=>
+    (h.called+i)%3===1 ? 'golemAnima' : 'golemBrasa');
+  h.called+=count;
+  h.call=0;
+  return pack;
+}
+
+function forgeWaves(extra:number):HordeMember[][] {
+  const wave=(n:number,casters:number)=>Array.from({length:n},(_,i):HordeMember=>
+    Math.floor((i+1)*casters/n)>Math.floor(i*casters/n)?'golemAnima':'golemBrasa');
+  const add=Math.floor(extra/2);
+  return [wave(15+add,3),wave(17+add,5),wave(18+add,6),['mordrath',...wave(4,1)]];
+}
+
 export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   const extra = Math.min(8, Math.floor(tier*5) + rank);
   const brood = broodOf(boss);
@@ -85,7 +109,7 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   const stone = tier >= .35;
   // Move most of the brood into the first three waves so the lord's
   // attacks stay visible. Only demon hosts mix castes and siege golems.
-  const waves: HordeMember[][] = brood ? [
+  const waves: HordeMember[][] = boss==='mordrath' ? forgeWaves(extra) : brood ? [
     swarm(15+extra), swarm(17+extra), swarm(18+extra),
     [boss, ...swarm(brood === 'escorpion' ? SCORPION_ESCORT_CAP - 3 : 6+Math.floor(extra/2))]
   ] : [
@@ -121,10 +145,14 @@ export function nextWave(h: Horde, survivors: number, dt: number) {
 export function bossCall(h: Horde, escorts: number, phase: number, dt: number): HordeMember[] | undefined {
   const brood = broodOf(h.boss);
   const scorpions = brood === 'escorpion';
-  const limit = scorpions ? SCORPION_CALL_LIMIT : CALL_LIMIT;
+  const limit = h.boss==='mordrath' ? GOLEM_CALL_LIMIT : scorpions ? SCORPION_CALL_LIMIT : CALL_LIMIT;
   if (h.reserves || h.released < h.waves.length || h.called >= limit) return;
   h.call += dt;
   const every = (phase >= 3 ? 7 : phase === 2 ? 10 : 13) + (scorpions ? 3 : 0);
+  if (h.boss==='mordrath') {
+    if (h.call < every + 3 || escorts >= GOLEM_ESCORT_CAP-1) return;
+    return golemCall(h,escorts,phase+1);
+  }
   const room = Math.min((scorpions ? SCORPION_ESCORT_CAP : 5 + phase*4) - escorts, limit - h.called);
   if (h.call < every || room < 2) return;
   h.call = 0;

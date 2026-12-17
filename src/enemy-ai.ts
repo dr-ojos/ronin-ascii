@@ -11,6 +11,7 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
+import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
 import { golems, isGolem } from './golem-moves';
 import { golemImpact, golemTrail } from './golem-fx';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
@@ -298,7 +299,7 @@ function beginMove(en: Enemy, move: Move, target: THREE.Vector3, fixedYaw?: numb
   en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
   shidenWindup(en, en.attack);
   roninWindup(en, en.attack);
-  const ink = bossInk(en.kind, en.phase);
+  const ink = en.kind==='mordrath' && move.color===golems.ossyra.aura ? bossInk('ossyra',en.phase) : bossInk(en.kind, en.phase);
   if (ink) bossWindup(en, en.attack, ink);
   voiceAttack(en);
   return en.attack;
@@ -417,7 +418,7 @@ const isSpider = (en: Enemy) => en.kind === 'arana' || en.kind === 'morveth' || 
 function executeMove(en: Enemy, attack: EnemyAttack) {
   const { move, origin, yaw, target, zones } = attack, dmg = moveDamage(en, attack);
   if (!attack.skipTurn && !attack.followUp && move !== moveDef('counterCut')) en.swings++;
-  const ink = bossInk(en.kind, en.phase);
+  const ink = en.kind==='mordrath' && move.color===golems.ossyra.aura ? bossInk('ossyra',en.phase) : bossInk(en.kind, en.phase);
   if (ink) bossStrike(en, attack, ink);
   if (isGolem(en.kind)) golemImpact(en.kind, attack);
   en.strikeT = 0.24;
@@ -558,7 +559,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     }
     if (move.motion && Math.floor(prev * 3) !== Math.floor(distance * 3)) {
       const jump = move.motion === 'vault', t = distance / length;
-      const lift = jump ? 1.47 * 4 * t * (1 - t) : .56 * Math.sin(Math.PI * t);
+      const lift = jump ? (en.kind==='mordrath' ? TITAN_LEAP_HEIGHT : 1.47) * 4 * t * (1 - t) : .56 * Math.sin(Math.PI * t);
       const trail = p.clone().setY(surfaceY(x, z) + (.86 + lift) * en.scale);
       spray(jump ? 'ember' : 'petal', trail, move.color, 5, 1.8, .16,
         { life: .48, gravity: 2, jitter: .4, flutter: 1.3, color2: jump ? 0xffc562 : 0xc497ff });
@@ -876,7 +877,14 @@ export function updateEnemies(dt: number) {
     w(dt, g.position.x, gy + wd * WADE_SINK, g.position.z, wd, walk > 0 || en.knock.lengthSq() > 4 ? 1 : 0);
     const fighting = en.state !== 'idle' && en.state !== 'return';
     if (fighting) heading = en.attack ? en.attack.yaw : Math.atan2(tmp.x, tmp.z);
-    if (heading !== null) g.rotation.y += angDiff(heading, g.rotation.y) * Math.min(1, dt * (fighting ? 14 : 5));
+    if (heading !== null) {
+      const delta = angDiff(heading, g.rotation.y);
+      if (en.kind === 'mordrath') {
+        // The torso leads a heavy pivot. Finish lining up before the shortest warning ends.
+        const limit = dt * (en.state === 'windup' ? 5.4 : en.state === 'recover' ? 1.52 : 2.47);
+        g.rotation.y += THREE.MathUtils.clamp(delta * (1 - Math.exp(-dt * 10)), -limit, limit);
+      } else g.rotation.y += delta * Math.min(1, dt * (fighting ? 14 : 5));
+    }
     const wind = en.state === 'windup';
     const hit = oniHitPose(en, dt, player.pos);
     if (en.model) {

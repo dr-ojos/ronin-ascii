@@ -1,3 +1,4 @@
+import { mordrathMotion } from './mordrath-motion';
 import * as T from 'three';
 import type { EnemyModel } from './types';
 import { carveGolem } from './golem-sculpt';
@@ -26,10 +27,12 @@ function footContact(hips:T.Bone, hip:T.Bone, shin:T.Bone, foot:T.Bone, claws:bo
 
 export function createGolem(kind:GolemKind):EnemyModel {
   const {elite,wraith,aura}=golems[kind];
+  const titan=kind==='mordrath';
   let spawn=cache.get(kind);
-  if(!spawn){spawn=carveGolem(wraith,elite);cache.set(kind,spawn);}
-  const {mat,pulse,time,rage,ash}=golemMaterial(wraith);
+  if(!spawn){spawn=carveGolem(wraith,elite,titan);cache.set(kind,spawn);}
+  const {mat,pulse,time,rage,ash}=golemMaterial(wraith,titan);
   const {mesh,rig}=spawn(mat), {root:hips,waist,chest,neck,mask:head,jaw}=rig;
+  if(titan)mesh.boundingSphere!.radius=3.65;
   const arm=(s:number)=>({
     clavicle:rig['clav'+s],upper:rig['arm'+s],fore:rig['elbow'+s],
     wrist:rig['fist'+s],fingers:rig['fingers'+s]
@@ -44,6 +47,7 @@ export function createGolem(kind:GolemKind):EnemyModel {
   root.name=kind;
   ring.visible=false;root.add(mesh,ring);
 
+  const giant=titan?mordrathMotion(root,rig):null;
   let attackStyle=0, vault=false, lastYaw=0, turnRate=0;
   let previousPitch=0,previousRoll=0,ground=0;
   return {
@@ -53,6 +57,13 @@ export function createGolem(kind:GolemKind):EnemyModel {
     dissolve(p){ash.value=p;mesh.castShadow=p<.45;},
     update(dt,o){
       time.value+=dt;
+      rage.value=damp(rage.value,(o.phase??1)>1?1:0,4,dt);
+      if(giant){
+        const {heat,power,air}=giant(dt,o);
+        mesh.position.y=air;
+        pulse.value=(heat+power*1.46+.59*rage.value)*(o.dazed?.28:1);
+        return;
+      }
       // Keep the selected motion after the AI clears the warning or queues
       // the next move. The next windup starts only after this impact.
       if(o.state==='windup'){
@@ -89,7 +100,6 @@ export function createGolem(kind:GolemKind):EnemyModel {
       previousRoll=damp(previousRoll,(o.hit?.x??0)*(o.hit?.weight??0)*.15,17,dt);
       chest.rotation.x+=previousPitch;
       chest.rotation.z+=previousRoll;
-      rage.value=damp(rage.value,(o.phase??1)>1?1:0,4,dt);
       pulse.value=(heat+power*1.46+.59*rage.value)*(o.dazed?.28:1);
     }
   };

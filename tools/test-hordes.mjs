@@ -73,6 +73,10 @@ test('Demon hosts still mix castes, while arachnids never recruit demons', () =>
   for (const boss of HORDE_BOSSES) for (const [tier,rank] of [[.1,0],[.6,1],[1,3]]) {
     const {waves} = planHorde(tier,rank,boss);
     const own = HORDE_LORDS[boss].own;
+    if (own==='golemBrasa') {
+      assert.ok(waves.every(w=>w.includes('golemBrasa') && w.includes('golemAnima')));
+      continue;
+    }
     if (own === 'arana' || own === 'escorpion') {
       assert.ok(waves.every(w => w.every(k => k === own || k === boss)));
       continue;
@@ -144,9 +148,9 @@ test('Rest-pose geometry is shared but bones and materials are isolated', () => 
   assert.equal(b.rig.knee.rotation.y,0);
 });
 
-test('Ten lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
-  assert.equal(HORDE_BOSSES.length,10);
-  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,10);
+test('Eleven lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
+  assert.equal(HORDE_BOSSES.length,11);
+  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,11);
   for (const roll of [0,.3,.6,.99]) {
     assert.ok(['vorag','noctiluma'].includes(pickHordeBoss(.1,undefined,roll)));
     assert.equal(pickHordeBoss(.1,'vorag',roll),'noctiluma');
@@ -158,7 +162,7 @@ test('Ten lords lead hordes: later ones only far from the shrine, never the same
     assert.notEqual(b,last);
     seen.add(last=b);
   }
-  assert.equal(seen.size,10);
+  assert.equal(seen.size,11);
   for (const b of HORDE_BOSSES) assert.ok(pickHordeBoss(HORDE_LORDS[b].tier,undefined,.999) && HORDE_LORDS[b].tier<=.5);
 });
 
