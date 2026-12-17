@@ -1,5 +1,6 @@
 // HUD text, centre-screen messages and the title / death overlay.
 import { isWezaemon } from './event-balance';
+import { dungeonFight, phaseNumbers } from './dungeon-bosses';
 import { battleStatus } from './battle';
 import { killStreak } from './kill-streak';
 import './kill-streak.css';
@@ -508,7 +509,8 @@ function updateTHud() {
     const def = KINDS[foe.kind];
     r.bossName.textContent = def.name.toUpperCase();
     r.bossPhase.hidden = !def.boss;
-    if (def.boss) r.bossPhase.textContent = `FASE ${foe.phase === 3 ? 'III' : foe.enraged ? 'II' : 'I'}`;
+    const fight = dungeonFight(foe.kind, foe.camp.dungeonRoom, foe.camp.boss, state.inKuroCastle);
+    if (def.boss) r.bossPhase.textContent = `FASE ${phaseNumbers[(foe.phase ?? (foe.enraged ? 2 : 1)) - 1]}${fight ? ' / IV' : ''}`;
     // its level classification, on the hunter scale (E … S++): the oni grow with your level (foe-scaling.ts);
     // the Rōnin Maldito may come above it (ronin-maldito.ts)
     const flv = foe.fixedLevel ?? (lv + foeLevelBonus(foe)), frk = rankAt(flv);
@@ -523,7 +525,7 @@ function updateTHud() {
     const affix = affixLabel(foe);
     const technique = foe.eventPower && chargingBreaker(foe) ? 'Ruptura · esquiva'
       : foe === veiled ? 'Velo del eclipse'
-      : (def.creature || isWezaemon(foe.kind) || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
+      : (fight || def.creature || isWezaemon(foe.kind) || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';

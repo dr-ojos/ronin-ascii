@@ -1,5 +1,6 @@
 // The heroes' blade film, fracture maps and techniques in each boss's colours.
 // Nothing here chooses targets, applies damage or changes the player's cut.
+import { spokeYaws } from './dungeon-bosses';
 import { isWezaemon } from './event-balance';
 import * as THREE from 'three';
 import { chargeStorm, stormRelease } from './wezaemon-storm';
@@ -181,6 +182,20 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
       spawnGroundSeal(origin, bellSealTex, ink.edge, { size: radius * 2, spin: -.8, life: .88 });
       return;
     }
+    if (move.spokes) {
+      // Each blade travels along a marked sector, leaving the gaps clear.
+      spawnGroundSeal(origin, seals[ink.id], ink.glow, { size: innerRadius * 1.8, life: .63, spin: 2 });
+      const sign = move.turn ? -1 : 1;
+      for (const axis of spokeYaws(yaw, move.spokes)) {
+        sweep(chest, axis, radius, angle, ink, sign, false);
+        dir.set(Math.sin(axis), 0, Math.cos(axis));
+        const end = origin.clone().addScaledVector(dir, radius * .84);
+        end.y = surfaceY(end.x, end.z) + .21;
+        impactStroke(end, axis, sign * .67, ink.edge, 1.24, false, false);
+        spray('streak', end, ink.glow, 12, 4, .14, { lift: 1, gravity: 4, life: .53, color2: ink.edge });
+      }
+      return;
+    }
     const full = angle === Math.PI, heavy = full || move.power > 1.25;
     const weapon = KINDS[en.kind].look?.weapon;
     const blunt = en.kind === 'dargoth' || en.kind === 'lycaon' || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
@@ -258,7 +273,7 @@ export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   if (move.shape === 'arc' && move.heal) return;
   const weapon = def.look?.weapon;
   const bladed = weapon === 'sword' || weapon === 'scythe' || weapon === 'spear' || !!def.human;
-  const heavy = move.shape === 'arc' && (move.angle >= Math.PI * 0.95 || move.power >= 1.15);
+  const heavy = move.shape === 'arc' && (!!move.spokes || move.angle >= Math.PI * 0.95 || move.power >= 1.15);
   const sc = Math.min(en.scale, 2.6);
   shidenWindupFx(toneOf(ink), {
     at: () => en.g.position, yaw: () => attack.yaw, scale: sc,

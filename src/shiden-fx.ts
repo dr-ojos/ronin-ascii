@@ -516,10 +516,15 @@ export function fallingBlades(attack: EnemyAttack, element: ShidenElement) {
   }
   const group = new THREE.Group();
   group.position.set(target.x, surfaceY(target.x, target.z), target.z);
-  const count = move.next ? 3 : 5;
+  // A ring leaves its centre safe. Each falling blade must stay over its own mark.
+  const ring = move.layout === 'ring';
+  const count = ring ? attack.zones.length : move.next ? 3 : 5;
   for (let i = 0; i < count; i++) {
     const sword = proto.clone(), a = i * 2*Math.PI/count;
-    sword.position.set(Math.sin(a)*move.radius*.58, i%2*.22, Math.cos(a)*move.radius*.58);
+    if (ring) {
+      const { x, z } = attack.zones[i];
+      sword.position.set(x - target.x, surfaceY(x, z) - group.position.y, z - target.z);
+    } else sword.position.set(Math.sin(a)*move.radius*.58, i%2*.22, Math.cos(a)*move.radius*.58);
     sword.rotation.order = 'YXZ';
     sword.rotation.set(Math.PI/2 + .24, a, 0);
     group.add(sword);
@@ -528,7 +533,7 @@ export function fallingBlades(attack: EnemyAttack, element: ShidenElement) {
   warning.add(markCombatFx(group));
   const floor = group.position.y;
   attack.animateWarning = t => {
-    group.rotation.y = attack.yaw + t * 1.42;
+    if (!ring) group.rotation.y = attack.yaw + t * 1.42;
     group.position.y = floor + 1.06 + 2.55 * (1 - t**7);
     const scale = 1.36 * THREE.MathUtils.smoothstep(t, 0, .23);
     for (const sword of group.children) sword.scale.setScalar(scale);

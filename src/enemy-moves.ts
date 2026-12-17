@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { spokeYaws, dungeonFight } from './dungeon-bosses';
+import { state } from './state';
 import { warningMaterial } from './ground-warning';
 import { collide } from './physics';
 import { scene } from './renderer';
@@ -21,13 +23,14 @@ export type Move = {
   title?: string;
   next?: Move;
   minWindup?: number;
+  exhaustion?: number;
   range: number;
   windup: number;
   recovery: number;
   power: number;
   color: number;
 } & (
-  | { shape: 'arc'; radius: number; angle: number; innerRadius?: number; pull?: number; parry?: boolean; heal?: number }
+  | { shape: 'arc'; radius: number; angle: number; spokes?: number; turn?: number; innerRadius?: number; pull?: number; parry?: boolean; heal?: number }
   | { shape: 'charge'; length: number; width: number; duration?: number }
   /** Waves thrown at once, spread radians apart, each with its own ground mark. */
   | { shape: 'wave'; length: number; width: number; fan?: number; spread?: number }
@@ -118,7 +121,7 @@ export const WARN_T = 1;
 
 // Project a regular grid onto the terrain. UVs measure distance across the strike
 // (-1..1) and along it (0..1), so the feather scales with each individual lane.
-function groundWarning(move: Move, origin: XZ, yaw: number, lanes: EnemyAttack['lanes'], zones: XZ[]) {
+function groundWarning(move: Move, origin: XZ, yaw: number, lanes: EnemyAttack['lanes'], zones: XZ[], ritual: boolean) {
   const indices: number[] = [], positions: number[] = [], uv: number[] = [];
   function grid(cols: number, rows: number, fullCircle: boolean, point: (side: number, t: number) => XZ) {
     const start = positions.length / 3;
@@ -154,11 +157,14 @@ function groundWarning(move: Move, origin: XZ, yaw: number, lanes: EnemyAttack['
     const inner = move.shape === 'arc' ? move.innerRadius ?? 0 : 0;
     startFade = inner ? .44 : angle < Math.PI ? .12 : 0;
     endFade = inner ? .45 : .18;
+    const axes = move.shape === 'arc' && move.spokes ? spokeYaws(yaw, move.spokes) : [yaw];
     for (const center of move.shape === 'zones' ? zones : [origin]) {
-      grid(Math.ceil(angle * 12), Math.max(4, Math.ceil((outer - inner) * 1.5)), angle === Math.PI, (side, t) => {
-        const a = yaw + side * angle, r = THREE.MathUtils.lerp(inner, outer, t);
-        return { x: center.x + Math.sin(a) * r, z: center.z + Math.cos(a) * r };
-      });
+      for (const axis of axes) {
+        grid(Math.ceil(angle * 12), Math.max(4, Math.ceil((outer - inner) * 1.5)), angle === Math.PI, (side, t) => {
+          const a = axis + side * angle, r = THREE.MathUtils.lerp(inner, outer, t);
+          return { x: center.x + Math.sin(a) * r, z: center.z + Math.cos(a) * r };
+        });
+      }
     }
   }
 
@@ -166,7 +172,7 @@ function groundWarning(move: Move, origin: XZ, yaw: number, lanes: EnemyAttack['
   geo.setIndex(indices);
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const mat = warningMaterial(move.color, startFade, endFade);
+  const mat = warningMaterial(move.color, startFade, endFade, ritual);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.visible = false;
   scene.add(mesh);
@@ -217,7 +223,7 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     lanes.push(lane);
   }
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
-  const scaled = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindupAt(en.fixedLevel ?? level());
+  const scaled = move.windup * ((en.phase ?? 1) >= 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindupAt(en.fixedLevel ?? level());
   const windup = Math.max(move.minWindup ?? (en.eventPower ? .38 : 0), scaled);
   const zones: XZ[] = [];
   let length = 0;
@@ -237,9 +243,10 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
       zones.push({ x: target.x + fx * gap, z: target.z + fz * gap }, { x: target.x - fx * gap, z: target.z - fz * gap });
     }
   }
-  const warning = groundWarning(move, origin, yaw, lanes, zones);
+  const ritual = !!dungeonFight(en.kind, en.camp.dungeonRoom, en.camp.boss, state.inKuroCastle);
+  const warning = groundWarning(move, origin, yaw, lanes, zones, ritual);
   // The edge of a raised paving stone can otherwise hide a lunar seal.
-  if (isHordeBoss(en.kind)) warning.position.y = .075;
+  if (ritual || isHordeBoss(en.kind)) warning.position.y = .075;
   return { move, origin, target: target.clone(), yaw, windup, zones, length, lanes, hit: false, age: 0, warning };
 }
 

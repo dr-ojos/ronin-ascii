@@ -1,4 +1,6 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
+import { dungeonFight, dungeonPhase, inArc, phaseNumbers } from './dungeon-bosses';
+import { announce } from './announce';
 import { warningDisc } from './ground-warning';
 import { HORDE_LORDS, hordeSpirit, isHordeBoss } from './hordes';
 import * as THREE from 'three';
@@ -280,9 +282,9 @@ function voiceAttack(en: Enemy) {
   sfx.foe(en.kind, 'attack', pan, !!(def.boss || def.elite));
 }
 
-function beginMove(en: Enemy, move: Move, target: THREE.Vector3) {
+function beginMove(en: Enemy, move: Move, target: THREE.Vector3, fixedYaw?: number) {
   const p = en.g.position;
-  en.attack = prepareEnemyAttack(en, move, target, Math.atan2(target.x - p.x, target.z - p.z));
+  en.attack = prepareEnemyAttack(en, move, target, fixedYaw ?? Math.atan2(target.x - p.x, target.z - p.z));
   en.state = 'windup'; en.t = en.attack.windup; en.knock.set(0, 0, 0);
   shidenWindup(en, en.attack);
   roninWindup(en, en.attack);
@@ -328,7 +330,7 @@ function slam(en: Enemy, r: number) {
 }
 
 const CHARGE_T = 0.36;
-const moveDamage = (en: Enemy, attack: EnemyAttack) => Math.round(en.dmg * attack.move.power * (en.phase === 3 ? 1.18 : en.enraged ? 1.1 : 1));
+const moveDamage = (en: Enemy, attack: EnemyAttack) => Math.round(en.dmg * attack.move.power * ((en.phase ?? 1) >= 3 ? 1.18 : en.enraged ? 1.1 : 1));
 
 interface FirePatch {
   owner: Enemy;
@@ -387,12 +389,17 @@ function finishMove(en: Enemy, attack: EnemyAttack) {
   if (next && !state.dead && en.hp > 0 && (en.dazedT ?? 0) <= 0) {
     const target = chooseTargetPos(en, false), p = en.g.position;
     if (next.shape === 'arc' || Math.hypot(p.x - target.x, p.z - target.z) <= next.range) {
-      beginMove(en, next, target).followUp = true;
+      const yaw = next.shape === 'arc' && next.turn ? attack.yaw + next.turn : undefined;
+      beginMove(en, next, target, yaw).followUp = true;
       return;
     }
   }
   en.state = 'recover';
-  en.t = attack.move.recovery * (en.phase === 3 ? 0.86 : en.enraged ? 0.92 : 1) * (en.tempo ?? 1) * foeRecoveryAt(en.fixedLevel ?? level());
+  en.t = attack.move.recovery * ((en.phase ?? 1) >= 3 ? 0.86 : en.enraged ? 0.92 : 1) * (en.tempo ?? 1) * foeRecoveryAt(en.fixedLevel ?? level());
+  if (attack.move.exhaustion) {
+    en.dazedT = Math.max(en.dazedT ?? 0, attack.move.exhaustion);
+    en.t = Math.max(en.t, en.dazedT);
+  }
 }
 
 const isSpider = (en: Enemy) => en.kind === 'arana' || en.kind === 'morveth' || en.kind === 'nayra';
@@ -446,14 +453,13 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   } else if (move.shape === 'arc') {
     const dx = player.pos.x - origin.x, dz = player.pos.z - origin.z;
     const distance = Math.hypot(dx, dz);
-    if (distance >= (move.innerRadius ?? 0) && distance < move.radius && Math.abs(angDiff(Math.atan2(dx, dz), yaw)) <= move.angle) {
+    if (inArc(move, yaw, dx, dz)) {
       if (hurtPlayer(dmg) && move.pull) pullPlayer(dx, dz, distance, move.pull);
     }
     for (const comp of getActiveCompanionTargets()) {
       if (comp.flying && comp.altitude >= 2.3) continue;
       const cdx = comp.pos.x - origin.x, cdz = comp.pos.z - origin.z;
-      const cDist = Math.hypot(cdx, cdz);
-      if (cDist >= (move.innerRadius ?? 0) && cDist < move.radius + comp.radius && Math.abs(angDiff(Math.atan2(cdx, cdz), yaw)) <= move.angle) {
+      if (inArc(move, yaw, cdx, cdz, comp.radius)) {
         hurtCompanion(comp.slot, dmg, origin);
       }
     }
@@ -650,9 +656,29 @@ export function updateEnemies(dt: number) {
     const youFromHome = Math.hypot(player.pos.x - camp.x, player.pos.z - camp.z);
     let walk = 0, heading: number | null = null;   // speed this frame (for the walk cycle) and where it looks
     const leaving = fromHome > camp.leash || youFromHome > camp.leash + 4 || state.dead;
+    const fight = dungeonFight(en.kind, camp.dungeonRoom, camp.boss, state.inKuroCastle);
     const curPhase = en.phase ?? (en.enraged ? 2 : 1);
     if (def.boss && en.state !== 'idle' && en.state !== 'return' && !leaving) {
-      if (def.boss.phase3) {
+      if (fight) {
+        // A burst of damage may cross several thresholds. Announce one phase
+        // and call at most one wave. The last stand is always the boss's own.
+        const phase = dungeonPhase(en.hp, en.maxHp);
+        if (phase > curPhase) {
+          en.phase = phase; en.enraged = true; en.swings = 0;
+          if (en.attack) en.attack.skipTurn = true;
+          const aura = def.boss.aura;
+          burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), aura, 45 * phase, 5 + phase, .17);
+          if (en.aura) en.aura.intensity = 3 + phase * 1.6;
+          sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
+          sfx.taiko(phase === 4 ? 1.2 : .8);
+          if (phase === 2 || (phase === 3 && def.boss.phase3)) {
+            onEnrage(en);
+            phaseBreak(en);
+          }
+          announce({ kind: 'foe', eyebrow: `Fase ${phaseNumbers[phase - 1]}`,
+            title: phase === 4 ? 'Último aliento' : def.name.split(',')[0], color: aura, hold: 1 });
+        }
+      } else if (def.boss.phase3) {
         // 3-phase colossal boss: Phase II at 66% HP, Phase III at 33% HP (each summons a bigger common-enemy wave)
         if (curPhase < 2 && en.hp <= en.maxHp * 0.66) {
           en.phase = 2; en.enraged = true;
@@ -702,7 +728,7 @@ export function updateEnemies(dt: number) {
       clearCrescents(en);
       continue;
     }
-    const speed = en.speed * (en.phase === 3 ? 1.16 : en.enraged ? 1.1 : 1) * (1 - 0.4 * wadeDepth(g.position.x, g.position.z));
+    const speed = en.speed * ((en.phase ?? 1) >= 3 ? 1.16 : en.enraged ? 1.1 : 1) * (1 - 0.4 * wadeDepth(g.position.x, g.position.z));
     en.t -= dt; en.cd -= dt;
     en.strikeT = Math.max(0, en.strikeT - dt);
     const slamming = en.kind === 'bruto' || (en.kind === 'raijin' && en.swings % 3 === 2);
@@ -741,14 +767,16 @@ export function updateEnemies(dt: number) {
       if (left > 0.3) { g.position.addScaledVector(step.multiplyScalar(1 / left), Math.min(left, speed * dt)); heading = Math.atan2(step.x, step.z); }
     } else if (en.state === 'chase') {
       const phase3 = def.boss?.phase3 ?? def.elite?.phase3;
-      const cycle = en.phase === 3 && phase3 ? phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
+      const cycle = fight ? fight[(en.phase ?? 1) - 1]
+        : en.phase === 3 && phase3 ? phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
       if (en.kind === 'sombra' && d > 5 && d < 12 && en.cd <= 0) blink(en, true);
       else if (cycle) {
         // In a swarm, most spiderlings rush in to bite. Only two can
         // telegraph silk at once, leaving space to read the queen's warning.
         const brood = en.kind === 'arana' && (camp.massAttack || camp.boss === 'morveth' || camp.boss === 'nayra');
-        const planned = brood ? moveDef((en.swings + Math.floor(en.seed)) % 3 ? 'bite' : 'web')
-          : moveDef(cycle[en.swings % cycle.length]);
+        const turnMove = brood ? (en.swings + Math.floor(en.seed)) % 3 ? 'bite' : 'web'
+          : cycle[en.swings % cycle.length];
+        const planned = typeof turnMove === 'string' ? moveDef(turnMove) : turnMove;
         // A short arc must reach beyond the dome, or the titan will keep
         // pushing its target away forever. The ground warning uses the same arc.
         const edge = shieldRadius(en);
@@ -850,7 +878,7 @@ export function updateEnemies(dt: number) {
         const mv = en.attack.move;
         const weapon = def.look?.weapon;
         if (mv.shape === 'charge') style = 'charge';
-        else if (mv.shape === 'zones' || mv.shape === 'wave' || (mv.shape === 'arc' && mv.heal)) style = 'cast';
+        else if (mv.shape === 'zones' || mv.shape === 'wave' || (mv.shape === 'arc' && (mv.heal || mv.spokes))) style = 'cast';
         else if (mv.shape === 'arc' && mv.angle >= Math.PI * 0.95 && (weapon === 'sword' || weapon === 'scythe')) style = 'spin';
         else if (mv.shape === 'arc' && mv.angle < Math.PI * 0.95 && (weapon === 'sword' || weapon === 'scythe' || weapon === 'spear')) style = 'sweep';
         else style = 'overhead';

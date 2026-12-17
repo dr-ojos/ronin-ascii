@@ -13,10 +13,12 @@ export function warningDisc(color: number) {
 }
 
 // Projected warnings use the terrain pass to keep the gradient below combat bloom.
-export function warningMaterial(color: number, startFade: number, endFade: number) {
+export function warningMaterial(color: number, startFade: number, endFade: number, ritual = false) {
   return tagMat(new THREE.ShaderMaterial({
+    defines: ritual ? { DUNGEON_CAST: 1 } : {},
     uniforms: {
-      uFill: { value: new THREE.Color(color) }, uStart: { value: startFade }, uEnd: { value: endFade },
+      uFill: { value: new THREE.Color(color) }, uEdge: { value: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .38) },
+      uStart: { value: startFade }, uEnd: { value: endFade },
       uAlpha: { value: 0 }, uProgress: { value: 0 },
       uHybrid: surfaceGlyphs.uActorAscii, uCell: asciiGrid.uCellPx
     },
@@ -28,7 +30,7 @@ export function warningMaterial(color: number, startFade: number, endFade: numbe
       }
     `,
     fragmentShader: /* glsl */`
-      uniform vec3 uFill;
+      uniform vec3 uFill, uEdge;
       uniform float uStart, uEnd, uAlpha, uProgress, uHybrid;
       uniform vec2 uCell;
       varying vec2 vUv;
@@ -39,6 +41,17 @@ export function warningMaterial(color: number, startFade: number, endFade: numbe
         mask *= 1.0 - smoothstep(uEnd, 1.0, t);
         float sweep = 1.0 - smoothstep(uProgress - 0.24, uProgress + 0.24, t);
         float alpha = uAlpha * mask * (0.065 + 0.095 * sweep);
+        vec3 tint = uFill;
+        #ifdef DUNGEON_CAST
+          // A fixed border shows the entire danger area from the first beat.
+          // A brighter front crosses the floor as the attack charges.
+          float edge = min(1.0 - abs(vUv.x), 1.0 - t);
+          if (uStart > 0.0) edge = min(edge, t);
+          float rim = 1.0 - smoothstep(0.0, max(fwidth(edge) * 2.0, .012), edge);
+          float front = 1.0 - smoothstep(.0, .045, abs(t - uProgress));
+          tint = mix(uFill, uEdge, max(rim, front));
+          alpha = uAlpha * (.105 + .13 * sweep + .52 * rim + .25 * front);
+        #endif
         // Keep the floor tint continuous under the small ASCII strokes in Mixto.
         if (uHybrid > 0.5) {
           vec2 cell = gl_FragCoord.xy / uCell;
@@ -47,7 +60,7 @@ export function warningMaterial(color: number, startFade: number, endFade: numbe
           float plus = 1.0 - smoothstep(0.2, 0.85, min(p.x, p.y));
           alpha *= 0.84 + 0.52 * plus * (1.0 - smoothstep(0.95, 1.9, max(p.x, p.y)));
         }
-        gl_FragColor = vec4(uFill, alpha);
+        gl_FragColor = vec4(tint, alpha);
       }
     `,
     transparent: true, side: THREE.DoubleSide, toneMapped: false, depthWrite: false

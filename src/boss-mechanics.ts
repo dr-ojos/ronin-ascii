@@ -181,6 +181,8 @@ export function updateBossMechanics(dt: number) {
     if (!fighting || state.time < (en.affixT ?? 0)) continue;
     // one affix acts at a time, every few seconds
     const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
+    // Do not teleport the caster away from the marks during a portal combo.
+    if (en.attack && en.camp.dungeonRoom && en.kind === en.camp.boss && !state.inKuroCastle) continue;
     if (isWezaemon(en.kind) && (en.attack || en.camp.wezaemonVisit?.warned)) continue;
     const active = affixes.filter(a => a === 'gelido' || a === 'invocador' || (a === 'errante' && d > 4));
     en.affixT = state.time + (apex ? rnd(4.2, 6.4) : rnd(4.8, 7.4)) * foeRecoveryAt(en.fixedLevel ?? level());
