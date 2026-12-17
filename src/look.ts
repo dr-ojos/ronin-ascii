@@ -34,7 +34,7 @@ export const LOOK_PARTS: Record<ClassId, Partial<Record<LookPart, string>>> = {
   lumen: {}, jinwoo: {}, igris: {},
 };
 
-export type Look = { name: string } & Record<LookPart, number>;
+export type Look = { name: string; headwear?: boolean } & Record<LookPart, number>;
 const KEY = 'ronin-ascii.look';
 const keyOf = (c: ClassId) => c === 'ronin' ? KEY : `${KEY}.${c}`;
 // the sōhei starts in an ink-black habit, a golden kesa and a white hood
@@ -51,7 +51,7 @@ const DEFAULTS: Record<ClassId, Look> = {
 export const look: Look = { ...DEFAULTS.ronin };
 /** the look saved for a class (or its default) */
 export function loadLook(c: ClassId = state.cls) {
-  Object.assign(look, DEFAULTS[c]);
+  Object.assign(look, { headwear: false }, DEFAULTS[c]);
   try { Object.assign(look, JSON.parse(localStorage.getItem(keyOf(c)) || '{}')); } catch { /* no storage */ }
   for (const k of Object.keys(LOOK_OPTIONS) as LookPart[]) look[k] = ((Math.round(Number(look[k])) || 0) % LOOK_OPTIONS[k].length + LOOK_OPTIONS[k].length) % LOOK_OPTIONS[k].length;
   if (c === 'jinwoo' && /^jin[- ]?woo$/i.test(look.name)) look.name = 'Jin';

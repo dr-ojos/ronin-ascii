@@ -97,7 +97,7 @@ export const SCAN = { crown: 3.97, chin: -0.75, neckCut: -1.55 };
 
 let base: THREE.BufferGeometry | null = null;
 /** the scan cut below the neck (shared, without colours) */
-function headGeometry() {
+export function headGeometry() {
   if (base) return base;
   const src = headAsset!.geo.index ? headAsset!.geo.toNonIndexed() : headAsset!.geo.clone();
   const p = src.attributes.position, keep: number[] = [];

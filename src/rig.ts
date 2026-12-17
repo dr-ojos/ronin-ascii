@@ -298,16 +298,17 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     c.position.copy(a).lerp(b, 0.5); c.quaternion.setFromUnitVectors(UP, d.normalize()); chin.push(c);
   }
   for (const o of [kasa, rim, knob, cord, ring, ...chin]) o.userData.part = 'hat';
-  // a real face (real-head.ts: a 3D head scan) in place of the soldier's, with black hair combed back to a
-  // topknot; human proportions: crown to chin ~0.19 here, the soldier's own head height
+  // Keep a complete head on standalone rigs (e.g. spectral clones). The player's
+  // class portraits replace it after avatar.ts has cloned the base materials.
   if (headAsset) {
-    const face = realHead({ hair: 0x141318, topknot: true });
+    const { group: mount } = realHead({ hair: 0x141318, topknot: true });
     const k = 0.189 / (SCAN.crown - SCAN.chin);
-    face.group.scale.setScalar(k); face.group.position.set(0, 0.083 - SCAN.crown * k, 0.004);
-    face.group.userData.part = 'head-default';
-    hg.add(face.group);
-    // the menpo (lower face guard) only when a mask is chosen (look.ts)
-    const mask = mesh(realMenpoGeometry(), skin, face.group);
+    mount.scale.setScalar(k);
+    mount.position.set(0, 0.083 - SCAN.crown * k, 0.004);
+    mount.name = 'portrait-mount';
+    mount.userData.part = 'head-default';
+    hg.add(mount);
+    const mask = mesh(realMenpoGeometry(), skin, mount);
     mask.userData.part = 'mask';
 
   } else mesh(new THREE.SphereGeometry(0.09, 20, 14), skin, hg, 0, -0.01, 0).userData.part = 'head-default';

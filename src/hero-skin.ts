@@ -213,6 +213,26 @@ function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
       vec3 patina=mix(vec3(1.),uDyeShade,.22*uDyeOn);
       gl_FragColor.rgb=gl_FragColor.rgb*.27/(1.+gl_FragColor.rgb*.86)
         + diffuseColor.rgb*patina*.49 + uDyeNeon*uDyeNeonAmt*dyeGlow;
+      ${elf ? '' : `
+        // Dark garnet on the visor, with the gilded ridge following the forged brow.
+        float helm = smoothstep(1.565,1.61,vSteel.y)*(1.-smoothstep(.11,.135,abs(vSteel.x)));
+        float ridge = 1.-smoothstep(.003,.007,abs(vSteel.x));
+        float brow = 1.-smoothstep(.001,.0035,abs(vSteel.y-1.739+.42*abs(vSteel.x)));
+        float gilt = max(ridge,brow)*smoothstep(.085,.117,vSteel.z);
+        vec3 enamel = mix(vec3(.18,.005,.012),uDyeCloth,uDyeOn);
+        vec3 gold = mix(vec3(.79,.36,.071),uDyeEdge,uDyeOn);
+        vec3 finish = mix(enamel,gold,gilt)*(.25+scuff*.65)*pits;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb,gl_FragColor.rgb*.24+finish,helm);
+        // Light only the recessed eye sockets of the skinned warden. Leave the
+        // nose bridge, brow and cheek plates opaque even from grazing angles.
+        float xEye = abs(vSteel.x);
+        float slot = smoothstep(.014,.023,xEye)*(1.-smoothstep(.049,.061,xEye))
+          * smoothstep(.078,.092,vSteel.z)*(1.-smoothstep(.12,.129,vSteel.z));
+        float slit = abs(vSteel.y-1.669-.145*xEye);
+        float aa = clamp(fwidth(slit)*.6,.00045,.004);
+        float spark = 1.-smoothstep(.0012-aa,.0019+aa,slit);
+        gl_FragColor.rgb += slot*(vec3(3.4,.65,.07)*spark + vec3(1.25,.045,.004)*exp(-slit*245.));
+      `}
       #include <tonemapping_fragment>
     `);
   };

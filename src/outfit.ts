@@ -22,7 +22,9 @@ import { setHeroDye } from './hero-skin';
 import { sam } from './avatar';
 import { ACTOR_LAYER } from './ascii';
 import { CLS, tagMat, tagTree } from './materials';
-import { applyLook, opt } from './look';
+import { updateHair } from './warrior-hair';
+import { eyelid, warriorFace } from './hero-portrait';
+import { applyLook, opt, look } from './look';
 import { ARMORS, armor, armorLevel, type Armor, type AuraKind, type RobeSpec } from './armor';
 import { player, state } from './state';
 import type { ClassId } from './classes';
@@ -973,7 +975,17 @@ function ensureHeroArmor(clsId: (typeof heroes)[number], cur: Armor): string {
   }
   return setId;
 }
-/** each class's own headwear (rig.ts), worn whatever the armour */
+// Use the same mount as the optional ronin mask. Only the active head is drawn.
+const faceMount = root.getObjectByName('portrait-mount');
+if (faceMount) {
+  for (const part of [...faceMount.children]) if (part.userData.part !== 'mask') faceMount.remove(part);
+  for (const id of ['ronin', 'sohei', 'xia', 'hwarang'] as const) {
+    const face = warriorFace(id);
+    face.userData.portrait = id;
+    faceMount.add(finish(face));
+  }
+}
+
 const HEADWEAR: Partial<Record<ClassId, string>> = { sohei: 'hood', xia: 'douli', hwarang: 'gat' };
 for (const a of ARMORS) {
   const auraKind = a.look?.aura ?? a.robe?.aura;
@@ -1039,8 +1051,8 @@ export function dressUp(cur = armor(), capePreview?: string) {
   dressRoninArt();
   const fixedHero = isEpic(state.cls);
   // every class but the ronin wears its own garb when it has no armour of its own on, its own culturally
-  // distinct sculpted armor sets for Masa's plated armors, and always its own headwear (hood, douli, gat);
-  const own = GARB[state.cls], headwear = HEADWEAR[state.cls];
+  // distinct sculpted armor sets for Masa's plated armors, and optional headwear.
+  const own = GARB[state.cls], headwear = look.headwear || !faceMount ? HEADWEAR[state.cls] : undefined;
   const sohei = state.cls === 'sohei';
   let worn: string, extra: string | undefined;
   if (fixedHero) {
@@ -1109,6 +1121,8 @@ export function dressUp(cur = armor(), capePreview?: string) {
   root.traverse(o => {
     const part = o.userData.part;
     if (part === 'body-lumen' || part === 'body-jinwoo' || part === 'body-igris') o.visible = part === 'body-' + state.cls;
+    if (o.userData.portrait) o.visible = o.userData.portrait === state.cls;
+    if (part === 'portrait-hair') o.visible = !headwear && !helmet;
     if (part === 'head-default') o.visible = !fixedHero;
     if (part === 'hat') o.visible = !helmet && !monk && !own && !opt('hat').hidden;
     if ((monk || own) && part === 'mask') o.visible = false;
@@ -1126,6 +1140,10 @@ dressUp();
 const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 /** every frame: swing hinged kusazuri skirt panels ahead of striding legs and animate the auras */
 export function updateOutfit(dt = 0) {
+  const stride = !state.playing || state.menu ? 0 : player.dashT > 0 ? 1 : player.moving;
+  updateHair(state.time, stride, dt);
+  const blink = (state.time + .23*Math.sin(state.time*.8)) % 4.31;
+  eyelid.value = THREE.MathUtils.smoothstep(blink, 3.61, 3.68) * (1 - THREE.MathUtils.smoothstep(blink, 3.7, 3.82));
   armorElemFX.uElemTime.value = state.time;
   for (const fx of jinStreams) if (fx.mesh.visible) fx.clock.value = state.time;
   updateRoninArt(dt);
