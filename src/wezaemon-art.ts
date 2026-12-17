@@ -1,3 +1,4 @@
+import { guardianFinish, type Inlay } from './wezaemon-inlay';
 import { thunderBlade } from './wezaemon-blade';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -88,17 +89,20 @@ function enamel() {
   return tex;
 }
 
-function workshop() {
-  const surface = enamel();
+function workshop(dark?: boolean) {
+  const grain = enamel();
+  const inlay = dark === undefined ? undefined : guardianFinish(grain, dark);
+  const surface = inlay?.map ?? grain;
   const armor = new T.MeshStandardMaterial({
     vertexColors: true,
     map: surface,
     bumpMap: surface,
-    bumpScale: 1.1,
-    roughnessMap: surface,
+    bumpScale: inlay ? 0.19 : 1.1,
+    roughnessMap: inlay ? null : surface,
     roughness: 0.64,
-    metalness: 0.27,
+    metalness: inlay ? 0.39 : 0.27,
   });
+  if (inlay) armor.userData.titanSurface = true;
   const lamp = tagMat(new T.MeshBasicMaterial({ color: 0x89ffff, toneMapped: false }), CLS.fx);
   const bladeLight = lamp.clone();
   const pivot = (parent: T.Group, x = 0, y = 0, z = 0) => {
@@ -110,15 +114,20 @@ function workshop() {
   // Sculpt in millimetres. Bake the rigid pieces together per joint and material.
   const batches = new Map<T.Group, Map<T.Material, T.BufferGeometry[]>>();
   let tile = 0;
-  function part(g: T.Group, geo: T.BufferGeometry, c: number | T.Material) {
+  function part(g: T.Group, geo: T.BufferGeometry, c: number | T.Material, die?: Inlay, mirror = false) {
     const mat = typeof c === 'number' ? armor : c;
     if (mat === armor) {
-      const color = new T.Color(c as number),
+      const color = new T.Color(die ? 0xffffff : c as number),
         colors = [];
       // Offset the grain on opposing plates so battle damage is asymmetric.
       const uv = geo.attributes.uv;
       tile++;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + ((tile * 0.61) % 1), uv.getY(i) + ((tile * 0.37) % 1));
+      if (die && inlay) inlay.stamp(geo, die, mirror);
+      else if (inlay) {
+        inlay.hardware(geo, tile);
+      } else {
+        for (let i=0;i<uv.count;i++) uv.setXY(i, uv.getX(i) + ((tile * .61) % 1), uv.getY(i) + ((tile * .37) % 1));
+      }
       for (let i = 0; i < geo.attributes.position.count; i++) colors.push(color.r, color.g, color.b);
       geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     }
@@ -127,33 +136,33 @@ function workshop() {
     if (!batch.has(mat)) batch.set(mat, []);
     batch.get(mat)!.push(geo);
   }
-  function surfaceMesh(g: T.Group, c: number | T.Material, p: number[], uv: number[], idx: number[]) {
+  function surfaceMesh(g: T.Group, c: number | T.Material, p: number[], uv: number[], idx: number[], die?: Inlay, mirror = false) {
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
     geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    part(g, geo, c);
+    part(g, geo, c, die, mirror);
     return geo;
   }
   // Superelliptic cross sections, with a duplicate seam so the grain wraps continuously.
-  function shell(g: T.Group, c: number | T.Material, sections: Section[], power = 0.76, n = 20) {
+  function shell(g: T.Group, c: number | T.Material, sections: Section[], power = 0.76, n = 20, die?: Inlay) {
     const p: number[] = [],
       uv: number[] = [],
       idx: number[] = [];
     const curve = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), power);
     for (const [j, [y, w, d, z = 0, x = 0]] of sections.entries()) {
       for (let i = 0; i <= n; i++) {
-        const a = (2 * Math.PI * i) / n,
+        const a = (2 * Math.PI * i) / n + (die ? Math.PI : 0),
           k = p.length / 3;
         p.push(x + w * curve(Math.sin(a)), y, z + d * curve(Math.cos(a)));
-        uv.push(i / n, y / 340);
+        uv.push(i / n, die ? (y-sections[0][0])/(sections[sections.length-1][0]-sections[0][0]) : y / 340);
         if (j && i) idx.push(k - n - 2, k - n - 1, k, k - n - 2, k, k - 1);
       }
     }
     const end = (sections.length - 1) * (n + 1);
     for (let i = 1; i < n - 1; i++) idx.push(0, i + 1, i, end, end + i, end + i + 1);
-    return surfaceMesh(g, c, p, uv, idx);
+    return surfaceMesh(g, c, p, uv, idx, die);
   }
   function cord(g: T.Group, c: number | T.Material, r: number, ...points: Point[]) {
     part(
@@ -163,7 +172,7 @@ function workshop() {
     );
   }
   // Forged face with a raised central ridge and contrasting receding bevel.
-  function plate(g: T.Group, c: number | T.Material, ridge: Point, outline: Point[], thick = 8) {
+  function plate(g: T.Group, c: number | T.Material, ridge: Point, outline: Point[], thick = 8, die?: Inlay, mirror = false) {
     const points = outline.map((q) => new V(...q)),
       center = new V(...ridge);
     const normal = new V();
@@ -185,7 +194,15 @@ function workshop() {
         b = 1 + ((i + 1) % n);
       idx.push(0, a, b, a, a + n, b + n, a, b + n, b);
     }
-    const geo = surfaceMesh(g, c, p, uv, idx);
+    if (die) {
+      // Project across the whole face before packing it, including the bevel.
+      const box = new T.Box3().setFromPoints(points);
+      for (let i=0;i<uv.length;i+=2) {
+        uv[i] = (p[(i/2)*3]-box.min.x)/(box.max.x-box.min.x);
+        uv[i+1] = (p[(i/2)*3+1]-box.min.y)/(box.max.y-box.min.y);
+      }
+    }
+    const geo = surfaceMesh(g, c, p, uv, idx, die, mirror);
     const colors = geo.attributes.color;
     if (colors && thick >= 6) {
       for (let i = n + 1; i <= 2 * n; i++) {
@@ -193,10 +210,17 @@ function workshop() {
         colors.setXYZ(i, colors.getX(i) * k, colors.getY(i) * k * 0.89, colors.getZ(i) * k * 0.77);
       }
     }
-    if (thick >= 6) cord(g, ink, 2.3, ...points.map((v) => [v.x, v.y, v.z - thick] as Point), points[0].toArray());
+    if (die) {
+      // The rolled bronze lip sits on the inset ridge, with a darker bevel behind it.
+      const rim = points.map(v => v.clone().lerp(center, .097));
+      part(g, new T.TubeGeometry(new T.CatmullRomCurve3(rim, true, 'catmullrom', .18), n*4, die === 'breast' ? 4.2 : 2.7, 6, true), 0xc39b64);
+    } else if (thick >= 6) {
+      const rim = points.map(v => new V(v.x,v.y,v.z-thick));
+      part(g, new T.TubeGeometry(new T.CatmullRomCurve3(rim, true, 'catmullrom', .18), n*3, 2.3, 6, true), ink);
+    }
   }
   function stud(g: T.Group, x: number, y: number, z: number, r: number) {
-    for (const [i, c] of [ink, steel, ink].entries()) {
+    for (const [i, c] of [ink, 0xc59a61, joint].entries()) {
       const a = r * [1, 0.83, 0.54][i];
       part(g, new T.CylinderGeometry(a, a, 6, 12).rotateX(Math.PI / 2).translate(x, y, z + i * 5), c);
     }
@@ -217,11 +241,13 @@ export const bootAnkle = 485;
 // Only the plate finishes vary. Hardware, inlays, silk and the sword always
 // use the original palette, including the ivory in the helmet crest.
 const palePlates = { outer: bone, inner: pearl, greave: steel };
-const darkPlates = { outer: 0x555a62, inner: 0x25282d, greave: 0x393e46 };
+const darkPlates = { outer: 0x636975, inner: 0x424853, greave: 0x495161 };
 function sculptGuardian(wearable = false, plates = palePlates) {
-  const kit = workshop();
+  const kit = workshop(plates === darkPlates);
   const { armor, surface, lamp, bladeLight, shell, plate, cord, pivot, stud } = kit;
   const eyes = lamp.clone();
+  const bronze = 0xba8a51;
+  const nickel = plates === darkPlates ? 0x9b9488 : 0x77777a;
   const root = new T.Group();
   const body = pivot(root);
   body.scale.setScalar(.001);
@@ -266,7 +292,7 @@ function sculptGuardian(wearable = false, plates = palePlates) {
       [0, -264, 157],
       [-51, -233, 154],
       [-88, -64, 172],
-    ]
+    ], 8, 'belt'
   );
   shell(spine, ink, [
     [-24, 151, 93],
@@ -299,7 +325,7 @@ function sculptGuardian(wearable = false, plates = palePlates) {
         [w * 0.57, y - 11, z],
         [-w * 0.57, y - 11, z],
         [-w * 0.84, y + 14, z - 19],
-      ]
+      ], 8, 'belly'
     );
   }
   shell(spine, plates.outer, [
@@ -325,9 +351,21 @@ function sculptGuardian(wearable = false, plates = palePlates) {
       [90, 272, 185],
       [-90, 272, 185],
       [-162, 222, 153],
-    ]
+    ], 11, 'breast'
   );
-  cord(spine, ink, 3, [-156, 231, 148], [-98, 268, 181], [0, 271, 184], [98, 268, 181], [156, 231, 148]);
+  // The small stone is set proud of the repoussé. Its facets face the same
+  // direction as the helm's crescent even while the spine twists.
+  function seal(c: T.Material | number, w: number, h: number, z: number) {
+    plate(spine, c, [0, 363, z+9], [[0,363+h,z-9],[w,363,z],[0,363-h,z-4],[-w,363,z]], 3);
+  }
+  seal(bronze,37,51,220);
+  seal(ink,30,43,224);
+  seal(nickel,21,32,228);
+  seal(lamp,10,24,232);
+  for (const s of [-1,1]) {
+    // Twin swept ribs cast a fine shadow across the wings.
+    cord(spine, bronze, 3.2, [s*43,374,206],[s*100,392,181],[s*145,421,147]);
+  }
   // Low gorget and a flexible stack of neck lames leave the jaw clear of the breastplate.
   shell(spine, ink, [
     [450, 119, 129],
@@ -387,7 +425,7 @@ function sculptGuardian(wearable = false, plates = palePlates) {
         [w - 13, y + 95, z - 39],
         [w, y + 6, z - 47],
         [0, y - 18, z],
-      ]
+      ], 8, 'spine'
     );
     cord(back, ink, 8, [0, y + 5, z + 15], [0, y + 51, z + 13], [0, y + 78, z + 11]);
     cord(back, lamp, 3, [0, y + 8, z + 22], [0, y + 46, z + 21], [0, y + 69, z + 18]);
@@ -422,6 +460,12 @@ function sculptGuardian(wearable = false, plates = palePlates) {
       ])
     );
     stud(spine, s * 185, 493, 113, 17);
+    cord(spine, bronze, 4, [s*143,538,72], [s*189,521,97], [s*232,505,68]);
+    // The dark backing of the segmented breastplate remains visible at the ribs.
+    for (let i=0;i<3;i++){
+      const y=36+61*i;
+      cord(spine, nickel, 6,[s*(100+13*i),y,111+i*10],[s*(147+16*i),y+18,67+i*8],[s*(162+16*i),y+37,-3]);
+    }
     for (let i = 0; i < 3; i++)
       cord(
         hips,
@@ -445,7 +489,7 @@ function sculptGuardian(wearable = false, plates = palePlates) {
       [-17, 65, 126],
       [20, 50, 107],
       [37, 22, 82],
-    ]);
+    ], .76, 20, 'skirt');
     stud(skirt, 0, -142, 139, 20);
     plate(
       hipGuard,
@@ -481,7 +525,7 @@ function sculptGuardian(wearable = false, plates = palePlates) {
       [-342, 83, 122, 8, s * 37],
       [-166, 64, 130, 0, s * 62],
       [-71, 47, 83, 0, s * 68],
-    ]);
+    ], .76, 20, 'thigh');
     shell(shin, ink, [
       [-206, 74, 76],
       [7, 99, 95],
@@ -511,8 +555,11 @@ function sculptGuardian(wearable = false, plates = palePlates) {
         [114, -27, 81],
         [54, -84, 126],
         [-49, -74, 129],
-      ]
+      ], 9, 'knee'
     );
+    shell(shin, ink, [[-188,95,99],[-169,105,106],[-155,106,107]]);
+    shell(shin, bronze, [[-182,101,104],[-176,104,107],[-170,106,107]]);
+    for (const x of [-1,1]) stud(shin, x*69, 12, 112, 8);
     const end = wearable ? -bootAnkle : -582;
     const shift = wearable ? 0 : 27;
     const wrap = (v: number) => Math.sign(v) * Math.abs(v) ** .76;
@@ -533,7 +580,12 @@ function sculptGuardian(wearable = false, plates = palePlates) {
         helix.push([r * Math.cos(a), -582 + 392 * u, 27 * (1 - u) + (r + 9) * Math.sin(a)]);
       }
     }
-    cord(shin, pearl, 4, ...helix);
+    cord(shin, nickel, 4, ...helix);
+    // A raised central splint protects the spiral binding and tapers into the boot.
+    const low = end + 54;
+    plate(shin, ink, [0,-286,91], [[-38,-189,82],[38,-189,82],[18,low,65+shift],[0,low-28,64+shift],[-18,low,65+shift]], 4);
+    plate(shin, plates.inner, [0,-281,97], [[-31,-186,86],[31,-186,86],[12,low,68+shift],[0,low-18,68+shift],[-12,low,68+shift]], 3);
+    cord(shin, bronze, 3, [0,-203,87],[0,-281,98],[0,low-4,69+shift]);
     const arm = pivot(spine, s * 285, 438),
       fore = pivot(arm, 0, -315),
       hand = pivot(fore, 0, -292);
@@ -574,8 +626,13 @@ function sculptGuardian(wearable = false, plates = palePlates) {
         [86, 84, 87],
         [98, 30, 45],
       ],
-      0.94
+      0.94, 28, 'shoulder'
     );
+    // Stack the shoulder flange above the silk binding; it rotates with the arm.
+    shell(arm, nickel, [[-103,100,113],[-95,120,121],[-79,119,125],[-73,117,122]], .94, 28);
+    shell(arm, bronze, [[-98,117,121],[-93,122,124],[-87,122,126]], .94, 28);
+    shell(arm, bronze, [[-206,85,85],[-198,94,94],[-193,93,93]]);
+    for (const a of [-.62,.62]) stud(arm,Math.sin(a)*118,-58,Math.cos(a)*130,8);
     if (s === 1) {
       const pad = pivot(arm, 103, 10);
       pad.rotation.z = 0.14;
@@ -622,13 +679,15 @@ function sculptGuardian(wearable = false, plates = palePlates) {
         [71, -113, 68],
         [45, -262, 68],
         [-6, -259, 75],
-      ])
+      ]), 8, 'bracer', s < 0
     );
     shell(fore, plates.inner, [
       [-293, 61, 64],
       [-281, 82, 84],
       [-257, 71, 74],
     ]);
+    shell(fore, bronze, [[-289,73,75],[-281,84,86],[-275,82,85]]);
+    shell(fore, nickel, [[-270,76,78],[-264,77,79],[-257,74,77]]);
     shell(hand, ink, [
       [-109, 39, 53],
       [-60, 52, 62],
@@ -988,6 +1047,8 @@ function forgeKabuto(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Ma
       ])
     );
     stud(head, s * 124, 62, 102, 11);
+    cord(head, brass, 2.4, [s*5,22,166],[s*31,7,157],[s*48,1,143]);
+    cord(head, brass, 2.1, [s*8,-47,156],[s*23,-42,150],[s*37,-26,145]);
     cord(
       head,
       steel,

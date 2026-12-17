@@ -15,12 +15,14 @@ import { bossKit, oniCostume, oniEye, oniMask, oniYumi, titanPlated, type OniLoo
 import { titanSkin } from './hero-skin';
 import { bossPalette } from './boss-art';
 import { BladeTrail, wakeHalos } from './boss-fx';
-import { paintBody, mangaFinish, monTex, tabardTex, waveTex } from './manga-art';
+import { paintBody, mangaFinish, monTex, waveTex } from './manga-art';
 import { realHead, realMenpoGeometry, SCAN } from './real-head';
 import { jinClothes, type TailoredOutfit } from './jin-outfit';
 import { handFrame, transferTwist } from './hand-frame';
 import { armoredGrip, ARMORED_HAND_SCALE, GLOVE_HAND_SCALE } from './armored-grip';
 import { headAsset } from './assets';
+import { heraldry } from './heraldry';
+import { textile, cuirass, skirtFit } from './vesture';
 import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
 import { CLS, tagMat } from './materials';
@@ -211,28 +213,7 @@ export function buildHelmet() {
 }
 
 // ------------------------------------------------------------ the ronin (stylised: straw kasa, black armour, vermilion stripes, teal cloth)
-// stripes are drawn in grey and tinted by the lacquer material's colour (look.ts can change it)
 const RONIN = { red: 0xe4573d, black: '#0d0c0f', teal: 0x2b7f8c, tan: 0xd9a35a };
-function stripeTex(vertical: boolean, cols = 6) {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
-  const x = c.getContext('2d')!;
-  x.fillStyle = RONIN.black; x.fillRect(0, 0, 128, 128);
-  const n = cols, w = 128 / n;
-  for (let i = 0; i < n; i++) {
-    const g = vertical ? x.createLinearGradient(i * w, 0, i * w + w, 0) : x.createLinearGradient(0, i * w, 0, i * w + w);
-    g.addColorStop(0, '#9c9c9c'); g.addColorStop(0.25, '#ffffff'); g.addColorStop(0.7, '#ffffff'); g.addColorStop(1, '#9c9c9c');
-    x.fillStyle = g;
-    if (vertical) x.fillRect(i * w + w * 0.18, 4, w * 0.62, 120); else x.fillRect(0, i * w + w * 0.2, 128, w * 0.55);
-    // brush-like notches, like the ink illustration
-    x.fillStyle = RONIN.black;
-    for (let k = 0; k < 5; k++) {
-      if (vertical) x.fillRect(i * w + w * (0.25 + Math.random() * 0.5), 100 + Math.random() * 20, 1.5, 28);
-      else x.fillRect(Math.random() * 128, i * w + w * 0.55, 2, w * 0.25);
-    }
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  return t;
-}
 function hatTex() {
   // woven straw: radial strands round the cone (x), rings of binding down the slope (y), sun-bleached at the crown
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -278,7 +259,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const hips = P('Hips'), neck = P('Neck'), head = P('Head'), top = P('HeadTop_End');
   const lArm = P('LeftArm'), rArm = P('RightArm'), lFore = P('LeftForeArm'), rFore = P('RightForeArm'), lHand = P('LeftHand'), rHand = P('RightHand');
   const sw = Math.abs(lArm.x - rArm.x) / 2, torsoH = neck.y - hips.y, hh = top.y - head.y;
-  const H = stripeTex(false, 5), Vt = stripeTex(true, 6);
+  const scales = heraldry('ronin','scale');
   const black = new THREE.MeshPhysicalMaterial({ color: 0x0f0e12, roughness: 0.4, clearcoat: 0.7, side: THREE.DoubleSide });
   const waves = waveTex.clone(); waves.repeat.set(4, 1); waves.needsUpdate = true;
   const teal = new THREE.MeshStandardMaterial({ color: RONIN.teal, map: waves, roughness: 0.85, side: THREE.DoubleSide });
@@ -306,7 +287,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   kasa.rotation.x = 0.04;
   // rim, cord, knob and head ring ride on the cone itself
   const rim = mesh(new THREE.TorusGeometry(0.235, 0.007, 4, 48), black, kasa, 0, -0.065, 0); rim.rotation.x = Math.PI / 2;
-  const knob = mesh(new THREE.ConeGeometry(0.032, 0.034, 8), new THREE.MeshStandardMaterial({ color: 0xd8d8de, roughness: 0.6 }), kasa, 0, 0.074, 0);
+  const knob = mesh(new THREE.ConeGeometry(0.032, 0.034, 8), new THREE.MeshStandardMaterial({ color: 0x6c4124, roughness: 0.6 }), kasa, 0, 0.074, 0);
   const cordMat = new THREE.MeshStandardMaterial({ color: 0xb3241c, roughness: 0.55 });
   const cord = mesh(new THREE.TorusGeometry(0.165, 0.007, 5, 40), cordMat, kasa, 0, -0.027, 0); cord.rotation.x = Math.PI / 2;
   const ring = mesh(new THREE.TorusGeometry(0.068, 0.008, 6, 32), black, kasa, 0, -0.046, 0.006); ring.rotation.x = Math.PI / 2; ring.scale.set(1, 1.14, 1);
@@ -339,6 +320,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   // fitted on the scanned head (in this group's space it spans x -0.076..0.069, y -0.138 (neck)..0.083 (crown),
   // z -0.076..0.108 (nose tip)): the cloth sits a few millimetres off it, so the head keeps its size
   const hood = grp(hg, -0.0035, -0.005, 0.016);
+  textile(hoodMat,'sohei');
   hood.userData.part = 'hood';
   hood.visible = false;
   const HOOD = new V(0.08, 0.093, 0.1), slitHalf = 0.9;
@@ -405,6 +387,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   let douliVeil: HangingCloth;
   {
     const bamboo = new THREE.MeshStandardMaterial({ map: hatTex(), color: 0xe6cf98, roughness: 0.9, side: THREE.DoubleSide });
+    bamboo.userData.illustrated=true;
     const cone = mesh(new THREE.ConeGeometry(DOULI_R, 0.1, 44, 1, true), bamboo, douli, 0, DOULI_BRIM + 0.05, 0);
     cone.rotation.x = 0.05;
     mesh(new THREE.ConeGeometry(0.03, 0.035, 10), bamboo, douli, 0, DOULI_BRIM + 0.112, 0.005);
@@ -413,6 +396,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const ring = mesh(new THREE.TorusGeometry(0.068, 0.008, 6, 32), black, douli, 0, DOULI_BRIM + 0.012, 0.004);
     ring.rotation.x = Math.PI / 2; ring.scale.y = 1.14;
     const veilMat = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.9, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    textile(veilMat,'xia');
+    veilMat.opacity=.41;
     veilMat.userData.role = 'scarf'; veilMat.userData.glyphRest = true;
     const COLS = 20, GAP = 0.68;   // the veil parts at the front: a slit wide enough to show the face
     douliVeil = new HangingCloth({
@@ -434,6 +419,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   gat.visible = false;
   {
     const hair = new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 0.45, transparent: true, opacity: 0.84, side: THREE.DoubleSide });
+    hair.map=heraldry('hwarang','damask');
     const brim = mesh(new THREE.RingGeometry(0.066, GAT_R, 56, 2), hair, gat, 0, GAT_BRIM, 0);
     brim.rotation.x = -Math.PI / 2;
     // the brim droops very slightly at its edge
@@ -462,7 +448,9 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const doPts = [[0.2, -0.27], [0.215, -0.18], [0.235, -0.05], [0.245, 0.06], [0.235, 0.15], [0.205, 0.22], [0.15, 0.25]].map(([r, y]) => new THREE.Vector2(r, y));
   const chest = new THREE.Group();
   chest.userData.equipmentLayer = 'chest';
-  mesh(new THREE.LatheGeometry(doPts, 40), lacq(H, 3, 1.1), chest).scale.z = 0.74;
+  const breast=cuirass('ronin');
+  breast.userData.engraved=true;
+  mesh(new THREE.LatheGeometry(doPts,40),breast,chest).scale.z=.74;
   // gold-lacquered rims at the top and bottom edge of the cuirass, and the house crest on the breast
   for (const [r, y] of [[0.203, -0.268], [0.238, 0.14], [0.153, 0.248]]) {
     const ring = mesh(new THREE.TorusGeometry(r, 0.008, 6, 48), gold, chest, 0, y, 0);
@@ -476,6 +464,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   chest.position.set(hips.x, hips.y + torsoH * 0.52, hips.z - 0.005);
   attach('Spine1', chest);
 
+  textile(scarfMat,'ronin');
   // ---- long black scarf streaming behind
   const scarf = new THREE.Group();
   scarf.userData.equipmentLayer = 'scarf';
@@ -505,7 +494,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const kusa: THREE.Group[] = [];
   for (const th of [-2.6, -1.95, -1.3, -0.65, 0, 0.65, 1.3, 1.95, 2.6]) {
     const g = grp(waist, Math.sin(th) * 0.209, 0.02, Math.cos(th) * 0.162); g.rotation.y = th; g.rotation.x = -0.13;
-    const p = curvedPanel(0.134, 0.34, 0.9, lacq(Vt, 0.5, 1)); p.position.y = -0.17; g.add(p);
+    const p = curvedPanel(0.134, 0.34, 0.9, lacq(scales, 0.5, 1)); p.position.y = -0.17; g.add(p);
     mesh(new THREE.BoxGeometry(0.136, 0.020, 0.012), black, g, 0, 0, -0.005);
     for (const sx of [-0.049, 0.049]) { const t = mesh(new THREE.ConeGeometry(0.011, 0.051, 6), red, g, sx, -0.352, 0.005); t.rotation.z = Math.PI; }
     mesh(new THREE.BoxGeometry(0.135, 0.009, 0.014), gold, g, 0, -0.337, 0.009);
@@ -516,11 +505,13 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const tabard = grp(waist, 0, 0.03, 0.222);
   tabard.scale.set(0.85, 0.88, 1);
   {
-    const geo = new THREE.PlaneGeometry(0.22, 0.5, 1, 6); geo.translate(0, -0.25, 0);
+    const geo = new THREE.PlaneGeometry(0.22, 0.5, 8, 12); geo.translate(0, -0.25, 0);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setZ(i, -0.04 * Math.pow(Math.abs(pos.getX(i)) / 0.11, 2));
     geo.computeVertexNormals();
-    mesh(geo, new THREE.MeshStandardMaterial({ map: tabardTex, alphaTest: 0.5, roughness: 0.75, side: THREE.DoubleSide }), tabard);
+    const sash = new THREE.MeshStandardMaterial({side:THREE.DoubleSide});
+    textile(sash,'ronin',true);
+    mesh(geo,sash,tabard);
     mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.23, 8), gold, tabard, 0, 0, 0.004).rotation.z = Math.PI / 2;
   }
   {
@@ -539,13 +530,14 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   // swings with the stride, trails in turns and is kicked forward by each leg
   const robeMat = teal.clone(); robeMat.userData.glyphRest = true;
   const robeG = new THREE.Group(); robeG.userData.equipmentLayer = 'robe';
-  const ROBE_COLS = 22, ROBE_ROWS = 7, robeLen = hips.y + 0.03 - 0.11;
+  const ROBE_COLS = 30, ROBE_ROWS = 11, robeLen = hips.y + 0.03 - 0.11;
+  robeMat.userData.illustrated=true;
   const robe = new HangingCloth({
     cols: ROBE_COLS, rows: ROBE_ROWS, closed: true, material: robeMat,
     rest: (i, j, out) => {
       // Generous clearance over the thighs and shin guards so running/combat strides never poke through the robe
       const a = (i / ROBE_COLS) * TAU, k = j / ROBE_ROWS, flare = 1 + 1.18 * THREE.MathUtils.smoothstep(k, 0.15, 1);
-      return out.set(Math.sin(a) * 0.178 * cs * flare, -robeLen * k, Math.cos(a) * 0.162 * cs * flare);
+      return out.set(Math.sin(a) * 0.186 * cs * flare, -robeLen * k, Math.cos(a) * 0.170 * cs * flare);
     }
   });
   robeG.add(robe.mesh); robe.mesh.name = 'robe';
@@ -558,6 +550,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const f = P(pre + 'ForeArm'), h = P(pre + 'Hand'), g = new THREE.Group();
     g.userData.equipmentLayer = 'sleeves';
     const mat = teal.clone(); mat.userData.glyphRest = true;
+    textile(mat,'ronin');
     const cloth = new HangingCloth({
       cols: 5, rows: 4, closed: false, material: mat, drape: 14, drapeMoving: 8,
       rest: (i, j, out) => out.copy(f).lerp(h, 0.1 + 0.62 * (i / 4)).sub(f).add(new V(0, -0.03 - 0.075 * j, -0.015 * j))
@@ -581,8 +574,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     tagMat(new THREE.MeshBasicMaterial({ color: soft, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.fx)] as const;
   const JADE = neonTint(0xe6fff2, 0x4dffa6), BLOSSOM = neonTint(0xffeef5, 0xff6aa8);
   const glowRing = (parent: THREE.Object3D, r: number, y: number, sy = 1, tint?: readonly [THREE.Material, THREE.Material]) => {
-    const core = mesh(new THREE.TorusGeometry(r, 0.0055, 6, 64), tint ? tint[0] : neon, parent, 0, y, 0);
-    const soft = mesh(new THREE.TorusGeometry(r, 0.022, 6, 64), tint ? tint[1] : halo, parent, 0, y, 0);
+    const core = mesh(new THREE.TorusGeometry(r, 0.0027, 6, 64), tint ? tint[0] : neon, parent, 0, y, 0);
+    const soft = mesh(new THREE.TorusGeometry(r, 0.008, 6, 64), tint ? tint[1] : halo, parent, 0, y, 0);
     for (const o of [core, soft]) { o.rotation.x = Math.PI / 2; o.scale.y = sy; }
     halos.push(soft);
     return [core, soft];
@@ -615,30 +608,31 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   for (const [nm, a, f, s, isLeft] of [['LeftArm', lArm, lFore, side, true], ['RightArm', rArm, rFore, -side, false]] as [string, THREE.Vector3, THREE.Vector3, number, boolean][]) {
     const g = new THREE.Group(), len = a.distanceTo(f);
     g.userData.equipmentLayer = 'shoulder';
-    const panel = curvedPanel(0.202, Math.min(0.26, len * 0.88), 1.9, lacq(H, 1, 1.3)); panel.rotation.set(-Math.PI / 2, 0, Math.PI / 2); g.add(panel);
+    const panel = curvedPanel(0.202, Math.min(0.26, len * 0.88), 1.9, lacq(scales, 1, 1.3)); panel.rotation.set(-Math.PI / 2, 0, Math.PI / 2); g.add(panel);
     mesh(new THREE.BoxGeometry(0.023, 0.027, 0.204), black, g, -s * len * 0.4, 0.01, 0);
     g.position.set(a.x + s * len * 0.36, a.y + 0.061, a.z);
     attach(nm, g);
     const h = isLeft ? lHand : rHand, fl = f.distanceTo(h);
     const k = new THREE.Group();
     k.userData.equipmentLayer = 'wrapping';
-    const sleeve = mesh(new THREE.CylinderGeometry(0.052, 0.046, fl * 0.85, 12, 1, true), lacq(Vt, 1.5, 1), k); sleeve.rotation.z = Math.PI / 2;
+    const sleeve = mesh(new THREE.CylinderGeometry(0.052, 0.046, fl * 0.85, 12, 1, true), lacq(scales, 1.5, 1), k); sleeve.rotation.z = Math.PI / 2;
     k.position.set((f.x + h.x) / 2, f.y, f.z);
     attach(isLeft ? 'LeftForeArm' : 'RightForeArm', k);
     const glove = new THREE.Group(); glove.userData.equipmentLayer = 'wrapping';
-    mesh(new THREE.BoxGeometry(0.09, 0.03, 0.085), red, glove, s * 0.045, 0.03, 0);
+    mesh(new THREE.SphereGeometry(.046,12,8),black,glove,s*.045,.024,0).scale.y=.35;
     glove.position.copy(h); attach(isLeft ? 'LeftHand' : 'RightHand', glove);
   }
 
-  // ---- tan foot wraps (the long robe above covers the legs: no hakama pieces under it)
+  // Rawhide ankle guards above the articulated boots.
+  const ankle = new THREE.MeshStandardMaterial({map:heraldry('ronin','scale'),roughness:.74,side:THREE.DoubleSide});
+  ankle.userData.illustrated=true;
   for (const pre of ['Left', 'Right']) {
-    const ft = P(pre + 'Foot'), toe = P(pre + 'ToeBase');
+    const ft = P(pre + 'Foot');
     const fw = new THREE.Group();
     fw.userData.equipmentLayer = 'footwrap';
-    mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.1, 10), tan, fw, 0, 0.02, 0);
-    const foot = mesh(new THREE.BoxGeometry(0.1, 0.06, 0.2), tan, fw, 0, -0.04, 0.08); void foot;
+    mesh(new THREE.CylinderGeometry(.074,.068,.128,16,1,true),ankle,fw,0,.038,0);
+    for(const y of [-.02,.093]) mesh(new THREE.TorusGeometry(y>0?.074:.068,.004,5,16),gold,fw,0,y,0).rotation.x=Math.PI/2;
     fw.position.copy(ft); attach(pre + 'Foot', fw);
-    void toe;
   }
 
   // ---- katana (tan-wrapped hilt): one hand at rest, both hands when cutting
@@ -1295,12 +1289,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 
   // ---- robe and sleeves: the legs and the torso as capsules the cloth slides around
   const caps = {
-    lThigh: { a: new V(), b: new V(), r: 0.132 }, rThigh: { a: new V(), b: new V(), r: 0.132 },
+    lThigh: { a: new V(), b: new V(), r: 0.157 }, rThigh: { a: new V(), b: new V(), r: 0.157 },
     lShin: { a: new V(), b: new V(), r: 0.114 }, rShin: { a: new V(), b: new V(), r: 0.114 },
     pelvis: { a: new V(), b: new V(), r: 0.138 }, torso: { a: new V(), b: new V(), r: 0.175 }
   } satisfies Record<string, Capsule>;
   const legCaps = [caps.lThigh, caps.rThigh, caps.lShin, caps.rShin, caps.pelvis], armCaps = [caps.torso, caps.lThigh, caps.rThigh];
   const hoodCaps = [caps.torso];
+  const fitSkirt=skirtFit(ROBE_COLS,ROBE_ROWS,robeLen);
+  const joints=[caps.lThigh.a,caps.lThigh.b,caps.lShin.b,caps.rThigh.a,caps.rThigh.b,caps.rShin.b];
+  const wrapSkirt=()=>fitSkirt(robe.mesh,joints);
   function simulateRobe(dt: number) {
     const wp = (n: string, out: THREE.Vector3) => B[n].getWorldPosition(out);
     wp('LeftUpLeg', caps.lThigh.a); wp('LeftLeg', caps.lThigh.b); wp('RightUpLeg', caps.rThigh.a); wp('RightLeg', caps.rThigh.b);
@@ -1308,7 +1305,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     caps.pelvis.a.copy(caps.lThigh.a); caps.pelvis.b.copy(caps.rThigh.a);
     wp('Hips', caps.torso.a); wp('Neck', caps.torso.b);
     const moving = clamp(loco.spd / 4, 0, 1), ground = root.position.y + 0.03;
-    if (robeG.visible) robe.update(dt, moving, legCaps, ground);
+    if (robeG.visible) robe.update(dt, moving, legCaps, ground,wrapSkirt);
     for (const { cloth, g } of sleeves) if (g.visible) cloth.update(dt, moving, armCaps, ground);
     if (hood.visible) hoodTail.update(dt, moving, hoodCaps, ground);
     if (douli.visible) douliVeil.update(dt, moving, hoodCaps, ground);

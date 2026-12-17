@@ -3,6 +3,7 @@
 // Each class keeps its unmistakable silhouette and iconic motifs across every armor tier while
 // fitting snugly to the mocap skeleton (anatomical torso loft, cupped deltoid pauldrons, fitted
 // forearm vambraces, overlapping hip tassets, and contoured shin greaves with kneecaps).
+import { antique, cuirass, textile } from './vesture';
 import * as THREE from 'three';
 import type { Armor, RobeTheme } from './armor';
 
@@ -1578,7 +1579,7 @@ function makeClassMaterials(cls: NewClassId, a: Armor) {
     const rough = pbr.rough.clone(); rough.repeat.set(rx, ry); rough.needsUpdate = true;
     const em = pbr.emissive ? pbr.emissive.clone() : null;
     if (em) { em.repeat.set(rx, ry); em.needsUpdate = true; }
-    return new THREE.MeshPhysicalMaterial({
+    const panel = new THREE.MeshPhysicalMaterial({
       map,
       normalMap: norm,
       normalScale: new THREE.Vector2(1.15, 1.15),
@@ -1592,6 +1593,8 @@ function makeClassMaterials(cls: NewClassId, a: Armor) {
       emissiveIntensity: em ? 2.3 : 0,
       side: THREE.DoubleSide
     });
+    antique(panel);
+    return panel;
   };
   const lacquer = new THREE.MeshPhysicalMaterial({
     color: l.lame,
@@ -1648,6 +1651,7 @@ function makeClassMaterials(cls: NewClassId, a: Armor) {
       side: THREE.DoubleSide
     });
   };
+  antique(lacquer,metal,lace);
   return { patterned, lacquer, metal, lace, silk, l, glow, isNeon };
 }
 
@@ -1671,9 +1675,7 @@ export function buildClassArmor(cls: NewClassId, setId: string, a: Armor, ctx: A
           : { chestW: 1.04, waistW: 0.99, depth: 1.00, pecSwell: 0.012, hemDip: 0.016, neckDip: 0.015 };
 
     const torsoGeo = buildContouredTorso(torsoSpec);
-    const repeatX = cls === 'xia' ? 4.5 : cls === 'hwarang' ? 3.5 : 5.0;
-    const repeatY = cls === 'xia' ? 2.2 : cls === 'hwarang' ? 1.8 : 1.5;
-    g.add(new THREE.Mesh(torsoGeo, patterned(repeatX, repeatY)));
+    g.add(new THREE.Mesh(torsoGeo, cuirass(cls,a)));
 
     // Fitted armored collar / gorget rim framing the neck smoothly
     const collarRim = ellipseArcTube(0.118 * torsoSpec.chestW, 0.096 * torsoSpec.depth, 0.252, 0, TAU, 0.0065, metal, 32);
@@ -1744,6 +1746,7 @@ export function buildClassArmor(cls: NewClassId, setId: string, a: Armor, ctx: A
       // Quilted brocade KESA stole draped diagonally over the left shoulder across the cuirass
       const kesaColor = isNeon ? 0x0b0e15 : new THREE.Color(l.lace).lerp(new THREE.Color(l.metal), 0.22).getHex();
       const kesaMat = silk(kesaColor, brocadeKesaTex, 1, 2.2);
+      textile(kesaMat,cls,true);
       for (const back of [false, true]) {
         const z = back ? -1 : 1;
         const path = new THREE.CatmullRomCurve3([

@@ -1,5 +1,6 @@
 // The player's samurai (mocap rig if the model loaded, procedural otherwise) and its per-frame animation.
 import * as THREE from 'three';
+import { antique } from './vesture';
 import { heroSpin } from './hero-spin';
 import { rigGltf } from './assets';
 import { createSamurai } from './samurai';
@@ -37,6 +38,7 @@ export const sam = rigGltf ? createRealSamurai(rigGltf) : createSamurai();
       else { m.emissive.copy(m.color); m.emissiveIntensity = 0.05; }
       // Enable live elemental cloth/surface shader on the player's robe, sleeves, hood, and body
       if (!m.userData.asciiSkin && m.userData.role !== 'hat') m.userData.playerElemFx = true;
+      if (m.userData.engraved || m.userData.role==='lacquer' || m.userData.role==='hat') antique(m);
       done.set(o.material, m);
     }
     o.material = m;

@@ -242,6 +242,7 @@ float enoise(vec2 p) {
 
 const ELEM_SURFACE = /* glsl */`
 if (uArmorElem > 0.5) {
+  vec3 baseEmission = totalEmissiveRadiance;
   vec3 vdE = normalize(vViewPosition);
   float rimE = 1.0 - clamp(dot(normal, vdE), 0.0, 1.0);
   // Cylindrical surface coordinates around the character for seamless rising flames & crackling arcs
@@ -311,6 +312,8 @@ if (uArmorElem > 0.5) {
     vec3 sCol = mix(vec3(0.32, 0.16, 0.92), vec3(0.24, 0.74, 1.0), smoothstep(0.35, 0.85, n2 + rimE * 0.4));
     totalEmissiveRadiance += sCol * (crispRim * 1.15 + mist * rimE * 0.85);
   }
+  // Keep the moving elemental lines legible without bleaching the embroidery.
+  if (uArmorElem < 5.5) totalEmissiveRadiance = mix(baseEmission, totalEmissiveRadiance, 0.28);
 }
 `;
 

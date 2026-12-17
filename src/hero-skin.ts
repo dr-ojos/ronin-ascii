@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { plateModel } from './assets';
 import { brocade, leather, hide, metal, wear, pits } from './warrior-materials';
+import { heraldry } from './heraldry';
 import { breastArt, lamellarArt } from './jin-engraving';
 import { hoodWeave } from './jin-cape';
 import { raisedHood } from './jin-hood';
@@ -137,9 +138,12 @@ function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
   if (id === 'jinwoo') return jinSteel(m);
   const elf = id === 'lumen';
   m.userData.titanSurface = true;
-  m.metalness = elf ? .69 : .84;
+  const crest=heraldry(id,'chest'), lames=heraldry(id,'scale');
+  m.metalness = elf ? .56 : .76;
   m.roughness = .91;
   m.onBeforeCompile = shader => {
+    shader.uniforms.uInsignia={value:crest};
+    shader.uniforms.uLames={value:lames};
     shader.uniforms.uLeather={value:hide};
     shader.uniforms.uGrain={value:elf?leather:metal};
     shader.uniforms.uWear={value:wear};
@@ -148,19 +152,19 @@ function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
     // Work from undisturbed rest coordinates so the leather panels follow the UVs.
     shader.vertexShader = 'varying vec3 vSteel;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vSteel=position;');
-    shader.fragmentShader = 'uniform sampler2D uLeather,uGrain,uWear,uPits; varying vec3 vSteel;\n'+DYE_GLSL+shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+    shader.fragmentShader = 'uniform sampler2D uLeather,uGrain,uWear,uPits,uInsignia,uLames; varying vec3 vSteel;\n'+DYE_GLSL+shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
       #include <map_fragment>
       float l = dot(diffuseColor.rgb, vec3(.299,.587,.114));
       float warmth = max(0.,diffuseColor.r-diffuseColor.b)/max(.004,l);
       float hide = smoothstep(.36,.98,warmth);
       float edge = smoothstep(.08,.48,l);
       vec3 pigment = ${elf ? `mix(vec3(.063,.112,.179),vec3(.026,.134,.078),
-        smoothstep(1.06,1.13,vSteel.y)*(1.-smoothstep(.15,.24,abs(vSteel.x))))` : 'vec3(.99,.006,.016)'};
+        smoothstep(1.06,1.13,vSteel.y)*(1.-smoothstep(.15,.24,abs(vSteel.x))))` : 'vec3(.39,.004,.017)'};
       pigment = mix(pigment, vec3(.34,.11,.036), hide);
       // an armour re-forges the plate in its own colours: its weave, and (pattern 3) a web of magma cracks
       vec2 weave = dyeWeave(vSteel);
       pigment = mix(pigment, uDyeCloth * (1. - .3 * weave.x), uDyeOn);
-      pigment = mix(pigment, mix(vec3(1.45,.71,.24), uDyeEdge * 1.3, uDyeOn), edge);
+      pigment = mix(pigment, mix(vec3(.94,.49,.18), uDyeEdge * .82, uDyeOn), edge);
       float crack = uDyePattern > 2.5 ? 1. - smoothstep(.0, .035, abs(texture2D(uWear, vSteel.xy * 1.3 + vSteel.z * .4).r - .5)) : 0.;
       dyeGlow = uDyeOn * (max(weave.y, crack) * (1. - edge));
       vec2 grainUV = vSteel.xy * 2.6 + vSteel.z*.38;
@@ -181,22 +185,34 @@ function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
       pigment=mix(pigment,belt,strap);
       pigment*=1.-.43*dark;
       ` : '' }
-      diffuseColor.rgb = (pigment * pow(l,.64) * 1.45 + diffuseColor.rgb * .1) * pits;
+      // Tool the moving plates in bind space. Keep the sculpted joints and rivets.
+      vec2 seal=vec2(.5+vSteel.x*2.64,(vSteel.y-1.084)*2.8);
+      vec2 fade=smoothstep(vec2(0.),vec2(.095),min(seal,1.-seal));
+      float field=fade.x*fade.y*smoothstep(.045,.087,vSteel.z);
+      vec3 relief=texture2D(uInsignia,seal).rgb;
+      vec3 tile=texture2D(uLames,grainUV*1.18).rgb;
+      float plated=smoothstep(.186,.218,abs(vSteel.x))*smoothstep(1.08,1.32,vSteel.y)
+        +smoothstep(.81,.86,vSteel.y)*(1.-smoothstep(1.04,1.09,vSteel.y));
+      float chips=smoothstep(.58,.82,scuff);
+      vec3 worn=mix(pigment,vec3(.28,.19,.11),chips*.24);
+      worn=mix(worn,tile,.61*plated*(1.-edge));
+      worn*=clamp(pow(l,.54)*1.89,.14,1.17);
+      worn=mix(worn,relief,field*(1.-.84*strap)*.97);
+      diffuseColor.rgb=worn*pits*clamp(.29+scuff*1.47,.38,1.4);
+      dyeGlow*=.22;
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      normal=normalize(normal+(texture2D(uGrain,grainUV).rgb-.5)*(.078+strap*.27));
+      normal=normalize(normal+(texture2D(uGrain,grainUV).rgb-.5)*(.21+strap*.18));
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
       metalnessFactor *= (1.-.86*strap)*(1.-.63*hide);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor + .1*(scuff-.5) + .35*strap,.23,.93);
+      roughnessFactor=clamp(roughnessFactor - .15 + .48*(scuff-.5) + .35*strap,.23,.93);
     `).replace('#include <tonemapping_fragment>',`
-      float gloss=smoothstep(.35,1.2,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b)));
-      vec3 dyeTone = mix(${elf?'vec3(.34,.43,.51)':'vec3(.86,.086,.123)'}, uDyeShade, uDyeOn);
-      dyeTone=mix(dyeTone,vec3(.26,.25,.28),max(mail,dark));
-      gl_FragColor.rgb *= mix(dyeTone,vec3(.93,.69,.54),max(edge,gloss*.58));
-      gl_FragColor.rgb += uDyeNeon * uDyeNeonAmt * dyeGlow;
+      vec3 patina=mix(vec3(1.),uDyeShade,.22*uDyeOn);
+      gl_FragColor.rgb=gl_FragColor.rgb*.27/(1.+gl_FragColor.rgb*.86)
+        + diffuseColor.rgb*patina*.49 + uDyeNeon*uDyeNeonAmt*dyeGlow;
       #include <tonemapping_fragment>
     `);
   };

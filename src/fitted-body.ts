@@ -51,6 +51,15 @@ export function fittedBody(source: THREE.BufferGeometry) {
     const depth = THREE.MathUtils.lerp(0.60, 0.9, THREE.MathUtils.smoothstep(z, 143, 155));
     position.setXY(i, position.getX(i) * 0.9, (y + 1) * depth - 1);
   }
+  // Tuck the uniform under the gorget and robe. Preserve the arm span,
+  // the fingers and feet and taper back to the original knee contour.
+  for (let i=0; i<position.count; i++) {
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
+    const soft=THREE.MathUtils.smoothstep;
+    const leg=soft(z,38,57)*(1-soft(z,89,101));
+    const neck=soft(z,133,146)*(1-soft(z,153,159))*(1-soft(Math.abs(x),14,24));
+    position.setXYZ(i,x*(1-.14*leg-.18*neck),y*(1-.43*leg-.38*neck),z-neck*2);
+  }
   fitted.setIndex(selected);
   fitted.computeVertexNormals();
   fitted.computeBoundingSphere();

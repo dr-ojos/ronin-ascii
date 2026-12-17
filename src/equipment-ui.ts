@@ -1,4 +1,5 @@
 // Shared by Masa's catalogue and the player's inventory.
+import { state } from './state';
 import { RUNES } from './dawn-catalogue';
 import { MODS, MOD_IDS, modRank } from './weapon-mods';
 import { armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
@@ -24,16 +25,20 @@ const IMAGE_KIN: Record<string, string> = {
   'kuro-odachi': 'muramasa', 'martillo-raijin': 'susanoo', 'filo-ikazuchi': 'raiken',
   'hoja-enma': 'masamune', 'lanza-bosque': 'guandao',
   'lanza-hueso': 'yari-marea', 'hoz-ceniza': 'muramasa',
-  'aurora-lumen': 'gemelas-ocaso', 'eclipse-jinwoo': 'filo-carmesi-jin', 'juramento-igris': 'espada-forja',
-  neon: 'kurogane', raijin: 'oyoroi', 'fuego-negro': 'kurogane', 'coraza-sepulcral': 'lacado', 'manto-tengu': 'garza',
-  'tunica-fuego': 'monje', 'tunica-neon': 'monje', 'tunica-fuego-blanco': 'monje', 'tunica-fuego-negro': 'monje',
-  'yoroi-shuten': 'hachiman', 'coraza-escarcha': 'tsukuyomi', 'coraza-tambor': 'oyoroi',
-  'lumen-brazal': 'hayate', 'lumen-peto-hojas': 'garza', 'lumen-zancadas': 'hayate', 'lumen-egida': 'guardian', 'lumen-aurora': 'tsukuyomi',
-  'igris-centinela': 'lacado', 'igris-bastion': 'kurogane', 'igris-dragon': 'lacado', 'igris-solar': 'hachiman', 'igris-infernal': 'kurogane'
+  'aurora-lumen': 'gemelas-ocaso', 'eclipse-jinwoo': 'filo-carmesi-jin', 'juramento-igris': 'espada-forja'
 };
+
+// Shared armour has a different cut on each body. In the level list, use
+// the original wearer when browsing an item outside the current class.
+function armorPortrait(id: string) {
+  if (id === 'kimono' && state.cls === 'jinwoo') return 'jin-umbral';
+  if (id==='kimono' && (state.cls==='lumen'||state.cls==='igris')) return state.cls+'-kimono';
+  if (/^(jin-|igris-|lumen-|armadura-wetzermon)/.test(id)) return id;
+  if (state.cls==='sohei'||state.cls==='xia'||state.cls==='hwarang') return state.cls+'/'+id;
+  return id.startsWith('tunica-') ? 'sohei/'+id : id;
+}
 export const itemImage = (group: string, id: string) => {
-  // Both a blade and a suit of armour are named Kagutsuchi.
-  const image = group === 'armaduras' && id === 'kagutsuchi' ? 'hachiman' : IMAGE_KIN[id] ?? id;
+  const image = group === 'armaduras' ? armorPortrait(id) : IMAGE_KIN[id] ?? id;
   return `${import.meta.env.BASE_URL}inventory/${group}/${image}.webp`;
 };
 export const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;

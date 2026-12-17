@@ -95,7 +95,7 @@ export class HangingCloth {
   private at(list: THREE.Vector3[], i: number, j: number) { return list[j * this.n + ((i + this.n) % this.n)]; }
 
   /** dt: seconds; t: clock; moving: 0..1 how fast the wearer goes; colliders in world space; ground: world y */
-  update(dt: number, moving: number, colliders: Capsule[], ground: number) {
+  update(dt: number, moving: number, colliders: Capsule[], ground: number, fit?: () => void) {
     const { cols, rows, closed } = this.o, parent = this.mesh.parent!;
     parent.updateWorldMatrix(true, false);
     const mw = parent.matrixWorld, k = _v.setFromMatrixColumn(mw, 0).length();
@@ -148,6 +148,7 @@ export class HangingCloth {
       _c.copy(this.at(this.p, c % cols, j)).applyMatrix4(_inv);
       pos.setXYZ(j * W + c, _c.x, _c.y, _c.z);
     }
+    fit?.();
     pos.needsUpdate = true;
     this.mesh.geometry.computeVertexNormals();
   }

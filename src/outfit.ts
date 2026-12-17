@@ -7,6 +7,8 @@
 //     turned-back wings and a crest on the front: crescent, golden antlers or Hachiman's sun) or, for the
 //     ashigaru, a jingasa. The best sets also carry an aura (the fox's blue fire, Hachiman's golden halo).
 // Every set is built once on the skeleton when the game loads and only the one you wear is shown.
+import { antique, cuirass, gorget, textile, spaulder, wristGuard } from './vesture';
+import { embroideredHem } from './heraldry';
 import * as THREE from 'three';
 import { createWetzermonSuit } from './wetzermon-suit';
 import { displayedWeapon } from './weapons';
@@ -73,10 +75,7 @@ let kasaMesh: THREE.Mesh | undefined;
 root.traverse(o => { const m = o as THREE.Mesh; if (!kasaMesh && m.isMesh && m.userData.part === 'hat' && (m.geometry as THREE.ConeGeometry).type === 'ConeGeometry' && (m.geometry as THREE.ConeGeometry).parameters.radius > 0.2) kasaMesh = m; });
 // the simulated robe (rig.ts): its colour follows the armour worn
 const robeMesh = root.getObjectByName('robe') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
-const robeMat = robeMesh?.material, robeMap = robeMat?.map ?? null;
-// avatar.ts makes the waves glow faintly too (emissiveMap): plain robes drop both
-const robeGlowMap = robeMat?.emissiveMap ?? null;
-const robeBaseEmissiveIntensity = robeMat?.emissiveIntensity ?? 0.12;
+const robeMat = robeMesh?.material;
 // the travelling ronin's art-direction pilot: thick straw brim, vermilion side knot, ink-dyed cloth (ronin-art.ts)
 setupRoninArt({ root, bones, kasa: kasaMesh, waist: rigWaist });
 /** put `obj` beside `twin` (same bone, same place, turn and size), so it follows it exactly */
@@ -141,7 +140,7 @@ function build(a: Armor) {
   const metPbr = forgedMetalPBR();
   const silkPbr = braidedSilkPBR();
 
-  const lam = (rx: number, ry: number) => {
+  const lamella = (rx: number, ry: number) => {
     if (isNeon && tronPbr) {
       const t = tronPbr.map.clone(); t.repeat.set(rx, ry); t.needsUpdate = true;
       const em = tronPbr.emissive!.clone(); em.repeat.set(rx, ry); em.needsUpdate = true;
@@ -168,6 +167,11 @@ function build(a: Armor) {
       side: THREE.DoubleSide
     });
   };
+  const lam = (rx:number,ry:number) => {
+    const panel=lamella(rx,ry);
+    antique(panel);
+    return panel;
+  };
   const lacquer = new THREE.MeshPhysicalMaterial({
     color: l.lame, normalMap: lacPbr.normal, normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: lacPbr.rough, roughness: isNeon ? 0.22 : 0.30, metalness: isNeon ? 0.56 : 0.28,
@@ -191,6 +195,7 @@ function build(a: Armor) {
   });
   if (isNeon) lace.userData.noGlyphs = true;
 
+  antique(lacquer, metal, lace);
   const hips = P('Hips');
 
   // Armor replaces the travel outfit at the same attachment points, with an anatomically sculpted dō cuirass.
@@ -198,7 +203,7 @@ function build(a: Armor) {
     const g = new THREE.Group();
     g.name = `cuirass-${a.id}`;
     const torsoSpec = { chestW: 1.02, waistW: 0.96, depth: 0.97, pecSwell: 0.013, hemDip: 0.018, neckDip: 0.018 };
-    g.add(new THREE.Mesh(buildContouredTorso(torsoSpec), lam(5.0, 1.3)));
+    g.add(new THREE.Mesh(buildContouredTorso(torsoSpec), cuirass('ronin',a)));
     // muna-ita upper collar rim, pectoral accent, lower gilded rim, and waist cord
     g.add(ellipseArcTube(0.118 * torsoSpec.chestW, 0.096 * torsoSpec.depth, 0.252, 0, TAU, 0.0065, metal, 36));
     g.add(ellipseArcTube(0.220 * torsoSpec.chestW, 0.158 * torsoSpec.depth, 0.145, -1.05, 2.1, 0.0045, metal, 28));
@@ -454,7 +459,7 @@ function makeThemedSilkMat(spec: RobeSpec, rx: number, ry: number) {
   return new THREE.MeshPhysicalMaterial({
     map, bumpMap: bump, bumpScale: 0.012, roughnessMap: rough,
     emissiveMap: em, emissive: 0xffffff,
-    emissiveIntensity: theme === 'blackfire' ? 2.15 : theme === 'neon' ? 2.05 : theme === 'whitefire' ? 1.45 : 1.55,
+    emissiveIntensity: isNeonLike ? 0.52 : 0.38,
     roughness: isNeonLike ? 0.34 : 0.72,
     metalness: isNeonLike ? 0.35 : 0.08,
     sheen: isNeonLike ? 0.2 : 0.55,
@@ -510,6 +515,13 @@ function buildHabit(id: string, c: HabitColours) {
   });
   if (themed && isNeonLike) gilt.userData.noGlyphs = true;
   // the sōhei's colours come from his look (look.ts): habit = "cloth", kesa = "lacquer"
+  if (!themed) {
+    textile(habit,'sohei');
+    textile(kesa,'sohei',true);
+    habit.color.lerp(new THREE.Color(0x59535b),.19);
+  }
+  antique(gilt,wood);
+  textile(sash,'sohei');
   if (c.roles) { habit.userData.role = 'cloth'; kesa.userData.role = 'lacquer'; }
   const body = new THREE.Group(); body.name = `${id}-habit`;
   const torso = new THREE.Mesh(new THREE.LatheGeometry([
@@ -812,6 +824,10 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
         emissiveIntensity: robeSpec!.theme === 'whitefire' ? 0.75 : isNeonLike ? 0.55 : 0.4
       })
     : cloth(0xeeeae0);
+  if (!themed) {
+    textile(robe,kind);
+    textile(trim,kind);
+  }
   if (!themed) { robe.userData.role = 'cloth'; trim.userData.role = 'lacquer'; }
   const accentCol = robeSpec?.accent ?? 0xe0b450;
   const gilt = new THREE.MeshStandardMaterial({
@@ -920,6 +936,25 @@ buildSwordsman(HWARANG, 'hwarang');
 
 /** what each class wears when it has no armour of its own on (the ronin wears his kimono and armour) */
 const GARB: Partial<Record<ClassId, string>> = { sohei: SOHEI, xia: XIA, hwarang: HWARANG };
+
+if (bones.Neck && bones.Spine2) {
+  const span = P('LeftArm').distanceTo(P('RightArm'))*.5;
+  for(const cls of ['ronin','sohei','xia','hwarang'] as const){
+    const collar=gorget(cls,span);
+    collar.position.copy(P('Neck'));
+    const id=cls+'-collar';
+    sets.set(id,[]);
+    hang(id,'Spine2',collar);
+    sets.set(cls+'-guards',[]);
+    sets.set(cls+'-sleeve',[]);
+    for(const side of ['Left','Right']){
+      const arm=P(side+'Arm'),elbow=P(side+'ForeArm');
+      hang(cls+'-guards',side+'Arm',spaulder(cls,arm,elbow,true));
+      hang(cls+'-sleeve',side+'Arm',spaulder(cls,arm,elbow,false));
+      hang(cls+'-sleeve',side+'ForeArm',wristGuard(cls,elbow,P(side+'Hand')));
+    }
+  }
+}
 const heroUpdates = new Map<ClassId, ReturnType<typeof buildHero>>();
 for (const id of heroes) {
   GARB[id] = id;
@@ -969,19 +1004,6 @@ function ensureClassRobe(clsId: NewClassId, cur: Armor): string {
     }
   }
   return setId;
-}
-
-const cachedLowerRobeMaps = new Map<string, { map: THREE.CanvasTexture; em: THREE.CanvasTexture }>();
-function getLowerRobeMaps(theme: NonNullable<RobeSpec['theme']>) {
-  let hit = cachedLowerRobeMaps.get(theme);
-  if (!hit) {
-    const pbr = specialRobeMaps(theme);
-    const map = pbr.map.clone(); map.repeat.set(3.2, 1.35); map.needsUpdate = true;
-    const em = pbr.emissive!.clone(); em.repeat.set(3.2, 1.35); em.needsUpdate = true;
-    hit = { map, em };
-    cachedLowerRobeMaps.set(theme, hit);
-  }
-  return hit;
 }
 
 /** show the armour you wear (and its helmet instead of the kasa), with your chosen colours */
@@ -1035,6 +1057,11 @@ export function dressUp(cur = armor(), capePreview?: string) {
   else if (own && !sets.has(cur.id)) worn = own;
   else worn = cur.id;
   for (const [id, list] of sets) for (const o of list) o.visible = id === worn || id === extra;
+  if(!fixedHero && !guardian) {
+    for(const part of ['-collar',cur.look?'-guards':'-sleeve']) {
+      for (const o of sets.get(state.cls+part) ?? []) o.visible=true;
+    }
+  }
   const auraId = fixedHero ? worn : cur.id;
   for (const [id, g] of auras) g.visible = id === auraId;
   activeAura = auras.get(auraId);
@@ -1045,12 +1072,13 @@ export function dressUp(cur = armor(), capePreview?: string) {
     ef === 'fire' ? 1 : ef === 'lightning' ? 2 : ef === 'blackfire' ? 3 : ef === 'whitefire' ? 4 : ef === 'neon' ? 5 : 0;
   const helmet = !fixedHero && !!cur.look?.helmet && !own;
   const garbed = worn === own, dressed = sets.has(worn), monk = dressed && !fixedHero && (!!cur.robe || garbed);
-  sam.fitOutfit?.(dressed, fixedHero);
+  sam.fitOutfit?.(dressed || state.cls === 'ronin', fixedHero);
   roninRobe.uRoninOutfit.value = fixedHero ? 3 : monk ? 2 : dressed ? 1 : 0;
   const habit = garbed && !fixedHero ? opt('cloth').c : undefined;
   if (dressed && !fixedHero) roninRobe.uRoninLinen.value.set(habit ?? cur.robe?.linen ?? cur.look!.lame);
   for (const o of baseLayers) {
     const layer = o.userData.equipmentLayer;
+    if (layer === 'shoulder' && sets.has('ronin-sleeve')) { o.visible=false; continue; }
     if (layer === 'footwrap') { o.visible = !fixedHero; continue; }
     if (fixedHero) {
       o.visible = false;
@@ -1061,34 +1089,21 @@ export function dressUp(cur = armor(), capePreview?: string) {
         : layer === 'scarf' || layer === 'wrapping' ? !monk && !own : !dressed;
     }
   }
-  if (dressed && !fixedHero && robeMat) {
-    robeMat.normalMap = brocade;
-    robeMat.normalScale.setScalar(0.43);
-    if (monk && cur.robe?.theme) {
-      const { map, em } = getLowerRobeMaps(cur.robe.theme);
-      robeMat.color.set(0xffffff);
-      robeMat.map = map;
-      robeMat.emissiveMap = em;
-      robeMat.emissive.set(0xffffff);
-      robeMat.emissiveIntensity = cur.robe.theme === 'blackfire' ? 1.95 : cur.robe.theme === 'neon' ? 1.85 : 1.35;
-      robeMat.needsUpdate = true;
-    } else {
-      if (habit !== undefined) robeMat.color.set(habit);
-      else if (monk) robeMat.color.set(cur.robe!.linen);
-      else if (cur.look!.neon !== undefined) robeMat.color.set(0x06070b);
-      else if (cur.id === 'raijin') robeMat.color.set(0xf0f6fc);
-      else robeMat.color.set(cur.look!.lame).multiplyScalar(0.42).lerp(new THREE.Color(cur.look!.lace), 0.22);
-      robeMat.map = robeMat.emissiveMap = null;
-      robeMat.emissive.copy(robeMat.color);
-      robeMat.emissiveIntensity = robeBaseEmissiveIntensity;
-      robeMat.needsUpdate = true;
+  if (robeMat && !fixedHero && state.cls !== 'jinwoo') {
+    const dye = new THREE.Color(habit ?? cur.robe?.linen ?? opt('cloth').c);
+    if (cur.look) {
+      if (cur.look.neon !== undefined) dye.set(0x06070b);
+      else if (cur.id === 'raijin') dye.set(0xf0f6fc);
+      else dye.set(cur.look.lame).multiplyScalar(0.42).lerp(new THREE.Color(cur.look.lace), 0.22);
     }
-  } else if (robeMat && robeMap) {
+    dye.lerp(new THREE.Color(0x615851), 0.12);
+    const motif = cur.robe?.theme ? specialRobeMaps(cur.robe.theme).emissive : undefined;
+    robeMat.map = embroideredHem(state.cls, dye, motif);
+    robeMat.color.setHex(0xffffff);
     robeMat.normalMap = brocade;
-    robeMat.normalScale.setScalar(0.43);
-    robeMat.map = robeMap; robeMat.emissiveMap = robeGlowMap;
-    if (robeGlowMap) robeMat.emissive.set(0xffffff);
-    robeMat.emissiveIntensity = robeBaseEmissiveIntensity;
+    robeMat.normalScale.setScalar(0.48);
+    robeMat.emissiveMap = null;
+    robeMat.emissive.setHex(0);
     robeMat.needsUpdate = true;
   }
   root.traverse(o => {

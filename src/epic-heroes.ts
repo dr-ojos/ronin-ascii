@@ -1,5 +1,6 @@
 // Fitted to the same bind pose as the player, with independent cloth and rigid articulation.
 import * as T from 'three';
+import { heraldry } from './heraldry';
 import { bindCape, hoodWeave } from './jin-cape';
 import { brocade } from './warrior-materials';
 import { jinHead, headAsset } from './assets';
@@ -74,11 +75,16 @@ function face(group: T.Group, elf: boolean, finish: (o: T.Object3D) => void) {
 // One bias-cut cowl. Ripples converge at the pin on the shoulder.
 function cowl(group:T.Group, jin = false) {
   const mat=lit(jin ? 0x101521 : 0x284b25);
-  mat.userData.illustrated=jin;
+  mat.userData.illustrated=true;
   if (jin) {
     mat.color.setHex(0xffffff);
     mat.map=hoodWeave(true);
     mat.normalScale.setScalar(.68);
+  }
+  else {
+    mat.color.setHex(0xffffff);
+    mat.map=heraldry('lumen','mantle');
+    mat.normalScale.setScalar(.72);
   }
   mat.normalMap=brocade;
   const geo=new T.PlaneGeometry(1,1,96,32);
@@ -102,61 +108,33 @@ function cowl(group:T.Group, jin = false) {
   oval(group,jin ? new T.MeshBasicMaterial({color:0x48efff}) : lit(0x0a6053,true),[-.112,-.025,.101],[.014,.016,.008]).rotation.y=-.74;
 }
 
-function bannerPattern(elf: boolean) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 512;
-  const c = canvas.getContext('2d')!;
-  const dye = c.createLinearGradient(0, 0, 0, 512);
-  dye.addColorStop(0, elf ? '#699334' : '#93112a');
-  dye.addColorStop(1, elf ? '#143b2e' : '#270c22');
-  c.fillStyle = dye;
-  c.fillRect(0, 0, 512, 512);
-  c.strokeStyle = elf ? '#d7f169' : '#e78550';
-  for (const d of [8, 16]) {
-    c.lineWidth = d === 8 ? 5 : 1.5;
-    c.strokeRect(d, -20, 512 - d * 2, 527 - d);
-  }
-  c.translate(256, 155);
-  c.scale(elf ? 1.7 : 1, elf ? 0.45 : 0.76);
-  for (const s of [-1, 1]) {
-    c.save();
-    c.scale(s, 1);
-    for (let k = 0; k < 4; k++) {
-      c.beginPath();
-      c.moveTo(0, 10 + k * 21);
-      c.quadraticCurveTo(23, -49 + k * 38, 96 - k * 17, -60 + k * 30);
-      c.lineTo(0, 20 + k * 22);
-      c.stroke();
-    }
-    c.restore();
-  }
-  c.beginPath(); c.moveTo(0, -79); c.lineTo(14, -29); c.lineTo(0, 12); c.lineTo(-14, -29); c.closePath(); c.stroke();
-  const map = new T.CanvasTexture(canvas);
-  map.colorSpace = T.SRGBColorSpace;
-  return map;
-}
 function banner(elf: boolean, jin: boolean) {
   const mat = lit(0xffffff);
   if (jin) bindCape(mat);
-  else mat.map = bannerPattern(elf);
+  else {
+    mat.map = heraldry(elf ? 'lumen' : 'igris','banner');
+    mat.alphaTest = .47;
+    mat.userData.illustrated = true;
+    mat.emissiveIntensity = 0;
+  }
   mat.normalMap = brocade;
-  mat.normalScale.setScalar(jin ? .8 : .48);
+  mat.normalScale.setScalar(.8);
   mat.userData.glyphRest = true;
   const cols = jin ? 29 : 21, rows = jin ? 26 : 21;
   return new HangingCloth({ cols, rows, closed: false, material: mat, flutter: elf ? 1.1 : jin ? .72 : 0.46,
-    gravity: elf ? 2.5 : 6, drape: elf ? 30 : 24, drapeMoving: 9, drag: 4, ceiling: true, behind: elf ? .064 : jin ? .156 : .11,
+    gravity: elf ? 2.5 : 6, drape: elf ? 30 : 24, drapeMoving: 9, drag: 4, ceiling: true, behind: elf ? .135 : jin ? .156 : .16,
     rest(i, j, v) {
       const u = i / (cols - 1) * 2 - 1, t = j / rows;
-      const folds = Math.cos(3.5 * pi * u + t) * (0.012 + 0.026 * t);
+      const folds = Math.cos(4.5 * pi * u + t + .4*Math.sin(t*6+u)) * (0.018 + 0.042 * t);
       if (jin) {
         const width = .197 + .232 * t + .032 * Math.sin(pi * t);
         const pleat = (.023 + .045 * t) * Math.cos(4.5 * pi * u + .65 * Math.sin(t * 5 + u));
         return v.set(width * u, -1.33 * t + .16 * t ** 4 * u * u - .044 * (1-u*u),
           -.194 - .245 * t + pleat + u*u * .052);
       }
-      return elf ? v.set(-0.065 - 0.25 * t + u * 0.095, -0.37 * t + folds + 0.07 * u * t, -0.081 - 0.59 * t)
+      return elf ? v.set(-.07 - .126*t + u*(.114+.119*t), -.88*t + .08*u*t, -.172-.277*t+folds)
         : v.set(u * (0.18 + 0.21 * t), -1.27 * t + t ** 4 * (0.16 * u * u + 0.045 * Math.sin(u * 16)),
-          -0.139 - 0.27 * t + folds + u * u * 0.025);
+          -0.198 - 0.27 * t + folds + u * u * 0.025);
     } });
 }
 
@@ -242,7 +220,11 @@ export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string)
     }
   }
   if (knight) {
-    const red=lit(0x950f21), edge=lit(0xbc1e2b);
+    const red=lit(0x7d111e), edge=lit(0xb82836);
+    for(const m of [red,edge]){
+      m.map=heraldry('igris','damask');
+      m.userData.illustrated=true;
+    }
     const plume = new T.Group();
     head.add(plume);
     plume.position.set(0, 0.100, -0.052);

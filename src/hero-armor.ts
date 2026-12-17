@@ -10,6 +10,7 @@
 //     re-forged in its colours, with pauldrons, breastplates, sabatons and a pavise on the back.
 import * as T from 'three';
 import type { Armor, HeroGear } from './armor';
+import { heraldry, palette } from './heraldry';
 import { breastArt, burnish, lamellarArt } from './jin-engraving';
 import { leather } from './warrior-materials';
 import { taperTube } from './beast-art';
@@ -477,6 +478,17 @@ function torsoFit(b: Build) {
   return new Fit(b.pts, P('Spine'), P('Neck'), new V(0, 0, 1), { t0: -0.15, t1: 1.05, rMax: 0.215, fallback: 0.15, rings: 14, sectors: 36, minR: 0.06, clip: 1.22 });
 }
 
+function chasedPlate(b: Build) {
+  const { g } = b, mat=b.m.plate.clone();
+  const colors=palette(g.base,g.trim,g.metal,g.glow);
+  mat.map=mat.bumpMap=heraldry(b.hero==='lumen'?'lumen':'igris','chest',colors);
+  mat.bumpScale=1.4;
+  mat.emissiveMap=null;
+  mat.emissiveIntensity=mat.userData.glowBase=0;
+  burnish(mat);
+  return mat;
+}
+
 /** a breastplate (and its back plate) by kind */
 function chest(b: Build) {
   const { g, m } = b, kind = g.chest!, jin = b.hero === 'jinwoo';
@@ -501,8 +513,23 @@ function chest(b: Build) {
       cuirass.map = cuirass.bumpMap = breastArt(kind);
       cuirass.bumpScale = 1.6;
       burnish(cuirass);
+    } else {
+      cuirass=chasedPlate(b);
+      o.e0 = u => .12*(1-Math.abs(u*2-1))-.04;
+      o.swell = (u,v) => (keel?.(u,v) ?? 0) + .009*Math.sin(v*PI)*Math.sin(PI*u)
+        +.005*Math.cos(PI*6*(u-.5))*Math.sin(PI*v);
     }
-    const { mesh, at } = shell(f, { ...o, singlePanel: jin }, cuirass);
+    const { mesh, at } = shell(f, { ...o, singlePanel: true }, cuirass);
+    if(!jin){
+      // Raised ribs trace the sides of the cuirass rather than cutting through its crest.
+      for (const s of [-1,1]) {
+        const points = Array.from({length:13},(_,i)=>{
+          const t=i/12;
+          return at(.5+s*(.08+.36*t),.036+(heavy?.36:.58)*t*t,.005);
+        });
+        front.add(tube(points,.0032,m.metal));
+      }
+    }
     if (jin) {
       // A deep socket around the inset stone, independent of the embossed plate.
       const socket = seat(new T.Group(), at, .5, .60, .008);
@@ -513,7 +540,7 @@ function chest(b: Build) {
       front.add(socket);
     }
     front.add(mesh);
-    front.add(tube(rim(at, 'v', 1, 0.004), heavy ? 0.007 : 0.005, jin ? m.metal : m.neon));
+    front.add(tube(rim(at, 'v', 1, 0.004), heavy ? 0.007 : 0.005, m.metal));
     front.add(tube(rim(at, 'v', 0, 0.004), heavy ? 0.008 : 0.005, heavy || jin ? m.metal : m.neon));
     for (const u of [0, 1]) front.add(tube(rim(at, 'u', u, 0.003, 12), 0.005, open && !jin ? m.neon : m.metal));
     const bk = shell(f, { ...o, a0: PI - half, a1: PI + half, e1: neckline(0.03), swell: undefined }, m.plate);
@@ -653,7 +680,7 @@ function pauldron(b: Build, side: 'Left' | 'Right', kind: 'leaf' | NonNullable<H
   const big = kind === 'tower' ? 1.4 : kind === 'horned' || kind === 'wing' ? 1.2 : kind === 'tactical' ? 0.85 : 1;
   const lames = kind === 'tactical' ? 2 : kind === 'leaf' ? 3 : 3;
   const dome = (t: number) => t < 0 ? Math.sqrt(Math.max(0.05, 1 - (t / -0.42) ** 2)) : 1;
-  const pointed = kind === 'leaf' || kind === 'shadow';
+  const pointed = kind === 'leaf' || kind === 'shadow' || b.hero === 'igris';
   for (let k = 0; k < lames; k++) {
     const t0 = -0.32 + k * 0.17 * big, t1 = t0 + 0.26 * big;
     const span = (1.75 - k * 0.08) * (kind === 'tower' ? 1.12 : 1);
@@ -661,8 +688,15 @@ function pauldron(b: Build, side: 'Left' | 'Right', kind: 'leaf' | NonNullable<H
       t0, t1, a0: -span, a1: span, off: 0.016 + 0.012 * big + 0.007 * (lames - k), nu: 20, nv: 6, scale: dome,
       e1: pointed ? (u: number) => 0.09 * Math.pow(Math.cos((u - 0.5) * PI), 3) : undefined
     };
+    if(b.hero!=='jinwoo'){
+      o.swell=(u,v)=>.011*Math.sin(PI*v)*Math.pow(Math.sin(PI*u),3);
+      if(k===0) o.e0=u=>.10*Math.sin(PI*u);
+    }
     const l = shell(f, o, k === 0 && (kind === 'knight' || kind === 'horned') ? m.trim : m.plate);
     g.add(l.mesh);
+    if(b.hero!=='jinwoo' && k===0) {
+      g.add(tube(rim(l.at,'v',.12,.003,20),.0028,m.metal));
+    }
     g.add(tube(rim(l.at, 'v', 1, 0.003, 20), kind === 'tower' ? 0.007 : 0.005, b.g.shine >= 0.5 && (b.hero !== 'jinwoo' || k === lames-1) ? m.neon : m.metal));
     if (k === 0 && kind !== 'tactical') {
       // the top lame's central boss
@@ -898,15 +932,16 @@ function shield(b: Build, kind: NonNullable<HeroGear['shield']>) {
   const holder = new T.Group();
   const knight = b.hero === 'igris';
   // well clear of the back (and of Igris's cape, which hangs between)
-  const p = f.point(0.5, PI, knight ? 0.16 : 0.08);
+  const p = f.point(0.5, PI, knight ? .19 : .162);
   holder.position.copy(p);
   holder.rotation.set(0, PI, knight ? 0 : 0.35);
   const g = new T.Group();
   holder.add(g);
   const outline: V3[] = [];
+  const relief = chasedPlate(b);
   if (kind === 'round' || kind === 'sun') {
     const R = kind === 'sun' ? 0.24 : 0.21;
-    const face = new T.Mesh(new T.CylinderGeometry(R, R, 0.018, 36), m.plate);
+    const face = new T.Mesh(new T.CylinderGeometry(R, R, 0.018, 36), relief);
     face.rotation.x = PI / 2; g.add(face);
     for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU; outline.push(new V(Math.sin(a) * R, Math.cos(a) * R, 0.004)); }
     const boss = new T.Mesh(new T.SphereGeometry(0.05, 16, 10, 0, TAU, 0, PI / 2), kind === 'sun' ? m.neon : m.metal);
@@ -937,8 +972,8 @@ function shield(b: Build, kind: NonNullable<HeroGear['shield']>) {
     const geo = new T.ExtrudeGeometry(s, { depth: 0.016, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 18 });
     // planar UVs so the surface's tile lies flat across the face
     const pos = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 0.16 + 0.5, pos.getY(i) / 0.16 + 0.5);
-    g.add(new T.Mesh(geo, m.plate));
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / .41 + .5, pos.getY(i) / .71 + .52);
+    g.add(new T.Mesh(geo, relief));
     for (const q of s.getSpacedPoints(60)) outline.push(new V(q.x, q.y, 0.026));
     if (kind === 'tower') {
       // a cross of the trim colour, and a lit gem where it meets
@@ -982,6 +1017,26 @@ export function buildHeroArmor(hero: Hero, setId: string, a: Armor, ctx: HeroArm
     neon.color.setHex(0x103642);
     neon.metalness = .64;
     neon.emissiveIntensity = neon.userData.glowBase = .12 * g.shine;
+  } else {
+    const {plate,trim,metal,strap,dark,neon}=b.m;
+    for(const m of Object.values(b.m)) m.userData.titanSurface=true;
+    for(const m of [plate,trim,metal,dark]) burnish(m);
+    plate.emissiveIntensity=plate.userData.glowBase=.045*g.shine;
+    plate.bumpScale=1.2;
+    plate.color.setHex(0xa59789);
+    if(g.surface==='leather'||g.surface==='bark'){
+      plate.metalness=.14;
+      plate.roughness=.83;
+    }
+    trim.map=dark.map=heraldry(hero,'scale',palette(g.base,g.trim,g.metal,g.glow));
+    trim.color.setHex(0xe0d6ca);
+    dark.color.setHex(0x988a83);
+    metal.color.multiplyScalar(.46);
+    strap.normalMap=leather;
+    strap.color.setHex(0x422521);
+    neon.color.multiplyScalar(.106);
+    neon.metalness=.63;
+    neon.emissiveIntensity=neon.userData.glowBase=.13*g.shine;
   }
   if (g.chest) chest(b);
   if (g.arm) for (const side of g.arm === 'left' ? ['Left'] as const : sides) pauldron(b, side, 'leaf');
