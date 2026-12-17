@@ -9,7 +9,7 @@ import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { emberTex, flameGlyphTex, FLAME_GLYPH_COUNT, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
 
-export type ParticleKind = 'glow' | 'streak' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'flame' | 'jinGlyph';
+export type ParticleKind = 'glow' | 'streak' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'flame' | 'jinGlyph' | 'deathGlyph';
 
 export interface SprayOpts {
   /** downward pull in m/s² (negative: the particles rise, like embers or smoke). Default 9 */
@@ -36,7 +36,22 @@ export interface SprayOpts {
   noFloor?: boolean;
 }
 
-const MAX: Record<ParticleKind, number> = { glow: 3600, streak: 1800, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128 };
+const MAX: Record<ParticleKind, number> = { glow: 3600, streak: 1800, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128, deathGlyph: 2048 };
+
+// A bright square about two pixels across, surrounded by a faint additive halo.
+const deathGlyph = /* glsl */`
+  float heat = diffuseColor.a;
+  vec2 p = abs(gl_PointCoord - 0.5);
+  float blur = 1.0 - smoothstep(0.0, 0.36, heat);
+  float edge = 0.42 * fwidth(gl_PointCoord.x) + 0.09 * blur;
+  float core = 1.0 - smoothstep(0.105 - edge, 0.105 + edge, max(p.x, p.y));
+  float glow = 1.0 - smoothstep(0.0, 0.5, length(p));
+  float fade = smoothstep(0.0, 0.75, heat);
+  float light = fade * (4.5 * core + 0.68 * glow * glow);
+  if (light < 0.002) discard;
+  diffuseColor.rgb *= light * vec3(1.0, heat * heat, heat);
+  diffuseColor.a = core * fade;
+`;
 
 // Each mote usually holds its glyph. A brief, unsynchronised glitch swaps the character
 // and nudges a scanline perpendicular to the particle's world-space drift.
@@ -71,12 +86,14 @@ class Pool {
   readonly points: THREE.Points;
   readonly smoke: boolean;
   readonly streak: boolean;
+  readonly death: boolean;
   private readonly vaporClock?: { value: number };
 
-  constructor(kind: ParticleKind, tex: THREE.Texture) {
+  constructor(kind: ParticleKind, tex: THREE.Texture | null) {
     const n = this.max = MAX[kind];
     this.smoke = kind === 'smoke';
     this.streak = kind === 'streak';
+    this.death = kind === 'deathGlyph';
     const crisp = kind === 'jinGlyph', vapor = kind === 'vapor' || kind === 'flame' || crisp;
     const vaporClock = this.vaporClock = vapor ? { value: 0 } : undefined;
     const glyphCount = crisp ? JIN_AURA_GLYPH_COUNT : kind === 'flame' ? FLAME_GLYPH_COUNT : VAPOR_GLYPH_COUNT;
@@ -94,11 +111,18 @@ class Pool {
     if (this.streak) this.geo.setAttribute('aVelocity', dyn(this.vel, 3));
     this.geo.setDrawRange(0, 0);
     const mat = new THREE.PointsMaterial({
-      size: 1, map: tex, vertexColors: true, transparent: true, depthWrite: false,
+      size: 1, map: tex, vertexColors: true, transparent: true, depthWrite: false, fog: !this.death,
       blending: this.smoke ? THREE.NormalBlending : THREE.AdditiveBlending, toneMapped: false,
     });
     const tumble = kind === 'petal';
     mat.onBeforeCompile = sh => {
+      if (this.death) {
+        sh.vertexShader = 'attribute float aSize;\n' + sh.vertexShader
+          .replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;')
+          .replace('#include <logdepthbuf_vertex>', 'gl_PointSize = clamp(gl_PointSize, 8.0, 12.0);\n#include <logdepthbuf_vertex>');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + deathGlyph);
+        return;
+      }
       if (this.streak) {
         // Project the velocity as well as the point: a spark coming towards the
         // eye is a hot dot, while a glancing one draws a narrow, trailing arc.
@@ -139,15 +163,17 @@ class Pool {
     };
     mat.customProgramCacheKey = () => 'ronin-pool-' + kind;
     tagMat(mat, CLS.fx);
-    if (vapor) {
+    if (vapor || this.death) {
       mat.blendSrc = THREE.OneFactor;
-      mat.blendSrcAlpha = THREE.OneFactor;
+      // Attenuate bright terrain under the hot core, leaving the halo additive.
+      if (this.death) mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+      else mat.blendSrcAlpha = THREE.OneFactor;
     }
     this.points = new THREE.Points(this.geo, mat);
     this.points.name = `${kind}-particles`;
     this.points.frustumCulled = false;
-    // The vapor is already made of glyphs, so the hybrid world pass keeps its shapes.
-    if (!vapor) markCombatFx(this.points);
+    // Keep authored glyphs intact in the hybrid world pass.
+    if (!vapor && !this.death) markCombatFx(this.points);
     scene.add(this.points);
   }
 
@@ -208,7 +234,7 @@ class Pool {
       // a quick fade-in (smoke never pops), a lingering fade-out, and a hot flicker on the additive sparks
       const fadeIn = this.smoke ? Math.min(1, age / 0.15) : vapor ? Math.min(1, age / 0.075) : 1;
       const flick = this.smoke || vapor ? 1 : 0.8 + 0.2 * Math.sin(this.seed[i] * 7 + age * 30);
-      const a = this.base[i * 4 + 3] * Math.pow(k, this.smoke ? 1 : 0.7) * fadeIn * flick;
+      const a = this.death ? k : this.base[i * 4 + 3] * Math.pow(k, this.smoke ? 1 : 0.7) * fadeIn * flick;
       this.col[i * 4] = this.base[i * 4]; this.col[i * 4 + 1] = this.base[i * 4 + 1]; this.col[i * 4 + 2] = this.base[i * 4 + 2]; this.col[i * 4 + 3] = a;
     }
     this.geo.setDrawRange(0, this.count);
@@ -230,6 +256,7 @@ const getPools = () => pools ??= {
   glow: new Pool('glow', softGlowTex), ember: new Pool('ember', emberTex),
   petal: new Pool('petal', petalSpriteTex), smoke: new Pool('smoke', smokeTex), vapor: new Pool('vapor', vaporTex),
   flame: new Pool('flame', flameGlyphTex),
+  deathGlyph: new Pool('deathGlyph', null),
   jinGlyph: new Pool('jinGlyph', jinAuraGlyphTex),
 };
 
@@ -239,6 +266,17 @@ export function spray(kind: ParticleKind, pos: THREE.Vector3, color: THREE.Color
   _c1.set(color);
   if (o.color2 !== undefined) _c2.set(o.color2);
   getPools()[kind].spawn(pos, _c1, o.color2 !== undefined ? _c2 : null, n, speed, size, o);
+}
+
+/** Fast fragments followed by lighter embers that hang above the impact. */
+export function enemyDeathBurst(center: THREE.Vector3, scale: number, big: boolean) {
+  const spread = THREE.MathUtils.clamp(Math.sqrt(scale), .9, 1.6);
+  spray('deathGlyph', center, 0xff0800, big ? 92 : 58, 10 * spread, .24, {
+    color2: 0xff8104, jitter: .32 * spread, life: 1.05, lift: -.32, gravity: 4, drag: .961, flutter: .32,
+  });
+  spray('deathGlyph', center, 0xff0300, big ? 54 : 32, 4.2 * spread, .19, {
+    color2: 0xff2802, jitter: .46 * spread, life: 1.58, gravity: -1.4, drag: .967, flutter: .55,
+  });
 }
 
 export function updateParticles(dt: number) {

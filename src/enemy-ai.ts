@@ -16,7 +16,7 @@ import { golemImpact, golemTrail } from './golem-fx';
 import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import type { ElementInk } from './melee-elements';
 import { shardVolley, silkWeb } from './arachnid-fx';
-import { spray } from './particles';
+import { enemyDeathBurst, spray } from './particles';
 import { dashStrokes, lairStrokes } from './combat-strokes';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat, reviveFadedShadow } from './companions';
@@ -961,6 +961,7 @@ function kill(en: Enemy, i: number, gy: number) {
   const c = new THREE.Vector3(g.position.x, gy + (def.beast || def.creature ? 0.7 : 1.2) * en.scale, g.position.z);
   // a reflection whose maker fell just breaks apart: it was never really there
   if (en.shattered) { shatterReflection(en, c); despawn(en); enemies.splice(i, 1); return; }
+  enemyDeathBurst(c, en.scale, en.big);
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
@@ -976,8 +977,6 @@ function kill(en: Enemy, i: number, gy: number) {
   } else {
     const lunar = hordeSpirit(en.kind), lord = isHordeBoss(en.kind) && en.kind !== 'vorag' && en.kind !== 'noctiluma' ? HORDE_LORDS[en.kind] : undefined;
     if (lunar || lord) spray('petal', c, lord?.aura ?? 0x66ffee, 26, 4, .18, {life:1.3, color2:lord?.accent ?? 0xbf81ff, flutter:2.3, gravity:4});
-    burst(c, lord?.aura ?? (lunar || en.kind === 'chamanGoblin' ? 0x58ffdb : en.kind === 'goblin' ? 0xffac48 : 0xff3a2a), en.big ? 160 : 70, en.big ? 10 : 7);
-    burst(c, 0xffe0c0, 30, 4, 0.1);
   }
   shatterReflections(en);
   const falling = beginOniFall(en, gy, player.pos);
