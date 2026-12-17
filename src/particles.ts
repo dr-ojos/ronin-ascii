@@ -34,9 +34,11 @@ export interface SprayOpts {
   drift?: THREE.Vector3;
   /** particles may sink below the ground (default: they rest on it) */
   noFloor?: boolean;
+  /** Known contact height, e.g. a raised dungeon platform. */
+  floorY?: number;
 }
 
-const MAX: Record<ParticleKind, number> = { glow: 3600, streak: 1800, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128, deathGlyph: 2048 };
+const MAX: Record<ParticleKind, number> = { glow: 3600, streak: 1800, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128, deathGlyph: 4096 };
 
 // A bright square about two pixels across, surrounded by a faint additive halo.
 const deathGlyph = /* glsl */`
@@ -179,7 +181,7 @@ class Pool {
 
   spawn(pos: THREE.Vector3, c1: THREE.Color, c2: THREE.Color | null, n: number, speed: number, size: number, o: SprayOpts) {
     const lift = o.lift ?? 0, j = o.jitter ?? 0, lifeMax = o.life ?? 1;
-    const floor = o.noFloor ? -1e9 : this.streak ? surfaceY(pos.x, pos.z) + .1 : groundY(pos.x, pos.z) + 0.05;
+    const floor = o.noFloor ? -1e9 : o.floorY ?? (this.streak ? surfaceY(pos.x, pos.z) + .1 : groundY(pos.x, pos.z) + 0.05);
     for (let k = 0; k < n; k++) {
       let i = this.count;
       if (i >= this.max) i = Math.floor(Math.random() * this.max);   // full: replace a random one

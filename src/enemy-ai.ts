@@ -17,6 +17,7 @@ import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossR
 import type { ElementInk } from './melee-elements';
 import { shardVolley, silkWeb } from './arachnid-fx';
 import { enemyDeathBurst, spray } from './particles';
+import { bossDeathBurst } from './boss-death-fx';
 import { dashStrokes, lairStrokes } from './combat-strokes';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat, reviveFadedShadow } from './companions';
@@ -961,7 +962,8 @@ function kill(en: Enemy, i: number, gy: number) {
   const c = new THREE.Vector3(g.position.x, gy + (def.beast || def.creature ? 0.7 : 1.2) * en.scale, g.position.z);
   // a reflection whose maker fell just breaks apart: it was never really there
   if (en.shattered) { shatterReflection(en, c); despawn(en); enemies.splice(i, 1); return; }
-  enemyDeathBurst(c, en.scale, en.big);
+  if (def.boss) bossDeathBurst(c, gy, en.scale);
+  else enemyDeathBurst(c, en.scale, en.big);
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
