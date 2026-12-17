@@ -906,9 +906,12 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
   } else streak.mesh.material = streak.mat;
   const sLife = (element ? (light ? .235 : .31) : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
   const vapourBrightness = (compact ? .56 : 1) * (element && light ? .44 : 1);
-  for (const s of keys) s.age += dt;
+  const tracing = emit && fight > 0.5 && swing > 0.12 && dist < 6;
+  // Let each of Jin's trails dissipate quickly once that hand finishes its cut.
+  const ageStep = element && state.cls === 'jinwoo' && !tracing ? dt * 3 : dt;
+  for (const s of keys) s.age += ageStep;
   while (keys.length && keys[keys.length - 1].age > vLife) keys.pop();
-  if (emit && fight > 0.5 && swing > 0.12 && dist < 6) {
+  if (tracing) {
     // Seed the start of a fresh cut so even frame 1 forms a clean arc
     if ((!keys.length || keys[0].age > 0.085) && lastTip.distanceToSquared(tip) > 1e-6) {
       pushKey(keys, lastBase, lastTip, dt, swing);

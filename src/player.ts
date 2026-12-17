@@ -418,10 +418,11 @@ export function updatePlayer(dt: number) {
           cameraKick(Math.sin(player.face), Math.cos(player.face), .8);
         }
         if (!combined && player.melee) {
-          const form = attackForm(w.id,w.form);
+          // Jin's moving blade trails replace the stationary tip flashes.
+          // His own blades also have a dedicated expanding sweep below.
           if (sweep && strike.arc === Math.PI) {
-            sweepFlourish(player.pos.clone(),player.face,reach,form,w.fx.glow,compactEffects || !!w.jinBlade,i>0);
-          } else cueBladeFlash(i);
+            if (!w.jinBlade) sweepFlourish(player.pos.clone(), player.face, reach, attackForm(w.id, w.form), w.fx.glow, compactEffects, i > 0);
+          } else if (state.cls !== 'jinwoo') cueBladeFlash(i);
         }
         if (sweep && i === 0 && w.jinBlade) {
           spawnJinCircularTrail(player.pos.clone(), player.face, reach, compactEffects ? 0.68 : 1);
