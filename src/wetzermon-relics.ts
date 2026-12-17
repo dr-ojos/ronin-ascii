@@ -35,7 +35,7 @@ export const thunderKatana: Weapon = {
 export const thunderArmor: Armor = {
   id: 'armadura-wetzermon',
   name: 'Armadura de Wetzermon',
-  desc: 'armadura completa del Guardián del Trueno. Regenera vida en combate y acorta la espera entre esquivas.',
+  desc: 'armadura completa del Guardián del Trueno. Regenera vida en combate y acorta la espera entre esquivas, pero su peso te hace más lento.',
   bossDrop: true,
   price: 0,
   tier: 3,
@@ -43,6 +43,7 @@ export const thunderArmor: Armor = {
   guard: 0.45,
   regen: 1.25,
   dash: 0.83,
+  run: 0.88,
   fullSuit: 'wetzermon',
 };
 
