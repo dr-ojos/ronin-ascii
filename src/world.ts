@@ -13,6 +13,8 @@ import { addLight, updateLights } from './lights';
 import { buildTerrainMesh, buildSkyline } from './terrain';
 import { addLanternBody, buildStructures, updateStructures, blockers, floors, MT } from './structures';
 import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceWeather, surfaceMaterial } from './surfaces';
+import {TOP,DEPTH,provinceAt,provinces} from "./frontier";
+import {prepareSanctums,updateSanctums} from './realm-art';
 import { updateChunks, chunkBlockers } from './chunks';
 import { buildMasks, place, SIZE } from './map';
 import { buildWaysides, dressGate } from './waysides';
@@ -229,6 +231,8 @@ let atmosRain = -1;
 let dungeonAtmos: 'kuro' | typeof dungeonElev.style | null = null;
 let kuroLightWeight = 0;
 let templeWeight = 0, eclipse = 0, valleySide = 0;
+const uplandMist=[0x9ac4de,0xecaa61,0xd5853b,0x529eac,0xbd5c3e,0x83b897,0x97555b,0x7453a0].map(c=>new THREE.Color(c));
+let province=-1,highAir=0;
 const cryptMist = new THREE.Color(0x244347), cinderMist = new THREE.Color(0x632f27);
 const storm = { fog: new THREE.Color(0x524956), sun: new THREE.Color(0xffcda9), sky: new THREE.Color(0x323449), fill: new THREE.Color(0x9aafd0) };
 const twilight = {
@@ -322,6 +326,16 @@ function applyAtmosphere(r: number) {
     scene.fog.color.copy(a.fog).lerp(b.fog, r);
     scene.fog.density = lerp(a.fogD, b.fogD, r);
   }
+  if(province>=0 && highAir>0){
+    const haze=uplandMist[province],w=highAir*(1-.7*r);
+    if(scene.fog instanceof THREE.FogExp2){
+      scene.fog.color.lerp(haze,.54*w);
+      scene.fog.density*=1-.27*w;
+    }
+    rimLight.color.lerp(haze,.45*w);
+    hemiLight.color.lerp(haze,.17*w);
+    keyLight.color.lerp(haze,.24*w);
+  }
   moonMat.color.copy(a.disc).lerp(b.disc, r);
   haloMat.color.copy(a.halo).lerp(b.halo, r);
   (skyline.material as THREE.MeshBasicMaterial).color.copy(a.skyline).lerp(b.skyline, r);
@@ -404,14 +418,14 @@ const onPath = (x: number, z: number) => Math.abs(x) < 1.6 && z > -16 && z < 7;
 scene.add(buildTerrainMesh());
 // A continuous sea under the cliffs. Extend beyond the terrain grid into
 // the distance fog so the storage rectangle never shows at a headland.
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(SIZE+600,SIZE+600), waterMaterial({
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(SIZE+600,DEPTH+600), waterMaterial({
   key: 'sea', colour: 0x0c3945, swell: 1.45, foam: 2, clear: 4,
   shore: `shore = max(0., vWp.y - terrainH(p)) * .17;
     q = p * .48 + 2.6*vec2(wNoise(p*.064),wNoise(p*.08+2.));
     flow = .92; q2 = vec2(p.x+p.y*.43,p.y-p.x*.43+t*.8);`
 }));
 sea.rotation.x = -Math.PI/2;
-sea.position.y = -15;
+sea.position.set(0,-15,DEPTH/2-TOP);
 scene.add(sea);
 
 // the rest of the world: landmarks, roads, water. They register the footprints the masks are drawn from.
@@ -423,6 +437,7 @@ buildTemples();
 buildWaysides();
 buildLandmarks();   // oni camps and corners of the wilds
 buildDrift();       // leaves riding the river, petals on the lake
+prepareSanctums();
 buildMasks();
 
 function wornFlagstone(width: number, depth: number, index: number) {
@@ -627,12 +642,23 @@ export function updateWorld() {
   const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 'kuro' : dungeonElev.style) : null;
   const nextKuroWeight = kuroOpeningLightWeight();
   const dusk = !wantAtmos && sunsetMode ? templeDusk(player.pos.x, player.pos.z) : 0;
-  const valley = wantAtmos ? 0 : eclipseWeight(player.pos.x, player.pos.z);
+  const valley = wantAtmos ? 0 : eclipseWeight(player.pos.x, player.pos.z)*(1-THREE.MathUtils.smoothstep(-player.pos.z,1450,1610));
   updateEclipse(scene, player.pos, state.time, state.eclipseOpen, !wantAtmos);
   const side = valley * Math.sign(player.pos.x) * THREE.MathUtils.smoothstep(Math.abs(player.pos.x),22,77);
-  if (side !== valleySide || eclipse !== valley || wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {
+  const region=wantAtmos?-1:provinceAt(player.pos.x,player.pos.z);
+  let air=0;
+  if(region>=0){
+    // Fade to neutral along shared borders, avoiding abrupt sky changes.
+    const dist=(i:number)=>Math.hypot(player.pos.x-provinces[i][2],player.pos.z-provinces[i][3]);
+    const d=dist(region);
+    let next=Infinity;
+    for(let i=0;i<provinces.length;i++)if(i!==region)next=Math.min(next,dist(i));
+    air=THREE.MathUtils.smoothstep(next-d,0,250)*THREE.MathUtils.smoothstep(-player.pos.z,1740,2460);
+  }
+  if (region!==province || air!==highAir || side !== valleySide || eclipse !== valley || wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {
     if (dungeonAtmos && !wantAtmos) scene.environment = sunsetMode ? sunsetEnv : nightEnv;
     kuroLightWeight = nextKuroWeight;
+    province=region; highAir=air;
     valleySide = side;
     eclipse = valley;
     templeWeight = dusk;
@@ -641,6 +667,7 @@ export function updateWorld() {
   if (!state.inDungeon) {
     updateChunks(player.pos.x, player.pos.z, 1);
     updateStructures(player.pos.x, player.pos.z);
+    updateSanctums(player.pos.x,player.pos.z,state.time);
   }
   updateLights(player.pos.x, player.pos.z, state.time);
 }

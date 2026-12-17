@@ -10,7 +10,12 @@
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
-import { HORDE_LORDS, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
+import { provinceAt, inNorth } from './frontier';
+import { realms, retinue, isRegional,lookOf } from './realms';
+import { sanctums, TRAILS, ROADS as innerRoads } from './map';
+import { inValley, GATE_Z, northWidth } from './eclipse-valley';
+import { isLegion, legion } from './legion';
+import { HORDE_LORDS, valleyLord, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
 import { burst, impactRing } from './fx';
@@ -23,8 +28,7 @@ import { veiled } from './lycaon-veil';
 import { advanceVisit, duelKind, planVisit } from './wezaemon-visit';
 import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
 import { collide, isFree, removeColliders } from './physics';
-import { inValley } from './eclipse-valley';
-import { WORLD_R, inland, PLACES, ALL_ROADS as ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
+import { WORLD_R, inland, PLACES, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
 import * as THREE from 'three';
 import { surfaceY, toWorld } from './structures';
 import { CAMP_SPOTS, HIDDEN_CHESTS, POIS, WILDLIFE_SPOTS } from './landmarks';
@@ -223,19 +227,21 @@ function buildCamps() {
     const kinds = roster(s.size + 2, s.tier, boss);
     kinds.push(...lairPack(kinds, Math.random(), s.tier));
     if (!boss && s.tier > 0.3 && Math.hypot(s.x, s.z) > GUARD_MIN && Math.random() < 0.33) kinds.push(pickElite(s.tier));
-    const c = makeCamp(s.x, s.z, kinds, s.r);
+    const index=provinceAt(s.x,s.z);
+    const c = makeCamp(s.x, s.z, index<0?kinds:retinue(index,s.size+3), s.r);
     c.chest = makeChest(s.chest[0], s.chest[1], s.chest[2], c.boss ? 'jefe' : c.elite ? 'guardian' : 'guarida', s.tier, true);
     camps.push(c);
   }
   // patrols of 5-6 along the roads (two on the long ones), each led by a captain: a guardian, or a boss
-  for (const road of ROADS) {
+  for (const road of innerRoads.concat(TRAILS)) {
     if (road === TORII_PATH || TEMPLE_PATHS.includes(road)) continue;
     const len = routeLen(road.pts);
     for (let k = 0; k < (len > 260 ? 2 : 1); k++) {
       const t0 = Math.random() * len * 2, [x, z] = routeAt(road.pts, len, t0);
       const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
       const boss = tier > 0.3 && Math.random() < BOSS_PATROLS;
-      const c = makeCamp(x, z, patrolRoster(5 + Math.floor(Math.random() * 2), Math.max(0.3, tier), boss), 9, { route: road.pts, routeT: t0 });
+      const index=provinceAt(x,z);
+      const c = makeCamp(x, z, index<0?patrolRoster(5 + Math.floor(Math.random() * 2), Math.max(0.3, tier), boss):retinue(index,5), 9, { route: road.pts, routeT: t0 });
       lens.set(c, len); camps.push(c);
     }
   }
@@ -244,7 +250,8 @@ function buildCamps() {
     const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
     if (Math.hypot(x, z) < GUARD_MIN || Math.random() > 0.5) { makeChest(x, z, ry, 'oculto', tier, false); continue; }
     const escort = tier > 0.7 ? 3 : tier > 0.45 ? 2 : 1;
-    const c = makeCamp(x, z, [pickElite(tier), ...roster(escort, tier, false)], 8);
+    const index=provinceAt(x,z);
+    const c = makeCamp(x, z, index<0?[pickElite(tier), ...roster(escort, tier, false)]:retinue(index,4), 8);
     c.chest = makeChest(x, z, ry, 'guardian', tier, true);
     camps.push(c);
   }
@@ -270,6 +277,12 @@ function buildCamps() {
     else if (wildlife === 'escorpiones') kinds = Math.random() < 0.55 ? ['escorpion', 'escorpion'] : ['escorpion', 'escorpion', 'escorpion'];
     else kinds = ['arana', 'arana'];
     camps.push(makeCamp(x, z, kinds, r, { wildlife }));
+  }
+  for(const {x,z,i,ry} of sanctums){
+    const r=realms[i];
+    const c=makeCamp(x,z,[...r.ids],12,{name:r.temple,leash:42});
+    c.chest=makeChest(x-9*Math.sin(ry),z-9*Math.cos(ry),ry,'jefe',1,true);
+    camps.push(c);
   }
   const wardens: [number, number, EnemyKind[]][] = [
     [-85, -1333, ['velaria', 'polillaSepulcral', 'polillaSepulcral', 'polillaSepulcral']],
@@ -350,7 +363,8 @@ function tryAmbush() {
   if (inland(x, z) < 20 || inLake(x, z, 4) || lineDist(x, z, RIVER) < 8) return false;
   const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
   const boss = tier > 0.35 && Math.random() < BOSS_AMBUSH;
-  const c = makeCamp(x, z, roster(4 + Math.floor(Math.random() * (1 + tier * 2)), tier, boss), 9, { temp: true });
+  const index=provinceAt(x,z);
+  const c = makeCamp(x,z,index<0?roster(4+Math.floor(Math.random()*(1+tier*2)),tier,boss):retinue(index,6),9,{temp:true});
   camps.push(c); activate(c);
   if (Math.random() < 0.5) {   // half of them have already seen you
     for (const e of enemies) if (e.camp === c) e.state = 'chase';
@@ -366,11 +380,14 @@ function releaseWave(c: Camp, dt: number) {
   const wave = nextWave(h, c.roster.length, dt);
   if (!wave) return;
   // Every wave fights a little better than the last: shorter wind-ups and rests.
-  spawnPack(c, wave, h.released * 5, 1 - .06 * (h.released - 1));
+  spawnPack(c, localWave(c,wave), h.released * 5, 1 - .06 * (h.released - 1));
   const final = h.released === h.waves.length;
-  const name = HORDE_LORDS[h.boss].host;
+  const i=provinceAt(c.x,c.z);
+  const name = i<0?HORDE_LORDS[h.boss].host:realms[i].temple;
   const own = HORDE_LORDS[h.boss].own;
-  const lines = h.boss === 'mordrath' ? ['¡Despiertan los gólems de escoria!', '¡Las ánimas se unen a la marcha!', '¡La fragua se abre bajo tus pies!']
+  const lines = i>=0?['¡Avanza la guardia!', '¡Llega la segunda línea!', '¡Se acerca el guardián!']:h.boss === 'kharven' ? ['¡Los segadores abren la marcha!', '¡Avanzan las lanzas de la fosa!', '¡Se acerca el Carnicero de Bronce!']
+    : h.boss === 'naevira' ? ['¡Las arpías caen del cielo!', '¡Llegan los segadores!', '¡Las lamias anuncian a su reina!']
+    : h.boss === 'mordrath' ? ['¡Despiertan los gólems de escoria!', '¡Las ánimas se unen a la marcha!', '¡La fragua se abre bajo tus pies!']
     : own === 'arana' ? ['¡Te rodean las arañas!', '¡Otra camada desciende del nido!', '¡Las arañas cierran el cerco!']
     : own === 'escorpion' ? ['¡Te rodean los escorpiones!', '¡Más escorpiones salen de la tierra!', '¡Los aguijones cierran el cerco!']
     : ['¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
@@ -381,18 +398,25 @@ function releaseWave(c: Camp, dt: number) {
 /** The boss howls for another pack while it lives (hordes.ts bossCall). */
 function callPack(c: Camp, dt: number) {
   const h = c.massAttack!;
-  const lord = enemies.find(e => e.camp === c && e.kind === h.boss && e.hp > 0);
+  const lord = enemies.find(e => e.camp === c && e.kind === c.boss && e.hp > 0);
   if (!lord || lord.state === 'idle' || lord.state === 'return') return;
   const escorts = enemies.filter(e => e.camp === c && e !== lord && e.hp > 0).length;
   const pack = bossCall(h, escorts, lord.phase ?? 1, dt);
   if (!pack) return;
-  c.roster.push(...pack);
-  spawnPack(c, pack, h.called * 3, .88);
+  const local=localWave(c,pack);
+  c.roster.push(...local);
+  spawnPack(c, local, h.called * 3, .88);
   sfx.foe(lord.kind, 'alert', panOf(lord.g.position.x, lord.g.position.z), true);
-  showMsg(`${KINDS[h.boss].name.split(',')[0].toUpperCase()} LLAMA A LA HORDA\n+${pack.length} enemigos`, 1.6);
+  showMsg(`${KINDS[c.boss!].name.split(',')[0].toUpperCase()} LLAMA A LA HORDA\n+${pack.length} enemigos`, 1.6);
 }
 
-function spawnPack(c: Camp, kinds: HordeMember[], rotate: number, tempo: number) {
+function localWave(c:Camp,wave:HordeMember[]):EnemyKind[]{
+  const i=provinceAt(c.x,c.z);
+  if(i<0)return wave;
+  const squad=retinue(i,wave.length);
+  return wave.map((k,j)=>isBoss(k)?realms[i].ids[0]:squad[j]);
+}
+function spawnPack(c: Camp, kinds: EnemyKind[], rotate: number, tempo: number) {
   const h = c.massAttack!;
   const px = player.pos.x, pz = player.pos.z;
   // The ring was vetted before committing the encounter. Rotate the flanks
@@ -413,7 +437,7 @@ function spawnPack(c: Camp, kinds: HordeMember[], rotate: number, tempo: number)
     const boss = KINDS[kind].boss;
     if (boss) syncEventBoss(enemy);
     else enemy.tempo = (enemy.tempo ?? 1) * tempo;
-    const tint = boss?.aura ?? (kind === 'arana' || kind === 'escorpion' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
+    const tint = isRegional(kind)?lookOf(kind).realm.aura:isLegion(kind) ? legion[kind].aura : boss?.aura ?? (kind === 'arana' || kind === 'escorpion' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
       impactRing(enemy.g.position, tint, 5);
@@ -429,7 +453,9 @@ function tryMassAttack(px: number, pz: number) {
   if (nearbyPlaces.some(p => Math.hypot(p.x - px, p.z - pz) < p.r + 15)) return false;
 
   const tier = Math.min(1, Math.hypot(px, pz) / WORLD_R);
-  const boss = pickHordeBoss(tier, lastHorde, Math.random());
+  const valley=state.eclipseOpen && inValley(px,pz);
+  if(valley && northWidth(GATE_Z-pz)-Math.abs(px)<28)return false;
+  const boss = valley ? valleyLord(lastHorde, Math.random()) : pickHordeBoss(tier, lastHorde, Math.random());
   const horde = planHorde(tier, foeRank(), boss);
   const count = Math.max(...horde.waves.map(w => w.length)) + 5;
   const spots: P2[] = [];
@@ -439,7 +465,8 @@ function tryMassAttack(px: number, pz: number) {
     for (let attempt = 0; attempt < 18; attempt++) {
       const a = flank + rnd(-.84, .84) + (attempt > 8 ? rnd(-Math.PI, Math.PI) : 0), distance = rnd(15, 25);
       const x = px + Math.sin(a) * distance, z = pz + Math.cos(a) * distance;
-      if (inland(x, z) < 6 || inLake(x, z, 3) || lineDist(x, z, RIVER) < RIVER.width / 2 + 3) continue;
+      const outside = valley ? !inValley(x,z) || Math.abs(x)>northWidth(GATE_Z-z)-3 : inland(x,z)<6;
+      if (outside || inLake(x, z, 3) || lineDist(x, z, RIVER) < RIVER.width / 2 + 3) continue;
       if (nearbyPlaces.some(p => Math.hypot(p.x - x, p.z - z) < p.r) || !isFree(x, z, 1.3)) continue;
       if (Math.abs(surfaceY(x,z)-surfaceY(px,pz)) > 4) continue;
       if (spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 3.2)) continue;
@@ -457,6 +484,11 @@ function tryMassAttack(px: number, pz: number) {
   const camp = makeCamp(px, pz, horde.waves.flat(), 10, {
     temp: true, massAttack: horde, active: true, leash: MASS_ATTACK_LEASH
   });
+  const index=provinceAt(px,pz);
+  if(index>=0){
+    camp.kinds=horde.waves.flatMap(w=>localWave(camp,w));
+    camp.roster=camp.kinds.slice();camp.boss=realms[index].ids[0];
+  }
   prepareRoster(camp);
   camps.push(camp);
   releaseWave(camp, 0);
@@ -626,7 +658,10 @@ export function updateEncounters(dt: number) {
     scan = SCAN_INTERVAL;
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
-      if (!state.eclipseOpen && inValley(c.x,c.z)) continue;
+      if (!state.inDungeon && (inNorth(c.x,c.z)!==inNorth(player.pos.x,player.pos.z)||!state.eclipseOpen && inNorth(c.x,c.z))) {
+        if(c.active) deactivate(c);
+        continue;
+      }
       if (c.boss === 'lycaon') {
         if (!c.roster.length) lycaonReadyAt = state.time + RESPAWN;
         else if (!c.active || (d > DESPAWN_R && veiled?.camp !== c)) {

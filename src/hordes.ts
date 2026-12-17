@@ -29,6 +29,8 @@ export const HORDE_LORDS = {
   morveth:   { own: 'arana', form: 'spider', host: 'HORDA DEL OSARIO', aura: 0xff293d, accent: 0xffbb84, tier: .16 },
   nayra:     { own: 'arana', form: 'spider', host: 'HORDA DE LA SEDA', aura: 0xb178ff, accent: 0xafffff, tier: .28 },
   mordrath:  { own: 'golemBrasa', form: 'golem', host: 'HORDA DE LA FRAGUA ABISAL', aura: 0xff5214, accent: 0x51ffde, tier: .35 },
+  kharven:   { own: 'segadorAscua', form: 'lord',   host: 'HORDA DEL DIEZMO', aura: 0xff781b, accent: 0xffdf91, tier: .26 },
+  naevira:   { own: 'arpiaHumo',    form: 'oracle', host: 'HORDA DE LAS ESPINAS', aura: 0x7deaff, accent: 0xd5a1ff, tier: .4 },
   azhrak:    { own: 'acolitoVelo',   form: 'lord',   host: 'HORDA DE LA TORMENTA', aura: 0xa78bff, accent: 0xe4dcff, tier: .5 }
 } as const satisfies Record<string, HordeLord>;
 export type HordeBoss = keyof typeof HORDE_LORDS;
@@ -40,12 +42,13 @@ export function broodOf(boss: HordeBoss) {
 }
 
 const MINION_FORMS: Record<Exclude<HordeKind, HordeBoss>, HordeForm> = {
+  segadorAscua: 'feral', lanceroFosa: 'brute', lamiaLuto: 'acolyte', arpiaHumo: 'feral',
   desollado: 'feral', arieteBasalto: 'brute', acolitoVelo: 'acolyte',
   brasero: 'feral', heraldo: 'brute', tejedorGrieta: 'acolyte', verdugoInfernal: 'feral'
 };
 export const hordeForm = (kind: HordeKind): HordeForm => isHordeBoss(kind) ? HORDE_LORDS[kind].form : MINION_FORMS[kind];
 /** casters trail lunar petals and charge orbs rather than growl */
-export const hordeSpirit = (kind: string) => kind === 'acolitoVelo' || (isHordeBoss(kind) && HORDE_LORDS[kind].form === 'oracle');
+export const hordeSpirit = (kind: string) => kind === 'lamiaLuto' || kind === 'acolitoVelo' || (isHordeBoss(kind) && HORDE_LORDS[kind].form === 'oracle');
 
 /** a lord whose ground the player has reached, never the one that led the last horde */
 export function pickHordeBoss(tier: number, last: HordeBoss | undefined, roll: number): HordeBoss {
@@ -55,11 +58,22 @@ export function pickHordeBoss(tier: number, last: HordeBoss | undefined, roll: n
   // Split the demon share with the forge, preserving both brood frequencies.
   const demons = open.filter(b => !broodOf(b) && b !== 'mordrath').length;
   const forge = open.includes('mordrath');
-  const weight = (b: HordeBoss) => broodOf(b) ? 5 : !forge ? 2
-    : b === 'mordrath' ? demons * .5 : 1.5;
+  // Divide the original demon share across more lords. Unlocking a new
+  // banner must not quietly push the brood or forge out of the rotation.
+  const slots = demons - Number(open.includes('kharven')) - Number(open.includes('naevira'));
+  const weight = (b: HordeBoss) => broodOf(b) ? 5 : b === 'mordrath' ? slots * .5
+    : (forge ? 1.5 : 2) * slots / demons;
   let ticket = roll * open.reduce((sum, b) => sum + weight(b), 0);
   for (const boss of open) if ((ticket -= weight(boss)) < 0) return boss;
   return open[open.length - 1];
+}
+export type LegionLord = 'kharven' | 'naevira';
+export function isLegionLord(kind:string):kind is LegionLord {
+  return kind==='kharven'||kind==='naevira';
+}
+export function valleyLord(last:HordeBoss|undefined,roll:number):LegionLord {
+  if(isLegionLord(last??'')) return last==='kharven'?'naevira':'kharven';
+  return roll<.5?'kharven':'naevira';
 }
 export interface Horde {
   boss: HordeBoss;
@@ -120,6 +134,24 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
       ...(extra >= 3 ? ['verdugoInfernal' as const] : []), ...(own === 'arieteBasalto' ? [own] : [])],
     [boss, ...swarm(5+Math.floor(extra/2)), own, 'verdugoInfernal', 'verdugoInfernal', 'brasero', 'brasero', 'heraldo']
   ];
+  if(!brood && boss!=='mordrath'){
+    // Substitute only the basic melee slots. No extra bodies or extra
+    // simultaneous casters in the first wave of a near-shrine encounter.
+    const royal=boss==='naevira', bronze=boss==='kharven';
+    const vanguard:HordeMember=royal?'arpiaHumo':'segadorAscua';
+    const guard:HordeMember=bronze?'lanceroFosa':royal?'lamiaLuto':'arpiaHumo';
+    const ranks:HordeMember[][]=[
+      [vanguard,'lanceroFosa',...(royal||bronze?[vanguard,guard]:[])],
+      ['segadorAscua','arpiaHumo','lanceroFosa',vanguard],
+      ['lamiaLuto','lanceroFosa','segadorAscua','arpiaHumo',guard],
+      [vanguard,guard,royal?'lamiaLuto':'lanceroFosa']
+    ];
+    waves.forEach((wave,i)=>{
+      const slots=ranks[i];
+      let slot=0;
+      for(let j=0;j<wave.length && slot<slots.length;j++)if(wave[j]==='desollado')wave[j]=slots[slot++];
+    });
+  }
   return {boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0};
 }
 
@@ -140,6 +172,18 @@ export function nextWave(h: Horde, survivors: number, dt: number) {
   return wave;
 }
 
+// All three ways a legion lord can summon draw from the same finite pool.
+export function legionCall(h:Horde,escorts:number,requested:number):HordeMember[]{
+  if(!isLegionLord(h.boss)||h.reserves)return [];
+  const n=Math.max(0,Math.min(requested,10-escorts,24-h.called));
+  const pack:HordeMember[]=[];
+  const line:HordeMember[]=h.boss==='kharven'?['segadorAscua','lanceroFosa','segadorAscua','brasero']
+    :['arpiaHumo','lamiaLuto','arpiaHumo','segadorAscua'];
+  for(let i=0;i<n;i++)pack.push(line[h.called++%line.length]);
+  if(n)h.call=0;
+  return pack;
+}
+
 /** Once the boss is on the field it keeps howling for packs: sooner and
  *  bigger in each phase, while its escort is thin and its call lasts. */
 export function bossCall(h: Horde, escorts: number, phase: number, dt: number): HordeMember[] | undefined {
@@ -149,6 +193,11 @@ export function bossCall(h: Horde, escorts: number, phase: number, dt: number): 
   if (h.reserves || h.released < h.waves.length || h.called >= limit) return;
   h.call += dt;
   const every = (phase >= 3 ? 7 : phase === 2 ? 10 : 13) + (scorpions ? 3 : 0);
+  if (isLegionLord(h.boss)) {
+    if(h.call<every+1)return;
+    const pack=legionCall(h,escorts,phase+1);
+    return pack.length?pack:undefined;
+  }
   if (h.boss==='mordrath') {
     if (h.call < every + 3 || escorts >= GOLEM_ESCORT_CAP-1) return;
     return golemCall(h,escorts,phase+1);

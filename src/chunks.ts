@@ -3,7 +3,7 @@
 // Every chunk has its own seed, so walking back finds exactly the same trees.
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { alpine } from './frontier';
+import { alpine, provinceAt, TOP } from './frontier';
 import { createKit, POND, rng, type Kit, type KitMesh } from './nature';
 import { removeSurfaceVariant } from './surfaces';
 import { addCollider, removeColliders, isFree } from './physics';
@@ -88,10 +88,11 @@ function buildChunk(i: number, j: number): Chunk {
   const R = seeded(((i * 73856093) ^ (j * 19349663) ^ 0x5bd1e995) >>> 0);
   const rnd = (a: number, b: number) => a + R() * (b - a);
   const prevRng = rng.f; rng.f = R;
-  const kit = createKit({ lite: true, addCollider: c => addCollider(c, owner), onPath: (x, z) => groundAt(x, z)[0] > 100 });
+  const region=provinceAt(x0+CH/2,z0+CH/2);
+  const kit = createKit({ region, lite: true, addCollider: c => addCollider(c, owner), onPath: (x, z) => groundAt(x, z)[0] > 100 });
   const usable = (x: number, z: number) => {
     const r = Math.hypot(x, z);
-    return r > CLEARING && inland(x, z) > 3 && Math.abs(x) < HALF - 4 && Math.abs(z) < HALF - 4 && !treeBlocked(x, z);
+    return r > CLEARING && inland(x, z) > 3 && Math.abs(x) < HALF - 4 && z > -TOP+4 && z < HALF-4 && !treeBlocked(x, z);
   };
 
   // trees on a jittered grid: one candidate per cell, kept with the biome's density
@@ -99,10 +100,10 @@ function buildChunk(i: number, j: number): Chunk {
   for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
     const x = x0 + (a + 0.5) * S + rnd(-S * 0.38, S * 0.38), z = z0 + (b + 0.5) * S + rnd(-S * 0.38, S * 0.38);
     const bio = biomeAt(x, z), roll = R(), pickRoll = R();
-    if (!usable(x, z) || roll > bio.density || inland(x,z) < 24) continue;
+    if (!usable(x, z) || roll > (region<0?bio.density:[.57,.31,.85,.29,.18,.73,.31,.78][region]*(.65+.61*bio.density)) || inland(x,z) < 24) continue;
     const tot = bio.sakura + bio.pine + bio.cypress + bio.bamboo;
     let w = pickRoll * tot;
-    const kind = (w -= bio.sakura) < 0 ? 0 : (w -= bio.pine) < 0 ? 1 : (w -= bio.cypress) < 0 ? 2 : 3;
+    const kind = region>=0 ? (pickRoll<.78?[2,1,0,1,0,0,2,2]:[1,2,1,3,2,3,0,0])[region] : (w -= bio.sakura) < 0 ? 0 : (w -= bio.pine) < 0 ? 1 : (w -= bio.cypress) < 0 ? 2 : 3;
     if (!isFree(x, z, kind === 3 ? 3.5 : 2.6)) continue;
     if (kind === 0) kit.sakura(x, z); else if (kind === 1) kit.pine(x, z); else if (kind === 2) kit.cypress(x, z); else kit.bamboo(x, z);
   }
@@ -140,7 +141,7 @@ function buildChunk(i: number, j: number): Chunk {
     if (isFree(h.x, h.z, 0)) kit.rock(h.x, h.z, b, true, { sx: rnd(0.7, 1), sy, sz: rnd(0.7, 1), y: b * sy * 0.5 });
   }
   // wildflowers drift over the open meadows
-  const flowers = Math.round(520 * (1 - mid.density));
+  const flowers = Math.round((region===4?38:520) * (1 - mid.density));
   for (let k = 0; k < flowers; k++) {
     const x = x0 + rnd(0, CH), z = z0 + rnd(0, CH);
     if (Math.hypot(x, z) < CLEARING || inland(x, z) < 2) continue;
@@ -148,8 +149,8 @@ function buildChunk(i: number, j: number): Chunk {
     const g = groundAt(x, z); if (g[0] + g[1] + g[2] > 60) continue;
     kit.wildflower(x, z);
   }
-  growLowShrubs(kit, i, j, mid.bush);
-  plantVerge(kit, i, j);
+  if(region<0 || region===2 || region===5)growLowShrubs(kit, i, j, mid.bush);
+  if(region<0)plantVerge(kit, i, j);
   // Low shingle at the lip, taller fractured outcrops down the cliff face.
   // Use the existing streamed rock batch and keep the path to the pass clear.
   if (inland(x0+CH/2,z0+CH/2) < CH+16) {

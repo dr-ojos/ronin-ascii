@@ -1,4 +1,4 @@
-import { inland, HALF } from './frontier';
+import { inland, HALF, TOP, inNorth } from './frontier';
 // What you stumble upon in the wilds between the named places:
 //  - oni camps (a bonfire, tents, crested banners and stakes) where encounters.ts puts its oni,
 //  - small corners worth a detour: roadside hokora, rows of jizo, a fallen torii, a sacred tree,
@@ -12,7 +12,7 @@ import { campfire } from './campfire';
 import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY } from './terrain';
-import { WORLD_R, PLACES, ROADS, TRAILS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
+import { nearAscent, WORLD_R, PLACES, ROADS, TRAILS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
 import { MT, G, add, box, post, pyr, stoneLantern, site, solidBox, disc } from './structures';
 import { ruinPillar, carvedStone } from './ruin-pillar';
 import { batchTemple } from './temple-architecture';
@@ -45,7 +45,7 @@ const pick = <T,>(l: T[]) => l[Math.floor(R() * l.length)];
 function spotOk(x: number, z: number, r: number, gap: number, roadGap = 6, frontier = false) {
   const d = Math.hypot(x, z);
   if (frontier) {
-    if(d<WORLD_R+70 || inland(x,z)<55+r || TRAILS.some(rd=>lineDist(x,z,rd)<r+roadGap))return false;
+    if(d<WORLD_R+70 || nearAscent(x,z,r+84) || inland(x,z)<55+r || TRAILS.some(rd=>lineDist(x,z,rd)<r+roadGap))return false;
   } else if(d<SAFE_R || d>WORLD_R-25-r || inland(x,z)<25+r)return false;
   if (inLake(x, z, r + 6) || lineDist(x, z, RIVER) < r + 8) return false;
   if (ROADS.some(rd => lineDist(x, z, rd) < r + roadGap)) return false;
@@ -325,8 +325,9 @@ function populateFrontier(){
   R=seeded(740319);
   const fauna:Wildlife[]=['lobos','jabalies','oso','aranas','escorpiones'];
   const sites:OriginalPoi[]=['batalla','circulo','arbol','ruina','torii'];
-  for(let n=0,tries=0;n<280&&tries<9000;tries++){
-    const x=rnd(-HALF,HALF),z=rnd(-HALF,HALF);
+  for(let n=0,tries=0;n<600&&tries<18000;tries++){
+    const x=rnd(-HALF,HALF),z=n<280?rnd(-HALF,HALF):rnd(-TOP,-2450);
+    if(inNorth(x,z)!==(n>=280))continue;
     const camp=n%4<2, landmark=n%4===2, kind=sites[n%sites.length];
     const r=camp?15:landmark?BUILD[kind][0]:12;
     if(!spotOk(x,z,r,50,7,true))continue;

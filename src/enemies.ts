@@ -20,6 +20,7 @@ import { surfaceY } from './structures';
 import { addLight, removeLights } from './lights';
 import { clearEnemyAttack, type EnemyMove } from './enemy-moves';
 import { rnd } from './utils';
+import { legion } from './legion';
 import { createEclipseFoe } from './eclipse-model';
 import { eclipseAura, isEclipseFoe, type EclipseKind } from './eclipse-foes';
 import { createGolem } from './golems';
@@ -51,11 +52,29 @@ type KindDef = {
   /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
   clone?: boolean;
 } & (
-  | { creature: LairKind | HordeKind | GolemKind | EclipseKind; beast?: never; look?: never }
+  | { creature: LairKind | HordeKind | GolemKind | EclipseKind | RealmKind; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
+import {realms,isRegional,type RealmKind} from './realms';
+import {regionalModel} from './realm-model';
+const localKinds={} as Record<RealmKind,KindDef>;
+for(const [i,r] of realms.entries()){
+  const [b,g,s]=r.ids;
+  const fang=`${b}_fang` as const,rush=`${b}_rush` as const,rays=`${b}_rays` as const,field=`${b}_field` as const,signature=`${b}_signature` as const;
+  const ranged=[2,3,5,7].includes(i);
+  localKinds[b]={name:r.names[0],creature:b,scale:[2.12,1.84,1.86,1.73,1.68,1.95,1.83,1.62][i],
+    hp:[64,72,62,68,81,63,88,77][i],speed:i===0?[5.1,5.8]:ranged?[3.7,4.4]:[3.1,3.8],
+    dmg:25+i%3,reach:ranged?11:4.1,windup:1.2,heavy:!ranged,ranged,points:2600,glyph:r.names[0][0],
+    moves:ranged?[rays,field,fang]:[rush,fang,field],
+    boss:{aura:r.aura,enraged:[field,signature,fang,rays],phase3:[signature,ranged?rays:rush,field,fang,signature,rays]}};
+  localKinds[g]={name:r.names[1],creature:g,scale:i===2?1.21:1.04,hp:i===4?11:7,speed:[4.3,5.1],dmg:16,reach:2.4,windup:.86,
+    heavy:i===4||i===6,points:315,glyph:'v',moves:[`${g}_rush`,`${g}_blade`,`${g}_blade`]};
+  localKinds[s]={name:r.names[2],creature:s,scale:1.03,hp:5,speed:[3.9,4.7],dmg:14,reach:10,windup:1.1,
+    heavy:false,ranged:true,points:325,glyph:'s',moves:[`${s}_spell`,`${s}_rays`]};
+}
 export const KINDS: Record<EnemyKind, KindDef> = {
+  ...localKinds,
   velaria: { name:'Velaria, Madre del Velo', creature:'velaria', scale:1.54, hp:36, speed:[3.9,4.4], dmg:23, reach:12, windup:1.1, heavy:false, points:1320, glyph:'V', ranged:true,
     moves:['veilHymn','veilWake','veilHarvest'], elite:{aura:eclipseAura.velaria,enraged:['veilCircle','veilHarvest','veilHymn','veilWake']} },
   polillaSepulcral: { name:'Polilla sepulcral', creature:'polillaSepulcral', scale:1.02, hp:4, speed:[4.2,4.9], dmg:12, reach:9, windup:1.1, heavy:false, points:225, glyph:'m', ranged:true,
@@ -131,6 +150,20 @@ export const KINDS: Record<EnemyKind, KindDef> = {
          beast: { species: 'bear', coat: 0x594031, trim: 0x997457, eye: 0xcfa974 }, moves: ['bearSwipe', 'bearRush', 'bearSwipe'] },
   jabali: { name: 'jabalí', scale: 1.14, hp: 5, speed: [3.2, 3.8], dmg: 15, reach: 7, windup: 0.75, heavy: true, points: 190, glyph: 'j',
             beast: { species: 'boar', coat: 0x56514a, trim: 0x8d7662, eye: 0xffa873 }, moves: ['boarRush'] },
+  segadorAscua: { name:'Segador de ascuas', creature:'segadorAscua', scale:.95, hp:3, speed:[5.1,5.8], dmg:11, reach:2.35, windup:.69, heavy:false, points:135, glyph:'s',
+    moves:['coalFlank','coalScythes','coalScythes'] },
+  lanceroFosa: { name:'Lancero de la fosa', creature:'lanceroFosa', scale:1.03, hp:5, speed:[3.7,4.2], dmg:13, reach:3.4, windup:.84, heavy:false, points:170, glyph:'l',
+    moves:['pitThrust','pitMarch','pitThrust'] },
+  lamiaLuto: { name:'Lamia del luto', creature:'lamiaLuto', scale:1.04, hp:4, speed:[3.6,4.1], dmg:12, reach:10, windup:1.1, heavy:false, points:185, glyph:'L', ranged:true,
+    moves:['dirge','lament','dirge'] },
+  arpiaHumo: { name:'Arpía del humo', creature:'arpiaHumo', scale:.92, hp:3, speed:[4.65,5.2], dmg:11, reach:2, windup:.85, heavy:false, points:155, glyph:'a',
+    moves:['duskDive','duskTalon'] },
+  kharven: { name:'Kharven, Carnicero de Bronce', creature:'kharven', scale:1.84, hp:79, speed:[3.6,4.2], dmg:27, reach:4.35, windup:1.02, heavy:true, points:2570, glyph:'K',
+    moves:['bronzeRush','bronzeChop','bronzeAnvils'], boss:{aura:legion.kharven.aura,enraged:['bronzeWhirl','bronzeAnvils','bronzeRush','bronzeChop'],
+      phase3:['bronzeTribute','bronzeWhirl','bronzeRush','bronzeAnvils']} },
+  naevira: { name:'Náevira, Reina de las Espinas', creature:'naevira', scale:1.68, hp:69, speed:[4.1,4.7], dmg:25, reach:12, windup:1.1, heavy:false, points:2640, glyph:'N', ranged:true,
+    moves:['thornGale','thornBloom','thornRing'], boss:{aura:legion.naevira.aura,enraged:['thornStep','thornStorm','thornBloom','thornGale'],
+      phase3:['thornWinter','thornStep','thornBloom','thornStorm']} },
   desollado: { name: 'desollado', scale: .97, hp: 3, speed: [5.2, 5.9], dmg: 10, tempo: .92, reach: 4.4, windup: .71, heavy: false, points: 110, glyph: 'h',
               creature: 'desollado', moves: ['coalLeap', 'coalRend', 'packPounce', 'coalBite'] },
   arieteBasalto: { name: 'ariete de basalto', scale: 1.31, hp: 9, speed: [3.1, 3.6], dmg: 17, tempo: .94, reach: 5.9, windup: 1.08, heavy: true, points: 245, glyph: 'b',
@@ -512,6 +545,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
+    if (isRegional(k)) return spawnAnimated(regionalModel(k),camp,kind,x,z);
     if (isEclipseFoe(k)) return spawnAnimated(createEclipseFoe(k), camp, kind, x, z);
     if (isGolem(k)) return spawnAnimated(createGolem(k), camp, kind, x, z);
     const model = k === 'goblin' || k === 'chamanGoblin' || k === 'kabuto' ? createLairFoe(k) : createHordeFoe(k);

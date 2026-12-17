@@ -1,3 +1,5 @@
+import { createLegion } from './legion-model';
+import { isLegion } from './legion';
 import { createGolem } from './golems';
 import { bossContact } from './boss-motion';
 import * as THREE from 'three';
@@ -44,6 +46,7 @@ export function createSpiderBrood(weaver:boolean,young:boolean) {
 }
 
 export function createHordeFoe(kind:HordeKind): EnemyModel {
+  if(isLegion(kind))return createLegion(kind);
   if(kind==='mordrath')return createGolem(kind);
   const form=hordeForm(kind), lord=form==='lord', oracle=form==='oracle', brute=form==='brute';
   const spirit=oracle||form==='acolyte', feral=form==='feral', boss=isHordeBoss(kind);

@@ -10,7 +10,7 @@ import { loadTrail } from './eclipse-materials';
 import { nearVerge, scatterVerge, sentinels, type Plinth } from './eclipse-relics';
 import { contactMap } from './eclipse-shadows';
 import { addLight } from './lights';
-import { seeded } from './map';
+import { lineDist,northTrails,seeded } from './map';
 import { CLS, M, tagMat } from './materials';
 import { addCollider } from './physics';
 import { surfaceMaterial } from './surfaces';
@@ -310,7 +310,9 @@ function build() {
     }
   }
   // A field of tilted headstones, bronze votives, and burned pyres.
+  const onExit=(x:number,z:number,pad:number)=>z< -1300&&lineDist(x,z,northTrails[x<0?0:1])<pad;
   function grave(x:number,z:number,k:number) {
+    if(onExit(x,z,4))return;
     const y=groundY(x,z)-.19, tilt=range(-.21,.21);
     add(block,rock,x,y+.54*k,z,.85*k,1.32*k,.34*k,tilt);
     add(block,slate,x,y+.12*k,z,1.17*k,.42*k,.67*k);
@@ -326,7 +328,7 @@ function build() {
   }
   for(let i=0;i<11;i++) {
     const x=range(28,95), z=range(-1357,-1310);
-    if(trackDistance(x,GATE_Z-z)<6 || Math.hypot(x-85,z+1335)<14) continue;
+    if(onExit(x,z,5)||trackDistance(x,GATE_Z-z)<6 || Math.hypot(x-85,z+1335)<14) continue;
     const y=groundY(x,z);
     for(let j=0;j<9;j++) for(const s of signs) {
       const a=j%2?0:pi/2;
@@ -337,6 +339,7 @@ function build() {
   }
 
   function snag(x:number,z:number,k:number) {
+    if(onExit(x,z,5))return;
     const a=new V(x,groundY(x,z)-.52,z);
     function bough(base:T.Vector3,angle:number,length:number,spread:number,r:number,n:number) {
       const tip=base.clone().add(new V(Math.sin(angle)*spread,1,Math.cos(angle)*spread).multiplyScalar(length));
@@ -355,6 +358,7 @@ function build() {
     addCollider({x,z,r:.38*k});
   }
   function crag(x:number,z:number,r:number,h:number) {
+    if(onExit(x,z,5+r))return;
     const y=groundY(x,z);
     add(crags[Math.floor(rand()*5)],rock,x,y+h*.12,z,r,h,r*range(.61,1.3),range(-.34,.34),rand()*tau,range(.46,1.05));
     shade(x,z,r*1.92,.96);
@@ -486,7 +490,7 @@ function build() {
 }
 
 export function updateEclipse(scene:T.Scene, player:T.Vector3, t:number, open:boolean, outside:boolean) {
-  root.visible=outside && player.z < -1000 && Math.abs(player.x)<233;
+  root.visible=outside && player.z < -1000 && player.z> -1600 && Math.abs(player.x)<233;
   if(!root.visible) return;
   if(!root.parent) { build(); scene.add(root); }
   grille.visible=!open;

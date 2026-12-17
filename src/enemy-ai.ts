@@ -12,10 +12,11 @@ import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
 import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
+import { isLegion, legion } from './legion';
 import { eclipseAura, isEclipseFoe } from './eclipse-foes';
 import { golems, isGolem } from './golem-moves';
 import { golemImpact, golemTrail } from './golem-fx';
-import { bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
+import { legionImpact, legionInk, bossInk, bossRushEnd, bossStrike, bossWave, bossWindup, bossZone, bossRushTrail, projectileFlecks } from './boss-attack-fx';
 import { selectedElement, type ElementInk } from './melee-elements';
 import { deathElement } from './death-elements';
 import { shardVolley, silkWeb } from './arachnid-fx';
@@ -444,7 +445,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     return;
   }
   if (move.shape === 'wave') {
-    const waveInk = en.kind === 'arieteBasalto' ? bossInk('vorag') : en.kind === 'golemAnima' ? bossInk('ossyra') : ink;
+    const waveInk = en.kind === 'lamiaLuto' ? legionInk(en.kind) : en.kind === 'arieteBasalto' ? bossInk('vorag') : en.kind === 'golemAnima' ? bossInk('ossyra') : ink;
     for (const lane of attack.lanes) castCrescent(en, attack, lane, move.width, dmg, tip, shidenElement(en.kind), waveInk);
     if (move.motion === 'crush') {
       impactRing(origin, move.color, 2.2);
@@ -481,6 +482,8 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     if (move.motion === 'crush') {
       spray('streak', origin, move.color, 42, 9, .23, { life: .45, lift: .4, color2: 0xffdd88 });
       spray('smoke', origin, 0x834538, 16, 5, .8, { life: .72, gravity: -1, grow: 1.6 });
+    } else if (isLegion(en.kind) && !ink) {
+      legionImpact(edge,en.kind,.72,yaw);
     } else if (en.kind === 'desollado') {
       spray('ember', edge, move.color, 12, 3.2, .091, { life: .34, color2: 0xffda64 });
     } else if (en.kind === 'arieteBasalto') {
@@ -502,7 +505,8 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     } else if (!ink) burst(edge, move.color, 80, 8, 0.16);
     state.shake = Math.max(state.shake, move.angle === Math.PI ? 0.6 : 0.3);
     const p = panOf(origin.x, origin.z);
-    if (en.kind === 'desollado') sfx.hit({heavy:false,pan:p});
+    if (isLegion(en.kind) && !ink) sfx.swing({power:en.kind==='lanceroFosa'?.94:.67,pan:p});
+    else if (en.kind === 'desollado') sfx.hit({heavy:false,pan:p});
     else if (en.kind === 'goblin') sfx.swing({ power: 0.7, pan: p });
     else if (spider) sfx.spiderBite(p);
     else if (en.kind === 'escorpion' || en.kind === 'selyth' || en.kind === 'karvax') sfx.scorpionSting(p);
@@ -515,6 +519,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
         if (!ink) impactRing(p, move.color, move.radius);
       }
       if (ink) bossZone(p, move, ink, p === centers[0]);
+      else if (en.kind==='lamiaLuto') legionImpact(p,en.kind,move.radius);
       else if (en.kind === 'arana' && move.effect === 'web') {
         spray('glow', p, 0xe5c8ff, 23, 4.2, .095, {life: .45, lift: 1.2, color2: 0xffedcf});
       }
@@ -560,7 +565,12 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
       dashStrokes(p, yaw, .64, move.color);
       spray('ember', p, move.color, 5, 2, .094, { life: .44, lift: 1, gravity: 1 });
     }
-    if (move.motion && Math.floor(prev * 3) !== Math.floor(distance * 3)) {
+    if (isLegion(en.kind) && !ink && Math.floor(prev*1.5)!==Math.floor(distance*1.5)) {
+      const t=distance/Math.max(length,.01),flying=en.kind==='arpiaHumo';
+      const trail=p.clone().setY(surfaceY(x,z)+(flying?.53+2.14*t*(1-t):.27)*en.scale);
+      spray(flying?'vapor':'ember',trail,move.color,3,1.18,flying?.23:.083,
+        {life:.32,lift:.54,gravity:1,jitter:.18,color2:flying?0xddaaff:0xffbd71});
+    } else if (!isLegion(en.kind) && move.motion && Math.floor(prev * 3) !== Math.floor(distance * 3)) {
       const jump = move.motion === 'vault', t = distance / length;
       const lift = jump ? (en.kind==='mordrath' ? TITAN_LEAP_HEIGHT : 1.47) * 4 * t * (1 - t) : .56 * Math.sin(Math.PI * t);
       const trail = p.clone().setY(surfaceY(x, z) + (.86 + lift) * en.scale);
@@ -594,7 +604,10 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     }
   }
   if (blocked || en.t <= 0) {
-    if (move.motion === 'vault' || move.motion === 'flank') {
+    if (isLegion(en.kind) && !KINDS[en.kind].boss) {
+      legionImpact(p,en.kind,move.width*1.28,yaw);
+      sfx.hit({heavy:false,pan:panOf(p.x,p.z)});
+    } else if (move.motion === 'vault' || move.motion === 'flank') {
       const heavy = move.motion === 'vault';
       const at = p.clone().setY(surfaceY(p.x, p.z) + .12);
       impactRing(at, move.color, heavy ? 3.8 : 2.5);
@@ -981,6 +994,10 @@ function kill(en: Enemy, i: number, gy: number) {
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
   if (def.clone) shatterReflection(en, c);
+  else if (isLegion(en.kind)) {
+    const {aura,cold}=legion[en.kind];
+    spray(cold?'petal':'streak',c,aura,def.boss?47:12,4,.14,{life:.73,gravity:cold?-1.5:6,lift:1.25,color2:0xffead6});
+  }
   else if (isEclipseFoe(en.kind)) {
     const ghost = en.kind === 'velaria' || en.kind === 'polillaSepulcral';
     spray(ghost ? 'vapor' : 'smoke', c, ghost ? 0x59a9a1 : 0x5c413a, 12, 3, .51, {life:.85, gravity:-1.5, grow:1.36});

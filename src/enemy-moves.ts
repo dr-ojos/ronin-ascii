@@ -6,6 +6,8 @@ import { collide } from './physics';
 import { scene } from './renderer';
 import { surfaceY } from './structures';
 import { titanMoves, forgeRift } from './mordrath';
+import { realmMoves } from './realms';
+import { legionMoves } from './legion';
 import { eclipseMoves } from './eclipse-foes';
 import { golemMoves } from './golem-moves';
 import { wolfMoves } from './wolf-moves';
@@ -42,7 +44,9 @@ export type Move = {
 );
 
 const MOVES = {
+  ...realmMoves,
   ...titanMoves,
+  ...legionMoves,
   ...eclipseMoves,
   ...golemMoves,
   ...lycaonMoves,

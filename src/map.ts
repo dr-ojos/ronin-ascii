@@ -1,3 +1,4 @@
+import {ascent,localPoint,START,RUN,type Ridge} from './highland';
 // The open world's layout: size, named places, roads, lakes, the river and its bridges, forest
 // biomes, and the rasterised masks (no grass on roads / water / plazas, no trees near them).
 // Pure data + a few lookups: terrain.ts, structures.ts, chunks.ts and the minimap all read from here.
@@ -7,7 +8,8 @@ import type { JadeTechniqueId, TempleTechniqueId } from './techniques';
 import type { OrbElement } from './elemental-orb';
 import type { EnemyKind } from './types';
 
-import { FRONTIER, HALF, SIZE, inland, alpine, provinces } from './frontier';
+import { realms } from './realms';
+import { FRONTIER, HALF, SIZE, inland, alpine, provinces, southernRegions, TOP, DEPTH } from './frontier';
 export { HALF, SIZE, inland };
 /** Reference distance for difficulty and the original encounter rolls. */
 export const WORLD_R = 1250;
@@ -72,13 +74,15 @@ export const PLACES: Place[] = [
   { id: 'osario', name: 'NECRÓPOLIS DEL VELO', x: -84, z: -1331, r: 44, flat: 0, blend: 0, glyph: '†' },
   { id: 'hoguera', name: 'PATIO DE LAS PIRAS', x: 84, z: -1331, r: 44, flat: 0, blend: 0, glyph: '♨' },
   ...TEMPLES,
-  ...provinces.map(([id,name,x,z,r])=>({id,name,x,z,r,flat:0,blend:0,glyph:'◇'}))
+  ...southernRegions.concat(provinces).map(([id,name,x,z,r])=>({id,name,x,z,r,flat:0,blend:0,glyph:'◇'}))
 ];
 export const place = (id: string) => PLACES.find(p => p.id === id)!;
 
 /** the lakes: wobbly circles (same formula everywhere, so the shore, collision and masks agree) */
 export interface Lake { x: number; z: number; R: number; ph: number }
-export const LAKES: Lake[] = [{ x: -320, z: 180, R: 62, ph: 0.7 }];
+export const LAKES: Lake[] = [{ x: -320, z: 180, R: 62, ph: 0.7 },
+  {x:-1130,z:-3894,R:122,ph:1.28},{x:960,z:-4893,R:96,ph:2.41},{x:130,z:-3572,R:154,ph:3.15}
+];
 export const lakeRadius = (l: Lake, a: number) => l.R * (1 + Math.sin(a * 3 + l.ph) * 0.09 + Math.sin(a * 7 + 1 + l.ph) * 0.05 + Math.sin(a * 13) * 0.02);
 
 // ------------------------------------------------------------ polylines (roads, river)
@@ -204,8 +208,58 @@ const trails: P2[][] = [
   [[-659,1170],[-374,1255],[-91,1190],[162,1255],[476,1250]],
   [[1420,-526],[1253,-645],[1000,-821],[760,-1040]]
 ];
-export const TRAILS:Line[]=trails.map(points=>({pts:smoothLine(points,2),width:3}));
-export const ALL_ROADS=ROADS.concat(TRAILS);
+const roadsNorth:P2[][]=[
+  [[-51,GATE_Z-sideRoad(-51)],[-52,-1373],[-28,-1430],[-52,-1540],[0,-1660]],
+  [[51,GATE_Z-sideRoad(51)],[52,-1378],[32,-1430],[46,-1544],[0,-1660]],
+  [[0,-1660],[-28,-1780],[35,-1960],[-64,-2160],[-80,-2370],[0,-2733]],
+  [[0,-2733],[-384,-3322],[-820,-3626],[-1280,-3162],[-1720,-3198],[-1714,-3751],[-1590,-4447],[-1820,-5054]],
+  [[-1820,-5054],[-1440,-5322],[-866,-6071],[-522,-5607],[-480,-4893],[21,-4626]],
+  [[0,-2733],[335,-3010],[826,-3233],[1150,-3769],[1590,-3447],[1850,-3501],[1650,-4197],[1640,-5161]],
+  [[1640,-5161],[1220,-5072],[604,-5822],[446,-5357],[21,-4626]],
+  [[-384,-3322],[-270,-4019],[21,-4626],[430,-4304],[826,-3233]],
+  [[-1590,-4447],[-1090,-4643],[-785,-4394],[-480,-4893]],
+  [[430,-4304],[1030,-4465],[1300,-4286],[1650,-4197]],
+  [[-1440,-5322],[-1306,-5518],[-1190,-5900],[-1300,-6242],[-1198,-6540]],
+  [[-1720,-3198],[-1845,-2930],[-1758,-2700],[-1830,-2465]],
+  [[-820,-3626],[-836,-3900],[-953,-4142],[-785,-4394]],
+  [[-1090,-4643],[-920,-4970],[-1130,-5195],[-1440,-5322]],
+  [[604,-5822],[434,-6018],[567,-6260],[479,-6410]],
+  [[1220,-5072],[1304,-5515],[1580,-5846],[1495,-6200],[1630,-6430]],
+  [[1150,-3769],[1163,-4014],[1030,-4465]],
+  [[1590,-3447],[1680,-3244],[1572,-3110],[1700,-2815]],
+  [[-270,-4019],[60,-4085],[260,-3960],[430,-4304]]
+];
+export const TRAILS:Line[]=trails.concat(roadsNorth).map(points=>({pts:smoothLine(points,2),width:3}));
+export const northTrails=TRAILS.slice(trails.length);
+export const sanctums:Ridge[]=provinces.map(([, ,px,pz],i)=>{
+  const levels=[5,4,3,3,4,2,5,4][i],rise=[11,12,8,10,11,8,10,9][i],width=[37,30,33,27,34,29,32,39][i];
+  const foot=START+levels*RUN,d=foot+120;
+  let x=px,z=pz,best=-Infinity;
+  // Sample the entire ridge, avoiding coast, through roads and lake basins.
+  for(let j=0;j<48;j++){
+    const a=j*Math.PI/24,dx=Math.cos(a),dz=Math.sin(a);
+    let score=Infinity;
+    for(const f of [1+50/d,1,.76,.54,120/d]){
+      const u=px+d*f*dx,v=pz+d*f*dz;
+      score=Math.min(score,inland(u,v),...LAKES.map(l=>Math.hypot(l.x-u,l.z-v)-l.R*1.2),
+        ...northTrails.map(l=>lineDist(u,v,l)));
+    }
+    if(score>best){best=score;x=px+d*dx;z=pz+d*dz;}
+  }
+  const ry=Math.atan2(px-x,pz-z);
+  PLACES.push({id:realms[i].ids[0],name:realms[i].temple.toUpperCase(),x,z,r:31,flat:32,blend:22,glyph:'♜'});
+  return {x,z,ry,i,levels,rise,width,foot,sign:i%2?-1:1};
+});
+export function nearAscent(x:number,z:number,pad=0){
+  if(z> -2280)return false;
+  return sanctums.some(s=>{
+    if(Math.abs(x-s.x)>360+pad||Math.abs(z-s.z)>360+pad)return false;
+    const [u,v]=localPoint(s,x,z);
+    return Math.abs(u)<s.width+36+pad&&v> -68-pad&&v<s.foot+30+pad;
+  });
+}
+export const approaches:Line[]=sanctums.map(s=>({pts:smoothLine(ascent(s),1.25),width:4.6}));
+export const ALL_ROADS=ROADS.concat(TRAILS,approaches);
 
 // ------------------------------------------------------------ bridges (where a road crosses the river)
 export interface Bridge { x: number; z: number; dir: number; len: number; width: number }
@@ -432,12 +486,21 @@ export const HILLS: Hill[] = [];
   const R=seeded(91234);
   for(let i=0,added=0;i<10000 && added<420;i++){
     const x=R()*SIZE-HALF,z=R()*SIZE-HALF;
-    if(Math.hypot(x,z)<1340||inland(x,z)<65)continue;
+    if(sanctums.some(s=>Math.hypot(s.x-x,s.z-z)<105)||Math.hypot(x,z)<1340||inland(x,z)<65)continue;
     const rocky=rockZone(x,z)>.4||R()<.27,r=rocky?20+R()*18:32+R()*31;
     if(HILLS.some(h=>(h.x-x)**2+(h.z-z)**2<(.82*(r+h.R))**2))continue;
     if(TRAILS.some(l=>lineDist(x,z,l)<r*1.3+9)||lineDist(x,z,RIVER)<r+12)continue;
     HILLS.push({x,z,R:r,H:rocky?14+R()*17:6+R()*13,rocky});
     added++;
+  }
+}
+{
+  const R=seeded(89218);
+  for(let n=0,tries=0;n<475&&tries<8400;tries++){
+    const x=R()*SIZE-HALF,z=-TOP+R()*(TOP-2440),r=25+30*R();
+    if(inland(x,z)<80||nearAscent(x,z,r+65)||inLake(x,z,r+19)||
+       northTrails.some(l=>lineDist(x,z,l)<r+19)||HILLS.some(h=>Math.hypot(x-h.x,z-h.z)<r+h.R))continue;
+    HILLS.push({x,z,R:r,H:9+R()*27,rocky:R()<.48});n++;
   }
 }
 const HB = 120, hillBuckets = new Map<number, Hill[]>();
@@ -511,18 +574,21 @@ function canvasFor(res: number) {
   const c = document.createElement('canvas'); c.width = c.height = res;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, res, res);
-  const s = res / SIZE; ctx.setTransform(s, 0, 0, s, HALF * s, HALF * s);   // draw in world metres, +x right, +z down
+  const s = res / SIZE,t=res/DEPTH; ctx.setTransform(s, 0, 0, t, HALF * s, TOP * t);   // draw in world metres, +x right, +z down
   return ctx;
 }
 
+export const PASS=[
+  Array.from({length:262},(_,i):P2=>[northRoad(i-147),GATE_Z-(i-147)]),
+  Array.from({length:179},(_,i):P2=>[i-89,GATE_Z-sideRoad(i-89)])
+];
 export let groundMask: Uint8Array<ArrayBuffer> = new Uint8Array(4);
 let treeMask: Uint8Array = new Uint8Array(1);
 /** draw both masks; call once structures.ts has registered its footprints */
 export function buildMasks() {
   // Keep this separate from ROADS. The new pass has no paving or random patrols,
   // and does not change the seeded placement of hills and camps elsewhere.
-  const trail = Array.from({ length: 262 }, (_, i): P2 => [northRoad(i - 147), GATE_Z - (i - 147)]);
-  const fork = Array.from({ length: 179 }, (_, i): P2 => [i - 89, GATE_Z - sideRoad(i - 89)]);
+  const [trail,fork]=PASS;
   const g = canvasFor(MASK_RES);
   g.globalCompositeOperation = 'lighter';
   g.strokeStyle = '#ff0000'; for (const r of ALL_ROADS) drawLine(g, r.pts, r.width - 0.2);
@@ -535,13 +601,13 @@ export function buildMasks() {
   FOOTPRINTS.discs.forEach(([x, z], i) => { g.beginPath(); g.arc(x, z, FOOTPRINTS.discR[i], 0, Math.PI * 2); g.fill(); });
   // bare rock: looked for on a coarse grid first, then in 4 m steps where the land is rocky enough
   g.fillStyle = '#0000c0';
-  for (let bx = -HALF; bx < HALF; bx += 32) for (let bz = -HALF; bz < HALF; bz += 32) {
+  for (let bx = -HALF; bx < HALF; bx += 32) for (let bz = -TOP; bz < HALF; bz += 32) {
     if (Math.max(rockZone(bx + 16, bz + 16), rockZone(bx, bz), rockZone(bx + 32, bz + 32)) < 0.45) continue;
     for (let x = bx; x < bx + 32; x += 4) for (let z = bz; z < bz + 32; z += 4) if (rockyGround(x + 2, z + 2)) g.fillRect(x - 0.4, z - 0.4, 4.8, 4.8);
   }
   // Outside the contour the ground is rock or submerged. Use the same blue
   // exclusion channel as the crags for both grass blades and flower shaders.
-  g.beginPath(); g.rect(-HALF,-HALF,SIZE,SIZE);
+  g.beginPath(); g.rect(-HALF,-TOP,SIZE,DEPTH);
   g.moveTo(...FRONTIER[0]);
   for (const p of FRONTIER) g.lineTo(...p);
   g.closePath(); g.fill('evenodd');
@@ -558,7 +624,7 @@ export function buildMasks() {
 
   // Spare alpha channel: a graduated verge. Keep the walkable road mask intact.
   g.globalCompositeOperation = 'source-over';
-  g.fillStyle = '#000'; g.fillRect(-HALF, -HALF, SIZE, SIZE);
+  g.fillStyle = '#000'; g.fillRect(-HALF, -TOP, SIZE, DEPTH);
   // Draw the widest band first across every shape, so junctions blend together.
   for (const [reach, shade] of [[2.6, '#333'], [1.65, '#888'], [0.76, '#ddd'], [0.2, '#fff']] as const) {
     g.strokeStyle = g.fillStyle = shade;
@@ -583,7 +649,7 @@ export function buildMasks() {
   const t = canvasFor(TREE_RES);
   t.strokeStyle = t.fillStyle = '#fff';
   for (const r of ALL_ROADS) drawLine(t, r.pts, r.width + 7);
-  drawLine(t, trail, 15); t.fillRect(-34, -1390, 68, 205);
+  drawLine(t, fork, 11); drawLine(t, trail, 15); t.fillRect(-34, -1390, 68, 205);
   drawLine(t, RIVER.pts, RIVER.width + 8); for (const l of LAKES) drawLake(t, l, 6);
   for (const p of PLACES) if (p.flat > 0 && p.id !== 'claro') { t.beginPath(); t.arc(p.x, p.z, p.r, 0, Math.PI * 2); t.fill(); }
   for (const [x, z, w, d, ry] of FOOTPRINTS.rects) { t.save(); t.translate(x, z); t.rotate(-ry); t.fillRect(-w / 2 - 3, -d / 2 - 3, w + 6, d + 6); t.restore(); }
@@ -593,11 +659,11 @@ export function buildMasks() {
   treeMask = new Uint8Array(TREE_RES * TREE_RES);
   for (let i = 0; i < treeMask.length; i++) treeMask[i] = td[i * 4];
 }
-const px = (v: number, res: number) => Math.max(0, Math.min(res - 1, Math.floor((v + HALF) / SIZE * res)));
+const px = (v: number, res: number, vertical=false) => Math.max(0, Math.min(res - 1, Math.floor((v + (vertical?TOP:HALF)) / (vertical?DEPTH:SIZE) * res)));
 /** ground mask channels at a point: [road, water, built] in 0..255 */
 export function groundAt(x: number, z: number): [number, number, number] {
-  const i = (px(z, MASK_RES) * MASK_RES + px(x, MASK_RES)) * 4;
+  const i = (px(z, MASK_RES,true) * MASK_RES + px(x, MASK_RES)) * 4;
   return [groundMask[i], groundMask[i + 1], groundMask[i + 2]];
 }
 /** true where no tree / rock / bush should grow */
-export const treeBlocked = (x: number, z: number) => treeMask[px(z, TREE_RES) * TREE_RES + px(x, TREE_RES)] > 40;
+export const treeBlocked = (x: number, z: number) => treeMask[px(z, TREE_RES,true) * TREE_RES + px(x, TREE_RES)] > 40;

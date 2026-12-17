@@ -7,7 +7,7 @@
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
 import { isWezaemon } from './event-balance';
-import { broodOf, golemCall, isHordeBoss } from './hordes';
+import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { combatRoster } from './lycaon-veil';
 import { enemies, KINDS } from './enemies';
@@ -194,7 +194,11 @@ export function onEnrage(boss: Enemy) {
     const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
     // each phase opens with a pack of its own, bigger in the last one
     const brood = broodOf(boss.kind);
-    if (boss.kind==='mordrath') {
+    if (isLegionLord(boss.kind)) {
+      const h=boss.camp.massAttack;
+      const pack=h?legionCall(h,left,boss.phase===3?4:3):[];
+      if(pack.length)summon(boss,pack,pack.length);
+    } else if (boss.kind==='mordrath') {
       const h=boss.camp.massAttack, count=boss.phase===3 ? 4 : 3;
       const pack=h ? golemCall(h,left,count) : ['golemBrasa','golemAnima'] as const;
       summon(boss,[...pack],pack.length);

@@ -3,21 +3,21 @@ import type { EnemyModel } from './types';
 import { eclipseAura, type EclipseKind } from './eclipse-foes';
 import { sculptEclipse } from './eclipse-sculpt';
 import { houndMotion } from './pyre-hound';
-import { vestments } from './eclipse-material';
+import { armourMaterial, vestments } from './eclipse-material';
 
 const cache=new Map<EclipseKind,ReturnType<typeof sculptEclipse>>();
 const disc=new T.RingGeometry(.86,1,40).rotateX(-Math.PI/2);
 const {sin,cos,max,atan2,hypot}=Math;
 const {damp,clamp}=T.MathUtils;
 
-export function createEclipseFoe(k:EclipseKind):EnemyModel {
+export function createEclipseFoe(k:EclipseKind,palette?:Parameters<typeof armourMaterial>[0]):EnemyModel {
   let spawn=cache.get(k);
   if(!spawn){spawn=sculptEclipse(k);cache.set(k,spawn);}
-  const {mat,heat,ash}=vestments(k),{mesh,rig}=spawn(mat);
+  const {mat,heat,ash}=palette?armourMaterial(palette,k==="canPira"):vestments(k),{mesh,rig}=spawn(mat);
   const root=new T.Group();
   root.name=k;
   mesh.boundingSphere!.radius=3.8;
-  const ring=new T.Mesh(disc,new T.MeshBasicMaterial({color:eclipseAura[k],opacity:0,transparent:true,depthWrite:false}));
+  const ring=new T.Mesh(disc,new T.MeshBasicMaterial({color:palette?.aura??eclipseAura[k],opacity:0,transparent:true,depthWrite:false}));
   ring.visible=false;
   root.add(mesh,ring);
   const {hips,chest,head,halo,jaw}=rig;

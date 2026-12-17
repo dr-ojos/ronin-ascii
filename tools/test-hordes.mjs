@@ -148,9 +148,9 @@ test('Rest-pose geometry is shared but bones and materials are isolated', () => 
   assert.equal(b.rig.knee.rotation.y,0);
 });
 
-test('Eleven lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
-  assert.equal(HORDE_BOSSES.length,11);
-  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,11);
+test('Thirteen lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
+  assert.equal(HORDE_BOSSES.length,13);
+  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,13);
   for (const roll of [0,.3,.6,.99]) {
     assert.ok(['vorag','noctiluma'].includes(pickHordeBoss(.1,undefined,roll)));
     assert.equal(pickHordeBoss(.1,'vorag',roll),'noctiluma');
@@ -162,7 +162,7 @@ test('Eleven lords lead hordes: later ones only far from the shrine, never the s
     assert.notEqual(b,last);
     seen.add(last=b);
   }
-  assert.equal(seen.size,11);
+  assert.equal(seen.size,13);
   for (const b of HORDE_BOSSES) assert.ok(pickHordeBoss(HORDE_LORDS[b].tier,undefined,.999) && HORDE_LORDS[b].tier<=.5);
 });
 

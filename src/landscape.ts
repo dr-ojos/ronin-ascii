@@ -3,19 +3,20 @@
 import * as THREE from 'three';
 import { HALF, SIZE, place, vnoise, MASK_RES, groundMask } from './map';
 
+import {provinceAt,TOP,DEPTH} from './frontier';
 function meadowPalette() {
   const size = 360, pixels = new Uint8Array(size * size * 4);
   // Linear reflectance of the mid-blade and relative growth in each region.
   type Field = [string, number, number, number, number];
   const fields: Field[] = [
-    ['colmillos', .056, .099, .103, .62],
+    ['colmillos', .395, .515, .62, .34],
     ['cenital', .16, .131, .068, .65],
     ['ambar', .238, .126, .038, .93],
     ['sierpe', .13, .201, .11, .86],
     ['ascuas', .162, .076, .047, .58],
     ['sauces', .042, .155, .097, 1.05],
-    ['umbral', .08, .108, .095, .7],
-    ['noche', .029, .058, .069, .84],
+    ['umbral', .10, .036, .06, .57],
+    ['noche', .069, .043, .137, .84],
     ['claro', 0.048, 0.173, 0.051, 0.80],
     ['aldea', 0.154, 0.175, 0.047, 0.63],
     ['pueblo', 0.173, 0.163, 0.048, 0.74],
@@ -33,7 +34,7 @@ function meadowPalette() {
   const zones = fields.map(([id, r, g, b, height]) => ({ p: place(id), tint: new THREE.Color(r, g, b), height }));
   const c = new THREE.Color();
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = (i + 0.5) * SIZE / size - HALF, z = (j + 0.5) * SIZE / size - HALF;
+    const x = (i + 0.5) * SIZE / size - HALF, z = (j + 0.5) * DEPTH / size - TOP;
     const patch = vnoise(x * 0.026, z * 0.026);
     c.setRGB(0.037 + 0.056 * patch, 0.123 + 0.062 * patch, 0.054);
     let h = 0.92;
@@ -41,6 +42,12 @@ function meadowPalette() {
       const d = Math.hypot(x - p.x, z - p.z) / p.r;
       const t = 1 - THREE.MathUtils.smoothstep(d + (patch - 0.5) * 0.31, 0.53, 1.35);
       c.lerp(tint, t); h += (height - h) * t;
+    }
+    const index=provinceAt(x,z);
+    if(index>=0){
+      const zone=zones[index];
+      c.lerp(zone.tint,.76).multiplyScalar(.71+.54*patch);
+      h=zone.height;
     }
     pixels.set([c.r * 255, c.g * 255, c.b * 255, h * 255], (j * size + i) * 4);
   }
@@ -60,7 +67,7 @@ export const MEADOW_PALETTE = /* glsl */`
     float sun = smoothstep(.28,.76,field.r*.76+field.g*.24);
     return mix(vec3(.24,.32,.53), vec3(.50,.61,.77), sun);
   }
-  vec4 meadowAt(vec2 p) { return texture2D(uMeadow, (p + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}); }
+  vec4 meadowAt(vec2 p) { return texture2D(uMeadow, (p + vec2(${HALF.toFixed(1)},${TOP.toFixed(1)})) / vec2(${SIZE.toFixed(1)},${DEPTH.toFixed(1)})); }
 `;
 
 // One world mask for turf, individual blades and meadow flowers. Created after
@@ -76,7 +83,7 @@ export function grassMask() {
 
 export const VERGE_GLSL = /* glsl */`
   uniform sampler2D uMask;
-  vec4 groundCover(vec2 p) { return texture2D(uMask, (p + ${HALF.toFixed(1)}) / ${SIZE.toFixed(1)}); }
+  vec4 groundCover(vec2 p) { return texture2D(uMask, (p + vec2(${HALF.toFixed(1)},${TOP.toFixed(1)})) / vec2(${SIZE.toFixed(1)},${DEPTH.toFixed(1)})); }
 
   // Broad foot-worn hollows interrupted by small surviving clumps. Use the
   // same world coordinates for the turf and blade roots, independent of wind.

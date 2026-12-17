@@ -4,6 +4,7 @@ import { spokeYaws } from './dungeon-bosses';
 import { isWezaemon } from './event-balance';
 import * as THREE from 'three';
 import { chargeStorm, stormRelease } from './wezaemon-storm';
+import { legion, type LegionKind } from './legion';
 import { KINDS } from './enemies';
 import { markCombatFx } from './materials';
 import { bladeFilm, colorFilm, bladeFlecks, elementalImpact } from './melee-fx';
@@ -21,6 +22,7 @@ import { state } from './state';
 import type { Enemy, EnemyKind } from './types';
 
 const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
+  kharven: 'fuego', naevira: 'hielo',
   velaria: 'hielo', ormun: 'fuego', saurel: 'rayo',
   mordrath: 'fuego', dargoth: 'fuego', ossyra: 'hielo',
   karvax: 'fuego', selyth: 'viento', morveth: 'fuego', nayra: 'rayo',
@@ -36,6 +38,7 @@ const inks = new Map<EnemyKind, ElementInk>();
 const frostInk: ElementInk = { id: 'hielo', glow: 0x6bdfff, edge: 0xf1fcff };
 const bloodInk: ElementInk = { id: 'hielo', glow: 0xff2046, edge: 0xffdadd };
 const judgmentInk: ElementInk = { id: 'rayo', glow: 0xff492b, edge: 0xffe3d9 };
+import {isRegional,lookOf} from './realms';
 export function bossInk(kind: EnemyKind, phase = 1) {
   if (kind === 'lycaon') return phase > 1 ? bloodInk : frostInk;
   if (kind === 'wezaemon' && phase === 3) return judgmentInk;
@@ -44,7 +47,7 @@ export function bossInk(kind: EnemyKind, phase = 1) {
   const def = KINDS[kind];
   const glow = def.boss?.aura ?? def.elite?.aura ?? (def.clone ? def.look?.eye : undefined);
   if (!glow) return;
-  const id = styles[kind] ?? 'fuego';
+  const id = isRegional(kind)?lookOf(kind).realm.element:styles[kind] ?? 'fuego';
   const edge = new THREE.Color(glow).lerp(new THREE.Color(id === 'fuego' ? 0xffdb84 : 0xffffff), .52).getHex();
   const ink = { id, glow, edge };
   inks.set(kind, ink);
@@ -104,9 +107,25 @@ function shock(at: THREE.Vector3, radius: number, ink: ElementInk, inner = 0) {
   });
 }
 
-function fracture(at: THREE.Vector3, radius: number, ink: ElementInk) {
+// Smaller, short-lived fractures for the rank and file. Keep the colour
+// of their weapon even when the player has a different element equipped.
+export function legionInk(kind:LegionKind):ElementInk {
+  const {cold,aura}=legion[kind];
+  return {id:cold?'viento':'fuego',glow:aura,edge:cold?0xe4ffff:0xffdf9c};
+}
+export function legionImpact(at:THREE.Vector3,kind:LegionKind,radius:number,yaw?:number){
+  const ink=legionInk(kind),cold=legion[kind].cold;
+  const ground=point.copy(at);
+  ground.y=surfaceY(at.x,at.z)+.12;
+  const drift=yaw===undefined?undefined:dir.set(Math.sin(yaw)*2,.34,Math.cos(yaw)*2);
+  spray(cold?'glow':'streak',ground,ink.glow,cold?15:11,3.1,.104,
+    {life:.34,lift:1.3,gravity:cold?-1:5,color2:ink.edge,drift});
+  if(kind!=='segadorAscua')fracture(ground,radius,ink,.62);
+}
+
+function fracture(at: THREE.Vector3, radius: number, ink: ElementInk, life=1.48) {
   const scar = impactScar(at, radius, false, ink);
-  addVfxProp(scar, [scar.material], 1.48, p => {
+  addVfxProp(scar, [scar.material], life, p => {
     scar.material.uniforms.progress.value = p.t / p.life;
   }, [scar.geometry]);
 }

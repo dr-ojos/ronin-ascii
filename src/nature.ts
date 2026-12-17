@@ -370,13 +370,22 @@ const ezSpecies = (kind: 'sakura' | 'cedar', lite: boolean) => {
 
 // ------------------------------------------------------------ the kit: grows trees anywhere on the terrain
 export interface KitOpts {
+  region?:number;
   lite: boolean;                                  // streamed chunks: fewer, larger, low-poly canopy blobs
   ez?: boolean;                                   // grow sakura and cypress from EZ-Tree skeletons (default: EZ_TREES)
   addCollider(c: Collider): void;
   onPath(x: number, z: number): boolean;          // no fallen petals here
 }
 export interface KitMesh { mesh: THREE.Mesh; blocker: boolean }
+// Snow, dry gold, resins, salt, cinders, willow, blackthorn, moonlight.
+const fronds=[
+  [0xc0e6fa,0x96bdd7,0x4f818b,0xebfaff],[0xa68132,0xd2a54c,0x977133,0xffda72],
+  [0xbd3b08,0xffae18,0xf2670a,0xf1a53a],[0x457e6c,0x336664,0x50ae94,0x2a535f],
+  [0x351d1a,0x481d0e,0x8c2e13,0xfc5016],[0x77a84c,0x3c8757,0x8bba56,0x6c9e43],
+  [0x74132b,0x452537,0xa71732,0x350e24],[0x563696,0x3d3572,0x251d4a,0x9570c9]
+];
 export function createKit(o: KitOpts) {
+  const zone=o.region??-1,palette=fronds[zone];
   const q = o.lite ? 0.55 : 1, qs = o.lite ? 1.22 : 1, cnt = (n: number) => Math.max(1, Math.round(n * q));
   const bark: THREE.BufferGeometry[] = [], culms: THREE.BufferGeometry[] = [], rockGeos: THREE.BufferGeometry[] = [];
   const blossoms = new Batch(GEO.flowerSpray, SPRAYS.blossoms.material), needles = new Batch(GEO.needleSpray, SPRAYS.needles.material), petals = new Batch(GEO.petal, MAT.petal);
@@ -428,28 +437,28 @@ export function createKit(o: KitOpts) {
     const { leaves, k } = ezPlace(x, z, ezSpecies('sakura', o.lite), 0x4a2f29);
     for (const l of leaves) {
       const shade = (0.6 + 0.4 * l.h) * moonLit(l.u);
-      blossoms.add(l.p, l.s * rnd(1.7, 2.5) * qs, undefined, R() < 0.07 ? ao(0xffffff, shade) : ao(pick(PINK), shade));
+      blossoms.add(l.p, l.s * rnd(1.7, 2.5) * qs, undefined, R() < 0.07 ? ao(0xffffff, shade) : ao(pick(palette??PINK), shade));
       if (R() < 0.05) petalSources.push(l.p);
     }
     for (let i = 0; i < cnt(140); i++) {
       const a = rnd(0, TAU), r = Math.sqrt(R()) * 4.6 * k;
       const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       if (o.onPath(px, pz)) continue;
-      petals.add(new V(px, groundY(px, pz) + 0.05, pz), rnd(0.8, 1.4) * qs, 0, pick(PINK), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + rnd(-0.3, 0.3), 0, rnd(0, TAU))));
+      petals.add(new V(px, groundY(px, pz) + 0.05, pz), rnd(0.8, 1.4) * qs, 0, pick(palette??PINK), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + rnd(-0.3, 0.3), 0, rnd(0, TAU))));
     }
   }
   function ezCedar(x: number, z: number) {
     const { leaves } = ezPlace(x, z, ezSpecies('cedar', o.lite), 0x3d2c24);
     for (const l of leaves) {
       const s = l.s * rnd(2.0, 2.8) * qs;
-      needles.add(l.p, new V(s, s * 0.55, s), undefined, ao(pick([0x1a3321, 0x203c28, 0x27472e]), (0.5 + 0.45 * l.h) * moonLit(l.u)));
+      needles.add(l.p, new V(s, s * 0.55, s), undefined, ao(pick(palette??[0x1a3321, 0x203c28, 0x27472e]), (0.5 + 0.45 * l.h) * moonLit(l.u)));
     }
   }
 
   function sakura(x: number, z: number) {
     gy = groundY(x, z);
-    if (o.ez ?? EZ_TREES) return ezSakura(x, z);
-    const k = rnd(0.85, 1.25), tips: THREE.Vector3[] = [], weeping = R() < 0.3;
+    if (zone!==4 && zone!==5 && zone!==6 && (o.ez ?? EZ_TREES)) return ezSakura(x, z);
+    const k = rnd(0.85, 1.25), tips: THREE.Vector3[] = [], weeping = zone===5 || zone<0 && R() < 0.3;
     const barkCol = pick([0x4a2f29, 0x52342c, 0x3f2824]);
     const branch = (s: THREE.Vector3, d: THREE.Vector3, len: number, r: number, depth: number): void => {
       const [e, ed] = bentTube(s, d, len, r, r * 0.66, depth > 2 ? 0.3 : 0.55, barkCol);
@@ -468,22 +477,23 @@ export function createKit(o: KitOpts) {
     const span = Math.max(0.5, cTop - cBot);
     // cloud-like puffs around every twig tip: flattened, lit on the moon side, darker underneath
     for (const t of tips) {
+      if((zone===4||zone===6) && R()<.89)continue;
       const c = t.clone(); c.y += 0.12 * k;
       for (let i = 0; i < cnt(26); i++) {
         const u = new V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)); if (u.lengthSq() > 1) { i--; continue; }
         const off = new V(u.x * 0.72, u.y * 0.42, u.z * 0.72).multiplyScalar(k);
         const p = c.clone().add(off);
         const shade = (0.6 + 0.4 * (p.y - cBot) / span) * moonLit(u) * (0.8 + 0.3 * u.length());
-        blossoms.add(p, rnd(0.45, 0.85) * k * qs, undefined, R() < 0.07 ? ao(0xffffff, shade) : ao(pick(PINK), shade));
+        blossoms.add(p, rnd(0.45, 0.85) * k * qs, undefined, R() < 0.07 ? ao(0xffffff, shade) : ao(pick(palette??PINK), shade));
       }
       if (R() < 0.35) petalSources.push(c);
       // weeping cherry: strands of blossom hanging from the tips
       if (weeping) for (let s = 0; s < (o.lite ? 1 : 2); s++) {
         const drift = new V(rnd(-1, 1), 0, rnd(-1, 1)).normalize().multiplyScalar(0.06 * k);
-        const p = c.clone().add(new V(rnd(-0.4, 0.4), -0.2, rnd(-0.4, 0.4)).multiplyScalar(k)), n = 5 + ((R() * 5) | 0);
+        const p = c.clone().add(new V(rnd(-0.4, 0.4), -0.2, rnd(-0.4, 0.4)).multiplyScalar(k)), n = (zone===5?12:5) + ((R() * 5) | 0);
         for (let j = 0; j < n && p.y > gy + 0.6; j++) {
-          blossoms.add(p.clone(), rnd(0.3, 0.45) * k * qs * (1 - j / (n * 1.6)), undefined, ao(pick(PINK), (0.75 - j * 0.03) * moonLit(drift)));
-          p.y -= 0.24 * k; p.add(drift);
+          blossoms.add(p.clone(), rnd(0.3, 0.45) * k * qs * (1 - j / (n * 1.6)), undefined, ao(pick(palette??PINK), (0.75 - j * 0.03) * moonLit(drift)));
+          p.y -= (zone===5?.31:.24) * k; p.add(drift);
         }
       }
     }
@@ -491,15 +501,15 @@ export function createKit(o: KitOpts) {
       const a = rnd(0, TAU), r = Math.sqrt(R()) * 4.2 * k;
       const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       if (o.onPath(px, pz)) continue;
-      petals.add(new V(px, groundY(px, pz) + 0.05, pz), rnd(0.8, 1.4) * qs, 0, pick(PINK), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + rnd(-0.3, 0.3), 0, rnd(0, TAU))));
+      petals.add(new V(px, groundY(px, pz) + 0.05, pz), rnd(0.8, 1.4) * qs, 0, pick(palette??PINK), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + rnd(-0.3, 0.3), 0, rnd(0, TAU))));
     }
     o.addCollider({ x, z, r: 0.35 * k });
   }
   function pine(x: number, z: number) {
     gy = groundY(x, z);
-    const k = rnd(0.9, 1.3), barkCol = pick([0x34302d, 0x3a3430, 0x2e2a28]);
+    const k = zone===3?rnd(.57,.92):rnd(0.9, 1.3), barkCol = pick([0x34302d, 0x3a3430, 0x2e2a28]);
     let p = new V(x, gy, z), d = new V(rnd(-0.3, 0.3), 1, rnd(-0.3, 0.3)).normalize(), r = 0.27 * k;
-    const lean = new V(rnd(-1, 1), 0, rnd(-1, 1)).normalize();
+    const lean = zone===3?new V(.83,0,.27):new V(rnd(-1, 1), 0, rnd(-1, 1)).normalize();
     roots(p, r, barkCol);
     for (let s = 0; s < 5; s++) {
       const [e] = bentTube(p, d, 1.1 * k, r, r * 0.82, 0.35, barkCol, 2);
@@ -513,15 +523,15 @@ export function createKit(o: KitOpts) {
           for (let i = 0; i < cnt(46); i++) {
             const u = new V(rnd(-1, 1), rnd(-0.4, 1), rnd(-1, 1));
             const off = new V(u.x * 0.85, u.y * 0.16 + 0.12, u.z * 0.85).multiplyScalar(k), qq = be.clone().add(off);
-            needles.add(qq, new V(rnd(0.8, 1.3), rnd(0.32, 0.5), rnd(0.8, 1.3)).multiplyScalar(k * qs), undefined, ao(pick(GREEN), (0.62 + u.y * 0.3 + Math.hypot(u.x, u.z) * 0.15) * moonLit(u)));
+            needles.add(qq, new V(rnd(0.8, 1.3), rnd(0.32, 0.5), rnd(0.8, 1.3)).multiplyScalar(k * qs), undefined, ao(pick(palette??GREEN), (0.62 + u.y * 0.3 + Math.hypot(u.x, u.z) * 0.15) * moonLit(u)));
           }
         }
       }
-      p = e; d = d.clone().addScaledVector(lean, 0.25).add(new V(rnd(-0.15, 0.15), 0, rnd(-0.15, 0.15))).normalize(); r *= 0.8;
+      p = e; d = d.clone().addScaledVector(lean, zone===3?.46:.25).add(new V(rnd(-0.15, 0.15), 0, rnd(-0.15, 0.15))).normalize(); r *= 0.8;
     }
     for (let i = 0; i < cnt(64); i++) {
       const u = new V(rnd(-1, 1), rnd(-0.5, 1), rnd(-1, 1)), off = new V(u.x, u.y * 0.3, u.z).multiplyScalar(k);
-      needles.add(p.clone().add(off), new V(1.1, 0.42, 1.1).multiplyScalar(k * qs * rnd(0.8, 1.2)), undefined, ao(pick(GREEN), (0.66 + u.y * 0.3 + off.length() * 0.15) * moonLit(u)));
+      needles.add(p.clone().add(off), new V(1.1, 0.42, 1.1).multiplyScalar(k * qs * rnd(0.8, 1.2)), undefined, ao(pick(palette??GREEN), (0.66 + u.y * 0.3 + off.length() * 0.15) * moonLit(u)));
     }
     o.addCollider({ x, z, r: 0.4 * k });
   }
@@ -536,7 +546,7 @@ export function createKit(o: KitOpts) {
       for (let i = 0; i < n; i++) {
         const a = (i / n) * TAU + rnd(-0.3, 0.3) + y * 1.7, f = rnd(0.45, 1), rr = rad * f;
         const u = new V(Math.cos(a), 0.3, Math.sin(a));
-        needles.add(new V(x + Math.cos(a) * rr, gy + y + rnd(-0.1, 0.1), z + Math.sin(a) * rr), rnd(1.0, 1.6) * (0.6 + rad * 0.4) * qs, undefined, ao(pick([0x1a3321, 0x203c28, 0x27472e]), (0.45 + f * 0.6 + t * 0.2) * moonLit(u)));
+        needles.add(new V(x + Math.cos(a) * rr, gy + y + rnd(-0.1, 0.1), z + Math.sin(a) * rr), rnd(1.0, 1.6) * (0.6 + rad * 0.4) * qs, undefined, ao(pick(palette??[0x1a3321, 0x203c28, 0x27472e]), (0.45 + f * 0.6 + t * 0.2) * moonLit(u)));
       }
     }
     o.addCollider({ x, z, r: 0.45 });
@@ -592,18 +602,18 @@ export function createKit(o: KitOpts) {
     }
   }
   function bush(x: number, z: number) {
-    const n = (rnd(16, 28) * (o.lite ? 0.7 : 1)) | 0, k = rnd(0.7, 1.3), flower = R() < 0.45 ? pick([0xff7aa8, 0xffffff, 0xd46cff]) : 0;
+    const n = (rnd(16, 28) * (o.lite ? 0.7 : 1)) | 0, k = rnd(0.7, 1.3), flower = R() < 0.45 ? pick(palette??[0xff7aa8, 0xffffff, 0xd46cff]) : 0;
     for (let j = 0; j < n; j++) {
       const off = new V(rnd(-0.75, 0.75), rnd(0.1, 0.7), rnd(-0.75, 0.75)).multiplyScalar(k);
       off.y *= 1 - Math.hypot(off.x, off.z) / (1.3 * k);              // dome shape
       const px = x + off.x, pz = z + off.z, ly = Math.max(0.1, off.y), p = new V(px, groundY(px, pz) + ly, pz);
-      bushes.add(p, new V(rnd(0.5, 0.85), rnd(0.4, 0.65), rnd(0.5, 0.85)).multiplyScalar(k), undefined, ao(pick([0x2a4a2c, 0x335a31, 0x24412a, 0x3d6634]), 0.45 + ly * 1.0));
+      bushes.add(p, new V(rnd(0.5, 0.85), rnd(0.4, 0.65), rnd(0.5, 0.85)).multiplyScalar(k), undefined, ao(pick(palette??[0x2a4a2c, 0x335a31, 0x24412a, 0x3d6634]), 0.45 + ly * 1.0));
       if (flower && ly > 0.3 * k) for (let f = 0; f < 3; f++) blooms.add(p.clone().add(new V(rnd(-0.2, 0.2), rnd(0.08, 0.2), rnd(-0.2, 0.2)).multiplyScalar(k)), rnd(0.7, 1.2), undefined, flower);
     }
     o.addCollider({ x, z, r: 0.6 * k });
   }
   function wildflower(x: number, z: number) {
-    wild.add(new V(x, groundY(x, z) + rnd(0.45, 0.8), z), rnd(0.8, 1.4), undefined, pick([0x6f8dff, 0x8aa6ff, 0xffffff, 0xf2e27a, 0x9a7bff]));
+    wild.add(new V(x, groundY(x, z) + rnd(0.45, 0.8), z), rnd(0.8, 1.4), undefined, pick(palette??[0x6f8dff, 0x8aa6ff, 0xffffff, 0xf2e27a, 0x9a7bff]));
   }
   function flowerBank(x: number, z: number, color: number, count: number, spread: number) {
     for (let i = 0; i < count; i++) {

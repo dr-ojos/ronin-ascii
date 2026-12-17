@@ -15,6 +15,8 @@ export const enemySlots = Object.fromEntries(families.flatMap(family => [
 // The species stays recognizable when promoted. Leaders without a specific
 // family use the deeper, longer calls, even if their model is lightweight.
 const voices: Partial<Record<EnemyKind, [Family, number]>> = {
+  segadorAscua: ['feral', 1.11], lanceroFosa: ['oni', .86], arpiaHumo: ['feral', 1.34],
+  lamiaLuto: ['spirit', 1.11], kharven: ['titan', .59], naevira: ['spirit', .68],
   velaria: ['spirit', .72], polillaSepulcral: ['chitin', 1.29], ormun: ['titan', .62],
   canPira: ['feral', .95], saurel: ['spirit', .56], penitente: ['oni', .78],
   ashigaru: ['oni', 1.14], arquero: ['oni', 1.08], escudero: ['oni', .91],

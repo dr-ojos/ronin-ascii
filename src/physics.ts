@@ -1,7 +1,7 @@
 // Collision against the world's static colliders (circles, rectangles, capsules / segments, lakes)
 // and the edge of the world. Colliders live in a spatial hash, so a huge world costs the same as a small one;
 // each collider has an owner (a streamed chunk) so it can be removed when that chunk is unloaded.
-import { constrainFrontier } from './frontier';
+import { constrainFrontier, inNorth } from './frontier';
 import { worldEdge } from './eclipse-valley';
 import { WORLD_R, LAKES, lakeRadius } from './map';
 import { state } from './state';
@@ -130,8 +130,11 @@ export function collide(p: XZ, r: number, feet = -Infinity) {
     }
   }
   if (!state.inDungeon) {
-    if (p.z < -1238 && Math.abs(p.x) <= 120) worldEdge(p, WORLD_R, state.eclipseOpen);
+    if(p.z < -1238 && p.z > -1338 && Math.abs(p.x)<=120)worldEdge(p,WORLD_R,state.eclipseOpen);
     else constrainFrontier(p);
+    if(!state.eclipseOpen && inNorth(p.x,p.z)){
+      p.x=0;p.z=-1249.18;
+    }
   }
   return floor;
 }

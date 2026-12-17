@@ -1,7 +1,7 @@
 import { lycaonSite } from '../src/lycaon-roaming.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FRONTIER, HALF, SIZE, constrainFrontier, inland, provinces } from '../src/frontier.ts';
+import { FRONTIER, HALF, SIZE, TOP, HOME, inNorth, southernRegions, constrainFrontier, inland, provinces } from '../src/frontier.ts';
 import { encodeFog, decodeFog } from '../src/map-memory.ts';
 
 test('the mainland includes the original basin, eight remote regions and a varied rim',()=>{
@@ -17,7 +17,9 @@ test('the mainland includes the original basin, eight remote regions and a varie
     assert.ok(inland(x,z)>60,id);
     const p={x,z};constrainFrontier(p);assert.deepEqual(p,{x,z});
   }
-  for(const [x,z] of FRONTIER)assert.ok(Math.max(Math.abs(x),Math.abs(z))<HALF-100);
+  for(const [x,z] of FRONTIER)assert.ok(Math.abs(x)<HALF-100 && z> -TOP+100 && z<HALF-100);
+  for(const [id,,x,z] of southernRegions)assert.ok(!inNorth(x,z)&&inland(x,z)>60,id);
+  for(const [id,,x,z] of provinces)assert.ok(z<Math.min(...HOME.map(p=>p[1]))&&inNorth(x,z),id);
 });
 
 test('movement into a cliff resolves inland even along the indented bays',()=>{

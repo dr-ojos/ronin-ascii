@@ -38,10 +38,13 @@ export function decodeFog(raw: string | null, fog: Uint8Array): boolean {
     // world origin. Both local loading and cloud merging use this decoder.
     if (k === cells.length) fog.set(cells);
     else {
-      const old=700, side=Math.sqrt(fog.length), offset=(side-old)/2;
+      // World I used 1300 rows. World II adds 1150 rows to the north.
+      const wide=fog.length===1300*2450;
+      const old=k===1300*1300?1300:700,side=wide?1300:Math.sqrt(fog.length),offset=(side-old)/2;
+      const top=wide?1150:0;
       if(k!==old*old || offset<0 || !Number.isInteger(offset))return false;
       fog.fill(0);
-      for(let j=0;j<old;j++)fog.set(cells.subarray(j*old,(j+1)*old),(j+offset)*side+offset);
+      for(let j=0;j<old;j++)fog.set(cells.subarray(j*old,(j+1)*old),(j+offset+top)*side+offset);
     }
     return true;
   } catch { return false; }

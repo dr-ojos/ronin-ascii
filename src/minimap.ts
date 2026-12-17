@@ -1,4 +1,6 @@
-import { provinces } from './frontier';
+import { sanctums } from './map';
+import { realms } from './realms';
+import { provinces, inNorth, southernRegions, TOP, DEPTH } from './frontier';
 // The world drawn in characters: a minimap in the corner (follows the player) and a full map (N).
 // Only what you have explored shows up: a fog-of-war grid is uncovered around the samurai as you walk
 // (further from high ground), and places you discover are uncovered whole. Under the characters lies a
@@ -38,38 +40,40 @@ const smooth = (v: number, a: number, b: number) => { const t = clamp((v - a) / 
 const dprNow = () => Math.min(3, Math.max(1, window.devicePixelRatio || 1));
 
 // ------------------------------------------------------------ fog of war (4 m cells, 0 = unknown, 255 = seen)
-const mapped = (x: number, z: number) => inland(x,z) >= 0 || inValley(x,z);
-const FOG_M = 4, FN = SIZE / FOG_M;
-const fog = new Uint8Array(FN * FN);
+const secondMap=()=>inNorth(player.pos.x,player.pos.z);
+const sameChart=(x:number,z:number)=>secondMap()===inNorth(x,z);
+const mapped=(x:number,z:number)=>inland(x,z)>=0;
+const FOG_M = 4, FN = SIZE / FOG_M, FM=DEPTH/FOG_M;
+const fog = new Uint8Array(FN * FM);
 /** cells in the fog grid (account.ts merges two stored maps of this size) */
-export const FOG_CELLS = FN * FN;
-let fogVersion = 0, explored = 0, explorable = 0, fogDirty = false;
-for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) if (mapped(-HALF + (i + 0.5) * FOG_M, -HALF + (j + 0.5) * FOG_M)) explorable++;
+export const FOG_CELLS = FN * FM;
+let fogVersion = 0, explored = [0,0], explorable = [0,0], fogDirty = false;
+for (let j = 0; j < FM; j++) for (let i = 0; i < FN; i++) if (mapped(-HALF + (i + 0.5) * FOG_M, -TOP + (j + 0.5) * FOG_M)) explorable[+inNorth(-HALF+(i+.5)*FOG_M,-TOP+(j+.5)*FOG_M)]++;
 /** fog at a point, nearest cell */
 function fogAt(x: number, z: number) {
-  const i = Math.floor((x + HALF) / FOG_M), j = Math.floor((z + HALF) / FOG_M);
-  return i < 0 || j < 0 || i >= FN || j >= FN ? 0 : fog[j * FN + i];
+  const i = Math.floor((x + HALF) / FOG_M), j = Math.floor((z + TOP) / FOG_M);
+  return i < 0 || j < 0 || i >= FN || j >= FM ? 0 : fog[j * FN + i];
 }
 /** fog at a point, bilinear (soft edges for the relief) */
 function fogSoft(x: number, z: number) {
-  const gx = (x + HALF) / FOG_M - 0.5, gz = (z + HALF) / FOG_M - 0.5;
-  const i = clamp(Math.floor(gx), 0, FN - 2), j = clamp(Math.floor(gz), 0, FN - 2), fx = clamp(gx - i, 0, 1), fz = clamp(gz - j, 0, 1);
+  const gx = (x + HALF) / FOG_M - 0.5, gz = (z + TOP) / FOG_M - 0.5;
+  const i = clamp(Math.floor(gx), 0, FN - 2), j = clamp(Math.floor(gz), 0, FM - 2), fx = clamp(gx - i, 0, 1), fz = clamp(gz - j, 0, 1);
   const k = j * FN + i, a = fog[k], b = fog[k + 1], c = fog[k + FN], d = fog[k + FN + 1];
   return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
 }
 /** uncover a disc of the map (soft rim of `soft` metres) */
 function reveal(x: number, z: number, R: number, soft = 16) {
   const i0 = clamp(Math.floor((x - R + HALF) / FOG_M), 0, FN - 1), i1 = clamp(Math.floor((x + R + HALF) / FOG_M), 0, FN - 1);
-  const j0 = clamp(Math.floor((z - R + HALF) / FOG_M), 0, FN - 1), j1 = clamp(Math.floor((z + R + HALF) / FOG_M), 0, FN - 1);
+  const j0 = clamp(Math.floor((z - R + TOP) / FOG_M), 0, FM - 1), j1 = clamp(Math.floor((z + R + TOP) / FOG_M), 0, FM - 1);
   let changed = false;
   for (let j = j0; j <= j1; j++) {
-    const cz = -HALF + (j + 0.5) * FOG_M;
+    const cz = -TOP + (j + 0.5) * FOG_M;
     for (let i = i0; i <= i1; i++) {
       const cx = -HALF + (i + 0.5) * FOG_M, d = Math.hypot(cx - x, cz - z);
-      if (d >= R) continue;
+      if (d >= R || inNorth(cx,cz)!==inNorth(x,z)) continue;
       const v = Math.min(255, Math.round((R - d) / soft * 255)), k = j * FN + i;
       if (v <= fog[k]) continue;
-      if (fog[k] < 128 && v >= 128 && mapped(cx, cz)) explored++;
+      if (fog[k] < 128 && v >= 128 && mapped(cx, cz)) explored[+inNorth(cx,cz)]++;
       fog[k] = v; changed = true;
     }
   }
@@ -77,11 +81,11 @@ function reveal(x: number, z: number, R: number, soft = 16) {
 }
 
 // ------------------------------------------------------------ shaded relief (2 m / px), painted where the fog lifts
-const TM = 2, TN = SIZE / TM, TILE = 32, TT = Math.ceil(TN / TILE);
-const relief = document.createElement('canvas'); relief.width = relief.height = TN;
+const TM = 2, TN = SIZE / TM, TZ=DEPTH/TM, TILE = 32, TT = Math.ceil(TN / TILE);
+const relief = document.createElement('canvas'); relief.width=TN; relief.height=TZ;
 const reliefX = relief.getContext('2d')!;
-const base = new Uint8ClampedArray(TN * TN * 3);
-const tileDone = new Uint8Array(TT * TT);
+const base = new Uint8ClampedArray(TN * TZ * 3);
+const tileDone = new Uint8Array(TT * Math.ceil(TZ/TILE));
 const mixc = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const RGB = {
   grass: [27, 45, 35], high: [56, 58, 50], pine: [20, 46, 31], cypress: [16, 37, 28], bamboo: [42, 66, 30], sakura: [70, 42, 57],
@@ -123,20 +127,20 @@ function reliefRGB(x: number, z: number): number[] {
 function ensureTile(ti: number, tj: number) {
   if (tileDone[tj * TT + ti]) return;
   tileDone[tj * TT + ti] = 1;
-  for (let py = tj * TILE; py < Math.min(TN, (tj + 1) * TILE); py++) for (let px = ti * TILE; px < Math.min(TN, (ti + 1) * TILE); px++) {
-    const c = reliefRGB(-HALF + (px + 0.5) * TM, -HALF + (py + 0.5) * TM), k = (py * TN + px) * 3;
+  for (let py = tj * TILE; py < Math.min(TZ, (tj + 1) * TILE); py++) for (let px = ti * TILE; px < Math.min(TN, (ti + 1) * TILE); px++) {
+    const c = reliefRGB(-HALF + (px + 0.5) * TM, -TOP + (py + 0.5) * TM), k = (py * TN + px) * 3;
     base[k] = c[0]; base[k + 1] = c[1]; base[k + 2] = c[2];
   }
 }
 /** repaint the relief over a world rectangle, faded by the fog */
 function paintRelief(x0: number, z0: number, x1: number, z1: number) {
   const a0 = clamp(Math.floor((x0 + HALF) / TM), 0, TN - 1), a1 = clamp(Math.floor((x1 + HALF) / TM), 0, TN - 1);
-  const b0 = clamp(Math.floor((z0 + HALF) / TM), 0, TN - 1), b1 = clamp(Math.floor((z1 + HALF) / TM), 0, TN - 1);
+  const b0 = clamp(Math.floor((z0 + TOP) / TM), 0, TZ - 1), b1 = clamp(Math.floor((z1 + TOP) / TM), 0, TZ - 1);
   for (let tj = Math.floor(b0 / TILE); tj <= Math.floor(b1 / TILE); tj++) for (let ti = Math.floor(a0 / TILE); ti <= Math.floor(a1 / TILE); ti++) ensureTile(ti, tj);
   const w = a1 - a0 + 1, h = b1 - b0 + 1, img = reliefX.createImageData(w, h), d = img.data;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const px = a0 + x, py = b0 + y, k = (py * TN + px) * 3, o = (y * w + x) * 4;
-    const f = fogSoft(-HALF + (px + 0.5) * TM, -HALF + (py + 0.5) * TM);
+    const f = fogSoft(-HALF + (px + 0.5) * TM, -TOP + (py + 0.5) * TM);
     d[o] = base[k]; d[o + 1] = base[k + 1]; d[o + 2] = base[k + 2]; d[o + 3] = f < 4 ? 0 : f;
   }
   reliefX.putImageData(img, a0, b0);
@@ -176,24 +180,25 @@ function classify(x: number, z: number, step: number): number {
   return hash(z * 3, x * 7) < 0.12 ? gid('"', COL.grass) : BLANK;
 }
 class Grid {
-  readonly n: number;
+  readonly n: number;readonly rows:number;
   /** glyph id + 1 per cell, 0 = not classified yet */
   readonly code: Uint16Array;
   constructor(readonly m: number) {
-    this.n = Math.ceil(SIZE / m); this.code = new Uint16Array(this.n * this.n);
+    this.n = Math.ceil(SIZE / m); this.rows=Math.ceil(DEPTH/m);this.code = new Uint16Array(this.n * this.rows);
     // thin features drawn along their path, so they never fall between two samples
     const along = (pts: [number, number][], id: number) => {
-      for (const [x, z] of pts) { const i = Math.floor((x + HALF) / m), j = Math.floor((z + HALF) / m); if (i >= 0 && j >= 0 && i < this.n && j < this.n) this.code[j * this.n + i] = id + 1; }
+      for (const [x, z] of pts) { const i = Math.floor((x + HALF) / m), j = Math.floor((z + TOP) / m); if (i >= 0 && j >= 0 && i < this.n && j < this.rows) this.code[j * this.n + i] = id + 1; }
     };
     along(RIVER.pts, gid('~', COL.water));
     for (const r of ROADS) along(r.pts, r === TORII_PATH ? gid('n', '#ff6a4a') : gid('=', COL.road));
     along(BRIDGES.map(b => [b.x, b.z]), gid('H', '#ff6a4a'));
   }
+  z(j:number){return -TOP+(j+.5)*this.m;}
   c(i: number) { return -HALF + (i + 0.5) * this.m; }
   at(i: number, j: number) {
     const k = j * this.n + i;
     let c = this.code[k];
-    if (!c) c = this.code[k] = classify(this.c(i), this.c(j), this.m) + 1;
+    if (!c) c = this.code[k] = classify(this.c(i), this.z(j), this.m) + 1;
     return c - 1;
   }
 }
@@ -214,7 +219,7 @@ function flush(ctx: CanvasRenderingContext2D) {
 }
 /** the glyph (and its fade level) for a cell, or -1 to leave it empty */
 function cellGlyph(g: Grid, i: number, j: number): [number, number] | null {
-  const f = fogAt(g.c(i), g.c(j));
+  const f = fogAt(g.c(i), g.z(j));
   if (f < 70) return hash(i * 1.37, j * 2.11) < 0.06 ? [UNKNOWN, 1] : null;
   const id = g.at(i, j);
   return id === BLANK ? null : [id, f >= 190 ? 1 : 0];
@@ -238,11 +243,11 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sx: number, sy: number, dx: n
 function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boolean, rot = 0) {
   ctx.font = `bold ${fs}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
   const dist = (x: number, z: number) => Math.hypot(x - player.pos.x, z - player.pos.z);
-  const near = (x: number, z: number, r: number) => isBig || dist(x, z) < r;
+  const near = (x: number, z: number, r: number) => isBig&&state.eclipseOpen || sameChart(x,z) && (isBig || dist(x,z)<r);
   const text = (g: string, x: number, z: number) => { const [px, py] = proj(x, z); ctx.fillText(g, px, py); };
   // named places you know of (the big map writes their names itself)
   if (!isBig) for (const p of PLACES) {
-    if (!placeKnown(p) || dist(p.x, p.z) > 260) continue;
+    if (!sameChart(p.x,p.z) || !placeKnown(p) || dist(p.x, p.z) > 260) continue;
     ctx.fillStyle = p.glyph === TEMPLE_GLYPH ? COL.temple : COL.place; ctx.globalAlpha = discovered.has(p.id) ? 1 : 0.55;
     text(p.glyph, p.x, p.z);
   }
@@ -273,7 +278,7 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
   }
   // Dynamic dungeon portal (only drawn while open; disappears when sealed until a new one spawns)
   const dPortal = activeDungeonPortal();
-  if (dPortal) {
+  if (dPortal && (state.eclipseOpen||sameChart(dPortal.x,dPortal.z))) {
     const [dx, dy] = proj(dPortal.x, dPortal.z);
     const pulse = (state.time * 0.85) % 1;
     ctx.save();
@@ -311,7 +316,7 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
   }
   // active random calamity boss event: always visible with a pulsing beacon ring (even in fog)
   const ev = activeWorldEvent();
-  if (ev) {
+  if (ev && (state.eclipseOpen||sameChart(ev.x,ev.z))) {
     const [ex, ey] = proj(ev.x, ev.z);
     const pulse = (state.time * 0.9) % 1;
     ctx.save();
@@ -447,19 +452,19 @@ function drawMinimap() {
   // relief, turned with the camera
   ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(mapYaw);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  const half = D / 2 * MINI_PX, sx = (px0 - half + HALF) / TM, sy = (pz0 - half + HALF) / TM, sw = D * MINI_PX / TM;
-  const border = inland(px0,pz0) < half;
-  if (border) drawAtlas(ctx,px0,pz0,1/MINI_PX,false);
+  const half = D / 2 * MINI_PX, sx = (px0 - half + HALF) / TM, sy = (pz0 - half + TOP) / TM, sw = D * MINI_PX / TM;
+  const border = inland(px0,pz0)<half || Math.abs(pz0+1250)<half;
+  if (border) drawAtlas(ctx,px0,pz0,1/MINI_PX,false,state.eclipseOpen);
   ctx.drawImage(relief, sx, sy, sw, sw, -D / 2, -D / 2, D, D);
   ctx.restore();
   // characters: world-aligned cells, drawn upright where they land
   const proj: Proj = (x, z) => { const u = (x - px0) / MINI_PX, v = (z - pz0) / MINI_PX; return [W / 2 + u * cr - v * sr, H / 2 + u * sr + v * cr]; };
   const rc = Math.ceil(D / 2 / MINI_CELL) + 1;
-  const ci = Math.floor((px0 + HALF) / g.m), cj = Math.floor((pz0 + HALF) / g.m);
-  for (let j = Math.max(0, cj - rc); j <= Math.min(g.n - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(g.n - 1, ci + rc); i++) {
+  const ci = Math.floor((px0 + HALF) / g.m), cj = Math.floor((pz0 + TOP) / g.m);
+  for (let j = Math.max(0, cj - rc); j <= Math.min(g.rows - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(g.n - 1, ci + rc); i++) {
     const cell = cellGlyph(g, i, j); if (!cell) continue;
-    if (border && !mapped(g.c(i),g.c(j))) continue;
-    const [x, y] = proj(g.c(i), g.c(j));
+    if (border && (!mapped(g.c(i),g.z(j))||!state.eclipseOpen && inNorth(g.c(i),g.z(j)))) continue;
+    const [x, y] = proj(g.c(i), g.z(j));
     if (x < -6 || y < -6 || x > W + 6 || y > H + 6) continue;
     bucket(cell[0], cell[1], x, y);
   }
@@ -468,7 +473,7 @@ function drawMinimap() {
   stamp(ctx, proj, 12, false, mapYaw);
   // if a colossal world event is outside the minimap frame, pin a pulsing directional indicator on the rim
   const ev = activeWorldEvent();
-  if (ev) {
+  if (ev && (state.eclipseOpen||sameChart(ev.x,ev.z))) {
     const [ex, ey] = proj(ev.x, ev.z);
     const dx = ex - W / 2, dy = ey - H / 2;
     if (Math.abs(dx) > W / 2 - 12 || Math.abs(dy) > H / 2 - 12) {
@@ -486,7 +491,7 @@ function drawMinimap() {
   }
   // if an open dungeon portal is outside the minimap frame, pin a subtle indicator on the rim
   const dPortal = activeDungeonPortal();
-  if (dPortal) {
+  if (dPortal && (state.eclipseOpen||sameChart(dPortal.x,dPortal.z))) {
     const [dx0, dy0] = proj(dPortal.x, dPortal.z);
     const dx = dx0 - W / 2, dy = dy0 - H / 2;
     if (Math.abs(dx) > W / 2 - 12 || Math.abs(dy) > H / 2 - 12) {
@@ -516,7 +521,7 @@ const bigX = bigEl.getContext('2d')!;
 const ZOOMS = [1, 2, 4, 8, 16];
 let zoomI = 0;
 /** the big map's layout: a square of `side` CSS px showing `span` metres around (vx, vz) */
-interface BigView { side: number; dpr: number; zoom: number; span: number; vx: number; vz: number; pxm: number; cell: number }
+interface BigView { second:boolean; side: number; dpr: number; zoom: number; span: number; vx: number; vz: number; pxm: number; cell: number }
 let view: BigView | null = null;
 const cache = document.createElement('canvas');
 let cacheFogV = -1, cacheT = -99, wasOpen = false;
@@ -529,15 +534,17 @@ export function zoomBigMap(dir: number) {
 
 function bigView(): BigView {
   const side = Math.max(320, Math.floor(Math.min(innerWidth - 40, innerHeight - 70))), dpr = dprNow(), zoom = ZOOMS[zoomI];
-  const span = SIZE / zoom, lim = HALF - span / 2;
+  const second=state.eclipseOpen,width=second?DEPTH:SIZE;
+  const span = width / zoom, lim = Math.max(0,(SIZE-span)/2);
+  const focusZ=clamp(player.pos.z,span/2-(second?TOP:HALF),HALF-span/2);
   // centred on the samurai; it only shifts when they walk out of the middle of the view
-  const keep = view && view.side === side && view.dpr === dpr && view.zoom === zoom
+  const keep = view && view.second===second && view.side === side && view.dpr === dpr && view.zoom === zoom
     && Math.abs(clamp(player.pos.x,-lim,lim) - view.vx) < span * 0.3
-    && Math.abs(clamp(player.pos.z,-lim,lim) - view.vz) < span * 0.3;
+    && Math.abs(focusZ - view.vz) < span * 0.3;
   if (keep) return view!;
-  const vx = clamp(player.pos.x, -lim, lim), vz = clamp(player.pos.z, -lim, lim), pxm = side / span;
+  const vx = clamp(player.pos.x, -lim, lim), vz = focusZ, pxm = side / span;
   cacheFogV = -1;
-  return view = { side, dpr, zoom, span, vx, vz, pxm, cell: clamp(side / 150, 5.5, 8) };
+  return view = { second,side, dpr, zoom, span, vx, vz, pxm, cell: clamp(side / 150, 5.5, 8) };
 }
 function bigProj(V: BigView): Proj { return (x, z) => [(x - V.vx) * V.pxm + V.side / 2, (z - V.vz) * V.pxm + V.side / 2]; }
 function renderBig(V: BigView) {
@@ -553,16 +560,16 @@ function renderBig(V: BigView) {
   const x0 = V.vx - V.span / 2, z0 = V.vz - V.span / 2;
   const step = V.zoom===1?500:V.zoom===16?50:V.zoom>=8?100:200;
   ctx.save(); ctx.translate(S/2,S/2);
-  drawAtlas(ctx,V.vx,V.vz,V.pxm,true);
+  drawAtlas(ctx,V.vx,V.vz,V.pxm,true,V.second);
   ctx.translate(-S/2,-S/2);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(relief, (x0 + HALF) / TM, (z0 + HALF) / TM, V.span / TM, V.span / TM, 0, 0, S, S);
+  ctx.drawImage(relief, (x0 + HALF) / TM, (z0 + TOP) / TM, V.span / TM, V.span / TM, 0, 0, S, S);
   ctx.font = `bold ${Math.round(V.cell * 1.45)}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
   const i0 = Math.max(0, Math.floor((x0 + HALF) / g.m)), i1 = Math.min(g.n - 1, Math.ceil((x0 + V.span + HALF) / g.m));
-  const j0 = Math.max(0, Math.floor((z0 + HALF) / g.m)), j1 = Math.min(g.n - 1, Math.ceil((z0 + V.span + HALF) / g.m));
+  const j0 = Math.max(0, Math.floor((z0 + TOP) / g.m)), j1 = Math.min(g.rows - 1, Math.ceil((z0 + V.span + TOP) / g.m));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const cell = cellGlyph(g, i, j); if (!cell) continue;
-    const [px, py] = proj(g.c(i), g.c(j));
+    const [px, py] = proj(g.c(i), g.z(j));
     bucket(cell[0], cell[1], px, py);
   }
   flush(ctx);
@@ -573,9 +580,23 @@ function renderBig(V: BigView) {
     ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillStyle='#ecd6ac';ctx.strokeStyle='#161616';ctx.lineWidth=3;
     ctx.lineJoin='round';
-    for(const [,name,x,z] of provinces){
+    if(V.second)jointPass(ctx,S,proj);
+    ctx.font='600 '+Math.max(9,Math.round(S*(V.second?.0118:.014)))+'px Georgia,serif';
+    for(const [,name,x,z] of southernRegions){
+      const [u,v]=proj(x*.91,z*.94);
+      ctx.strokeText(name,u,v-10);ctx.fillText(name,u,v-10);
+    }
+    if(V.second)
+    for(const {i,x,z} of sanctums){
+      const name=provinces[i][1];
+      const [tx,tz]=proj(x,z);
+      ctx.fillStyle='#0d121a';ctx.strokeStyle='#'+realms[i].aura.toString(16).padStart(6,'0');
+      ctx.lineWidth=1.65;
+      ctx.beginPath();ctx.moveTo(tx,tz-7);ctx.lineTo(tx+5,tz);ctx.lineTo(tx,tz+7);ctx.lineTo(tx-5,tz);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(tx-1.5,tz-1.5,3,3);
+      ctx.lineWidth=3;ctx.strokeStyle='#161616';ctx.fillStyle='#f7e6c4';
       // Shift labels on narrow capes inland so the text clears the shoreline.
-      const [u,cy] = proj(x*.91,z*.94), v=cy-14;
+      const u=clamp(tx,S*.132,S*.868),v=tz<S*.09?tz+19:tz-18;
       ctx.strokeText(name,u,v);ctx.fillText(name,u,v);
     }
     ctx.restore();
@@ -584,8 +605,9 @@ function renderBig(V: BigView) {
   const fs = Math.max(11,Math.round(V.cell * 1.6));
   ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   for (const p of PLACES) {
-    if (!placeKnown(p)) continue;
-    if(V.zoom===1 && provinces.some(([id])=>p.id===id))continue;
+    if ((!V.second && inNorth(p.x,p.z)) || !placeKnown(p)) continue;
+    if(V.second && V.zoom===1 && (inNorth(p.x,p.z)||p.id==='eclipse'))continue;
+    if(V.zoom===1 && southernRegions.concat(provinces).some(([id])=>p.id===id))continue;
     const [px, py] = proj(p.x, p.z), temple = p.glyph === TEMPLE_GLYPH, been = discovered.has(p.id) || (p.id === 'eclipse' && state.eclipseOpen);
     if (px < -200 || py < -20 || px > S + 200 || py > S + 20) continue;
     const isTown = p.id === 'aldea' || p.id === 'pueblo';
@@ -609,12 +631,17 @@ function renderBig(V: BigView) {
   ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.font = `bold 13px ${FONT}`;
   if(V.zoom===1){
     ctx.font='bold 15px Georgia,serif';ctx.fillStyle='#e1c496';
-    ctx.fillText('TIERRAS DEL ECLIPSE',18,16);
+    ctx.fillText(V.second?'I + II   MAPA DEL MUNDO':'I   VALLE DEL SANTUARIO',18,16);
+    if(!V.second){
+      ctx.save();ctx.textAlign='center';ctx.fillStyle='#ffda95';ctx.font='bold 12px Georgia';
+      ctx.fillText('PASO DEL ECLIPSE  ·  SELLADO',S/2,proj(0,-1250)[1]-23);ctx.restore();
+    }
   }else if (TEMPLE_PLACES.some(placeKnown)) { ctx.fillStyle = COL.temple; ctx.fillText(`${TEMPLE_GLYPH} Templos · sellos de jade en cofres`, 14, 12); }
   compass(ctx,S);
   ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#9aa3b5'; ctx.font = `bold 12px ${FONT}`;
-  const known = PLACES.filter(p => discovered.has(p.id)).length;
-  ctx.fillText(`explorado ${(explored / explorable * 100).toFixed(1)}%  ·  lugares ${known}/${PLACES.length}`, 14, S - 26);
+  const places=PLACES.filter(p=>V.second||!inNorth(p.x,p.z)),n=+V.second;
+  const known=places.filter(p=>discovered.has(p.id)).length;
+  ctx.fillText(`explorado ${((explored[0]+n*explored[1]) / (explorable[0]+n*explorable[1]) * 100).toFixed(1)}%  ·  lugares ${known}/${places.length}`, 14, S - 26);
   ctx.fillStyle = '#6c7488';
   ctx.fillText(`zoom x${V.zoom}  [rueda / + −]  ·  [N] cerrar`, 14, S - 10);
   const bar = step * V.pxm;
@@ -626,6 +653,7 @@ function renderBig(V: BigView) {
 const TEMPLE_PLACES = PLACES.filter(p => p.glyph === TEMPLE_GLYPH);
 
 function drawBigMap() {
+  if(!wasOpen)zoomI=0;
   const V = bigView();
   if (bigEl.width !== Math.round(V.side * V.dpr)) {
     bigEl.width = bigEl.height = Math.round(V.side * V.dpr);
@@ -663,12 +691,12 @@ export function resetMinimap() {
 // tiles per tick so the load does not stall the first frames.
 const reliefQueue: [number, number][] = [];
 if (loadFog(fog)) {
-  for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++)
-    if (fog[j * FN + i] >= 128 && mapped(-HALF + (i + 0.5) * FOG_M, -HALF + (j + 0.5) * FOG_M)) explored++;
+  for (let j = 0; j < FM; j++) for (let i = 0; i < FN; i++)
+    if (fog[j * FN + i] >= 128 && mapped(-HALF + (i + 0.5) * FOG_M, -TOP + (j + 0.5) * FOG_M)) explored[+inNorth(-HALF+(i+.5)*FOG_M,-TOP+(j+.5)*FOG_M)]++;
   const per = TILE * TM / FOG_M;   // fog cells along one relief tile
-  for (let tj = 0; tj < TT; tj++) for (let ti = 0; ti < TT; ti++) {
+  for (let tj = 0; tj < Math.ceil(TZ/TILE); tj++) for (let ti = 0; ti < TT; ti++) {
     let any = false;
-    for (let j = Math.max(0, tj * per - 1); !any && j < Math.min(FN, (tj + 1) * per + 1); j++)
+    for (let j = Math.max(0, tj * per - 1); !any && j < Math.min(FM, (tj + 1) * per + 1); j++)
       for (let i = Math.max(0, ti * per - 1); i < Math.min(FN, (ti + 1) * per + 1); i++) if (fog[j * FN + i]) { any = true; break; }
     if (any) reliefQueue.push([ti, tj]);
   }
@@ -677,7 +705,7 @@ if (loadFog(fog)) {
 function paintQueued(n: number) {
   if (!reliefQueue.length) return;
   for (const [ti, tj] of reliefQueue.splice(0, n)) {
-    const x0 = -HALF + ti * TILE * TM, z0 = -HALF + tj * TILE * TM;
+    const x0 = -HALF + ti * TILE * TM, z0 = -TOP + tj * TILE * TM;
     paintRelief(x0, z0, x0 + TILE * TM - TM, z0 + TILE * TM - TM);
   }
   fogVersion++;
@@ -717,7 +745,7 @@ export function updateMinimap(dt: number) {
   }
   // where am I? (smallest named place that contains the player)
   let here: Place | null = null;
-  for (const p of PLACES) if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < p.r && (!here || p.r < here.r)) here = p;
+  for (const p of PLACES) if (sameChart(p.x,p.z) && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < p.r && (!here || p.r < here.r)) here = p;
   if (here !== lastPlace) {
     const isTown = !!here && (here.id === 'aldea' || here.id === 'pueblo');
     const townFree = isTown && isTownLiberated(here!.id as TownId);
@@ -738,7 +766,7 @@ export function updateMinimap(dt: number) {
   for (const tid of ['aldea', 'pueblo'] as TownId[]) {
     if (isTownMissionStarted(tid)) for (const c of townCampsOf(tid)) seen.add(c);
   }
-  
+
   // the corners of the wilds count as discovered when you walk up to them
   POIS.forEach((p, i) => {
     if (state.playing && !state.dead && !discovered.has('poi' + i) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 11) {
@@ -760,4 +788,22 @@ export function updateMinimap(dt: number) {
   if (mapOpen) drawBigMap();
   wasOpen = mapOpen;
   bigEl.style.display = mapOpen ? 'block' : 'none';
+}
+
+function jointPass(ctx:CanvasRenderingContext2D,S:number,proj:Proj){
+  ctx.save();
+  ctx.strokeStyle='#0b0e14';ctx.lineWidth=4;ctx.textAlign='center';
+  const [x,y]=proj(0,-1250);
+  const label=(name:string,u:number,v:number,size:number)=>{
+    ctx.font='bold '+Math.max(10,S*size)+'px Georgia';
+    ctx.strokeText(name,u,v);ctx.fillStyle='#ffe3a9';ctx.fillText(name,u,v);
+  };
+  label('II   TIERRAS DEL ECLIPSE',S/2,S*.032,.016);
+  label('I   VALLE DEL SANTUARIO',S/2,proj(0,640)[1],.016);
+  const u=proj(0,-1950)[1];
+  label('PASO DEL ECLIPSE',x,u,.012);
+  ctx.lineWidth=1.5;ctx.strokeStyle='#ffda81';ctx.beginPath();
+  ctx.moveTo(x,u+11);ctx.lineTo(x,y-10);ctx.stroke();
+  ctx.beginPath();ctx.arc(x,y,9,0,2*Math.PI);ctx.stroke();
+  ctx.restore();
 }

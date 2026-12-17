@@ -361,6 +361,7 @@ function buildWater() {
     }
     pads.frustumCulled = reeds.frustumCulled = false;
     g.add(pads, reeds);
+    if(li>0){site(g,l.x,l.z,l.R*1.25,false);return;}
     // the floating torii, standing in the water
     const ta = 2.6, tr = lakeRadius(l, ta) * 0.55;
     torii(g, l.x + Math.cos(ta) * tr, y - 0.4, l.z + Math.sin(ta) * tr, -ta + Math.PI / 2, 1.5);
