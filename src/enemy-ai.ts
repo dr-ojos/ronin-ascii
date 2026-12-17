@@ -970,7 +970,7 @@ function kill(en: Enemy, i: number, gy: number) {
   const c = new THREE.Vector3(g.position.x, gy + (def.beast || def.creature ? 0.7 : 1.2) * en.scale, g.position.z);
   // a reflection whose maker fell just breaks apart: it was never really there
   if (en.shattered) { shatterReflection(en, c); despawn(en); enemies.splice(i, 1); return; }
-  if (def.boss) bossDeathBurst(c, gy, en.scale);
+  if (def.boss || def.elite) bossDeathBurst(c, gy, en.scale, def.boss ? 'boss' : 'elite');
   else enemyDeathBurst(c, en.scale, en.big);
   const wd = wadeDepth(g.position.x, g.position.z);
   if (wd > 0.1) splash(g.position.x, gy + wd * WADE_SINK, g.position.z, en.big ? 1.8 : 1.2);
