@@ -1,6 +1,7 @@
 // Weapon refinements: on top of tempering, Masa sells specific improvements for one blade at a time
 // (a keener edge for more damage, a better balance for faster cuts, a longer blade for more reach).
 // They are dear and grow dearer with every rank. Ranks are kept per weapon in the class vault (vault.ts).
+import { refinementPrice } from './forge-prices';
 import { state } from './state';
 import { saveVault } from './vault';
 import type { Weapon } from './weapons';
@@ -8,7 +9,7 @@ import type { Weapon } from './weapons';
 export type ModId = 'filo' | 'ritmo' | 'alcance';
 export interface ModDef {
   name: string; stat: string; kanji: string; max: number;
-  /** mon for the first rank; each further rank costs ×GROWTH */
+  /** mon for the first rank; each further rank costs 55 % more */
   base: number;
   /** "+5 % daño" for `ranks` ranks */
   bonus(ranks: number): string;
@@ -32,7 +33,6 @@ export const MODS: Record<ModId, ModDef> = {
   }
 };
 export const MOD_IDS = Object.keys(MODS) as ModId[];
-const GROWTH = 1.45;
 
 const key = (weaponId: string, id: ModId) => `${weaponId}.${id}`;
 export const modRank = (weaponId: string, id: ModId) =>
@@ -46,8 +46,7 @@ export const modReach = (w: Weapon) => 0.06 * modRank(w.id, 'alcance');
 
 /** mon for the next rank: expensive from the start, a little more for the finer blades */
 export function modCost(w: Weapon, id: ModId) {
-  const base = MODS[id].base + 0.1 * Math.max(w.price, w.tier * 2500);
-  return Math.round(base * Math.pow(GROWTH, modRank(w.id, id)) / 100) * 100;
+  return refinementPrice(w, MODS[id].base, modRank(w.id, id));
 }
 
 export function buyMod(w: Weapon, id: ModId): 'ok' | 'poor' | 'max' {

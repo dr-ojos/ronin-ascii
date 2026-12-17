@@ -66,6 +66,7 @@ export function affixesOf(en: Enemy): Affix[] {
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
   en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
+  if (en.eventPower) en.staggerNeed *= en.eventPower.duel ? 1.45 : 1.2;
   en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecoveryAt(lv);
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
   return out;
@@ -88,8 +89,8 @@ export function addStagger(en: Enemy, amount: number) {
   lastStagger.set(en, state.time);
   if (en.stagger < en.staggerNeed!) return;
   en.stagger = 0; en.staggerNeed! *= NEED_GROWTH;
-  // Shiden shakes a stun off sooner than any other
-  en.dazedT = isShiden(en) ? 1.7 : isRonin(en) ? RONIN_DAZE : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
+  // Preserve a punish window even when an event boss is preparing a counter.
+  en.dazedT = en.eventPower ? (en.eventPower.duel ? 1.45 : 2.1) : isShiden(en) ? 1.7 : isRonin(en) ? RONIN_DAZE : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
   staggerEnemy(en, en.dazedT);
   en.knock.set(0, 0, 0);
   const p = en.g.position, at = new THREE.Vector3(p.x, p.y + 2 * en.scale, p.z);
@@ -105,7 +106,8 @@ export function addStagger(en: Enemy, amount: number) {
 export function phaseBreak(en: Enemy) {
   if (isShiden(en)) return;   // Shiden opens each phase with his signature attack instead (shiden-boss.ts)
   const colossal = !!KINDS[en.kind].boss?.phase3;
-  en.dazedT = Math.max(en.dazedT ?? 0, colossal ? 2.6 : 2.0);
+  const opening = en.eventPower ? (en.eventPower.duel ? .85 : 1.5) : colossal ? 2.6 : 2.0;
+  en.dazedT = Math.max(en.dazedT ?? 0, opening);
   staggerEnemy(en, en.dazedT);
   en.knock.set(0, 0, 0);
   const p = en.g.position, k = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) || 1;

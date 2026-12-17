@@ -228,6 +228,7 @@ export function updatePlayer(dt: number) {
   player.invuln = Math.max(0, player.invuln - dt);
   player.dashCd = Math.max(0, player.dashCd - dt);
   player.snareT = Math.max(0, player.snareT - dt);
+  if (player.stunT > 0) clearAttackQueue();
   player.stunT = Math.max(0, player.stunT - dt);
   player.jumpBuf = Math.max(0, player.jumpBuf - dt);
   player.landT = Math.max(0, player.landT - dt);

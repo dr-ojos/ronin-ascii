@@ -17,7 +17,7 @@ import { burst, impactRing } from './fx';
 import { skyFlash } from './special';
 import { resetKi } from './ki';
 import { resetPotions } from './potion';
-import { clearCrescents, clearEnemyHazards } from './enemy-ai';
+import { clearCrescents, clearEnemyHazards, syncEventBoss } from './enemy-ai';
 import { LYCAON_OUTSKIRTS, lycaonSite } from './lycaon-roaming';
 import { veiled } from './lycaon-veil';
 import { advanceVisit, planVisit } from './wezaemon-visit';
@@ -395,7 +395,8 @@ function spawnPack(c: Camp, kinds: HordeMember[], rotate: number, tempo: number)
     enemy.state = 'chase';
     enemy.t = rnd(.65,1.35) + i*.1;
     const boss = KINDS[kind].boss;
-    if (!boss) enemy.tempo = (enemy.tempo ?? 1) * tempo;
+    if (boss) syncEventBoss(enemy);
+    else enemy.tempo = (enemy.tempo ?? 1) * tempo;
     const tint = boss?.aura ?? (kind === 'arana' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
@@ -481,6 +482,7 @@ function tryLycaon(px: number, pz: number) {
   camps.push(den);
   spawnEnemy(den,'lycaon',x,z);
   const wolf = enemies[enemies.length-1];
+  syncEventBoss(wolf);
   wolf.g.rotation.y = Math.atan2(px-x,pz-z);
   sfx.howl(panOf(x,z));
   showMsg(`LYCAON  ·  RANGO S\nUn aullido en la periferia · ${compassDir(x-px,z-pz)} · ${Math.round(Math.hypot(x-px,z-pz))} m`, 4);
@@ -509,6 +511,7 @@ function tryWezaemon(px: number, pz: number) {
     spawnEnemy(c, 'wezaemon', x, z);
     const boss = enemies[enemies.length - 1];
     boss.g.rotation.y = Math.atan2(px - x, pz - z);
+    syncEventBoss(boss);
     boss.state = 'chase';
     boss.t = 2.6;
     announceWezaemon(boss.g.position);

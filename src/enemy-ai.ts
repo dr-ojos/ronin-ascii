@@ -38,7 +38,8 @@ import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
 import { earnTechnique, TECHNIQUES } from './techniques';
 import { applyWeapon, weapon } from './weapons';
-import { gainWeaponXp } from './weapon-upgrades';
+import { refreshEventPower } from './event-balance';
+import { gainWeaponXp, weaponDmg } from './weapon-upgrades';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { player, state } from './state';
 import { angDiff, rnd } from './utils';
@@ -59,7 +60,7 @@ export function alertCamp(camp: Camp) {
   for (const o of enemies) {
     if (o.camp !== camp || (o.state !== 'idle' && o.state !== 'return')) continue;
     o.state = 'chase'; o.t = rnd(0, 0.4);
-    if (o.kind === 'lycaon') o.cd = rnd(8, 14);
+    if (o.kind === 'lycaon') o.cd = rnd(5, 8);
     alert ??= o;
   }
   if (!alert) return;
@@ -613,6 +614,11 @@ function detour(en: Enemy, d: number, shootRange: number, goal: THREE.Vector3) {
   return roundabout;
 }
 
+// Sample the equipped weapon at spawn and again during combat, outside the model loader.
+export function syncEventBoss(en: Enemy) {
+  refreshEventPower(en, level(), weaponDmg(weapon()));
+}
+
 export function updateEnemies(dt: number) {
   const revealed = updateVeil(dt);
   // The ambush always targets the player, without consuming the next move in the phase.
@@ -625,6 +631,7 @@ export function updateEnemies(dt: number) {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const en = enemies[i], g = en.g, camp = en.camp, def = KINDS[en.kind];
     unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
+    if (en.eventPower) syncEventBoss(en);
     guardWard(en);      // a calamity titan's elemental ward takes the blows meant for it (calamity-ward.ts)
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
     if (en.killedByCompanion) en.killedByCompanion = false; // the ward absorbed the lethal hit
@@ -802,7 +809,7 @@ export function updateEnemies(dt: number) {
       advanceCharge(en, en.attack);
     } else if (en.t <= 0) {
       en.state = 'chase';
-      en.t = ranged ? (def.moves ? 0.32 : 0) : combo ? 0 : rnd(0.05, 0.3);
+      en.t = en.eventPower ? .04 : ranged ? (def.moves ? 0.32 : 0) : combo ? 0 : rnd(0.05, 0.3);
     }
 
     if (!en.attack) g.position.addScaledVector(en.knock, dt);

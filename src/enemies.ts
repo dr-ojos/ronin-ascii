@@ -1,5 +1,6 @@
 // Oni: the kinds there are, the live list and spawning (mocap-rigged or procedural) at a camp.
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
+import { eventPower, eventRole } from './event-balance';
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
 import { rigGltf } from './assets';
@@ -426,7 +427,7 @@ const HP_MULT = 1.5, DMG_MULT = 1.3, WINDUP_MULT = 0.88, SPEED_MULT = 1.08;
 const BOSS_HP = 2.25, BOSS_DMG = 1.28, BOSS_WINDUP = 0.98, BOSS_SPEED = 1.05;
 const GUARDIAN_HP = 1.32, GUARDIAN_DMG = 1.24, GUARDIAN_WINDUP = 0.88, GUARDIAN_SPEED = 1.08;
 const TEMPLE_HP = 1.65, TEMPLE_DMG = 1.45, TEMPLE_WINDUP = 0.82, TEMPLE_SPEED = 1.15;
-/** Regional danger and your level (progression.ts) scale independently; what you own never hardens them. */
+/** Only event leaders also respond to the equipped blade. */
 function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const k = KINDS[kind], t = camp.tier, tg = !!camp.templeGuard;
   const cg = !k.boss && (!!k.elite || camp.chest?.kind === 'guardian');
@@ -435,13 +436,15 @@ function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const bd = DMG_MULT * (k.boss ? BOSS_DMG : 1) * (cg ? GUARDIAN_DMG : 1) * (tg ? TEMPLE_DMG : 1) * (dungeonScorpion ? 1.25 : 1);
   // the common oni follow your level closely; elites, guardians and bosses keep their own curve (progression.ts)
   const elite = !!k.boss || cg, lv = k.fixedLevel ?? level();
-  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHpAt(lv, elite) * (camp.combatScale?.hp ?? 1));
-  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmgAt(lv, elite) * (camp.combatScale?.damage ?? 1));
+  const role = eventRole(kind, camp);
+  const power = role && eventPower(role, level(), 1);
+  const hp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHpAt(lv, elite) * (camp.combatScale?.hp ?? 1) * (power?.hp ?? 1));
+  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmgAt(lv, elite) * (camp.combatScale?.damage ?? 1) * (power?.dmg ?? 1));
   const bw = (k.boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
   const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);
   return {
-    kind, fixedLevel: k.fixedLevel, hp, maxHp: hp, dmg, reach: k.reach, windup: k.windup * WINDUP_MULT * bw * (tg ? TEMPLE_WINDUP : 1) * foeWindupAt(lv), swings: 0, strikeT: 0, cd: 0,
-    big: k.heavy || !!k.elite || !!k.boss, tempo: k.tempo ?? 1, enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeedAt(lv), camp, wander: { x, z }
+    kind, eventPower: power, fixedLevel: k.fixedLevel, hp, maxHp: hp, dmg, reach: k.reach, windup: k.windup * WINDUP_MULT * bw * (tg ? TEMPLE_WINDUP : 1) * foeWindupAt(lv), swings: 0, strikeT: 0, cd: 0,
+    big: k.heavy || !!k.elite || !!k.boss, tempo: (k.tempo ?? 1) * (power?.tempo ?? 1), enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeedAt(lv) * (power?.speed ?? 1), camp, wander: { x, z }
   };
 }
 /** a common oni (not a boss, an elite or a chest's guardian): the ones that follow the steeper level curve */
@@ -464,6 +467,7 @@ onLevelUp(({ from, to }) => {
     en.speed *= spdK;
     en.windup *= wndK;
     if (en.staggerNeed) en.staggerNeed *= hpK;
+    if (en.eventPower && en.stagger) en.stagger *= hpK;
   }
 });
 function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {

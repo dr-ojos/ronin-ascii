@@ -1,0 +1,61 @@
+import type { Camp, Enemy, EnemyKind } from './types';
+
+export function eventRole(kind: EnemyKind, camp: Camp) {
+  if (kind === 'wezaemon' || kind === 'lycaon') return kind;
+  if (camp.boss !== kind) return;
+  if (camp.worldEvent) return 'calamity';
+  if (camp.massAttack) return 'horde';
+}
+type Role = NonNullable<ReturnType<typeof eventRole>>;
+
+// Applied on top of regional danger and ordinary foe scaling. The two solo
+// duels already start from level 105 stats, even against a low-level player.
+export function calamityPowerAt(lv: number) {
+  const n = Math.max(0, Math.min(lv, 100) - 1), past = Math.max(0, lv - 100);
+  return {
+    hp: (1 + 0.03 * n + 0.0002 * n * n) * (1 + 0.006 * past),
+    dmg: (1 + 0.004 * n) * (1 + 0.004 * past),
+  };
+}
+
+export function eventPower(role: Role, lv: number, blade: number) {
+  const n = lv - 1;
+  const base = role === 'calamity' ? calamityPowerAt(lv)
+    : role === 'horde' ? { hp: 1.1 + .008 * n, dmg: 1 + .001 * n }
+    : role === 'lycaon' ? { hp: 2.5 + .027 * n, dmg: 1.42 + .002 * n }
+    : { hp: 1.35 + .012 * n, dmg: 1 + .0006 * n };
+  // A stronger blade still shortens the duel. Keep incoming damage and
+  // reaction times bounded even with a fully awakened, refined relic.
+  const edge = Math.max(0, blade - 1);
+  const duel = role === 'wezaemon' || role === 'lycaon';
+  const pace = Math.min(1, n / 210 + edge / 36);
+  return {
+    role, lv, blade, duel,
+    hp: base.hp * (1 + .085 * edge),
+    dmg: base.dmg * (1 + Math.min(.12, .007 * edge)),
+    speed: (duel ? 1.15 : 1.12) + .1 * pace,
+    tempo: (duel ? .8 : .88) - .08 * pace,
+  };
+}
+
+export type EventPower = ReturnType<typeof eventPower>;
+
+// Keep the strongest weapon seen since aggro. Swapping equipment cannot
+// erase damage, refill a stagger bar or multiply modifiers on every frame.
+export function refreshEventPower(en: Enemy, lv: number, blade: number) {
+  const old = en.eventPower;
+  if (!old || en.hp <= 0) return;
+  if (en.state !== 'idle') blade = Math.max(old.blade, blade);
+  if (old.lv === lv && old.blade === blade) return;
+  const next = eventPower(old.role, lv, blade);
+  const max = Math.round(en.maxHp * next.hp / old.hp);
+  const ratio = max / en.maxHp;
+  en.hp *= ratio;
+  en.maxHp = max;
+  if (en.staggerNeed) en.staggerNeed *= ratio;
+  if (en.stagger) en.stagger *= ratio;
+  en.dmg = Math.round(en.dmg * next.dmg / old.dmg);
+  en.speed *= next.speed / old.speed;
+  en.tempo = (en.tempo ?? 1) * next.tempo / old.tempo;
+  en.eventPower = next;
+}

@@ -34,7 +34,7 @@ export function veilLycaon(en: Enemy, index: number) {
   }
   veiled = en;
   enemies.splice(index, 1);
-  remaining = rnd(1.7, 2.4);
+  remaining = rnd(1.35, 1.8);
   marked = false;
   light = en.aura?.intensity ?? 0;
   if (en.aura) en.aura.intensity = 0;
@@ -68,7 +68,7 @@ export function updateVeil(dt: number) {
   if (en.aura) en.aura.intensity = light;
   en.state = retreat ? 'return' : 'chase';
   en.t = 0;
-  en.cd = en.enraged ? rnd(9, 14) : rnd(13, 19);
+  en.cd = en.enraged ? rnd(6, 9) : rnd(9, 13);
   enemies.push(en);
   veilMist(p, en.g.rotation.y, true);
   if (!retreat && en.hp > 0) return en;

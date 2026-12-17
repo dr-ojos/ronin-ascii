@@ -217,7 +217,7 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
   }
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   const scaled = move.windup * (en.phase === 3 ? 0.78 : en.enraged ? 0.86 : 1) * (en.camp.templeGuard ? 0.84 : 1) * (en.tempo ?? 1) * foeWindupAt(en.fixedLevel ?? level());
-  const windup = Math.max(move.minWindup ?? 0, scaled);
+  const windup = Math.max(move.minWindup ?? (en.eventPower ? .38 : 0), scaled);
   const zones: XZ[] = [];
   let length = 0;
   if (move.shape === 'charge' || move.shape === 'wave') {

@@ -220,6 +220,7 @@ interface Ward {
   phase: 2 | 3;
   hp: number;
   max: number;
+  bossMax: number;
   lock: number;            // the titan's life is held here while the ward stands
   mesh: THREE.Mesh;
   mat: THREE.ShaderMaterial;
@@ -277,7 +278,7 @@ function raiseWard(en: Enemy, el: Element, phase: 2 | 3, onBreak: () => void) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   const max = Math.round(en.maxHp * WARD_SHARE[phase]);
-  const w: Ward = { en, el, phase, hp: max, max, lock: en.hp, mesh, mat, fade: 0, hit: 0, breakT: 0, sparkT: 0, soundT: 0, onBreak };
+  const w: Ward = { en, el, phase, hp: max, max, bossMax: en.maxHp, lock: en.hp, mesh, mat, fade: 0, hit: 0, breakT: 0, sparkT: 0, soundT: 0, onBreak };
   wards.set(en, w);
   placeWard(w);
 }
@@ -313,6 +314,11 @@ function launchWave(en: Enemy, el: Element, phase: 2 | 3) {
 export function guardWard(en: Enemy) {
   const w = wards.get(en);
   if (!w || w.breakT > 0) return;
+  // A stronger weapon or a level gained from the escort changes both bars proportionally.
+  if (w.bossMax !== en.maxHp) {
+    const ratio = en.maxHp / w.bossMax;
+    w.lock *= ratio; w.hp *= ratio; w.max *= ratio; w.bossMax = en.maxHp;
+  }
   if (en.hp > w.lock) { w.lock = en.hp; return; }   // it healed: hold the new mark
   const lost = w.lock - en.hp;
   if (lost <= 0) return;

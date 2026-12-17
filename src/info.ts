@@ -57,7 +57,8 @@ const TIPS = [
   'Con los sellos aprendes técnicas en los templos ◆ del mapa.',
   'Masa, el armero del santuario, vende y templa armas y armaduras.',
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
-  'Masa vende refinamientos caros para tu arma equipada: más daño, más velocidad o más alcance.',
+  'Cada mejora en la forja cuesta más mon. Puedes refinar el daño, la velocidad y el alcance del arma.',
+  'Los jefes de evento se adaptan a tu nivel y al daño del arma. Esquiva la Ruptura cuando aparezca el círculo.',
   'Pulsa B para teletransportarte a las afueras de la tienda de Masa.',
   'Cada baja da experiencia: sube hasta el nivel 150, cada nivel cuesta más que el anterior.'
 ];

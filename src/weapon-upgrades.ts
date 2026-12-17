@@ -11,11 +11,12 @@ import { sfx } from './sfx';
 import { showMastery } from './hud';
 import type { Weapon } from './weapons';
 import { awakenRecipe, hasRecipe, spendRecipe } from './forge-parts';
+import { forgePrice, MASTERY_MAX } from './forge-prices';
 import { modDmg, modReach, modSpeed } from './weapon-mods';
 
 export const MAX_WEAPON_LEVEL = 20;
 /** mastery and plain tempering stop here; the levels above are awakened with forge parts */
-export const MASTERY_MAX = 15;
+export { MASTERY_MAX };
 export const isAwakening = (lv: number) => lv >= MASTERY_MAX;
 
 export const weaponLevel = (id: string) => Math.min(MAX_WEAPON_LEVEL, Math.max(0, state.weaponLevels[id] || 0));
@@ -30,9 +31,7 @@ export const weaponXpFrac = (id: string) => {
 
 /** mon cost to temper a weapon one level immediately at Masa's forge */
 export function weaponUpgradeCost(w: Weapon) {
-  const lv = weaponLevel(w.id);
-  const base = 350 + Math.max(w.price, w.tier * 2500) * 0.14;
-  return Math.round((base * (1 + lv * 0.6) * (isAwakening(lv) ? 1.5 : 1)) / 50) * 50;
+  return forgePrice(w, weaponLevel(w.id));
 }
 
 /** damage bonus of a level: +6% per temper up to +15, +8% per awakened level beyond */

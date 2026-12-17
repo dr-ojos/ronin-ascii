@@ -27,6 +27,7 @@ import { freePoints, level, MAX_LEVEL, rankAt, type RankId, threatLabel, xp, xpF
 import { itemImage } from './equipment-ui';
 import { KI_BURST } from './ki';
 import { KI_POWER } from './upgrades';
+import { chargingBreaker } from './boss-breaker';
 
 const hud = document.getElementById('hud')!, msgEl = document.getElementById('msg')!, promptEl = document.getElementById('prompt')!;
 export const overlay = document.getElementById('overlay')!;
@@ -514,7 +515,8 @@ function updateTHud() {
     r.bossLv.textContent = `NV ${flv}`;
     r.bossRank.setAttribute('aria-label', `Rango ${frk} · nivel ${flv}`);
     const affix = affixLabel(foe);
-    const technique = foe === veiled ? 'Velo del eclipse'
+    const technique = foe.eventPower && chargingBreaker(foe) ? 'Ruptura · esquiva'
+      : foe === veiled ? 'Velo del eclipse'
       : (def.creature || foe.kind === 'wezaemon' || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;

@@ -18,6 +18,7 @@ import { collide } from './physics';
 import { showMsg } from './hud';
 import { player, state } from './state';
 import type { ElementInk } from './melee-elements';
+import { counterStrike } from './enemy-ai';
 import type { Enemy } from './types';
 
 /** hits' worth of pressure that sets it off (lower in the later phases) */
@@ -48,7 +49,8 @@ function poiseOf(en: Enemy) {
 export function breakNeed(en: Enemy) {
   const rank = rankOf(en);
   if (!rank) return Infinity;
-  return BREAK_AT[rank] * ((en.phase ?? 1) >= 3 ? 0.7 : (en.phase ?? 1) === 2 ? 0.85 : 1);
+  const need = en.eventPower ? (en.eventPower.duel ? 5 : 7) : BREAK_AT[rank];
+  return need * ((en.phase ?? 1) >= 3 ? 0.7 : (en.phase ?? 1) === 2 ? 0.85 : 1);
 }
 
 /** Asked by staggerEnemy (enemy-ai.ts) before a blow cuts a boss short: true means it holds its ground. */
@@ -58,10 +60,12 @@ export function poiseHolds(en: Enemy, duration: number) {
   // the stun you earned (stagger bar, phase change) always lands, and smothers a Ruptura being gathered
   if ((en.dazedT ?? 0) > 0 && duration <= en.dazedT! + 1e-3) { p.charge = 0; return false; }
   if (p.charge > 0 || p.armorT > 0) return true;
-  if ((en.state === 'windup' || en.state === 'charge') && duration < LIGHT) { p.pressure += 0.3; return true; }
+  if ((en.state === 'windup' || en.state === 'charge') && (en.eventPower || duration < LIGHT)) { p.pressure += 0.3; return true; }
   p.pressure += 1.25;
   return false;
 }
+
+export const chargingBreaker = (en: Enemy) => (poises.get(en)?.charge ?? 0) > 0;
 
 /** for the dev console and the tests: what a boss's poise looks like now */
 export const poiseState = (en: Enemy) => {
@@ -95,15 +99,30 @@ function burst(en: Enemy, p: Poise) {
     shove(dx, dz, d, Math.min(4.5, r + 1.8 - d));
     // the swing you were in the middle of is lost
     if (player.attackT >= 0 && !player.dancing) { player.attackT = -1; player.melee = false; player.hitDone = true; }
+    if (en.eventPower && !player.dancing) {
+      player.combo = 0; player.lastAttackEnd = -Infinity;
+      player.rushing = false; player.orbCast = null;
+    }
     player.stunT = Math.max(player.stunT, 0.3);
   }
   for (const c of getActiveCompanionTargets()) {
     if (c.flying && c.altitude >= 2.3) continue;
     if (Math.hypot(c.pos.x - at.x, c.pos.z - at.z) < r + c.radius) hurtCompanion(c.slot, Math.round(en.dmg * 0.55), at.clone());
   }
-  p.armorT = ARMOR; p.readyT = state.time + COOLDOWN[rank];
+  p.armorT = en.eventPower ? 2.8 : ARMOR;
+  p.readyT = state.time + (en.eventPower ? (en.eventPower.duel ? 4.6 : 5.5) : COOLDOWN[rank]);
   // and straight back at you
-  en.state = 'chase'; en.t = 0; en.cd = 0;
+  // Lycaon veils on the next tick. In phase II he can turn and pounce twice
+  // instead of disappearing again while the previous veil is on cooldown.
+  en.state = 'chase'; en.t = 0;
+  const counter = en.kind === 'wezaemon' && !en.camp.wezaemonVisit?.warned && d < 10
+    ? (en.phase === 3 ? 'wezaJudgment' : 'wezaDouble')
+    : en.kind === 'lycaon' && en.enraged && en.cd > 0 && d < 12 ? 'lycaonReturn' : null;
+  if (!counter) en.cd = 0;
+  else if (!state.dead) {
+    counterStrike(en, counter);
+    if (en.attack) en.attack.skipTurn = true;
+  }
   showMsg(`¡ RUPTURA !\n${KINDS[en.kind].name.split(',')[0].toUpperCase()} rompe tu asedio`, 1.3);
 }
 
@@ -115,7 +134,9 @@ export function updateBossBreaker(dt: number) {
     const p = poiseOf(en);
     // a hit is any life it lost since last frame, whoever dealt it
     if (en.hp < p.hp - 1e-3) {
-      p.pressure += en.state === 'recover' || en.state === 'chase' ? 1.15 : 0.4;   // more while it is kept from acting
+      // Count rapid hits even during long chains. A large critical adds up to two more hits.
+      if (en.eventPower) p.pressure += 1 + Math.min(2, 25 * (p.hp - en.hp) / en.maxHp);
+      else p.pressure += en.state === 'recover' || en.state === 'chase' ? 1.15 : 0.4;   // more while it is kept from acting
       p.hitT = state.time;
     }
     p.hp = en.hp;
@@ -129,7 +150,7 @@ export function updateBossBreaker(dt: number) {
       if ((p.fxT -= dt) <= 0) { p.fxT = 0.08; breakerArmor(en, inkOf(en)); }
     }
     if (p.charge > 0) {
-      if (dazed || en.state === 'return' || state.dead) { p.charge = 0; continue; }
+      if (dazed || isWarded(en) || en.state === 'return' || state.dead) { p.charge = 0; continue; }
       en.state = 'recover'; en.t = Math.max(en.t, 0.1);
       if ((p.charge -= dt) <= 0) { p.charge = 0; burst(en, p); }
       continue;

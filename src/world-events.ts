@@ -1,12 +1,13 @@
 // Random colossal boss world events ("Eventos de Calamidad"):
 // Periodically, while exploring the wilds, a mythic titan descends in a pillar of light
 // with a glowing ritual seal, visible on the horizon and marked on the map. Approaching it
-// triggers a cinematic camera reveal, kanji title card, two-phase boss fight and rich rewards.
+// triggers a cinematic camera reveal, kanji title card, three-phase boss fight and rich rewards.
 import * as THREE from 'three';
 import { type LightAnchor } from './lights';
 import { buildCalamityArena, type CalamityArena } from './calamity-arena';
 import { enemies, spawnEnemy, despawn } from './enemies';
 import { phaseBreak, summon } from './boss-mechanics';
+import { syncEventBoss } from './enemy-ai';
 import { calamityPhaseBreak, clearCalamityWards, updateCalamityWards } from './calamity-ward';
 import { camps } from './encounters';
 import { collide, isFree } from './physics';
@@ -47,13 +48,18 @@ export interface WorldEventDef {
   storm?: boolean;
 }
 
+// One themed squad guards the titan, two more hold the outer ring.
+function escort(...squad: [EnemyKind, EnemyKind, EnemyKind, EnemyKind, EnemyKind, EnemyKind]) {
+  return [...squad, ...squad, ...squad];
+}
+
 export const WORLD_EVENTS: readonly WorldEventDef[] = [
   {
     id: 'eclipse',
     name: 'Eclipse Carmesí',
     boss: 'gashadokuro',
     bossTitle: 'Gashadokuro, Soberano del Eclipse',
-    escort: ['oni', 'ashigaru', 'arquero', 'acechador'],
+    escort: escort('oni', 'ashigaru', 'arquero', 'acechador', 'ashigaru', 'guadanero'),
     phase2Wave: ['oni', 'escudero', 'acechador', 'guadanero', 'arquero'],
     phase3Wave: ['oni', 'oni', 'ashigaru', 'escudero', 'acechador', 'guadanero', 'arquero'],
     kanji: '◆',
@@ -70,7 +76,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     name: 'Tormenta del Dios Tronante',
     boss: 'susanooTempestad',
     bossTitle: 'Susanoo, Titán de la Tempestad',
-    escort: ['ashigaru', 'arquero', 'oni', 'escudero'],
+    escort: escort('ashigaru', 'arquero', 'oni', 'escudero', 'acechador', 'guadanero'),
     phase2Wave: ['ashigaru', 'arquero', 'guadanero', 'oni', 'hechicero'],
     phase3Wave: ['ashigaru', 'ashigaru', 'arquero', 'escudero', 'guadanero', 'oni', 'hechicero'],
     kanji: '◆',
@@ -88,7 +94,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     name: 'Forja del Cataclismo',
     boss: 'amaterasuCeniza',
     bossTitle: 'Kijin Kōtei, Emperador de la Forja',
-    escort: ['oni', 'escudero', 'bruto', 'arquero'],
+    escort: escort('oni', 'escudero', 'bruto', 'arquero', 'ashigaru', 'bruto'),
     phase2Wave: ['oni', 'escudero', 'piromante', 'bruto', 'ashigaru'],
     phase3Wave: ['oni', 'oni', 'escudero', 'bruto', 'piromante', 'ashigaru', 'arquero'],
     kanji: '◆',
@@ -105,7 +111,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     name: 'Ventisca del Invierno Eterno',
     boss: 'tsukuyomiHielo',
     bossTitle: 'Tsukuyomi, Emperatriz del Invierno',
-    escort: ['arquero', 'hechicero', 'oni', 'ashigaru'],
+    escort: escort('arquero', 'hechicero', 'oni', 'ashigaru', 'espectro', 'acechador'),
     phase2Wave: ['arquero', 'hechicero', 'espectro', 'oni', 'acechador'],
     phase3Wave: ['arquero', 'hechicero', 'espectro', 'sombra', 'oni', 'ashigaru', 'escudero'],
     kanji: '◆',
@@ -123,7 +129,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     name: 'Pantano de las Ocho Serpientes',
     boss: 'orochiVeneno',
     bossTitle: 'Yamata-no-Orochi, Señor del Pantano',
-    escort: ['acechador', 'guadanero', 'oni', 'arana'],
+    escort: escort('acechador', 'guadanero', 'oni', 'arana', 'arana', 'ashigaru'),
     phase2Wave: ['acechador', 'guadanero', 'arana', 'oni', 'arquero'],
     phase3Wave: ['acechador', 'guadanero', 'arana', 'arana', 'oni', 'ashigaru', 'escudero'],
     kanji: '◆',
@@ -140,7 +146,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     name: 'Marcha del Dios de la Guerra',
     boss: 'bishamontenOro',
     bossTitle: 'Bishamonten, Dios de la Guerra',
-    escort: ['escudero', 'ashigaru', 'arquero', 'duelista'],
+    escort: escort('escudero', 'ashigaru', 'arquero', 'duelista', 'escudero', 'ashigaru'),
     phase2Wave: ['escudero', 'ashigaru', 'duelista', 'tambor', 'arquero'],
     phase3Wave: ['escudero', 'escudero', 'ashigaru', 'duelista', 'tambor', 'bruto', 'arquero'],
     kanji: '◆',
@@ -157,7 +163,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     name: 'Singularidad del Vacío Neón',
     boss: 'kuroganeVacio',
     bossTitle: 'Kurogane Zero, Soberano del Vacío',
-    escort: ['sombra', 'espectro', 'duelista', 'ashigaru'],
+    escort: escort('sombra', 'espectro', 'duelista', 'ashigaru', 'acechador', 'sombra'),
     phase2Wave: ['sombra', 'espectro', 'duelista', 'escudero', 'hechicero'],
     phase3Wave: ['sombra', 'sombra', 'espectro', 'duelista', 'coloso', 'acechador', 'arquero'],
     kanji: '◆',
@@ -175,7 +181,7 @@ export const WORLD_EVENTS: readonly WorldEventDef[] = [
     name: 'Llama del Abismo Violeta',
     boss: 'monarcaAbismo',
     bossTitle: 'Azrakh, Monarca de la Llama Violeta',
-    escort: ['sombra', 'espectro', 'guadanero', 'oni'],
+    escort: escort('sombra', 'espectro', 'guadanero', 'oni', 'acechador', 'espectro'),
     phase2Wave: ['sombra', 'espectro', 'guadanero', 'duelista', 'acechador'],
     phase3Wave: ['sombra', 'sombra', 'espectro', 'guadanero', 'duelista', 'coloso', 'acechador'],
     kanji: '◆',
@@ -254,24 +260,42 @@ function prizeHint(kind: EnemyKind) {
   return `✦ ${w.name} · ${chance === 1 ? 'garantizada' : Math.round(chance * 100) + ' % · victorias ' + wins + '/' + GUARANTEED_WIN}`;
 }
 
-/** On top of the world's usual level scaling, a calamity titan grows with the warrior who hunts it.
- *  Like a world boss of the great action RPGs it is a long, spectacular fight rather than a deadly one:
- *  its life (and poise) grows a lot, its blows only a little, and its wind-ups stay readable. */
-export function calamityPowerAt(lv: number) {
-  const n = Math.max(0, Math.min(lv, 100) - 1), past = Math.max(0, lv - 100);
-  return {
-    hp: (1 + 0.03 * n + 0.0002 * n * n) * (1 + 0.006 * past),   // ×3.0 at level 50, ×5.9 at 100, ×7.7 at 150
-    dmg: (1 + 0.004 * n) * (1 + 0.004 * past),                   // ×1.2 at level 50, ×1.4 at 100, ×1.68 at 150
-    windup: 1,
+function spawnCalamity(def: WorldEventDef, x: number, z: number, tier: number) {
+  const kinds: EnemyKind[] = [def.boss, ...def.escort];
+  const camp: Camp = {
+    x, z, r: 14, leash: 44, size: kinds.length,
+    boss: def.boss, kinds, roster: kinds.slice(),
+    tier, active: true, clearedAt: -1,
+    name: def.name, temp: true, worldEvent: def.id
   };
-}
+  camps.push(camp);
 
-function empowerCalamityBoss(boss: Enemy) {
-  const k = calamityPowerAt(level());
-  boss.maxHp = boss.hp = Math.round(boss.maxHp * k.hp);
-  boss.dmg = Math.round(boss.dmg * k.dmg);
-  boss.windup *= k.windup;
-  if (boss.staggerNeed) boss.staggerNeed *= k.hp;
+  spawnEnemy(camp, def.boss, x, z);
+  const boss = enemies[enemies.length - 1];
+  syncEventBoss(boss);
+  boss.g.rotation.y = Math.atan2(player.pos.x - x, player.pos.z - z);
+
+  def.escort.forEach((kind, i) => {
+    const inner = i < 6;
+    const angle = inner ? i * Math.PI / 3 : (i - 6.5) * Math.PI / 6;
+    const radius = inner ? 5.2 : 9;
+    const pos = { x, z };
+    // Try nearby points in the same sector if a tree or a rock blocks the formation.
+    for (const offset of [0, .16, -.16, .28, -.28]) {
+      pos.x = x + Math.cos(angle + offset) * radius;
+      pos.z = z + Math.sin(angle + offset) * radius;
+      if (isFree(pos.x, pos.z, .8) && !inLake(pos.x, pos.z, 1)) break;
+    }
+    collide(pos, .7);
+    spawnEnemy(camp, kind, pos.x, pos.z);
+  });
+
+  const fx = buildArenaFx(x, z, def);
+  active = {
+    def, camp, x, z,
+    timeLeft: EVENT_DURATION, revealed: false, pulseT: 0, ...fx
+  };
+  return { event: active, boss };
 }
 
 /** Spawn a random (or specific) colossal boss world event near the player. */
@@ -286,34 +310,8 @@ export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): b
   lastEventId = def.id;
 
   const tier = Math.max(0.55, Math.min(1, Math.hypot(x, z) / WORLD_R));
-  const kinds: EnemyKind[] = [def.boss, ...def.escort];
-  const camp: Camp = {
-    x, z, r: 14, leash: 44, size: kinds.length,
-    boss: def.boss, kinds, roster: kinds.slice(),
-    tier, active: true, clearedAt: -1,
-    name: def.name, temp: true, worldEvent: def.id
-  };
-  camps.push(camp);
-
-  // Spawn the colossal boss at the center and its vanguard in a ceremonial arc around it
   const bossPos = { x, z }; collide(bossPos, 1.1);
-  spawnEnemy(camp, def.boss, bossPos.x, bossPos.z);
-  const boss = enemies[enemies.length - 1];
-  boss.g.rotation.y = Math.atan2(player.pos.x - bossPos.x, player.pos.z - bossPos.z);
-  empowerCalamityBoss(boss);
-
-  def.escort.forEach((kind, idx) => {
-    const a = (idx / def.escort.length) * Math.PI * 2 + 0.5;
-    const ex = x + Math.cos(a) * 5.2, ez = z + Math.sin(a) * 5.2;
-    const ep = { x: ex, z: ez }; collide(ep, 0.7);
-    spawnEnemy(camp, kind, ep.x, ep.z);
-  });
-
-  const fx = buildArenaFx(bossPos.x, bossPos.z, def);
-  active = {
-    def, camp, x: bossPos.x, z: bossPos.z,
-    timeLeft: EVENT_DURATION, revealed: false, pulseT: 0, ...fx
-  };
+  spawnCalamity(def, bossPos.x, bossPos.z, tier);
 
   // Dramatic world-wide herald
   const y = surfaceY(bossPos.x, bossPos.z);
@@ -359,8 +357,7 @@ export function onWorldEventBossPhase(boss: Enemy, phase: 2 | 3) {
   if (!active || boss.camp !== active.camp) return;
   const { def } = active;
   const p = boss.g.position;
-  // a smaller wave than the list names: the titan is the show, its servants only spice it up
-  const wave = (phase === 3 ? def.phase3Wave : def.phase2Wave).slice(0, phase === 3 ? 4 : 3);
+  const wave = phase === 3 ? def.phase3Wave : def.phase2Wave;
   summon(boss, wave, wave.length);
   // its element bursts out in a stunning shockwave and wraps it in a ward that must be broken:
   // only then does it stagger (and shed its rice balls) and its life move on toward the next phase
@@ -505,36 +502,12 @@ export function showcaseWorldEvent(id: WorldEventId) {
   const dirX = -Math.sin(state.yaw), dirZ = -Math.cos(state.yaw);
   const bx = player.pos.x + dirX * 11, bz = player.pos.z + dirZ * 11;
   const bossPos = { x: bx, z: bz }; collide(bossPos, 1.1);
-  const kinds: EnemyKind[] = [def.boss, ...def.escort];
-  const camp: Camp = {
-    x: bossPos.x, z: bossPos.z, r: 14, leash: 44, size: kinds.length,
-    boss: def.boss, kinds, roster: kinds.slice(),
-    tier: 0.85, active: true, clearedAt: -1,
-    name: def.name, temp: true, worldEvent: def.id
-  };
-  camps.push(camp);
-  spawnEnemy(camp, def.boss, bossPos.x, bossPos.z);
-  const boss = enemies[enemies.length - 1];
-  boss.g.rotation.y = Math.atan2(player.pos.x - bossPos.x, player.pos.z - bossPos.z);
-  empowerCalamityBoss(boss);
-
-  def.escort.forEach((kind, idx) => {
-    const a = (idx / def.escort.length) * Math.PI * 2 + 0.6;
-    const ep = { x: bossPos.x + Math.cos(a) * 6.5, z: bossPos.z + Math.sin(a) * 6.5 };
-    collide(ep, 0.7);
-    spawnEnemy(camp, kind, ep.x, ep.z);
-  });
-
-  const fx = buildArenaFx(bossPos.x, bossPos.z, def);
-  active = {
-    def, camp, x: bossPos.x, z: bossPos.z,
-    timeLeft: EVENT_DURATION, revealed: false, pulseT: 0, ...fx
-  };
+  const { event, boss } = spawnCalamity(def, bossPos.x, bossPos.z, .85);
   if (def.storm) { state.raining = true; state.rainT = Math.max(state.rainT, 65); }
   state.pitch = 0.24;
   state.camDistUser = 13.5;
   player.invuln = Math.max(player.invuln, 15);
-  revealBoss(active, boss);
+  revealBoss(event, boss);
   return true;
 }
 

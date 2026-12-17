@@ -117,6 +117,7 @@ export interface EnemyModel {
 }
 
 interface EnemyBase {
+  eventPower?: import('./event-balance').EventPower;
   fixedLevel?: number;
   kind: EnemyKind;
   g: THREE.Object3D;
