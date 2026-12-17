@@ -1,7 +1,7 @@
 // Ronin ASCII: entry point. Wires the modules together and runs the frame loop.
 import * as THREE from 'three';
 import { devHooks } from './dev-hooks';   // first: a dev `?seed=` must replace Math.random before the world is built
-import './assets';   // first: shows "cargando..." while the character model loads
+import './assets';
 import { renderer, scene, camera } from './renderer';
 import { createCrowd } from './crowd';
 import { renderWorld, worldSceneDepth } from './world-effects';
@@ -14,12 +14,12 @@ import { updateSparks, updateWeaponJewels } from './katana-fx';
 import { clearInspection, frameDesign } from './dawn-stage';
 import { displayedWeapon } from './weapons';
 import { updateRain, updateWorld, updateSky, setSunsetLighting } from './world';
-import { updateMinimap } from './minimap';
+import { updateMinimap, saveMinimap, FOG_CELLS } from './minimap';
 import { updateCamera, updateLightDir } from './camera';
 import { overlay, updateHud } from './hud';
 import { updatePickupTags } from './loot';
 import { updateInventoryButton } from './inventory';
-import { updateInfoButton } from './info';
+import { updateInfoButton, toggleInfo } from './info';
 import { updateTeleport } from './teleport';
 import { syncQuality } from './apply-quality';
 import { update } from './game';
@@ -29,16 +29,20 @@ import { state, player } from './state';
 import { setDetailedSurfaces } from './surfaces';
 import { fitGlyphs, setActorAscii } from './surface-glyphs';
 import './input';
-import './class-select';
+import { connectAvatar } from './class-select';
+import { outfitClass } from './class-outfit';
 import './level-menu';
-import './account';
-import './title';
+import { connectSaveData } from './account';
 import { devSetLevel, gainXp } from './progression';
 import { activeWorldEvent, resetWorldEvents, showcaseWorldEvent, triggerWorldEvent } from './world-events';
 import { enterDungeon, enterKuroCastle, exitDungeon, spawnOverworldPortal } from './dungeon';
 import { enemies } from './enemies';
 import { sfx } from './sfx';
 import { updateVillagers } from './villagers';
+
+connectAvatar(outfitClass);
+connectSaveData({ saveMinimap, FOG_CELLS });
+export { toggleInfo };
 
 setSunsetLighting(true);
 setDetailedSurfaces(true);

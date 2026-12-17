@@ -2,6 +2,7 @@
 // that enclose the passes. One height grid feeds the CPU (groundY: feet, trees, buildings) and the GPU
 // (grass, wind and the ground mesh) with the same bilinear filter, so everything sits on the same ground.
 import * as THREE from 'three';
+import { menuSlice } from './loading';
 import { alpine, inland, coastDistance, TOP,DEPTH, provinceAt } from './frontier';
 import { localPoint,mountain } from './highland';
 import { realms } from './realms';
@@ -13,14 +14,15 @@ export const HN = SIZE / 6.25 + 1;                       // vertices per side
 export const HCELL = SIZE / (HN - 1);        // 6.25 m
 const sm = THREE.MathUtils.smoothstep;
 
+const inari = place('inari'), castle = place('castillo'), ruins = place('ruinas');
 function rawHeight(x: number, z: number) {
   let h = (fbm(x * 0.0035, z * 0.0035, 4) - 0.5) * 20;
   h += Math.max(0, fbm(x * 0.0017 + 5, z * 0.0017 + 2, 3) - 0.52) * 46;   // a few big hills
-  const ip = place('inari'), di = Math.hypot(x - ip.x, z - ip.z);
+  const di = Math.hypot(x - inari.x, z - inari.z);
   h += 22 * Math.exp(-((di / 80) ** 2));                                     // the hill of the mountain shrine
-  const cp = place('castillo'), dc = Math.hypot(x - cp.x, z - cp.z);
+  const dc = Math.hypot(x - castle.x, z - castle.z);
   h += 5 * Math.exp(-((dc / 110) ** 2));                                     // castle mound
-  const rp = place('ruinas'), dr = Math.hypot(x - rp.x, z - rp.z);
+  const dr = Math.hypot(x - ruins.x, z - ruins.z);
   h += 12 * Math.exp(-((dr / 210) ** 2));                                    // the hill of the ruined castle
   // small hills: round knolls, and rocky crags that rise steeply out of the stony country
   for (const hl of hillsAt(x, z)) {
@@ -67,10 +69,10 @@ for(const s of sanctums){
 const summits=sanctums.map(s=>place(realms[s.i].ids[0]).level!);
 export const lakeLevel = LAKES.map(() => place('lago').level!);
 
-function height(x: number, z: number) {
+function height(x: number, z: number, nearby: typeof PLACES) {
   let h = rawHeight(x, z);
-  for (const p of PLACES) {
-    if (p.flat <= 0) continue;
+  for (const p of nearby) {
+    if (Math.abs(x - p.x) >= p.flat + p.blend) continue;
     const d = Math.hypot(x - p.x, z - p.z);
     if (d < p.flat + p.blend) h = THREE.MathUtils.lerp(p.level!, h, sm(d, p.flat, p.flat + p.blend));
   }
@@ -96,7 +98,15 @@ function height(x: number, z: number) {
 
 const ROWS=DEPTH/HCELL+1;
 export const heights = new Float32Array(HN * ROWS);
-for (let j = 0; j < ROWS; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = height(-HALF + i * HCELL, -TOP + j * HCELL);
+// Only places whose flattening radius reaches this row can affect it.
+const terrainSlice = menuSlice();
+for (let j = 0; j < ROWS; j++) {
+  const z = -TOP + j * HCELL;
+  const nearby = PLACES.filter(p => p.flat > 0 && Math.abs(z - p.z) < p.flat + p.blend);
+  for (let i = 0; i < HN; i++) heights[j * HN + i] = height(-HALF + i * HCELL, z, nearby);
+  const pause = terrainSlice();
+  if (pause) await pause;
+}
 
 /** ground height at any point (bilinear on the grid, identical to the shader's terrainH) */
 export function groundY(x: number, z: number) {

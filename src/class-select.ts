@@ -3,15 +3,10 @@
 // with the usual reset (input.ts).
 import { CLASSES, CLASS_IDS, cls, storeClass, type ClassId } from './classes';
 import { loadLook } from './look';
-import { resetWeapons } from './weapons';
-import { resetArmor } from './armor';
-import { dressUp } from './outfit';
-import { resetSpecial } from './special';
-import { resetCompanions } from './companions';
-import { TECHNIQUES, SLOT_KEY } from './techniques';
-import { player, state } from './state';
-import { baseHp, ensureMinMaxHp, level, loadProgress, xpFrac } from './progression';
-import { readVault, saveVault } from './vault';
+import { startingTechniques, TECHNIQUES, SLOT_KEY } from './techniques';
+import { state } from './state';
+import { level, loadProgress, xpFrac } from './progression';
+import { readVault } from './vault';
 import { restoreElement } from './melee-elements';
 import { refreshElementPicker } from './element-picker';
 
@@ -39,30 +34,23 @@ function render() {
   dispatchEvent(new Event('ronin:class'));   // title.ts names the warrior beside the figure
 }
 
-const RONIN_RESTORE_KEY = 'ronin-ascii.restore.ronin-420-jade17';
-/** one-time restore of the ronin's 420 max HP and 17 jade seals lost before jade was persisted in the vault */
-function restoreRoninOnce() {
-  if (state.cls !== 'ronin') return;
-  try {
-    if (localStorage.getItem(RONIN_RESTORE_KEY) === '1') return;
-    ensureMinMaxHp(420);
-    if (state.jade < 17) { state.jade = 17; saveVault(); }
-    localStorage.setItem(RONIN_RESTORE_KEY, '1');
-  } catch { /* no storage */ }
+// The initial selection is interactive before the 3D scene exists. Attach it
+// once, without replacing the focused card or resetting a pending element.
+let outfit: (() => void) | undefined;
+export function connectAvatar(prepare: () => void) {
+  outfit = prepare;
+  outfit();
 }
 
-/** arm and dress the avatar as the stored class (on load, and after a pick) */
-function outfitClass() {
-  restoreElement(readVault().meleeElement);
-  loadProgress();
-  loadLook();
-  resetWeapons();
-  resetSpecial();
-  resetCompanions();
-  player.maxHp = player.hp = baseHp();
-  resetArmor();
-  restoreRoninOnce();
-  dressUp();
+function previewClass() {
+  const vault = readVault();
+  restoreElement(vault.meleeElement);
+  if (outfit) outfit();
+  else {
+    const { technique, technique2 } = startingTechniques(cls(), vault);
+    state.technique = technique;
+    state.technique2 = technique2;
+  }
   render();
 }
 
@@ -70,7 +58,9 @@ export function chooseClass(id: ClassId) {
   if (state.playing && !state.dead) return;     // only between runs
   if (id === state.cls) return;
   storeClass(id);
-  outfitClass();
+  loadProgress();
+  loadLook();
+  previewClass();
 }
 
 pick.addEventListener('keydown', e => {
@@ -88,6 +78,6 @@ pick.addEventListener('click', e => {
   chooseClass(id as ClassId);
   pick.querySelector<HTMLElement>('.on')?.focus();   // the cards are drawn again: keep the keyboard on the chosen one
 });
-outfitClass();
+previewClass();
 // the death screen shows again: the level may have grown during the run
 addEventListener('ronin:overlay', render);

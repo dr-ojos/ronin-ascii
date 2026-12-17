@@ -1,6 +1,7 @@
 // The world: lights, moon and stars, terrain, the clearing (stone path, torii, shrine, fence, nature),
 // every landmark of the open world (structures.ts), the streamed forest (chunks.ts), petals and rain.
 import * as THREE from 'three';
+import { yieldToMenu } from './loading';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderer, scene } from './renderer';
 import { M, CLS, tagMat, tagTree, shadowTree, box } from './materials';
@@ -415,6 +416,7 @@ const onPath = (x: number, z: number) => Math.abs(x) < 1.6 && z > -16 && z < 7;
 
 // ground: black soil under the grass, left blank by the ASCII pass (only the blades turn into
 // characters); bare rock on the mountains around the world
+await yieldToMenu();
 scene.add(buildTerrainMesh());
 // A continuous sea under the cliffs. Extend beyond the terrain grid into
 // the distance fog so the storage rectangle never shows at a headland.
@@ -429,16 +431,24 @@ sea.position.set(0,-15,DEPTH/2-TOP);
 scene.add(sea);
 
 // the rest of the world: landmarks, roads, water. They register the footprints the masks are drawn from.
+await yieldToMenu();
 buildStructures();
+await yieldToMenu();
 buildSettlements();   // the town of Asagiri and the ruins of Takamori
+await yieldToMenu();
 buildCanyons();       // winding paths between walls of rock in the rocky country
-buildMesas();         // plateaus with cliffs, some with a stone ramp up
+await yieldToMenu();
+await buildMesas();         // plateaus with cliffs, some with a stone ramp up
+await yieldToMenu();
 buildTemples();
 buildWaysides();
-buildLandmarks();   // oni camps and corners of the wilds
+await yieldToMenu();
+await buildLandmarks();   // oni camps and corners of the wilds
 buildDrift();       // leaves riding the river, petals on the lake
 prepareSanctums();
+await yieldToMenu();
 buildMasks();
+await yieldToMenu();
 
 function wornFlagstone(width: number, depth: number, index: number) {
   const outline = [[-0.50, -0.23], [-0.39, -0.47], [-0.11, -0.48], [0.22, -0.46], [0.44, -0.39],
@@ -629,11 +639,14 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
   scene.add(g);
 }
 
+await yieldToMenu();
 const updateForgeHouse = buildForgeHouse(scene);
 
 // trees, grass, bushes, flowers, pond, fireflies (nature.js)
+await yieldToMenu();
 export const updateNature = buildNature(scene, { addCollider: c => addCollider(c), isFree, camBlockers, inCompound, onPath });
 // the forest around the clearing, grown before the first frame
+await yieldToMenu();
 updateChunks(player.pos.x, player.pos.z, 99);
 
 /** per frame: stream forest chunks, hide far landmarks, hand the lantern lights to the nearest lanterns */

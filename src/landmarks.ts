@@ -1,3 +1,4 @@
+import { menuSlice } from './loading';
 import { inland, HALF, TOP, inNorth } from './frontier';
 // What you stumble upon in the wilds between the named places:
 //  - oni camps (a bonfire, tents, crested banners and stakes) where encounters.ts puts its oni,
@@ -230,10 +231,13 @@ function placePoi(kind: OriginalPoi, x: number, z: number, ry: number) {
 }
 
 /** place every camp, corner and hidden chest (call after buildStructures, before buildMasks) */
-export function buildLandmarks() {
+export async function buildLandmarks() {
+  const slice = menuSlice();
   R = seeded(4242);
   // camps: many small groups in the wilds, bigger the further from the shrine
   for (let tries = 0, start = CAMP_SPOTS.length; CAMP_SPOTS.length - start < 250 && tries < 20000; tries++) {
+    const pause = slice();
+    if (pause) await pause;
     const a = R() * Math.PI * 2, d = Math.sqrt(R()) * WORLD_R, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const tier = d / WORLD_R, size = 1 + Math.floor(R() * (1.6 + tier * 2.6)), r = 9 + size * 1.6;
     if (!spotOk(x, z, r, 42)) continue;
@@ -252,6 +256,8 @@ export function buildLandmarks() {
   // the other corners, anywhere in the wilds
   const kinds: OriginalPoi[] = ['jizo', 'torii', 'arbol', 'circulo', 'ruina', 'batalla'];
   for (let tries = 0, n = 0; n < 84 && tries < 20000; tries++) {
+    const pause = slice();
+    if (pause) await pause;
     const kind = kinds[n % kinds.length], a = R() * Math.PI * 2, d = Math.sqrt(R()) * WORLD_R, x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (!spotOk(x, z, BUILD[kind][0], 30)) continue;
     placePoi(kind, x, z, 0); n++;
@@ -283,7 +289,7 @@ export function buildLandmarks() {
   }
   // Append only: discovery and chest keys in existing saves are array indices.
   scatterRemains();
-  populateFrontier();
+  await populateFrontier();
 }
 
 function scatterRemains() {
@@ -321,11 +327,14 @@ function scatterRemains() {
 }
 
 // Independent stream, appended after the indexed discoveries of the old basin.
-function populateFrontier(){
+async function populateFrontier(){
+  const slice = menuSlice();
   R=seeded(740319);
   const fauna:Wildlife[]=['lobos','jabalies','oso','aranas','escorpiones'];
   const sites:OriginalPoi[]=['batalla','circulo','arbol','ruina','torii'];
   for(let n=0,tries=0;n<600&&tries<18000;tries++){
+    const pause = slice();
+    if (pause) await pause;
     const x=rnd(-HALF,HALF),z=n<280?rnd(-HALF,HALF):rnd(-TOP,-2450);
     if(inNorth(x,z)!==(n>=280))continue;
     const camp=n%4<2, landmark=n%4===2, kind=sites[n%sites.length];

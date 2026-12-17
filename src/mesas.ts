@@ -1,3 +1,4 @@
+import { menuSlice } from './loading';
 // Plateaus: the ground rises in steps, like the broken country of an action RPG. The terrain already
 // lifts every mesa (map.ts mesaHeight); here each one gets its cliff (a ring of tall rock standing on
 // the slope, with a fence of colliders so you can't walk up it) and, if it can be climbed, a ramp of
@@ -61,6 +62,11 @@ function buildMesa(m: Mesa, seed: number) {
 }
 
 /** raise the cliffs and ramps of every plateau (after buildStructures, before buildLandmarks and buildMasks) */
-export function buildMesas() {
-  MESAS.forEach((m, i) => buildMesa(m, 9100 + i * 17));
+export async function buildMesas() {
+  const slice = menuSlice();
+  for (const [i, m] of MESAS.entries()) {
+    buildMesa(m, 9100 + i * 17);
+    const pause = slice();
+    if (pause) await pause;
+  }
 }

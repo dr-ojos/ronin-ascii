@@ -3,14 +3,14 @@ import { difficultyId, rules, selectedDifficulty, selectDifficulty } from './dif
 import {
   accountEnabled, accountError, accountView, ago, onAccount, resetPassword, signInEmail, signInGoogle, signOutAccount, signUpEmail
 } from './account';
-import { overlay } from './hud';
+import './class-select';
 import { state } from './state';
 import { cls } from './classes';
 import { look } from './look';
 import { level } from './progression';
-import { toggleInfo } from './info';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const overlay = $('overlay'), go = $<HTMLButtonElement>('go');
 const form = $<HTMLFormElement>('login-form'), email = $<HTMLInputElement>('login-email'), pass = $<HTMLInputElement>('login-pass');
 const status = $('login-status'), who = $('who'), hero = $('hero');
 const busyButtons = ['google-btn', 'login-btn', 'signup-btn', 'forgot-btn'].map(id => $<HTMLButtonElement>(id));
@@ -34,7 +34,8 @@ function setStep(step: Step) {
   if (step === 'pick') $('pick-difficulty').append(difficulty);
   else cover.prepend(difficulty);
   overlay.scrollTop = 0;
-  (step === 'login' ? $('google-btn') : step === 'pick' ? $('go') : choose).focus({ preventScroll: true });
+  const pickFocus = go.disabled ? $('class-pick').querySelector<HTMLElement>('.on')! : go;
+  (step === 'login' ? $('google-btn') : step === 'pick' ? pickFocus : choose).focus({ preventScroll: true });
 }
 choose.textContent = 'Elegir guerrero';
 choose.disabled = false;
@@ -112,10 +113,25 @@ new MutationObserver(onShow).observe(overlay, { attributes: true, attributeFilte
 onShow();
 renderHero();
 
-$('controls-btn').addEventListener('click', () => {
-  if (state.menu) return;
-  overlay.style.display = 'none';
-  toggleInfo(() => { overlay.style.display = 'flex'; $('controls-btn').focus({ preventScroll: true }); });
+// Keep navigation independent of the model downloads and world generation.
+void import('./main').then(({ toggleInfo }) => {
+  const controls = $<HTMLButtonElement>('controls-btn');
+  controls.addEventListener('click', () => {
+    if (state.menu) return;
+    overlay.style.display = 'none';
+    toggleInfo(() => { overlay.style.display = 'flex'; controls.focus({ preventScroll: true }); });
+  });
+  controls.disabled = $<HTMLButtonElement>('custom-btn').disabled = go.disabled = false;
+  go.textContent = 'Iniciar juego';
+  delete overlay.dataset.loading;
+}).catch(error => {
+  console.error('Error al preparar la partida', error);
+  go.textContent = 'Error de carga · Recargar';
+  go.disabled = false;
+  go.addEventListener('click', e => {
+    e.stopImmediatePropagation();
+    location.reload();
+  }, { capture: true });
 });
 
 // ENTER starts the run from step 2 when nothing else has the keyboard

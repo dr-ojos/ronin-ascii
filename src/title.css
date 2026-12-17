@@ -78,7 +78,8 @@ body[data-title] :is(#combat-tools,#inventory-btn,#info-btn,#level-btn,#weapon-n
   --space:clamp(12px,2vh,28px);
   padding:20px 0 20px 3.5vw;
   background:linear-gradient(90deg,#080504c4,#0b0706bd 35%,#0b06046b 44%,transparent 55%),
-    linear-gradient(0deg,#060302ed,transparent 23%),radial-gradient(ellipse at 68% 44%,transparent 46%,#04020273);
+    linear-gradient(0deg,#060302ed,transparent 23%),radial-gradient(ellipse at 68% 44%,transparent 46%,#04020273),
+    var(--stage,none) center/100% 100% no-repeat;
 }
 #overlay[data-step=pick] .tpanel{width:min(40vw,72vh,680px)}
 #overlay[data-step=pick] .logo{display:flex;align-items:baseline;justify-content:center;gap:.45em;font:600 2.6cqw var(--title);letter-spacing:.24em}
@@ -169,4 +170,10 @@ body[data-title] :is(#combat-tools,#inventory-btn,#info-btn,#level-btn,#weapon-n
   #overlay,#overlay[data-step=pick]{padding:38px 16px 16px;background-color:#0d0908;background-image:linear-gradient(#080605b5,#090505db),url('./eclipse-knight.jpg')}
   #overlay .tpanel,#overlay:not([data-step=pick]) .tpanel,#overlay[data-step=pick] .tpanel{width:min(100%,510px);margin:auto}
   #overlay[data-step=pick] .hero{display:none}
+}
+
+/* Keep the sanctuary visible while the renderer prepares the selected warrior. */
+@media(min-width:821px){
+  #overlay[data-loading][data-step=pick]{--stage:url('./eclipse-hall.jpg');background-color:#100d0d}
+  #overlay[data-loading] .hero :is(button,.drag-note){visibility:hidden}
 }

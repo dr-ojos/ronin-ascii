@@ -1,4 +1,6 @@
 import { state } from './state';
+import type { CharacterClass } from './classes';
+import type { Vault } from './vault';
 
 export const TECHNIQUES = {
   tajos: { name: 'Danza de los Mil Tajos', short: 'Mil Tajos', kanji: 'MT', color: 0xe6f0ff,
@@ -46,6 +48,18 @@ export const TECHNIQUES = {
 } as const;
 
 export type TechniqueId = keyof typeof TECHNIQUES;
+
+/** Shared by the title preview and the actual run. */
+export function startingTechniques(warrior: CharacterClass, v: Vault) {
+  // the class's own two techniques, Clones Espectrales, and every one already learnt (vault.ts)
+  const start = warrior.technique, start2 = warrior.technique2;
+  const base: TechniqueId[] = [...new Set<TechniqueId>([start, start2, 'espectros'])];
+  const learned = [...base, ...v.techniques.filter(t => !base.includes(t) && t in TECHNIQUES)];
+  const technique = v.technique && learned.includes(v.technique) ? v.technique : start;
+  let technique2 = v.technique2 && learned.includes(v.technique2) ? v.technique2 : start2;
+  if (technique2 === technique) technique2 = technique === start2 ? start : start2;
+  return { technique, technique2, learned };
+}
 /** each class's own techniques: never taught at a temple */
 export type ClassTechniqueId = 'tajos' | 'campana' | 'feijian' | 'petalos' | 'iai' | 'rueda' | 'palma' | 'flechas';
 /** taught (or won) at a temple: everything but the techniques a class starts with */

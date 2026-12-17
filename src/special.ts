@@ -13,7 +13,7 @@ import { player, state } from './state';
 import { clearBladeDance, startBladeDance, updateBladeDance } from './blade-dance';
 import { clearFourFlames, startFourFlames, updateFourFlames } from './four-flames';
 import { clearTechniqueWaves, startTechniqueWave, updateTechniqueWaves } from './technique-waves';
-import { SLOT_KEY, slotTechnique, TECHNIQUES, type Slot, type TechniqueId } from './techniques';
+import { startingTechniques, SLOT_KEY, slotTechnique, TECHNIQUES, type Slot, type TechniqueId } from './techniques';
 import { chargeAura, clearArts, isArt, startArt, updateArts } from './arts';
 import { clearCinematic, impactFlash } from './cinematic';
 import { announce, clearAnnouncements } from './announce';
@@ -229,13 +229,8 @@ export function updateSpecial(dt: number) {
 }
 
 export function resetSpecial() {
-  // the class's own two techniques, Clones Espectrales, and every one already learnt (vault.ts)
-  const start = cls().technique, start2 = cls().technique2, v = readVault();
-  const base: TechniqueId[] = [...new Set<TechniqueId>([start, start2, 'espectros'])];
-  const learned = [...base, ...v.techniques.filter(t => !base.includes(t) && t in TECHNIQUES)];
-  const technique = v.technique && learned.includes(v.technique) ? v.technique : start;
-  let technique2 = v.technique2 && learned.includes(v.technique2) ? v.technique2 : start2;
-  if (technique2 === technique) technique2 = technique === start2 ? start : start2;
+  const v = readVault();
+  const { technique, technique2, learned } = startingTechniques(cls(), v);
   const learnedOrbs = (v.orbs ?? []).filter(o => ORB_ELEMENTS.includes(o));
   const rangedElement = v.rangedElement && learnedOrbs.includes(v.rangedElement) ? v.rangedElement : (learnedOrbs[0] ?? null);
   Object.assign(state, {

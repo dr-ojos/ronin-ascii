@@ -15,7 +15,15 @@ import { state } from './state';
 import { saveProgress } from './progression';
 import { holdVault, mergeVaults, parseVault, saveVault, VAULT_PREFIX } from './vault';
 import { holdFog, MAP_KEY, mergeFogs } from './map-memory';
-import { saveMinimap, FOG_CELLS } from './minimap';
+
+// Authentication can start on the cover. Sync only after the game has
+// restored the current outfit and the map, so flush() sees a complete save.
+type MapSync = Pick<typeof import('./minimap'), 'saveMinimap' | 'FOG_CELLS'>;
+let map: MapSync | undefined;
+export function connectSaveData(data: MapSync) {
+  map = data;
+  syncUser();
+}
 
 const PREFIX = 'ronin-ascii.';
 type Saves = Record<string, string>;
@@ -66,35 +74,41 @@ function mergeProgress(localRaw: string, remoteRaw: string): string {
 }
 
 /** this browser's save and the cloud's into one (stable: merging the result again changes nothing) */
-function mergeSaves(local: Saves, remote: Saves): Saves {
+function mergeSaves(local: Saves, remote: Saves, cells: number): Saves {
   const out: Saves = { ...local };
   for (const [k, r] of Object.entries(remote)) {
     const l = local[k];
     if (l === undefined || l === r) out[k] = r;
     else if (k.startsWith(PREFIX + 'progress.')) out[k] = mergeProgress(l, r);
     else if (k.startsWith(VAULT_PREFIX)) out[k] = JSON.stringify(mergeVaults(parseVault(l), parseVault(r)));
-    else if (k === MAP_KEY) out[k] = mergeFogs(l, r, FOG_CELLS);
+    else if (k === MAP_KEY) out[k] = mergeFogs(l, r, cells);
     else if (k === PREFIX + 'best') out[k] = String(Math.max(Number(l) || 0, Number(r) || 0));
     else out[k] = r;
   }
   return out;
 }
 /** the modules write their own keys first, so the copy has the latest */
-function flush() { saveProgress(); saveVault(); saveMinimap(); }
+function flush() { saveProgress(); saveVault(); map?.saveMinimap(); }
 
 // ------------------------------------------------------------ the cloud
 const saveRef = (c: Cloud, u: User) => c.fs.doc(c.db, 'saves', u.uid);
 /** between runs: the title screen or the death screen */
 const idle = () => new Promise<void>(res => { const t = () => (!state.playing || state.dead) ? res() : setTimeout(t, 1000); t(); });
 
-async function pull(user: User) {
+function syncUser() {
+  if (account.user && map) {
+    pull(account.user, map.FOG_CELLS).catch(e => { account.failed = errorText(e); refresh(); });
+  }
+}
+
+async function pull(user: User, cells: number) {
   const c = cloud!;
   const snap = await c.fs.getDoc(saveRef(c, user));
   const remote = decode(snap.exists() ? snap.data().keys : null);
   await idle();
   if (account.user?.uid !== user.uid) return;          // signed out meanwhile
   flush();
-  const local = readLocal(), merged = mergeSaves(local, remote);
+  const local = readLocal(), merged = mergeSaves(local, remote, cells);
   const changed = Object.keys(merged).filter(k => merged[k] !== local[k]);
   // a guard against a reload loop, should a merge ever not settle
   const reloads = Number(sessionStorage.getItem('ronin-ascii-sync-reloads')) || 0;
@@ -133,7 +147,7 @@ async function boot() {
   cloud = { auth: fa.getAuth(fbApp), db: fs.getFirestore(fbApp), fa, fs };
   fa.onAuthStateChanged(cloud.auth, user => {
     account.user = user; account.ready = true; account.synced = false; lastPushed = '';
-    if (user) pull(user).catch(e => { account.failed = errorText(e); refresh(); });
+    syncUser();
     refresh();
   });
 }
