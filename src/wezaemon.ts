@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { blackAura } from './wezaemon-aura';
 import { CLS, markCombatFx, tagMat } from './materials';
 import type { EnemyModel } from './types';
 import { wezaemonRig, type wetzermonArmorRig } from './wezaemon-art';
@@ -216,17 +217,18 @@ export function regalia(r: Rig | ReturnType<typeof wetzermonArmorRig>) {
   };
 }
 
-export function createWezaemon(): EnemyModel {
-  const r = wezaemonRig(),
+export function createWezaemon(dark = false): EnemyModel {
+  const r = wezaemonRig(dark),
     { root, hips, spine, head, hair, limbs, hilt } = r;
   const ring = new T.Mesh(
     new T.RingGeometry(0.49, 0.53, 64),
-    new T.MeshBasicMaterial({ color: 0x72faff, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })
+    new T.MeshBasicMaterial({ color: dark ? 0xb339ff : 0x72faff, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })
   );
   ring.rotation.x = -PI / 2;
   ring.position.y = 0.048;
   root.add(ring);
   const animateFx = regalia(r);
+  const aura = dark ? blackAura(root) : undefined;
   let t = 0,
     step = 0,
     shape = 'arc',
@@ -445,6 +447,7 @@ export function createWezaemon(): EnemyModel {
       }
     }
     const surge = wind ? smooth(u, 0.12, 0.9) : strike ? 1 - u : 0;
+    aura?.update(t, surge, o.phase ?? 1);
     animateFx(t, surge, (wind && impact > 0.01) || (strike && u < 0.81), o.phase ?? 1, m + flight + arc * 0.56);
   }
   update(0, { moving: 0, speed: 0, state: 'idle' });
@@ -464,6 +467,7 @@ export function createWezaemon(): EnemyModel {
         }
       });
       materials.forEach((m) => m.dispose());
+      aura?.dispose();
       r.surface.dispose();
     },
   };

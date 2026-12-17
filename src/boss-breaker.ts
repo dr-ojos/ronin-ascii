@@ -115,7 +115,9 @@ function burst(en: Enemy, p: Poise) {
   // Lycaon veils on the next tick. In phase II he can turn and pounce twice
   // instead of disappearing again while the previous veil is on cooldown.
   en.state = 'chase'; en.t = 0;
-  const counter = en.kind === 'wezaemon' && !en.camp.wezaemonVisit?.warned && d < 10
+  const counter = en.kind === 'wezaemonOscuro' && d < 12
+    ? (en.phase === 3 ? 'umbraSentence' : 'umbraReturn')
+    : en.kind === 'wezaemon' && !en.camp.wezaemonVisit?.warned && d < 10
     ? (en.phase === 3 ? 'wezaJudgment' : 'wezaDouble')
     : en.kind === 'lycaon' && en.enraged && en.cd > 0 && d < 12 ? 'lycaonReturn' : null;
   if (!counter) en.cd = 0;

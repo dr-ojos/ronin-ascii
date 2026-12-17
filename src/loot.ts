@@ -1,6 +1,7 @@
 // Rewards. Chests: one in every camp (sealed with an ofuda until the camp is cleared), a crowned one
 // where a giant lives, a violet one watched by a sub-boss (always an upgrade inside), and plain ones hidden near the corners of the wilds. Walk up and press E:
 // (or cut it open with the katana): mon (points), healing and often an upgrade (upgrades.ts). Slain oni also drop mon and onigiri.
+import { isWezaemon } from './event-balance';
 import * as THREE from 'three';
 import { chestModel } from './chest-art';
 import { scene, camera } from './renderer';
@@ -289,7 +290,7 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
 export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | null {
   const unavailable = (r: BossRelic) => (r.kind === 'weapon' ? owns(r.id) : ownsArmor(r.id))
     || pickups.some(p => p.itemId === r.id);
-  const draw = kind === 'lycaon' ? lycaonPrize : kind === 'wezaemon' ? duelPrize : undefined;
+  const draw = kind === 'lycaon' ? lycaonPrize : isWezaemon(kind) ? duelPrize : undefined;
   const relic = draw ? draw(unavailable, Math.random()) : BOSS_RELICS[kind];
   if (!draw && !relic) return null;
   if (relic?.kind === 'armor') {

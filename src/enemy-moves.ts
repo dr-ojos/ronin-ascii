@@ -202,8 +202,8 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
   const origin = en.g.position.clone();
   const blocked = (dx: number, dz: number) => chargeBlocked(en, origin.x + dx, origin.z + dz);
   let lanes: EnemyAttack['lanes'] = [];
-  if (move === lycaonMoves.lycaonAmbush) {
-    // Carry the jump slightly past the locked target, without leaving the arena.
+  if (move === lycaonMoves.lycaonAmbush || (en.kind === 'wezaemonOscuro' && move.shape === 'charge')) {
+    // Stop just beyond the locked target, in reach of the follow-up even at close range.
     const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
     const length = Math.min(move.length, Math.max(4, distance + 2.5));
     lanes = attackLanes({ ...move, length }, yaw, (dx, dz) => blocked(dx, dz) ||

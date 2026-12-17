@@ -1,6 +1,6 @@
 // Oni: the kinds there are, the live list and spawning (mocap-rigged or procedural) at a camp.
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
-import { eventPower, eventRole } from './event-balance';
+import { eventPower, eventRole, isWezaemon } from './event-balance';
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
 import { rigGltf } from './assets';
@@ -268,6 +268,15 @@ export const KINDS: Record<EnemyKind, KindDef> = {
     boss: { aura: 0x65eaff, enraged: ['wezaDouble', 'wezaSky', 'wezaHalo', 'wezaFan'],
       phase3: ['wezaJudgment', 'wezaFan', 'wezaDouble', 'wezaSky', 'wezaHalo'] }
   },
+  wezaemonOscuro: {
+    name: 'Wetzermon Oscuro, Señor del Eclipse', fixedLevel: 130, scale: 2.01, hp: 270, speed: [6.4, 6.8], dmg: 68, tempo: .72,
+    reach: 5.1, windup: .68, heavy: true, points: 12500, glyph: 'W',
+    look: { tint: 0x080610, mask: 0x181222, eye: 0xde89ff, weapon: 'sword', plated: true, colossal: true },
+    robe: 0x090710, maskC: 0x181222,
+    moves: ['umbraHunt', 'umbraFan', 'umbraCross', 'umbraCut'],
+    boss: { aura: 0xb339ff, enraged: ['umbraReturn', 'umbraEclipse', 'umbraHunt', 'umbraFan'],
+      phase3: ['umbraSentence', 'umbraReturn', 'umbraFan', 'umbraEclipse'] }
+  },
   // --- colossal calamity event bosses (world-events.ts): towering 3-phase mythic titans with bespoke 3D regalia ---
   gashadokuro: { name: 'Gashadokuro, Soberano del Eclipse', scale: 2.45, hp: 60, speed: [3.3, 3.6], dmg: 36, reach: 4.6, windup: 0.74, heavy: true, points: 3200, glyph: 'Ω',
                  look: { tint: 0x160a12, mask: 0xb81d2c, eye: 0xff3b58, weapon: 'sword', plated: true, spikes: true, thirdEye: true, colossal: true, crown: 'eclipse', cape: true },
@@ -479,7 +488,7 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
   if (kind === 'lycaon') return spawnAnimated(createLycaon(), camp, kind, x, z);
-  if (kind === 'wezaemon') return spawnAnimated(createWezaemon(), camp, kind, x, z);
+  if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
     if (isGolem(k)) return spawnAnimated(createGolem(k), camp, kind, x, z);
@@ -581,7 +590,7 @@ export function despawn(en: Enemy, keepFallingBody = false) {
 }
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
-  const { root: g, ring } = model, k = KINDS[kind].scale * (kind === 'wezaemon' || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
+  const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);
   enemies.push({ g, model, ring, scale: k, move: 0, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });

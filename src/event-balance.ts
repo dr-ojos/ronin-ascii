@@ -1,15 +1,20 @@
 import type { Camp, Enemy, EnemyKind } from './types';
 
+export function isWezaemon(kind: EnemyKind) {
+  return kind === 'wezaemon' || kind === 'wezaemonOscuro';
+}
+
 export function eventRole(kind: EnemyKind, camp: Camp) {
-  if (kind === 'wezaemon' || kind === 'lycaon') return kind;
+  if (isWezaemon(kind)) return 'wezaemon';
+  if (kind === 'lycaon') return kind;
   if (camp.boss !== kind) return;
   if (camp.worldEvent) return 'calamity';
   if (camp.massAttack) return 'horde';
 }
 type Role = NonNullable<ReturnType<typeof eventRole>>;
 
-// Applied on top of regional danger and ordinary foe scaling. The two solo
-// duels already start from level 105 stats, even against a low-level player.
+// Applied on top of regional danger and ordinary foe scaling. Solo duels
+// start at their fixed boss level, even against a low-level player.
 export function calamityPowerAt(lv: number) {
   const n = Math.max(0, Math.min(lv, 100) - 1), past = Math.max(0, lv - 100);
   return {

@@ -38,7 +38,7 @@ import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
 import { earnTechnique, TECHNIQUES } from './techniques';
 import { applyWeapon, weapon } from './weapons';
-import { refreshEventPower } from './event-balance';
+import { refreshEventPower, isWezaemon } from './event-balance';
 import { gainWeaponXp, weaponDmg } from './weapon-upgrades';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { player, state } from './state';
@@ -141,7 +141,7 @@ const lastMove = new THREE.Vector3(), prevPos = new THREE.Vector3();
 function castCrescent(owner: Enemy, attack: EnemyAttack, { yaw, length }: EnemyAttack['lanes'][number], width: number, dmg: number, tip?: THREE.Vector3, shiden?: ShidenElement, ink?: ElementInk) {
   if (length <= 0) return;
   const v = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(tip ? 13.5 : 10.5);
-  const m = owner.kind === 'wezaemon' ? stormMoon(width, (yaw - attack.yaw) * .84, owner.phase === 3)
+  const m = isWezaemon(owner.kind) ? stormMoon(width, (yaw - attack.yaw) * .84, owner.phase === 3, owner.kind === 'wezaemonOscuro')
     : tip ? shardVolley(width) : shiden ? shidenWave(shiden, width) : ink ? bossWave(ink, width) : new THREE.Mesh(CRESCENT, crescentMat);
   m.position.copy(tip ?? attack.origin); if (!tip) m.position.y += 0.55;
   m.rotation.y = yaw;

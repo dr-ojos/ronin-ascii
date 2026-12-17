@@ -6,10 +6,10 @@ import { spray } from './particles';
 
 const V = T.Vector3,
   blue = 0x37dfff,
-  red = 0xff492b;
+  red = 0xff492b, violet = 0xb339ff;
 const center = new V();
-export function chargeStorm(root: T.Object3D, life: number, final: boolean) {
-  const tint = final ? red : blue,
+export function chargeStorm(root: T.Object3D, life: number, final: boolean, dark = false) {
+  const tint = dark ? violet : final ? red : blue,
     scale = root.scale.x;
   const blade = root.getObjectByName('wezaemon-katana');
   if (!blade) return;
@@ -70,8 +70,8 @@ function echo(root: T.Object3D, color: number) {
   });
 }
 
-export function stormRelease(root: T.Object3D, shape: string, final: boolean, full: boolean, duration = 0.35) {
-  const tint = final ? red : blue,
+export function stormRelease(root: T.Object3D, shape: string, final: boolean, full: boolean, duration = 0.35, dark = false) {
+  const tint = dark ? violet : final ? red : blue,
     scale = root.scale.x,
     at = root.position.clone();
   const waist = at.clone().add(new V(0, 0.93 * scale, 0));
@@ -165,9 +165,9 @@ function moonMaterial(tint: number) {
     CLS.fx
   );
 }
-const moons = [moonMaterial(blue), moonMaterial(red)];
-export function stormMoon(width: number, bank: number, final: boolean) {
-  const moon = new T.Mesh(moonSheet, moons[Number(final)]);
+const moons = [moonMaterial(blue), moonMaterial(red), moonMaterial(violet)];
+export function stormMoon(width: number, bank: number, final: boolean, dark = false) {
+  const moon = new T.Mesh(moonSheet, moons[dark ? 2 : Number(final)]);
   moon.rotation.order = 'YXZ';
   moon.rotation.z = bank;
   moon.scale.set(width, 1, 1);

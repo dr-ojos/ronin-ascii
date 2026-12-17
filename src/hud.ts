@@ -1,4 +1,5 @@
 // HUD text, centre-screen messages and the title / death overlay.
+import { isWezaemon } from './event-balance';
 import { battleStatus } from './battle';
 import { killStreak } from './kill-streak';
 import './kill-streak.css';
@@ -517,7 +518,7 @@ function updateTHud() {
     const affix = affixLabel(foe);
     const technique = foe.eventPower && chargingBreaker(foe) ? 'Ruptura · esquiva'
       : foe === veiled ? 'Velo del eclipse'
-      : (def.creature || foe.kind === 'wezaemon' || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
+      : (def.creature || isWezaemon(foe.kind) || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';

@@ -2,6 +2,7 @@
 //  - the stagger bar: heavy cuts and techniques fill it; full, the foe is stunned for a few seconds and
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
+import { isWezaemon } from './event-balance';
 import { isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
@@ -62,7 +63,7 @@ export function affixesOf(en: Enemy): Affix[] {
   // The wolf hunts alone. His veil replaces blink and should never restore health.
   const pool = en.kind === 'lycaon' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador') : ALL.slice();
   // The guardian duels alone. No summons, frost or reflected damage interrupt his chains.
-  const out: Affix[] = en.kind === 'wezaemon' ? ['acorazado', 'furioso', 'errante'] : [];
+  const out: Affix[] = isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
   en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
@@ -180,7 +181,7 @@ export function updateBossMechanics(dt: number) {
     if (!fighting || state.time < (en.affixT ?? 0)) continue;
     // one affix acts at a time, every few seconds
     const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
-    if (en.kind === 'wezaemon' && (en.attack || en.camp.wezaemonVisit?.warned)) continue;
+    if (isWezaemon(en.kind) && (en.attack || en.camp.wezaemonVisit?.warned)) continue;
     const active = affixes.filter(a => a === 'gelido' || a === 'invocador' || (a === 'errante' && d > 4));
     en.affixT = state.time + (apex ? rnd(4.2, 6.4) : rnd(4.8, 7.4)) * foeRecoveryAt(en.fixedLevel ?? level());
     if (!active.length) continue;

@@ -6,6 +6,7 @@
 //  - reinforcements: a boss that loses half its life calls more of its own to the fight
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
+import { isWezaemon } from './event-balance';
 import { HORDE_LORDS, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { combatRoster } from './lycaon-veil';
@@ -167,7 +168,7 @@ export function onKill(en: Enemy) {
 /** a boss reached its second phase: it calls reinforcements around it */
 export function onEnrage(boss: Enemy) {
   // A solo duel. Each phase starts with its signature chain.
-  if (boss.kind === 'wezaemon' || boss.kind === 'lycaon') { boss.swings = 0; return; }
+  if (isWezaemon(boss.kind) || boss.kind === 'lycaon') { boss.swings = 0; return; }
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
   if (isHordeBoss(boss.kind)) {

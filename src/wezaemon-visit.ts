@@ -4,8 +4,12 @@ export interface WezaemonVisit {
   warned: boolean;
 }
 
-export function planVisit(roll: number, duration: number): WezaemonVisit {
-  return { remaining: roll < 1 / 3 ? 25 + duration * 20 : Infinity, warned: false };
+export function duelKind(roll: number) {
+  return roll < .25 ? 'wezaemonOscuro' : 'wezaemon';
+}
+
+export function planVisit(roll: number, duration: number, dark = false): WezaemonVisit {
+  return { remaining: !dark && roll < 1 / 3 ? 25 + duration * 20 : Infinity, warned: false };
 }
 
 /** A lethal hit always wins. Finish the current combo and any earned stagger window. */

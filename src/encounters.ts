@@ -20,7 +20,7 @@ import { resetPotions } from './potion';
 import { clearCrescents, clearEnemyHazards, syncEventBoss } from './enemy-ai';
 import { LYCAON_OUTSKIRTS, lycaonSite } from './lycaon-roaming';
 import { veiled } from './lycaon-veil';
-import { advanceVisit, planVisit } from './wezaemon-visit';
+import { advanceVisit, duelKind, planVisit } from './wezaemon-visit';
 import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
 import { collide, isFree, removeColliders } from './physics';
 import { WORLD_R, PLACES, ROADS, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
@@ -502,20 +502,22 @@ function tryWezaemon(px: number, pz: number) {
     const x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
     if (Math.hypot(x, z) > WORLD_R - 15 || inLake(x, z, 5) || lineDist(x, z, RIVER) < RIVER.width / 2 + 5) continue;
     if (!isFree(x, z, 2) || Math.abs(surfaceY(x, z) - surfaceY(px, pz)) > 3) continue;
-    const c = makeCamp(x, z, ['wezaemon'], 12, {
-      active: true, temp: true, leash: 58, name: 'Duelo de Wetzermon',
-      wezaemonVisit: planVisit(Math.random(), Math.random())
+    const kind = duelKind(Math.random()), dark = kind === 'wezaemonOscuro';
+    const c = makeCamp(x, z, [kind], 12, {
+      active: true, temp: true, leash: 58, name: dark ? 'Duelo de Wetzermon Oscuro' : 'Duelo de Wetzermon',
+      wezaemonVisit: planVisit(Math.random(), Math.random(), dark)
     });
     prepareRoster(c);
     camps.push(c);
-    spawnEnemy(c, 'wezaemon', x, z);
+    spawnEnemy(c, kind, x, z);
     const boss = enemies[enemies.length - 1];
     boss.g.rotation.y = Math.atan2(px - x, pz - z);
     syncEventBoss(boss);
     boss.state = 'chase';
     boss.t = 2.6;
-    announceWezaemon(boss.g.position);
-    showMsg('⚡ WETZERMON  ·  RANGO S\nEl Guardián del Trueno te desafía', 2.6);
+    announceWezaemon(boss.g.position, dark);
+    showMsg(dark ? '☾ WETZERMON OSCURO  ·  RANGO S++\nEl Señor del Eclipse te desafía'
+      : '⚡ WETZERMON  ·  RANGO S\nEl Guardián del Trueno te desafía', 2.6);
     return true;
   }
   return false;
@@ -541,7 +543,7 @@ function updateDuel(camp: Camp, dt: number) {
   despawn(boss, true);
   enemies.splice(index, 1);
   vanishWezaemon(boss);
-  showMsg('Wetzermon se ha desvanecido en la tormenta', 2.4);
+  showMsg(boss.kind === 'wezaemonOscuro' ? 'Wetzermon Oscuro se ha desvanecido entre las sombras' : 'Wetzermon se ha desvanecido en la tormenta', 2.4);
   return true;
 }
 

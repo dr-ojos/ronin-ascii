@@ -75,7 +75,7 @@ export type EnemyKind = import('./golem-moves').GolemKind | HordeKind | LairKind
   | 'verdugo' | 'raiju' | 'lobo' | 'loboAlfa' | 'oso' | 'jabali' | 'arana' | 'escorpion' | 'espectro'
   | 'jefe' | 'kuro' | 'tenguMayor' | 'raijinMayor' | 'guardianViento' | 'guardianFuego' | 'guardianAgua' | 'guardianRayo' | 'shuten' | 'enma' | 'senorBosque' | 'yukiOnna'
   | 'kagutsuchi' | 'daimyoHueso' | 'taikoDemonio'
-  | 'lycaon' | 'wezaemon' | 'gashadokuro' | 'susanooTempestad' | 'amaterasuCeniza'
+  | 'lycaon' | 'wezaemon' | 'wezaemonOscuro' | 'gashadokuro' | 'susanooTempestad' | 'amaterasuCeniza'
   | 'tsukuyomiHielo' | 'orochiVeneno' | 'bishamontenOro' | 'kuroganeVacio' | 'monarcaAbismo'
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'

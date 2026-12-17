@@ -55,7 +55,31 @@ const sky: Move = {
   power: 1.28,
   color: ice,
 };
+// The dark duel alternates a safe centre with a close cut. Each link gets a
+// fresh target and ground mark, including the dash back across the first lane.
+const violet = 0xb654ff;
+const cut: Move = { ...returnCut, title: 'Filo de sombra', radius: 5.6, angle: 2.23,
+  color: violet, minWindup: .45, recovery: 1.25 };
+const lunge: Move = { ...draw, title: 'Paso umbrío', length: 13, range: 12,
+  color: violet, minWindup: .5, duration: .32 };
+const cross: Move = { ...sky, title: 'Cruz de medianoche', radius: 2.25, range: 18,
+  color: violet, minWindup: .72 };
+const eclipse: Move = { ...halo, title: 'Eclipse negro', range: 8.5, radius: 9,
+  innerRadius: 2.7, color: 0xd685ff, minWindup: .78,
+  next: { ...cut, title: 'Núcleo del eclipse', radius: 3.8, angle: Math.PI,
+    minWindup: .65, parry: false, recovery: 1.7 } };
+const pursuit: Move = { ...lunge, next: cut };
 export const wezaemonMoves = {
+  umbraCut: cut,
+  umbraHunt: pursuit,
+  umbraCross: cross,
+  umbraEclipse: eclipse,
+  umbraReturn: { ...lunge, title: 'Doble ocaso', next: { ...pursuit, title: 'Retorno de la sombra' } },
+  umbraFan: {
+    title: 'Nueve lunas', shape: 'wave', range: 17, length: 19, width: .68, fan: 9, spread: .28,
+    windup: 1.1, minWindup: .66, recovery: 1.15, power: 1.05, color: violet, next: cross,
+  },
+  umbraSentence: { ...cross, title: 'Sentencia del eclipse', next: { ...lunge, range: 18, length: 18, duration: .42, next: eclipse } },
   wezaSky: sky,
   wezaDraw: draw,
   wezaCut: returnCut,

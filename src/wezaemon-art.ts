@@ -214,7 +214,11 @@ function workshop() {
 // The player has an articulated ankle and a 120 mm sole-to-ankle height.
 // Keep the guardian's original tapered legs and overall height unchanged.
 export const bootAnkle = 485;
-function sculptGuardian(wearable = false) {
+// Only the plate finishes vary. Hardware, inlays, silk and the sword always
+// use the original palette, including the ivory in the helmet crest.
+const palePlates = { outer: bone, inner: pearl, greave: steel };
+const darkPlates = { outer: 0x555a62, inner: 0x25282d, greave: 0x393e46 };
+function sculptGuardian(wearable = false, plates = palePlates) {
   const kit = workshop();
   const { armor, surface, lamp, bladeLight, shell, plate, cord, pivot, stud } = kit;
   const eyes = lamp.clone();
@@ -238,7 +242,7 @@ function sculptGuardian(wearable = false) {
   ]);
   plate(
     hips,
-    pearl,
+    plates.inner,
     [0, 35, 179],
     [
       [-101, 134, 115],
@@ -252,7 +256,7 @@ function sculptGuardian(wearable = false) {
   );
   plate(
     hips,
-    bone,
+    plates.outer,
     [0, -111, 198],
     [
       [-48, 25, 181],
@@ -272,7 +276,7 @@ function sculptGuardian(wearable = false) {
     [516, 102, 85],
     [570, 65, 65],
   ]);
-  shell(spine, pearl, [
+  shell(spine, plates.inner, [
     [6, 142, 116],
     [110, 177, 124],
     [223, 205, 139],
@@ -284,7 +288,7 @@ function sculptGuardian(wearable = false) {
       z = 146 + 15 * j;
     plate(
       spine,
-      bone,
+      plates.outer,
       [0, y + 65, z + 23],
       [
         [-w, y + 108, z - 31],
@@ -298,7 +302,7 @@ function sculptGuardian(wearable = false) {
       ]
     );
   }
-  shell(spine, bone, [
+  shell(spine, plates.outer, [
     [217, 169, 132],
     [237, 221, 145],
     [343, 265, 161],
@@ -308,7 +312,7 @@ function sculptGuardian(wearable = false) {
   ]);
   plate(
     spine,
-    bone,
+    plates.outer,
     [0, 360, 213],
     [
       [-215, 301, 153],
@@ -330,7 +334,7 @@ function sculptGuardian(wearable = false) {
     [483, 133, 137],
     [510, 111, 103],
   ]);
-  shell(spine, pearl, [
+  shell(spine, plates.inner, [
     [464, 110, 135],
     [486, 122, 136],
     [516, 95, 100],
@@ -345,7 +349,7 @@ function sculptGuardian(wearable = false) {
   for (let i = 0; i < 4; i++) {
     const y = 519 + i * 28,
       w = 92 - i * 6;
-    shell(spine, i === 0 ? steel : pearl, [
+    shell(spine, i === 0 ? steel : plates.inner, [
       [y, w - 5, w, 17],
       [y + 6, w, w + 4, 17],
       [y + 25, w - 3, w, 19],
@@ -353,7 +357,7 @@ function sculptGuardian(wearable = false) {
   }
   plate(
     spine,
-    bone,
+    plates.outer,
     [0, 566, 129],
     [
       [-54, 608, 97],
@@ -364,7 +368,7 @@ function sculptGuardian(wearable = false) {
     ]
   );
   cord(spine, ink, 3, [-53, 566, 101], [0, 550, 128], [53, 566, 101]);
-  forgeKabuto(kit, head, eyes);
+  forgeKabuto(kit, head, eyes, plates);
   // Articulated lamellar back and the central lightning channel, visible after the pass.
   const back = pivot(spine);
   back.rotation.y = Math.PI;
@@ -374,7 +378,7 @@ function sculptGuardian(wearable = false) {
       z = 141 + j * 14;
     plate(
       back,
-      j % 2 ? pearl : steel,
+      j % 2 ? plates.inner : plates.greave,
       [0, y + 35, z + 14],
       [
         [-w, y + 6, z - 47],
@@ -407,7 +411,7 @@ function sculptGuardian(wearable = false) {
     );
     plate(
       spine,
-      pearl,
+      plates.inner,
       [s * 200, 485, 120],
       mirror([
         [96, 493, 99],
@@ -435,7 +439,7 @@ function sculptGuardian(wearable = false) {
       [0, 52, 113],
       [34, 27, 76],
     ]);
-    shell(skirt, bone, [
+    shell(skirt, plates.outer, [
       [-204, 45, 119],
       [-178, 62, 140],
       [-17, 65, 126],
@@ -445,7 +449,7 @@ function sculptGuardian(wearable = false) {
     stud(skirt, 0, -142, 139, 20);
     plate(
       hipGuard,
-      pearl,
+      plates.inner,
       [s * 93, 7, 164],
       mirror([
         [9, 114, 141],
@@ -472,7 +476,7 @@ function sculptGuardian(wearable = false) {
         [y + 11, r + 2, r + 2],
       ]);
     }
-    shell(thigh, bone, [
+    shell(thigh, plates.outer, [
       [-446, 83, 97, -3, s * 25],
       [-342, 83, 122, 8, s * 37],
       [-166, 64, 130, 0, s * 62],
@@ -483,13 +487,13 @@ function sculptGuardian(wearable = false) {
       [7, 99, 95],
       [85, 67, 63],
     ]);
-    shell(shin, pearl, [
+    shell(shin, plates.inner, [
       [-200, 71, 75],
       [-184, 97, 99],
       [-106, 117, 107],
       [-61, 108, 112],
     ]);
-    shell(shin, bone, [
+    shell(shin, plates.outer, [
       [-129, 95, 108],
       [-97, 119, 119],
       [-56, 116, 119],
@@ -497,7 +501,7 @@ function sculptGuardian(wearable = false) {
     ]);
     plate(
       shin,
-      bone,
+      plates.outer,
       [0, 17, 161],
       [
         [-108, -18, 81],
@@ -512,7 +516,7 @@ function sculptGuardian(wearable = false) {
     const end = wearable ? -bootAnkle : -582;
     const shift = wearable ? 0 : 27;
     const wrap = (v: number) => Math.sign(v) * Math.abs(v) ** .76;
-    shell(shin, steel, [
+    shell(shin, plates.greave, [
       [end - 23, 29, 43, shift + 1],
       [end + 4, 40, 51, shift - 2],
       [-215, 68, 72],
@@ -539,7 +543,7 @@ function sculptGuardian(wearable = false) {
       [-89, 95, 99],
       [46, 83, 84],
     ]);
-    shell(arm, pearl, [
+    shell(arm, plates.inner, [
       [-280, 60, 64],
       [-219, 78, 79],
       [-92, 95, 100],
@@ -562,7 +566,7 @@ function sculptGuardian(wearable = false) {
     ]);
     shell(
       arm,
-      bone,
+      plates.outer,
       [
         [-92, 102, 111],
         [-56, 127, 130],
@@ -575,7 +579,7 @@ function sculptGuardian(wearable = false) {
     if (s === 1) {
       const pad = pivot(arm, 103, 10);
       pad.rotation.z = 0.14;
-      shell(pad, pearl, [
+      shell(pad, plates.inner, [
         [-217, 41, 102],
         [-193, 47, 117],
         [19, 53, 120],
@@ -600,7 +604,7 @@ function sculptGuardian(wearable = false) {
       [-36, 67, 78],
       [42, 56, 62],
     ]);
-    shell(fore, bone, [
+    shell(fore, plates.outer, [
       [-273, 71, 74],
       [-248, 65, 69],
       [-101, 86, 92],
@@ -609,7 +613,7 @@ function sculptGuardian(wearable = false) {
     ]);
     plate(
       fore,
-      pearl,
+      plates.inner,
       [s * 26, -124, 109],
       mirror([
         [-32, -57, 76],
@@ -620,7 +624,7 @@ function sculptGuardian(wearable = false) {
         [-6, -259, 75],
       ])
     );
-    shell(fore, pearl, [
+    shell(fore, plates.inner, [
       [-293, 61, 64],
       [-281, 82, 84],
       [-257, 71, 74],
@@ -630,7 +634,7 @@ function sculptGuardian(wearable = false) {
       [-60, 52, 62],
       [6, 39, 43],
     ]);
-    shell(hand, bone, [
+    shell(hand, plates.outer, [
       [-86, 48, 60],
       [-52, 59, 66],
       [-12, 47, 51],
@@ -638,8 +642,8 @@ function sculptGuardian(wearable = false) {
     for (let i = 0; i < 4; i++) {
       if (s < 0) {
         const z = 38 - i * 25;
-        cord(hand, pearl, 13, [-16, -69, z], [-12, -112, z], [27, -134, z], [62, -108, z]);
-        cord(hand, bone, 11, [45, -124, z], [58, -111, z], [61, -95, z]);
+        cord(hand, plates.inner, 13, [-16, -69, z], [-12, -112, z], [27, -134, z], [62, -108, z]);
+        cord(hand, plates.outer, 11, [45, -124, z], [58, -111, z], [61, -95, z]);
         continue;
       }
       const finger = pivot(hand, 0, -82, 38 - i * 25);
@@ -649,7 +653,7 @@ function sculptGuardian(wearable = false) {
           x = -j * j * 3;
         shell(
           finger,
-          j === 1 ? pearl : bone,
+          j === 1 ? plates.inner : plates.outer,
           [
             [y - 38, 11, 9, 0, x - s * 6],
             [y - 13, 16, 12, 0, x],
@@ -660,7 +664,7 @@ function sculptGuardian(wearable = false) {
         );
       }
     }
-    cord(hand, pearl, 16, [-s * 26, -33, 45], [-s * 52, -65, 57], [-s * 56, -94, 34]);
+    cord(hand, plates.inner, 16, [-s * 26, -33, 45], [-s * 52, -65, 57], [-s * 56, -94, 34]);
     return { skirt, thigh, shin, arm, fore, hand, s };
   });
   const hair = pivot(head, 0, 108, -94);
@@ -725,15 +729,15 @@ export function wetzermonArmorRig() {
   return { ...rig, limbs };
 }
 
-export function wezaemonRig() {
-  const { kit, rig } = sculptGuardian();
+export function wezaemonRig(dark = false) {
+  const { kit, rig } = sculptGuardian(false, dark ? darkPlates : palePlates);
   const hilt = kit.pivot(rig.limbs[0].hand, 24, -95, 0);
   const blade = forgeSword(kit, hilt);
   kit.finish();
   return { ...rig, hilt, blade };
 }
 
-function forgeKabuto(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Material) {
+function forgeKabuto(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Material, plates: typeof palePlates) {
   const { plate, shell, cord, stud, lamp } = kit;
   // Compact kabuto. The lacquered bowl fits inside the former crest silhouette.
   const brass = 0xd4a464,
@@ -863,7 +867,7 @@ function forgeKabuto(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Ma
   ]);
   plate(
     head,
-    bone,
+    plates.outer,
     [0, 2, 178],
     [
       [-54, 6, 140],
@@ -878,7 +882,7 @@ function forgeKabuto(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Ma
   );
   plate(
     head,
-    pearl,
+    plates.inner,
     [0, -45, 160],
     [
       [-32, -28, 146],
@@ -893,7 +897,7 @@ function forgeKabuto(kit: ReturnType<typeof workshop>, head: T.Group, eyes: T.Ma
     const mirror = (list: Point[]): Point[] => list.map(([x, y, z]) => [s * x, y, z]);
     const face = (c: number | T.Material, x: number, y: number, z: number, q: Point[], d = 6) =>
       plate(head, c, [s * x, y, z], mirror(q), d);
-    face(pearl, 59, 4, 146, [
+    face(plates.inner, 59, 4, 146, [
       [26, 33, 156],
       [62, 16, 139],
       [89, 50, 96],

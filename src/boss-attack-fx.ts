@@ -1,5 +1,6 @@
 // The heroes' blade film, fracture maps and techniques in each boss's colours.
 // Nothing here chooses targets, applies damage or changes the player's cut.
+import { isWezaemon } from './event-balance';
 import * as THREE from 'three';
 import { chargeStorm, stormRelease } from './wezaemon-storm';
 import { KINDS } from './enemies';
@@ -27,7 +28,7 @@ const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
   guardianAgua: 'agua', kuroOnmyoji: 'agua', kuroSombra: 'agua', taikoDemonio: 'agua',
   shidenHielo: 'hielo', yukiOnna: 'hielo', tsukuyomiHielo: 'hielo', kensei: 'hielo',
   shidenNeon: 'rayo', guardianRayo: 'rayo', raijin: 'rayo', raijinMayor: 'rayo',
-  wezaemon: 'rayo', susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
+  wezaemon: 'rayo', wezaemonOscuro: 'rayo', susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
 };
 const inks = new Map<EnemyKind, ElementInk>();
 const frostInk: ElementInk = { id: 'hielo', glow: 0x6bdfff, edge: 0xf1fcff };
@@ -158,7 +159,7 @@ function frozenTrack(en: Enemy, attack: EnemyAttack, width: number, ink: Element
 
 export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const { origin, yaw, move } = attack;
-  if (en.kind === 'wezaemon') stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined);
+  if (isWezaemon(en.kind)) stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined, en.kind === 'wezaemonOscuro');
   const height = Math.min(1.85, en.scale * .94);
   const chest = origin.clone().setY(origin.y + height);
   if (en.kind === 'lycaon') {
@@ -228,7 +229,7 @@ function toneOf(ink: ElementInk): Palette {
 export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const def = KINDS[en.kind];
   if (def.human?.shiden) return;
-  if (en.kind === 'wezaemon') chargeStorm(en.g, attack.windup, en.phase === 3);
+  if (isWezaemon(en.kind)) chargeStorm(en.g, attack.windup, en.phase === 3, en.kind === 'wezaemonOscuro');
   const { move } = attack;
   if (move.shape === 'zones' && (en.kind === 'karvax' || en.kind === 'selyth' || move.layout === 'silk')) {
     // Emit from the animated sockets towards the same locked sites that deal damage.
