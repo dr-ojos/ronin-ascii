@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { enemies, spawnEnemy } from './enemies';
 import { counterStrike } from './enemy-ai';
-import { burst, dashGhost, impactRing } from './fx';
+import { impactRing } from './fx';
 import { spray } from './particles';
 import { showMsg } from './hud';
 import { announce } from './announce';
@@ -20,7 +20,7 @@ import { sfx, panOf } from './sfx';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { EnemyAttack } from './enemy-moves';
-import { castShidenWavesIn, fallingBlades, shidenBladeImpact, shidenDash, shidenDashCut, shidenGlint, shidenImplode, shidenSlash, shidenTone, shidenWindupFx, SHIDEN_PALETTES, type ShidenElement } from './shiden-fx';
+import { castShidenWavesIn, fallingBlades, shidenAfterimage, shidenBladeImpact, shidenDash, shidenDashCut, shidenGlint, shidenImplode, shidenSlash, shidenTone, shidenWindupFx, SHIDEN_PALETTES, type ShidenElement } from './shiden-fx';
 import { moveDef } from './enemy-moves';
 import { shidenTechniques } from './shiden-techniques';
 import type { Enemy, EnemyKind } from './types';
@@ -87,7 +87,7 @@ export function shidenStruck(en: Enemy) {
   counterStrike(en, 'counterCut');
   const at = en.g.position.clone();
   at.y += 1.3 * en.scale;
-  burst(at, caster.tint, 26, 4.5, 0.1);
+  spray('plasma', at, caster.tint, 26, 4.5, 0.1);
   showMsg('¡ SHIDEN CONTRAATACA !', 0.6);
 }
 
@@ -108,8 +108,8 @@ export function shidenReads(en: Enemy, heavy: boolean): 'dodge' | 'deflect' | nu
   if (!heavy && Math.random() < 0.45) {
     // the deflection: steel on steel, and he cuts back before you recover
     const at = from.clone().setY(from.y + 1.3 * en.scale);
-    burst(at, 0xffffff, 22, 4, 0.08);
-    burst(at, tint, 30, 5, 0.1);
+    spray('plasma', at, 0xffffff, 22, 4, 0.08);
+    spray('plasma', at, tint, 30, 5, 0.1);
     sfx.hit({ heavy: true, pan: panOf(from.x, from.z), count: 1 });
     state.hitStop = Math.max(state.hitStop, 0.08);
     answer(en, caster, phase);
@@ -128,11 +128,11 @@ export function shidenReads(en: Enemy, heavy: boolean): 'dodge' | 'deflect' | nu
     collide(spot, 0.6);
     if (Math.hypot(spot.x - x, spot.z - z) > 0.2) continue;
     const yaw = Math.atan2(spot.x - from.x, spot.z - from.z);
-    dashGhost(from, yaw, 1.1, tint);
+    shidenAfterimage(from, yaw, 1.1, tint);
     en.g.position.set(spot.x, surfaceY(spot.x, spot.z), spot.z);
     en.g.rotation.y = Math.atan2(player.pos.x - spot.x, player.pos.z - spot.z);
     en.knock.set(0, 0, 0);
-    spray('glow', from.setY(from.y + 1), tint, 20, 3.4, 0.08, { gravity: 1, life: 0.45, drag: 0.92, jitter: 0.4 });
+    spray('plasma', from.setY(from.y + 1), tint, 20, 3.4, 0.08, { gravity: 1, life: 0.45, drag: 0.92, jitter: 0.4 });
     sfx.warn(panOf(spot.x, spot.z));
     answer(en, caster, phase);
     showMsg('¡ SHIDEN ESQUIVA !', 0.6);
@@ -180,10 +180,10 @@ export function conjureReflections(maker: Enemy, n = 1) {
     reflection.g.rotation.y = maker.g.rotation.y;
     maker.camp.roster.push(reflection.kind);
     const at = new THREE.Vector3(spot.x, reflection.g.position.y + 1.1, spot.z);
-    burst(at, look.light, 60, 6, 0.14);
-    impactRing(new THREE.Vector3(spot.x, reflection.g.position.y + 0.05, spot.z), look.deep, 2.4);
-    if (element === 'ice') spray('vapor', at, 0xf0fcff, 22, 1.6, 0.09, { gravity: -0.6, life: 1.1, drag: 0.95, jitter: 0.5, noFloor: true, color2: 0x8fe6ff });
-    else spray('flame', at, 0xffe08a, 34, 2.2, 0.09, { gravity: -2.6, life: 0.9, drag: 0.94, jitter: 0.5, noFloor: true, color2: 0xff3412 });
+    spray('plasma', at, look.light, 60, 6, 0.14);
+    impactRing(new THREE.Vector3(spot.x, reflection.g.position.y + 0.05, spot.z), look.deep, 2.4, 'world');
+    if (element === 'ice') spray('plasma', at, 0xf0fcff, 22, 1.6, 0.09, { gravity: -0.6, life: 1.1, drag: 0.95, jitter: 0.5, noFloor: true, color2: 0x8fe6ff });
+    else spray('plasma', at, 0xffe08a, 34, 2.2, 0.09, { gravity: -2.6, life: 0.9, drag: 0.94, jitter: 0.5, noFloor: true, color2: 0xff3412 });
   }
   const pan = panOf(b.x, b.z);
   if (raised.has('ice')) sfx.crystalShard(pan);
@@ -208,15 +208,15 @@ export function shatterReflections(maker: Enemy) {
 export function shatterReflection(reflection: Enemy, at: THREE.Vector3) {
   const scale = reflection.scale, pan = panOf(at.x, at.z);
   if (ELEMENT_OF[reflection.kind] === 'fire') {
-    burst(at, 0xffd27a, 90, 7.5, 0.14);
-    burst(at, 0xff4a1e, 50, 5, 0.12);
-    spray('flame', at, 0xffe08a, 40, 2.6, 0.08 * scale, { gravity: -2.2, life: 0.9, drag: 0.93, jitter: 0.45 * scale, noFloor: true, color2: 0xff3412 });
+    spray('plasma', at, 0xffd27a, 90, 7.5, 0.14);
+    spray('plasma', at, 0xff4a1e, 50, 5, 0.12);
+    spray('plasma', at, 0xffe08a, 40, 2.6, 0.08 * scale, { gravity: -2.2, life: 0.9, drag: 0.93, jitter: 0.45 * scale, noFloor: true, color2: 0xff3412 });
     sfx.death({ big: false, pan });
     return;
   }
-  burst(at, 0xdff8ff, 90, 7.5, 0.14);
-  burst(at, 0x7fd8ff, 40, 5, 0.1);
-  spray('vapor', at, 0xf0fcff, 26, 2.2, 0.08 * scale, { gravity: 1.4, life: 0.9, drag: 0.94, jitter: 0.45 * scale, noFloor: true, color2: 0x8fe6ff });
+  spray('plasma', at, 0xdff8ff, 90, 7.5, 0.14);
+  spray('plasma', at, 0x7fd8ff, 40, 5, 0.1);
+  spray('plasma', at, 0xf0fcff, 26, 2.2, 0.08 * scale, { gravity: 1.4, life: 0.9, drag: 0.94, jitter: 0.45 * scale, noFloor: true, color2: 0x8fe6ff });
   sfx.crystalShatter(pan);
 }
 
@@ -305,9 +305,9 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
       if (move.shape !== 'charge') break;
       const duration = move.duration ?? 0.36, big = !!attack.followUp;
       shidenDash(element, origin, yaw, attack.length, duration, sc, tone);
-      dashGhost(origin, yaw, 1.15, tint);
-      impactRing(origin.clone(), tint, 2.6);
-      spray('glow', origin.clone().setY(origin.y + 1), tint, 26, 4, 0.09, { gravity: 1, life: 0.5, drag: 0.92, jitter: 0.4 });
+      shidenAfterimage(origin, yaw, 1.15, tint);
+      impactRing(origin.clone(), tint, 2.6, 'world');
+      spray('plasma', origin.clone().setY(origin.y + 1), tint, 26, 4, 0.09, { gravity: 1, life: 0.5, drag: 0.92, jitter: 0.4 });
       // he is through you before the cut shows: it opens behind him a beat later
       shidenDashCut(tone, origin, yaw, attack.length, sc, duration + 0.05, big, () => weight(big ? 0.5 : 0.32, big ? 0.05 : 0));
       weight(0.2);
@@ -331,7 +331,7 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
       // the wide cut low and level, and over it a crescent moon cleaving down in front of him
       shidenSlash(element, origin, yaw, move.radius, move.angle, sc, true, { tone, dir, roll: 0.12 * dir });
       shidenSlash(element, origin, yaw, move.radius * 0.6, 1.25, sc, false, { tone, dir: -dir, roll: Math.PI / 2 * dir, life: 0.55, inner: 0.55, height: 0.7, sparks: 10 });
-      impactRing(ahead(move.radius * 0.55, 0), tint, move.radius * 0.7);
+      impactRing(ahead(move.radius * 0.55, 0), tint, move.radius * 0.7, 'world');
       shidenGlint(ahead(move.radius * 0.55, 1.1 * sc), tone, 2.6);
       weight(0.45, finisher ? 0.06 : 0.04);
       break;
@@ -340,7 +340,7 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
       if (move.shape !== 'arc') break;
       // the hollow eclipse: a full ring of light at the edge, and the shockwave racing out to it
       shidenSlash(element, origin, yaw, move.radius, move.angle, sc, true, { tone, dir, inner: (move.innerRadius ?? 0) / move.radius });
-      impactRing(origin.clone(), tint, move.radius - 1);
+      impactRing(origin.clone(), tint, move.radius - 1, 'world');
       weight(0.45, 0.04);
       break;
     case 'implode':
@@ -364,9 +364,9 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
       const spread = ((move.fan ?? 1) - 1) / 2 * (move.spread ?? 0) + 0.4;
       const wheel = flavor === 'wheel';
       shidenSlash(element, origin, yaw, wheel ? 2.8 : 2.4, wheel ? Math.PI : spread, sc, wheel, { tone, dir, roll: wheel ? 0 : 0.22 * dir, life: 0.4, sparks: wheel ? 26 : 14 });
-      impactRing(origin.clone(), tint, wheel ? 3.6 : 3.2);
+      impactRing(origin.clone(), tint, wheel ? 3.6 : 3.2, 'world');
       const at = origin.clone().add(new THREE.Vector3(fx * 1.2, 0.9, fz * 1.2));
-      spray(tone.spark === 'jinGlyph' ? 'streak' : tone.spark, at, tone.core, 22, 3.4, tone.spark === 'jinGlyph' ? 0.05 : 0.09,
+      spray(tone.spark, at, tone.core, 22, 3.4, 0.05,
         { gravity: -0.4, life: 0.6, drag: 0.92, jitter: 0.6, noFloor: true, color2: tint });
       weight(wheel ? 0.4 : 0.25, wheel ? 0.04 : 0);
       break;
@@ -379,7 +379,7 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
       break;
     }
     case 'sky':
-      for (const z of attack.zones) impactRing(new THREE.Vector3(z.x, surfaceY(z.x, z.z), z.z), tint, 2.2);
+      for (const z of attack.zones) impactRing(new THREE.Vector3(z.x, surfaceY(z.x, z.z), z.z), tint, 2.2, 'world');
       shidenGlint(ahead(0.3 * sc, 2.1 * sc), tone, 1.8);
       break;
   }
@@ -389,12 +389,12 @@ export function shidenFlourish(en: Enemy, attack: EnemyAttack) {
 export function shidenTrail(en: Enemy, yaw: number) {
   const tone = toneOf(en);
   if (!tone) return;
-  if (Math.random() < 0.6) dashGhost(en.g.position, yaw, 0.8, tone.mid);
+  if (Math.random() < 0.6) shidenAfterimage(en.g.position, yaw, 0.8, tone.mid);
   if (Math.random() < 0.5) {
     const at = en.g.position.clone().setY(en.g.position.y + rnd(0.3, 1.6) * en.scale);
-    const kind = tone.spark === 'jinGlyph' ? 'streak' : tone.spark;
-    spray(kind, at, Math.random() < 0.3 ? tone.core : tone.mid, 2, 0.8, kind === 'streak' ? 0.05 : 0.09,
-      { gravity: kind === 'flame' ? -2 : 0.5, life: 0.4, drag: 0.9, jitter: 0.25, noFloor: true, color2: tone.edge });
+    const kind = Math.random() < .5 ? 'filament' : tone.spark;
+    spray(kind, at, Math.random() < 0.3 ? tone.core : tone.mid, 2, 0.8, kind === 'filament' ? 0.05 : 0.09,
+      { gravity: tone.hot ? -2 : 0.5, life: 0.4, drag: 0.9, jitter: 0.25, noFloor: true, color2: tone.edge });
   }
 }
 

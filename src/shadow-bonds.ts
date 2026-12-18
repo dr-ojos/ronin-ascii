@@ -1,6 +1,5 @@
-// Only a real boss can leave a shadow. A calamity titan is excluded even outside its arena.
+// Bosses and selected wandering hunters leave shadows. Titans are excluded even outside their arenas.
 import type { EnemyKind } from './types';
-import type { RankId } from './progression';
 import type { Vault } from './vault';
 import type { BossRelic } from './loot';
 import type { CompanionDef } from './companions';
@@ -23,9 +22,17 @@ export const SHADOW_HIT_GRACE = .5;
 export const SHADOW_REGEN_FIGHT = .012;
 export const SHADOW_REGEN_REST = .06;
 
-export const shadowLimit = (rank: RankId) => rank === 'A' ? 3 : rank.startsWith('S') ? 5 : 1;
+export const SHADOW_LEVELS = [30, 50, 70, 90, 100] as const;
+export function shadowLimit(level: number) {
+  let count = 0;
+  for (const threshold of SHADOW_LEVELS) {
+    if (level < threshold) break;
+    count++;
+  }
+  return count;
+}
 
-/** Older saves could put shadows in R slots. Give those priority when trimming to the current rank. */
+/** Older saves could put shadows in R slots. Give those priority when trimming to the current capacity. */
 export function limitShadows<T extends string>(ids: T[], worn: (T | undefined)[], limit: number): T[] {
   const unique = [...new Set(ids)];
   const shadows = unique.filter(isShadowId);
@@ -53,19 +60,32 @@ export function mergeCompanions<T extends string>(a: ShadowSave & { companions?:
   return [...new Set([...all.filter(id => !isShadowId(id)), ...shadows.filter(isShadowId)])];
 }
 
+export const SHADOW_HUNTERS: readonly EnemyKind[] = ['roninMaldito', 'hannya', 'yamauba', 'goriki', 'shidenNeon'];
+export const HUNTER_SHADOW_CHANCE = .30;
+
+// Roll only when a hunter falls. A successful discovery is permanent, just like a boss victory.
+export function leavesShadow(kind: EnemyKind, random = Math.random) {
+  return !SHADOW_HUNTERS.includes(kind) || random() < HUNTER_SHADOW_CHANCE;
+}
+
 type Candidate = {
-  name: string; boss?: unknown; clone?: boolean; scale: number;
+  name: string; boss?: unknown; elite?: unknown; clone?: boolean; scale: number;
   look?: Pick<OniLook, 'weapon' | 'colossal'>;
 };
 
+export function eligibleShadow(kind: EnemyKind, def: Candidate) {
+  return kind !== 'wezaemon' && !def.clone && !!def.look && !def.look.colossal &&
+    (!!def.boss || (!!def.elite && SHADOW_HUNTERS.includes(kind)));
+}
+
 export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undefined {
-  if (kind === 'wezaemon' || !def.boss || def.clone || !def.look || def.look.colossal) return;
+  if (!def.look || !eligibleShadow(kind, def)) return;
   const w = def.look.weapon;
-  const short = def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
-  const title = /^(Señor|Oni|Tengu|Capitán|Maestro|Daimyō|Shōgun) /.test(short);
+  const short = kind === 'shidenNeon' ? 'Shiden de Neón' : def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
+  const title = /^(Señor|Oni|Tengu|Capitán|Maestro|Daimyō|Shōgun|Rōnin) /.test(short);
   const common = {
     id: shadowId(kind), shadow: kind, name: (title ? 'Sombra del ' : 'Sombra de ') + short, short, kanji: 'S', color: SHADOW_CYAN,
-    price: SHADOW_PRICE_MON, minLevel: 1, scale: Math.min(1.27, def.scale * .74), radius: .55
+    price: SHADOW_PRICE_MON, minLevel: SHADOW_LEVELS[0], scale: Math.min(1.27, def.scale * .74), radius: .55
   };
   if (w === 'staff' || w === 'bow') return {
     ...common, role: 'Eco arcano', desc: 'Concentra energía cian y la detona sobre un grupo de enemigos a distancia.',
@@ -94,6 +114,7 @@ export function restoredBosses(v: Vault, relics: Partial<Record<EnemyKind, BossR
   const valid = new Set<string>(eligible);
   const known = (v.defeatedBosses ?? []).filter((k): k is EnemyKind => valid.has(k));
   const legacy = eligible.filter(k => {
+    if (SHADOW_HUNTERS.includes(k)) return false;
     const relic = relics[k];
     return !known.includes(k) && relic && (relic.kind === 'weapon' ? v.weapons : v.armors).includes(relic.id);
   });

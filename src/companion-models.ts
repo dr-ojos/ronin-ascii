@@ -14,7 +14,7 @@ import { CLS, M, markCombatFx, shadowTree, tagMat, tagTree } from './materials';
 import { mandalaTex } from './vfx-art';
 import { chainGeo, featherGeo, getFeatherTex, stonePlate, tatteredCloth } from './companion-art';
 
-export type CompanionKind = 'soldado' | 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
+export type CompanionKind = 'batallon' | 'soldado' | 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
 
 export interface CompanionAnimInput {
   moving: number;
@@ -161,7 +161,7 @@ export function finalizeCompanionRoot(root: THREE.Group, color: number, hpBarY: 
   shadowTree(root);
   root.traverse(o => {
     const m = o as THREE.Mesh;
-    if (m.isMesh) m.layers.enable(ACTOR_LAYER);
+    if (m.isMesh && !root.userData.solidHunter) m.layers.enable(ACTOR_LAYER);
   });
   tagTree(root, CLS.actor);
 
@@ -693,10 +693,11 @@ function guardSpirit(root: THREE.Group, material: THREE.MeshStandardMaterial) {
     disposeUi() { seal.dispose(); ui.disposeUi(); }
   };
 }
-function buildSkeleton(member: number, guard: boolean): CompanionModel {
+function buildSkeleton(member: number, kind: 'esqueleto' | 'soldado' | 'batallon'): CompanionModel {
   const root = new THREE.Group();
-  root.name = guard ? 'Soldado sombra' : 'Guerrero Esqueleto';
-  const rig = skeletonRig(root, member % 2 === 1, guard);
+  const guard = kind !== 'esqueleto';
+  root.name = kind === 'batallon' ? 'Guerrero sombra' : guard ? 'Soldado sombra' : 'Guerrero Esqueleto';
+  const rig = skeletonRig(root, member % 2 === 1, kind);
   rig.material.userData.flame = rig.torso.userData.flame = rig.head.userData.flame = true;
   const ui = guard ? guardSpirit(root, rig.material) : finishSpirit(root, 2.18, .75);
   const motion = animateSkeleton(root, rig, member, guard ? guardPalette : aura);
@@ -962,6 +963,6 @@ export function createCompanionModel(kind: CompanionKind, member = 0): Companion
   aura.sync(selectedElement);
   if (kind === 'lobo' || kind === 'leon') return buildPredator(kind === 'leon', member);
   if (kind === 'aguila') return buildEagle();
-  if (kind === 'esqueleto' || kind === 'soldado') return buildSkeleton(member, kind === 'soldado');
+  if (kind === 'esqueleto' || kind === 'soldado' || kind === 'batallon') return buildSkeleton(member, kind);
   return buildGolem();
 }

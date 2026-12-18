@@ -8,8 +8,9 @@ import { createWeaponModels } from './weapon-models';
 import { mangaFinish, type BodyPaint } from './manga-art';
 import { oniCostume, type OniLook } from './oni-costume';
 import { fitLordMask } from './lord-fit';
+import { shidenAura } from './shiden-aura';
 import { rewear } from './weathering';
-import { finishShidenCloth, shidenArmor, shidenEmber, shidenHead, shidenIce, shidenPalette, shidenSword, shidenVapor, type ShidenVariant } from './shiden-costume';
+import { finishShidenCloth, shidenArmor, shidenMantle, shidenEmber, shidenHead, shidenIce, shidenPalette, shidenSword, shidenVapor, type ShidenVariant } from './shiden-costume';
 import type { EnemyAnimStyle, EnemyModel, WeaponForm } from './types';
 
 export interface HumanLook {
@@ -43,13 +44,14 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   const variant: ShidenVariant = shiden?.flame ? 'flame' : shiden?.ice ? 'ice' : shiden?.ember ? 'ember' : 'neon';
   const av = createRealSamurai(gltf, shiden ? { palette: shidenPalette, armorFit: true } : undefined);
   const root = av.root, body = root.children[0];
+  const mantleCloth = shiden && shidenMantle();
+  if (shiden) root.userData.solidHunter = true;
   const costumeGeometries = new Set<THREE.BufferGeometry>();
   if (shiden) {
     const tailored = root.getObjectByName('jin-traje') as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     tailored.visible = true;
     costumeGeometries.add(tailored.geometry);
     finishShidenCloth(tailored.material);
-    tailored.material.userData.glyphYUp = true;
   }
 
   // ---- not the hero: off with the face, the hats, the scarf and the cuirass
@@ -83,13 +85,14 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   const costume = helmet ? undefined : oniCostume({ ...oni, big: true }, true);
   const face = helmet ? helmet.group : costume!.head;
   if (helmet) {
-    face.scale.setScalar(headSize / 0.215 * 0.75);
-    face.position.set(head.x, head.y + headSize * 0.4, head.z + 0.01);
+    face.scale.setScalar(headSize / 0.215 * .622);
+    face.position.set(head.x, head.y + headSize * .329, head.z + 0.01);
   } else fitLordMask(face, head, headSize, sw * 2, 'hunter');
   attach('Head', face);
   if (shiden) {
-    const { chest, shoulder, belt, guard, tasset } = shidenArmor(aura);
-    chest.scale.set(sw / 0.19, (neck.y - hips.y) / 0.43, 1);
+    const { chest, shoulder, belt, guard, tasset, sabaton } = shidenArmor(aura, true);
+    chest.add(mantleCloth!.mesh);
+    chest.scale.set(sw / .183, (neck.y - hips.y) / .43, 1.07);
     chest.position.copy(neck);
     attach('Spine2', chest);
     for (const side of ['Left', 'Right']) {
@@ -112,6 +115,9 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       const greave = guard(true);
       greave.position.copy(P(side + 'Leg')).lerp(P(side + 'Foot'), 0.47);
       attach(side + 'Leg', greave);
+      const boot = sabaton();
+      boot.position.copy(P(side + 'Foot'));
+      attach(side + 'Foot', boot);
     }
     belt.scale.set(sw / 0.205, 1, sw / 0.205);
     belt.position.set(hips.x, hips.y + 0.032, hips.z);
@@ -167,7 +173,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       else if (role === 'mask') { m.color.copy(mask); m.emissive.set(aura); m.emissiveIntensity = 0.12; }
       // Shader hooks aren't carried over by Material.clone().
       if (shiden) {
-        m.userData.glyphIn3d = true;
+        m.userData.noGlyphs = true;
         if (m.userData.wear) rewear(m);
       }
       copies.set(o.material, m);
@@ -176,6 +182,8 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     o.material = m;
   });
 
+  // Scale only the visible rig. Root scale still determines reach and collision.
+  if (shiden) body.scale.set(1.105, 1.065, 1.09);
   mangaFinish(root);   // installs the painted body and the rim light (three.js does not clone shader patches)
 
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 28), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
@@ -183,6 +191,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
 
   const torsoCapsule = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.18 };
   const colliders = [torsoCapsule];
+  const field = helmet && !ice ? shidenAura(root, B, helmet.knot, helmet.tails) : undefined;
   const vapor = shiden ? shidenVapor(root, B.Spine2, B.Hips, variant) : undefined;
   let t = Math.random() * 10, last: 'windup' | 'strike' | 'idle' = 'idle', combo = 0, chain = 0, p = 0, settle = 0;
   type Flair = 'dash' | 'rain' | 'riposte' | 'heavy' | null;
@@ -206,6 +215,8 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     return chain++ % 2;
   };
   const ease = (cur: number, to: number, rate: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
+  const weight = {pitch:0,roll:0,twist:0,sink:0};
+  const luminous = flash.filter(({m}) => m.userData.shidenLight);
   function update(dt: number, o: Parameters<EnemyModel['update']>[1]) {
     t += dt;
     if (o.state === 'windup' && last !== 'windup') { combo = pick(o.style, o.move); p = 0; }
@@ -223,7 +234,23 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     const attacking = !o.dazed && (o.state !== 'idle' || settle > 0);
     if (o.state === 'idle' && settle > 0) p = Math.min(1, p + dt * 4);
     last = o.state;
+    // Gather weight over the rear foot, then open the hips into contact.
+    // These offsets reach the skeleton before foot placement and two-hand IK.
+    if (shiden) {
+      const load = o.state === 'windup' ? Math.sin(Math.PI*prog) : 0;
+      const cut = o.state === 'windup' ? THREE.MathUtils.smoothstep(prog,.73,1)
+        : o.state === 'strike' ? 1-THREE.MathUtils.smoothstep(prog,.12,.88) : 0;
+      const side = combo === 1 ? -1 : 1, rest = attacking || o.dazed ? 0 : 1-o.moving;
+      const rate = cut ? 26 : 10;
+      const pulse = 1 + .09*Math.sin(t*3) + .8*load + 1.25*cut;
+      for (const light of luminous) light.m.emissiveIntensity = light.i * pulse;
+      weight.pitch = ease(weight.pitch,.075*o.moving+.1*cut-.052*load+.023*rest*Math.sin(t*2.2),rate,dt);
+      weight.twist = ease(weight.twist,side*(.245*load-.22*cut)+.07*rest,rate,dt);
+      weight.roll = ease(weight.roll,side*(.06*cut-.07*load)-.08*(o.look??0)*o.moving,rate,dt);
+      weight.sink = ease(weight.sink,(flair==='dash'?.105:.062)*load+.04*cut+.009*rest*(1+Math.sin(t*2.2)),rate,dt);
+    }
     av.update(dt, {
+      impact: shiden ? weight : undefined,
       time: t, moving: o.dazed ? 0 : o.moving, walk: t,
       dash: o.state === 'strike' && o.style === 'charge',
       weaponForm: look.form,
@@ -242,7 +269,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     const rate = o.state === 'strike' ? 30 : 12;
     lean.x = ease(lean.x, wx, rate, dt); lean.y = ease(lean.y, wy, rate, dt); lean.lift = ease(lean.lift, wl, rate, dt);
     body.rotation.x += lean.x; body.rotation.y += lean.y; body.position.y += lean.lift;   // body space: the root already carries his scale
-    if (boss) {
+    if (boss && !shiden) {
       // Keep the avatar's paired grip intact by moving both shoulders together.
       const charge = o.state === 'windup' ? Math.sin(Math.PI * prog) : 0;
       const drive = o.state === 'windup' ? THREE.MathUtils.smoothstep(prog, .72, 1)
@@ -265,6 +292,8 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       B.Hips.getWorldPosition(torsoCapsule.b);
       torsoCapsule.r = 0.18 * root.scale.x;
       helmet.update(dt, o.dazed ? 0 : o.speed ?? o.moving * 5, colliders, root.position.y + 0.03);
+      mantleCloth?.update(dt, o.dazed ? 0 : o.moving, colliders, root.position.y+.04);
+      field?.update(dt, o.dazed ? 0 : o.moving, !o.dazed && o.state !== 'idle');
       vapor?.(dt, o.dazed ? 0 : o.moving, !o.dazed && o.state !== 'idle');
     }
   }
@@ -275,6 +304,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     }
   }
   const dispose = () => {
+    field?.dispose();
     skinned?.skeleton.dispose();
     for (const geo of costumeGeometries) geo.dispose();
     for (const material of new Set(copies.values())) material.dispose();

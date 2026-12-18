@@ -167,7 +167,7 @@ function castCrescent(owner: Enemy, attack: EnemyAttack, { yaw, length }: EnemyA
   m.position.copy(tip ?? attack.origin); if (!tip) m.position.y += 0.55;
   m.rotation.y = yaw;
   if (!tip && !shiden && !ink) m.scale.x = width / 1.32;
-  scene.add(markCombatFx(m));
+  scene.add(shiden ? m : markCombatFx(m));
   projectiles.push({ owner, m, v, life: length / v.length(), dmg, waveWidth: width, crystalLane: tip ? attack.origin.clone() : undefined, shiden, ink });
   const pan = panOf(m.position.x, m.position.z);
   if (tip) {
@@ -1089,7 +1089,8 @@ function kill(en: Enemy, i: number, gy: number) {
   if (en.big) state.shake = 0.6;
   if (!def.clone) dropLoot(g.position.x, g.position.z, camp.tier, !!(def.boss || def.elite));
   if (!def.clone) dropParts(en.kind, !!def.elite, !!def.boss, def.points, g.position.x, g.position.z);
-  if (def.boss) { recordBossDefeat(en); reviveFadedShadow(en); }
+  if (def.boss || def.elite) recordBossDefeat(en);
+  if (def.boss) reviveFadedShadow(en);
   const openedNorth = !state.eclipseOpen && opensEclipseGate(en.kind, camp, g.position);
   if (openedNorth) {
     state.eclipseOpen = true;

@@ -594,7 +594,7 @@ function legRig(hips: THREE.Group, s: number, material: THREE.Material) {
 
 // A closed, ridged helm with a split visor, swept fins and a deep gorget.
 // The guard shares the retainers' joints and gait but has a solid cuirass and armoured limbs.
-function nightGuard(head: THREE.Group, torso: THREE.Group, material: THREE.Material, twin: boolean) {
+function nightGuard(head: THREE.Group, torso: THREE.Group, material: THREE.Material, twin: boolean, battalion: boolean) {
   const helm = new Sculpt(), cuirass = new Sculpt();
   helm.oval(recess, [0,.062,0], [.149,.176,.153], 0, 0, 20);
   helm.oval(iron, [0,.13,-.024], [.157,.135,.166], 0, 0, 20);
@@ -605,6 +605,16 @@ function nightGuard(head: THREE.Group, torso: THREE.Group, material: THREE.Mater
     helm.cord(recess, [[s*.007,.061,.162],[s*.063,.082,.151],[s*.139,.117,.074]],.026,.013);
     helm.cord(gold, [[s*.019,.065,.17],[s*.065,.083,.16],[s*.125,.108,.11]],.008,.002);
     helm.cord(edge, [[s*.019,-.068,.12],[s*.095,.036,.126],[s*.149,.076,.041]],.005,.013);
+    if (battalion) {
+      // Swept blades follow the visor. Their lit edges echo the crossed bands on the breastplate.
+      for (let i=0; i<3; i++) {
+        const tip: V = [s*(.32-.04*i), .28+.09*i, -.22+.035*i];
+        helm.cord(iron, [[s*.122,.09,.083],[s*(.212-.029*i),.165+.04*i,-.01],tip],.044,.002);
+        helm.cord(gold, [[s*.126,.102,.122],[s*(.231-.029*i),.174+.04*i,.014],tip],.011,.001);
+      }
+      cuirass.cord(gold,[[s*.21,.47,.138],[s*.127,.429,.2],[0,.314,.209],[-s*.17,.17,.145]],.013,.004);
+      continue;
+    }
     const high = twin ? .37 : .31;
     helm.cord(iron, [[s*.123,.117,.05],[s*.167,.199,-.044],[s*.195,high,-.178]],.045,.001);
     helm.cord(gold, [[s*.141,.122,.091],[s*.187,.219,-.042],[s*.195,high,-.178]],.004,.001);
@@ -628,7 +638,7 @@ function nightGuard(head: THREE.Group, torso: THREE.Group, material: THREE.Mater
   return joint(head);
 }
 
-function sculptWarrior(root: THREE.Group, twin: boolean, guard: boolean) {
+function sculptWarrior(root: THREE.Group, twin: boolean, guard: boolean, battalion: boolean) {
   const material = M(0xffffff, {
     ...(atlas ??= makeAtlas()),
     metalness: 1,
@@ -695,7 +705,7 @@ function sculptWarrior(root: THREE.Group, twin: boolean, guard: boolean) {
   }
 
   if (!guard) chest(torso, material);
-  const jaw = guard ? nightGuard(head, torso, material, twin) : skull(head, material, twin);
+  const jaw = guard ? nightGuard(head, torso, material, twin, battalion) : skull(head, material, twin);
   const right = armRig(torso, -1, material, twin),
     left = armRig(torso, 1, material, !twin);
   if (guard) for (const arm of [right, left]) {
@@ -725,12 +735,13 @@ function sculptWarrior(root: THREE.Group, twin: boolean, guard: boolean) {
 // Keep the unanimated suits in memory. Summons share their geometry
 // and atlas, but each has its own pose, recoil and flash material.
 type Suit = ReturnType<typeof sculptWarrior>;
-const suits = new Map<number, Suit>();
-export function skeletonRig(root: THREE.Group, twin: boolean, guard = false) {
-  const key = Number(twin) + 2 * Number(guard);
+const suits = new Map<string, Suit>();
+export function skeletonRig(root: THREE.Group, twin: boolean, kind: 'soldado' | 'batallon' | 'esqueleto') {
+  const guard = kind !== 'esqueleto';
+  const key = `${kind}:${twin}`;
   let suit = suits.get(key);
   if (!suit) {
-    suit = sculptWarrior(new THREE.Group(), twin, guard);
+    suit = sculptWarrior(new THREE.Group(), twin, guard, kind === 'batallon');
     suits.set(key, suit);
   }
   const material = suit.material.clone();

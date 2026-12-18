@@ -484,7 +484,7 @@ function shopRows(): MenuRow[] {
     const to = dual && (slot === 1 || (!slot && state.companion && !state.companion2)) ? 2 : 1;
     const traits = c.packSize ? [c.role, 'Atributos por integrante'] : [c.role];
     if (id === 'soldado') traits.push(`${state.soldiers}/${MAX_SOLDIERS} soldados`);
-    if (id === 'esqueleto') traits.push(`${c.packSize} guerreros`);
+    if (id === 'esqueleto' || id === 'batallon') traits.push(`${c.packSize} guerreros`);
     if (c.flying) traits.push('Vuela');
     if (c.tauntRadius) traits.push('Atrae enemigos');
     else if (c.aoeRadius) traits.push('Daño en área');

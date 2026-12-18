@@ -6,7 +6,8 @@ const shadowFormation = [[-2.55, -3.8], [2.55, -3.8], [0, -5.3], [-5.45, -4.6], 
 
 // Screen-right and camera depth. The inner file stays clear of the hero even
 // when a melee attack turns the player through 180 degrees.
-const files = [[0, 0], [.65, 2.15], [.65, -2.15], [2.35, 1.1], [2.35, -1.1], [4.05, 0]];
+const files = [[0, 0], [.65, 2.15], [.65, -2.15], [2.35, 1.1], [2.35, -1.1], [4.05, 0],
+  [2.35, 3.25], [4.05, -2.2], [4.05, 2.2], [5.75, -1.1]];
 const flank = (slot: PackSlot) => slot === 0 || slot === 3 || slot === 6 ? 1 : -1;
 
 function offset(center: XZ, yaw: number, right: number, depth: number) {
@@ -14,9 +15,10 @@ function offset(center: XZ, yaw: number, right: number, depth: number) {
   return { x: center.x + cos * right + sin * depth, z: center.z - sin * right + cos * depth };
 }
 
-// Three pairs flank Jin when his guard is the only squad. Keep the path directly ahead clear.
+// The full battalion adds two pairs behind the first three, keeping the centre clear.
 export function guardPoint(center: XZ, yaw: number, member: number) {
   const rank = Math.floor(member / 2);
+  if (rank >= 3) return offset(center, yaw, (member % 2 ? -1 : 1) * (3.1 + (rank - 3) * 2.15), 3.18);
   return offset(center, yaw, (member % 2 ? -1 : 1) * (2.66 + rank * 1.41), -1.93 + rank * 1.52);
 }
 

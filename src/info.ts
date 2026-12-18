@@ -1,6 +1,8 @@
 // The (i) screen: the graphics quality, then every move and key in one list. Opened with the (i) button in a run, with F1, or from the
 // title screen (title.ts). It is a menu, so the fight pauses while it is open (game.ts).
 import { closeMenu, openMenu, type MenuRow } from './menu';
+import { BATTALION } from './jin-gear';
+import { HUNTER_SHADOW_CHANCE, SHADOW_LEVELS } from './shadow-bonds';
 import { state } from './state';
 import { attackForm, sweeps } from './combat-moves';
 import { weapon } from './weapons';
@@ -31,7 +33,8 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Invocar o llamar a tu(s) compañero(s) (2 en nv. 50)', 'R'],
     ['Cambiar de compañero', '⇧R'],
     ['Alzar la primera sombra o llamar a todas las listas', 'C'],
-    ['Reclutar jefes distintos (excepto calamidades) · 3 en A, 5 en S', 'I → Sombras']
+    [`Sombras de jefes · +1 cupo en Nv. ${SHADOW_LEVELS.join(' / ')}`, 'I → Sombras'],
+    [`Solo Jin · Batallón de ${BATTALION.size} guerreros sombra desde nv. ${BATTALION.minLevel}`, 'Masa → R']
   ]],
   ['MUNDO', [
     ['Hablar · abrir cofres', 'E'],
@@ -55,6 +58,8 @@ const SECTIONS: [string, [string, string][]][] = [
 
 const TIPS = [
   'Los cofres dan mon y sellos de jade.',
+  'Cada jefe reclutable aporta una sola sombra. Las calamidades no dejan sombra.',
+  `Rōnin Maldito, Hannya, Yama-uba, Gōriki y Shiden de Neón tienen un ${HUNTER_SHADOW_CHANCE * 100} % de probabilidad de dejar sombra al caer.`,
   'Con los sellos aprendes técnicas en los templos ◆ del mapa.',
   'Masa, el armero del santuario, vende y templa armas y armaduras.',
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',

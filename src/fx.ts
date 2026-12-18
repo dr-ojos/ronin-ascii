@@ -46,10 +46,11 @@ export function dashRing(pos: THREE.Vector3, tint=0x7fd8ff) {
 }
 
 /** a ring of light that runs along the ground from a heavy landing */
-export function impactRing(pos: THREE.Vector3, color: THREE.ColorRepresentation, size = 4) {
+export function impactRing(pos: THREE.Vector3, color: THREE.ColorRepresentation, size = 4, layer: 'combat' | 'world' = 'combat') {
   const mat = ringMaterial(color, 0.95);
   const m = new THREE.Mesh(SHOCK_PLANE, mat);
-  m.rotation.x = -Math.PI / 2; m.position.set(pos.x, groundY(pos.x, pos.z) + 0.09, pos.z); scene.add(markCombatFx(m));
+  m.rotation.x = -Math.PI / 2; m.position.set(pos.x, groundY(pos.x, pos.z) + 0.09, pos.z);
+  scene.add(layer === 'world' ? m : markCombatFx(m));
   rings.push({ g: m, mat, life: 0.5, max: 0.5, peak: 0.95, grow: size });
 }
 

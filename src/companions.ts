@@ -9,7 +9,7 @@
 //   - A defeated boss can be raised as a shadow (C): it has its own place apart from the R slots, rises
 //     ready to fight the moment it is recruited, and C calls it back after it recharges.
 import * as THREE from 'three';
-import { SOLDIER_PRICES, MAX_SOLDIERS, soldierCount } from './jin-gear';
+import { BATTALION, SOLDIER_PRICES, MAX_SOLDIERS, soldierCount } from './jin-gear';
 import { SKELETON_TIERS, nextSkeletonTier, skeletonCount, BASE_SKELETONS } from './skeleton-upgrades';
 import { camera, scene } from './renderer';
 import { createCompanionModel, type CompanionKind, type CompanionModel } from './companion-models';
@@ -20,7 +20,7 @@ import {
 import { enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
 import {
-  isShadowId, limitShadows, shadowLimit, restoredBosses, shadowDef, shadowId, SHADOW_GUARD, SHADOW_HIT_GRACE, SHADOW_LIVES,
+  isShadowId, leavesShadow, limitShadows, shadowLimit, SHADOW_LEVELS, restoredBosses, shadowDef, shadowId, SHADOW_GUARD, SHADOW_HIT_GRACE, SHADOW_LIVES,
   SHADOW_PRICE_JADE, SHADOW_PRICE_MON, SHADOW_REGEN_FIGHT, SHADOW_REGEN_REST
 } from './shadow-bonds';
 import { createShadowModel } from './shadow-model';
@@ -44,7 +44,7 @@ import { WADE_SINK } from './water';
 import { dmgMult, hurtMult, runMult } from './upgrades';
 import { weapon } from './weapons';
 import { weaponDmg } from './weapon-upgrades';
-import { level, rankAt } from './progression';
+import { level } from './progression';
 import { readVault, saveVault } from './vault';
 import { accountEmail } from './account';
 import { angDiff } from './utils';
@@ -54,7 +54,7 @@ import type { Enemy, EnemyKind, XZ } from './types';
 
 export type CompanionId = CompanionKind | `sombra:${string}`;
 export type CompanionSlot = 1 | 2;
-export const COMPANION_IDS: readonly CompanionKind[] = ['soldado', 'lobo', 'esqueleto', 'aguila', 'leon', 'golem'];
+export const COMPANION_IDS: readonly CompanionKind[] = ['batallon', 'soldado', 'lobo', 'esqueleto', 'aguila', 'leon', 'golem'];
 export const DUAL_COMPANION_LEVEL = 50;
 
 export interface CompanionDef {
@@ -98,6 +98,13 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
     price: 2500, minLevel: 3, get color() { return selectedElement.glow; },
     hpRatio: 0.48, dmg: 1.35, speed: 9.8, reach: 2.1, windup: 0.22, attackCd: 0.95, rechargeTime: 20,
     scale: 0.73, radius: 0.40, stagger: 0.35, packSize: 3, packDmg: 0.5, packHp: 0.6,
+  },
+  batallon: {
+    id: 'batallon', name: 'Batallón de sombras', short: 'Guerrero', kanji: 'B', role: 'Vanguardia de Jin',
+    desc: `Solo Jin puede reclutar a estos ${BATTALION.size} guerreros sombra. Luchan juntos desde una sola ranura de R y dejan libres los cupos de sombras de jefes.`,
+    price: BATTALION.price, minLevel: BATTALION.minLevel, packSize: BATTALION.size, color: 0x36eaff,
+    hpRatio: .35, dmg: .86, speed: 8.1, reach: 2.4, windup: .26, attackCd: 1.08, rechargeTime: 32,
+    scale: .95, radius: .49, stagger: .26,
   },
   soldado: {
     id: 'soldado', name: 'Soldado sombra', short: 'Soldado', kanji: 'S', role: 'Guardia de Jin',
@@ -153,8 +160,9 @@ type CompState = 'rise' | 'follow' | 'chase' | 'windup' | 'strike' | 'dive' | 'c
 // Stable slots keep enemy targets and cooldowns valid when another shadow disappears.
 type ShadowSlot = typeof SHADOW_SLOTS[number];
 const bonds: Partial<Record<ShadowSlot, { id: CompanionId; charge: number }>> = {};
-const shadowSlots = () => SHADOW_SLOTS.filter(slot => bonds[slot]);
-export const maxShadows = () => shadowLimit(rankAt(level()));
+export const maxShadows = () => shadowLimit(level());
+const shadowSlots = () => SHADOW_SLOTS.filter(slot => bonds[slot]).slice(0, maxShadows());
+const shadowLocked = `Las sombras de jefes se desbloquean en el nivel ${SHADOW_LEVELS[0]}.`;
 
 interface ActiveCompanion {
   slot: PackSlot;
@@ -187,12 +195,12 @@ interface ActiveCompanion {
   artLunge?: number;
 }
 
-/** every slot holds a pack: one body for most companions, 3 wolves, 2–5 skeletons */
+/** every slot holds a pack: up to ten warriors for Jin */
 const packs: ActiveCompanion[][] = Array.from({ length: 2 + SHADOW_SLOTS.length }, () => []);
 const packSize = (d: CompanionDef) => d.packSize ?? 1;
 const memberMaxHp = (d: CompanionDef) => Math.max(5, Math.round(scaledMaxHp(d) * (d.packHp ?? 1)));
 /** opaque id handed to enemy-ai with each target, given back to hurtCompanion */
-const keyOf = (c: ActiveCompanion) => c.slot * 8 + c.member;
+const keyOf = (c: ActiveCompanion) => c.member * packs.length + c.slot;
 const allActive = () => packs.flat();
 const previousHero = new THREE.Vector3();
 const heroSpeed = new THREE.Vector3();
@@ -212,8 +220,10 @@ const setSlotCharge = (slot: PackSlot, v: number) => {
 /** the R slots in use (the second from level 50) */
 const companionSlots = (): (0 | 1)[] => (maxCompanionSlots() >= 2 ? [0, 1] : [0]);
 const liveSlots = (): PackSlot[] => [...companionSlots(), ...shadowSlots()];
-export const availableCompanion = (id: CompanionId) => id !== 'soldado' || state.cls === 'jinwoo';
-const boughtCompanions = () => state.ownedCompanions.filter(id => !isShadowId(id) && availableCompanion(id));
+const jinGuard = (id: CompanionId) => id === 'soldado' || id === 'batallon';
+export const availableCompanion = (id: CompanionId) => !jinGuard(id) || state.cls === 'jinwoo';
+const canFieldCompanion = (id: CompanionId) => availableCompanion(id) && (id !== 'batallon' || level() >= BATTALION.minLevel);
+export const boughtCompanions = () => state.ownedCompanions.filter(id => !isShadowId(id) && canFieldCompanion(id));
 
 // ------------------------------------------------------------ Ownership & Shop/Inventory API
 export const maxCompanionSlots = () => (level() >= DUAL_COMPANION_LEVEL ? 2 : 1);
@@ -285,7 +295,7 @@ export function upgradeSkeletons() {
 
 export function equipCompanion(id: CompanionId, targetSlot?: CompanionSlot) {
   // The boss shadow has its own place (C) and never takes an R slot.
-  if (!availableCompanion(id) || !ownsCompanion(id) || isShadowId(id)) return;
+  if (!canFieldCompanion(id) || !ownsCompanion(id) || isShadowId(id)) return;
   const dual = maxCompanionSlots() >= 2;
   let slot: 0 | 1;
   if (targetSlot === 2 && dual) slot = 1;
@@ -404,7 +414,7 @@ const UNDYING_PACT_ACCOUNT = 'haskala@gmail.com';
 /** That account's Ronin and Shiden's shadow: the bond never wears out, it rises again however often it falls. */
 export const undyingShadow = (id: CompanionId) =>
   state.cls === 'ronin' && accountEmail() === UNDYING_PACT_ACCOUNT && isShidenShadow(COMPANIONS[id]?.shadow);
-/** "n/5 caídas", or "renace siempre" for a shadow that cannot fade */
+/** "n/5 caídas", or nothing for a shadow that cannot fade */
 export const shadowFallText = (id: CompanionId) => undyingShadow(id) ? 'renace siempre' : `${shadowFalls(id)}/${SHADOW_LIVES} caídas`;
 function addShadow(slot: ShadowSlot, id: CompanionId) {
   bonds[slot] = { id, charge: 1 };
@@ -422,6 +432,7 @@ export const SHADOW_PRICE_TEXT = `${monText(SHADOW_PRICE_MON)} mon y ${SHADOW_PR
 
 /** A full roster requires a specific replacement chosen in the inventory. */
 export function shadowRecruitBlock(kind: EnemyKind, replace?: CompanionId): string | undefined {
+  if (!maxShadows()) return shadowLocked;
   if (!COMPANIONS[shadowId(kind)]) return 'Este jefe no deja sombra.';
   if (ownsCompanion(shadowId(kind))) return 'Ya tienes esta sombra.';
   const held = ownedShadows();
@@ -446,6 +457,7 @@ export const nextShadow = () => (shadowSlots().length ? undefined : pendingShado
 export function recordBossDefeat(en: Enemy) {
   const kind = en.kind;
   if (en.camp.worldEvent || !COMPANIONS[shadowId(kind)] || ownsCompanion(shadowId(kind))) return;
+  if (!leavesShadow(kind)) return;
   // A repeat victory brings an unclaimed shadow back to the front of the queue.
   state.defeatedBosses = [...state.defeatedBosses.filter(k => k !== kind), kind];
   latest = { kind, pos: en.g.position.clone(), dungeon: state.inDungeon };
@@ -461,7 +473,8 @@ export function shadowKey() {
 
 export function recruitShadow(kind = nextShadow(), replace?: CompanionId) {
   if (!state.playing || state.dead || state.photo || state.menu) return;
-  if (!kind) return showMsg('ALZAR SOMBRA · C\nAún no has vencido a ningún jefe.\nDerrota uno y pulsa C para alzar su sombra.', 2.6);
+  if (!maxShadows()) return showMsg(shadowLocked, 2.6);
+  if (!kind) return showMsg('ALZAR SOMBRA · C\nAún no hay sombras disponibles.\nVence a un jefe o vuelve a cazar a un subjefe errante.', 2.6);
   const d = COMPANIONS[shadowId(kind)];
   if (!d || ownsCompanion(d.id) || !state.defeatedBosses.includes(kind)) return;
   const full = ownedShadows().length >= maxShadows();
@@ -501,7 +514,9 @@ export function resetCompanions() {
   const reborn = faded.filter(id => Object.hasOwn(COMPANIONS, id) && undyingShadow(id as CompanionId));
   const saved = [...new Set([...(v.companions ?? []), ...reborn])]
     .filter((id): id is CompanionId => Object.hasOwn(COMPANIONS, id) && availableCompanion(id as CompanionId));
-  const limit = maxShadows();
+  // Before level gates, even a level 1 save could hold one paid pact or a faded shadow.
+  // Keep it and its falls in the vault. shadowSlots only exposes it from level 30.
+  const limit = Math.max(1, maxShadows());
   state.ownedCompanions = limitShadows(saved, [v.companion, v.companion2], limit);
   const held = ownedShadows();
   for (const slot of SHADOW_SLOTS) delete bonds[slot];
@@ -516,7 +531,7 @@ export function resetCompanions() {
   ).slice(0, limit - held.length);
   reviveNoticeTime = 0;
   revived = null;
-  shadowNoticeTime = nextShadow() ? 9 : 0;
+  shadowNoticeTime = maxShadows() && nextShadow() ? 9 : 0;
   state.soldiers = ownsCompanion('soldado') ? Math.max(1, soldierCount(v.soldiers)) : 0;
   state.skeletonCount = ownsCompanion('esqueleto') ? skeletonCount(v.skeletonCount) : BASE_SKELETONS;
   // The R slots hold bought companions only: an older save may have put the shadow there.
@@ -768,7 +783,7 @@ function spawnSlot(slot: PackSlot, d: CompanionDef) {
 }
 
 function rallyPoint(slot: PackSlot, d: CompanionDef, member: number) {
-  return d.id === 'soldado' && !state.companion2
+  return jinGuard(d.id) && !state.companion2
     ? guardPoint(player.pos, state.yaw, member)
     : formationPoint(player.pos, state.yaw, slot, member, d.radius);
 }
@@ -812,7 +827,7 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
     state: 'rise',
     t: 0,
     phaseDur: 0.3,
-    attackCd: 0.25 + (d.id === 'esqueleto' || d.id === 'soldado' ? member * .07 : 0),
+    attackCd: 0.25 + (d.id === 'esqueleto' || jinGuard(d.id) ? member * .07 : 0),
     invuln: SHADOW_RISE,
     flash: 0,
     lastHurt: -99,
@@ -847,7 +862,7 @@ export function trySummonCompanion() {
   const summoned: CompanionDef[] = [];
   for (const slot of slots) {
     const id = getSlotId(slot);
-    if (!id || !availableCompanion(id) || !ownsCompanion(id) || packs[slot].length || getSlotCharge(slot) < 1) continue;
+    if (!id || !canFieldCompanion(id) || !ownsCompanion(id) || packs[slot].length || getSlotCharge(slot) < 1) continue;
     if (id === 'soldado' && (!state.soldiers || summoned.includes(COMPANIONS.soldado))) continue;
     const d = COMPANIONS[id];
     spawnSlot(slot, d);
@@ -997,7 +1012,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
 
   const center = d.ranged && isAliveEnemy(c.target) ? c.target.g.position : c.pos;
   if (d.ranged && (center === c.pos || center.distanceTo(c.pos) > d.reach + 2)) return;
-  if (d.shadow || d.id === 'soldado') {
+  if (d.shadow || jinGuard(d.id)) {
     if (d.tauntRadius || d.ranged) impactRing(center, d.color, aoe);
     else shidenSlash('neon', c.pos, c.face, hitRange, aoe ? Math.PI : 1.6, d.scale, false);
     if (d.ranged) {

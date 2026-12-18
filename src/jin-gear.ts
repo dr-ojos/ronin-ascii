@@ -9,6 +9,7 @@ export const CAPES = [
 ];
 export const capeById = (id?: string) => CAPES.find(c => c.id === id) ?? CAPES[0];
 
+export const BATTALION = { size: 10, minLevel: 30, price: 30_000 } as const;
 export const SOLDIER_PRICES = [1500, 2400, 3500, 4800, 6500, 8500];
 export const MAX_SOLDIERS = SOLDIER_PRICES.length;
 export const soldierCount = (n: unknown) => typeof n === 'number' && Number.isFinite(n)

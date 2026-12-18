@@ -15,7 +15,7 @@ import { buyElement, elements, selectedElement, ELEMENT_COST, ELEMENT_PRICE } fr
 import { weaponNotices } from './weapon-rewards';
 import './weapon-rewards.css';
 import type { CompanionDef } from './companions';
-import { shadowId, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON } from './shadow-bonds';
+import { shadowId, SHADOW_LEVELS, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON } from './shadow-bonds';
 import './shadow-notice.css';
 import { WEAPONS, equip, owns, weapon, weaponById } from './weapons';
 import {
@@ -24,10 +24,10 @@ import {
 } from './weapon-upgrades';
 import { toggleLevelMenu } from './level-menu';
 import {
-  freePoints, level, rankAt, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
+  freePoints, level, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
 } from './progression';
 import {
-  COMPANIONS, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
+  COMPANIONS, boughtCompanions, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
   shadowRecruitBlock, SHADOW_PRICE_TEXT, ownedShadows, maxShadows, shadowFalls, shadowStatuses, undyingShadow
 } from './companions';
 import {
@@ -238,7 +238,7 @@ function inventoryRows(): MenuRow[] {
   const chipsOf = (c: CompanionDef) => {
     const chips = [c.role];
     if (c.id === 'soldado') chips.push(`${state.soldiers}/${MAX_SOLDIERS} soldados`);
-    if (c.id === 'esqueleto') chips.push(`${c.packSize} guerreros`);
+    if (c.id === 'esqueleto' || c.id === 'batallon') chips.push(`${c.packSize} guerreros`);
     if (c.flying) chips.push('Vuela');
     if (c.tauntRadius) chips.push('Atrae enemigos');
     else if (c.aoeRadius) chips.push('Daño en área');
@@ -247,7 +247,7 @@ function inventoryRows(): MenuRow[] {
   };
 
   // Companions bought from Masa fill the R slots.
-  const bought = state.ownedCompanions.filter(id => !COMPANIONS[id].shadow);
+  const bought = boughtCompanions();
   if (bought.length) {
     const dual = maxCompanionSlots() >= 2;
     rows.push({
@@ -288,21 +288,23 @@ function inventoryRows(): MenuRow[] {
   const pending = state.defeatedBosses.slice().reverse().map(shadowId).filter(id => !ownsCompanion(id));
   if (held.length || pending.length) {
     const statuses = shadowStatuses();
-    const full = held.length >= limit;
+    const full = limit > 0 && held.length >= limit;
+    const next = SHADOW_LEVELS[limit];
+    const locked = `Requiere nivel ${SHADOW_LEVELS[0]}`;
     rows.push({
       label: 'Sombras de jefes', kanji: 'S', head: true,
-      sub: `Rango ${rankAt(level())} · ${held.length}/${limit} sombras · C para invocar` +
-        (limit < 5 ? (limit === 1 ? ' · 3 en A y 5 en S' : ' · 5 en S') : '')
+      sub: limit ? `Nivel ${level()} · ${held.length}/${limit} en C` + (next ? ` · Próximo cupo en nivel ${next}` : '')
+        : `${locked} · Las victorias anteriores cuentan`
     });
     for (const id of [...held, ...pending]) {
       const c = COMPANIONS[id];
       const current = statuses.find(s => s.id === id);
       const available = !ownsCompanion(id);
-      const prev = available && full ? held[swapIndex] : undefined;
+      const prev = available && full ? held[swapIndex % held.length] : undefined;
       const blocked = available ? shadowRecruitBlock(c.shadow!, prev) : undefined;
       const chips = chipsOf(c);
       if (!available) chips.push(undyingShadow(id) ? 'Renace siempre' : `Caídas ${shadowFalls(id)}/${SHADOW_LIVES}`);
-      const status = current?.alive ? `${current.hp}/${current.maxHp} HP`
+      const status = !limit ? locked : current?.alive ? `${current.hp}/${current.maxHp} HP`
         : current && current.charge < 1 ? `Recarga ${Math.floor(current.charge * 100)} %` : 'Lista en C';
       rows.push({
         label: c.name,
@@ -311,18 +313,18 @@ function inventoryRows(): MenuRow[] {
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
-        value: available ? `${SHADOW_PRICE_MON / 1000}k mon · ${SHADOW_PRICE_JADE} jade` : status,
-        cta: !available ? status : blocked ? 'Fondos insuficientes' : prev ? 'Sustituir sombra' : 'Alzar sombra',
+        value: !limit ? locked : available ? `${SHADOW_PRICE_MON / 1000}k mon · ${SHADOW_PRICE_JADE} jade` : status,
+        cta: !available || !limit ? status : blocked ? 'Fondos insuficientes' : prev ? 'Sustituir sombra' : 'Alzar sombra',
         confirmCta: prev ? 'Confirmar cambio' : undefined,
         altCta: 'Elegir otra',
         altAct: prev && held.length > 1 && !blocked ? () => { swapIndex = (swapIndex + 1) % held.length; } : undefined,
         cls: available ? (blocked ? 'r' : 'b') : 'y',
-        equipped: !available,
-        disabled: Boolean(blocked),
+        equipped: !available && limit > 0,
+        disabled: !limit || Boolean(blocked),
         desc: cap(c.desc),
         stats: companionStatBars(c),
         chips,
-        note: available
+        note: !limit && !available ? `Tu sombra y sus caídas se conservan. Podrás llamarla con C desde el nivel ${SHADOW_LEVELS[0]}.` : available
           ? blocked ?? (prev
             ? `Se desvanece tu ${COMPANIONS[prev].name}. El cambio cuesta ${SHADOW_PRICE_TEXT}.`
             : `Cuesta ${SHADOW_PRICE_TEXT}. Luchará junto a ti de inmediato. Solo puedes reclutar una sombra de cada jefe.`)
@@ -403,10 +405,10 @@ export function updateInventoryButton(dt: number) {
   if (kind && shadowCard.dataset.kind !== cardKey) {
     shadowCard.dataset.kind = cardKey;
     const d = COMPANIONS[shadowId(kind)];
-    const action = shadowCount === 0 ? '<kbd>C</kbd> Reclutar' :
+    const action = !limit ? `Guardada · Reclútala desde el nivel ${SHADOW_LEVELS[0]}` : shadowCount === 0 ? '<kbd>C</kbd> Reclutar' :
       `<kbd>I</kbd> Sombras de jefes · ${shadowCount < limit ? 'Reclutar' : 'Sustituir'}`;
-    shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>Álzate · ${shadowCount}/${limit}</strong>` +
-      `<h2>${d.name}</h2><p>${action} · ${SHADOW_PRICE_TEXT}</p></div>`;
+    shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>${limit ? `Álzate · ${shadowCount}/${limit}` : 'Sombra descubierta'}</strong>` +
+      `<h2>${d.name}</h2><p>${action}${limit ? ' · ' + SHADOW_PRICE_TEXT : ''}</p></div>`;
   }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;

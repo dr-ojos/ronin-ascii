@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
-  limitShadows, shadowLimit, shadowSnapshot, mergeCompanions, restoredBosses, shadowDef, shadowId, SHADOW_HP_RATIO, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON
+  SHADOW_HUNTERS, HUNTER_SHADOW_CHANCE, leavesShadow, limitShadows, shadowLimit, shadowSnapshot, mergeCompanions, restoredBosses, shadowDef, shadowId, SHADOW_HP_RATIO, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON
 } from '../src/shadow-bonds.ts';
 
 const boss = { name: 'Enma, juez del infierno', scale: 1.7, boss: {}, look: { weapon: 'sword' } };
 
-test('Only bosses leave a shadow, never calamity titans, elites or reflections', () => {
+test('Ordinary elites, calamity titans and reflections never leave shadows', () => {
   assert.equal(shadowDef('gashadokuro', { ...boss, look: { ...boss.look, colossal: true } }), undefined);
   assert.equal(shadowDef('tengu', { ...boss, boss: undefined, elite: {} }), undefined);
   assert.equal(shadowDef('shidenHielo', { ...boss, clone: true }), undefined);
@@ -19,13 +19,37 @@ test('Only bosses leave a shadow, never calamity titans, elites or reflections',
   assert.equal(d.shadow, 'enma');
 });
 
+test('Each eligible hunter rolls once per defeat. Ordinary bosses always unlock', () => {
+  assert.deepEqual(SHADOW_HUNTERS, ['roninMaldito','hannya','yamauba','goriki','shidenNeon']);
+  assert.equal(HUNTER_SHADOW_CHANCE, .30);
+  const elite = { ...boss, name: 'Rōnin Maldito', boss: undefined, elite: {} };
+  assert.equal(shadowDef('roninMaldito', elite).name, 'Sombra del Rōnin Maldito');
+  for (const kind of SHADOW_HUNTERS) {
+    assert.equal(shadowDef(kind, elite).shadow, kind);
+    assert.equal(shadowDef(kind, { ...elite, clone: true }), undefined);
+    assert.equal(shadowDef(kind, { ...elite, elite: undefined }), undefined);
+    let rolls = 0;
+    assert.ok(leavesShadow(kind, () => { rolls++; return .29999; }));
+    assert.equal(rolls, 1);
+    assert.equal(leavesShadow(kind, () => .30), false);
+  }
+  assert.ok(leavesShadow('enma', () => assert.fail('unexpected roll')));
+});
+
+test('A saved hunter remains available without rerolling. Loot alone cannot grant the discovery', () => {
+  const v = { weapons: ['katana'], armors: [], defeatedBosses: ['hannya','hannya'] };
+  const relics = { roninMaldito: { kind: 'weapon', id: 'katana' } };
+  assert.deepEqual(restoredBosses(v, relics, SHADOW_HUNTERS), ['hannya']);
+});
+
 test('Every current shadow has a portrait, none belong to the eight event bosses', () => {
   const folder = new URL('../public/inventory/sombras/', import.meta.url);
   const files = readdirSync(folder).filter(f => f.endsWith('.webp'));
   const events = readFileSync(new URL('../src/world-events.ts', import.meta.url), 'utf8');
   const titans = [...events.matchAll(/boss: '(\w+)'/g)].map(m => m[1]);
   assert.equal(titans.length, 8);
-  assert.equal(files.length, 21);
+  assert.equal(files.length, 21 + SHADOW_HUNTERS.length);
+  for (const kind of SHADOW_HUNTERS) assert.ok(files.includes(kind + '.webp'));
   for (const f of files) {
     assert.ok(!titans.includes(f.slice(0, -5)), f);
     assert.equal(readFileSync(new URL(f, folder)).toString('ascii', 8, 12), 'WEBP', f);
@@ -61,7 +85,7 @@ test('A shadow costs 100 000 mon and 30 jade, has 90 % of the hero\'s health and
   for (const w of ['staff','bigclub','scythe','sword']) assert.equal(shadowDef('enma', { ...boss, look: { weapon: w } }).hpRatio, .9);
 });
 
-test('Below A, old saves keep the worn shadow', () => {
+test('At one slot, old saves keep the worn shadow', () => {
   const ids = ['lobo','sombra:kuro','sombra:enma','golem'];
   assert.deepEqual(limitShadows(ids, ['golem','sombra:enma'], 1), ['lobo','sombra:enma','golem']);
   assert.deepEqual(limitShadows(ids, [undefined, undefined], 1), ['lobo','sombra:kuro','golem']);
@@ -75,14 +99,18 @@ test('A faded shadow stays gone after a save merge; bought companions never leav
   assert.deepEqual(mergeCompanions({ companions: ['sombra:a'] }, { companions: ['sombra:b'] }), ['sombra:a','sombra:b']);
 });
 
-test('A holds three distinct shadows, S and higher hold five, independent of the R slots', () => {
+test('Boss shadow slots unlock at exactly 30, 50, 70, 90 and 100, independent of R', () => {
   const ids = ['lobo','sombra:kuro','sombra:kuro','golem','sombra:enma','sombra:shuten',
     'sombra:yukiOnna','sombra:taikoDemonio','sombra:jefe'];
-  for (const [rank, count] of Object.entries({ E: 1, D: 1, C: 1, B: 1, A: 3, S: 5, 'S+': 5, 'S++': 5 })) {
-    const kept = limitShadows(ids, ['lobo', 'sombra:jefe'], shadowLimit(rank));
+  assert.equal(shadowDef('enma', boss).minLevel, 30);
+  for (let level=1; level<=150; level++) {
+    const count = [30,50,70,90,100].filter(min => min <= level).length;
+    assert.equal(shadowLimit(level), count);
+    const kept = limitShadows(ids, ['lobo', 'sombra:jefe'], shadowLimit(level));
     assert.equal(kept.length, count + 2);
     assert.equal(new Set(kept).size, kept.length);
-    for (const id of ['lobo', 'golem', 'sombra:jefe']) assert.ok(kept.includes(id));
+    for (const id of ['lobo', 'golem']) assert.ok(kept.includes(id));
+    assert.equal(kept.includes('sombra:jefe'), count > 0);
   }
 });
 

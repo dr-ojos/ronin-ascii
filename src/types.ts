@@ -30,6 +30,7 @@ export interface AvatarInput {
   moving: number;          // 0 idle .. 1 walking
   walk: number;            // walk cycle phase
   dash: boolean;
+  impact?: { pitch: number; roll: number; twist: number; sink: number };
   jumpY?: number;          // height above ground (metres)
   vy?: number;             // vertical velocity (m/s)
   land?: number;           // 0..1 landing recovery settle

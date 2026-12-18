@@ -11,17 +11,16 @@
 import { announce } from './announce';
 import * as THREE from 'three';
 import { enemies } from './enemies';
-import { burst, dashGhost, impactRing } from './fx';
+import { impactRing } from './fx';
 import { spray } from './particles';
 import { isFree } from './physics';
 import { panOf, sfx } from './sfx';
 import { state } from './state';
 import { surfaceY } from './structures';
-import { markCombatFx } from './materials';
 import { addVfxProp } from './vfx-art';
 import { spiritSword } from './spirit-sword';
 import {
-  castShidenWavesIn, shidenBladeImpact, shidenDash, shidenDashCut, shidenGlint, shidenImplode, shidenSlash,
+  castShidenWavesIn, shidenAfterimage, shidenBladeImpact, shidenDash, shidenDashCut, shidenGlint, shidenImplode, shidenSlash,
   shidenWave, shidenWaveTrail, shidenWindupFx, type Palette
 } from './shiden-fx';
 import {
@@ -65,11 +64,11 @@ function stateOf(c: ArtBody) {
 
 // The shadow keeps the cyan of its pact; the crimson form's shadow still throws embers off its edge.
 // Constant objects: the crescent material is cached per palette (shiden-fx.ts).
-const NEON: Palette = { core: 0xeaffff, mid: 0x00efff, edge: 0x0a5cff, spark: 'jinGlyph' };
-const CRIMSON: Palette = { ...NEON, accent: 0xff5a1e, accentSpark: 'ember' };
+const NEON: Palette = { core: 0xeaffff, mid: 0x00efff, edge: 0x0a5cff, spark: 'plasma' };
+const CRIMSON: Palette = { ...NEON, accent: 0xff5a1e, accentSpark: 'plasma' };
 /** the finishers burn hotter, toward violet */
-const STORM: Palette = { core: 0xffffff, mid: 0x5cf4ff, edge: 0x7a2cff, spark: 'jinGlyph', accent: 0xb8ffff, accentSpark: 'vapor' };
-const STORM_CRIMSON: Palette = { ...STORM, accent: 0xff7a24, accentSpark: 'ember' };
+const STORM: Palette = { core: 0xffffff, mid: 0x5cf4ff, edge: 0x7a2cff, spark: 'plasma', accent: 0xb8ffff, accentSpark: 'plasma' };
+const STORM_CRIMSON: Palette = { ...STORM, accent: 0xff7a24, accentSpark: 'plasma' };
 const toneOf = (c: ArtBody, hot = false) => c.def.shadow === 'shidenCarmesi' ? (hot ? STORM_CRIMSON : CRIMSON) : (hot ? STORM : NEON);
 
 export const currentArt = (c: ArtBody) => states.get(c)?.art ?? null;
@@ -155,8 +154,8 @@ export function shadowCounter(c: ArtBody, from?: THREE.Vector3) {
   c.target = foe;
   const at = c.pos.clone();
   at.y += 1.3 * c.def.scale;
-  burst(at, 0xffffff, 16, 4, .08);
-  burst(at, toneOf(c).mid, 24, 5, .1);
+  spray('plasma', at, 0xffffff, 16, 4, .08);
+  spray('plasma', at, toneOf(c).mid, 24, 5, .1);
   return true;
 }
 
@@ -198,7 +197,7 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
     case 'kesa': {
       // the heavy diagonal, and a thinner echo cleaving the other way a beat later
       shidenSlash('neon', origin, yaw, 3.8, 1.7, sc, true, { tone, dir, roll: .42 * dir });
-      impactRing(origin.clone().add(new THREE.Vector3(fx * 1.8, 0, fz * 1.8)), tone.mid, 2.6);
+      impactRing(origin.clone().add(new THREE.Vector3(fx * 1.8, 0, fz * 1.8)), tone.mid, 2.6, 'world');
       sweep(3.7, 1.05, def.power, 5.2);
       sfx.swing({ power: 1.25, pan });
       weight(.24, .03);
@@ -214,9 +213,9 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
       }
       lunge = length / def.strike;
       shidenDash('neon', origin, yaw, length, def.strike, sc, tone);
-      dashGhost(origin, yaw, 1.15, tone.mid);
-      impactRing(origin.clone(), tone.mid, 2.4);
-      spray('glow', origin.clone().setY(origin.y + 1), tone.mid, 26, 4, .09, { gravity: 1, life: .5, drag: .92, jitter: .4 });
+      shidenAfterimage(origin, yaw, 1.15, tone.mid);
+      impactRing(origin.clone(), tone.mid, 2.4, 'world');
+      spray('plasma', origin.clone().setY(origin.y + 1), tone.mid, 26, 4, .09, { gravity: 1, life: .5, drag: .92, jitter: .4 });
       sfx.dash();
       // it is through them before the cut shows: everything on the lane is cut as the X opens behind
       shidenDashCut(tone, origin, yaw, length, sc, def.strike + .05, true, () => {
@@ -236,7 +235,7 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
     case 'lunas': {
       // the turn that throws them, and eight crescents racing out from it, the first at the target
       shidenSlash('neon', origin, yaw, 2.9, Math.PI, sc, true, { tone, dir, life: .42, sparks: 26 });
-      impactRing(origin.clone(), tone.mid, 3.8);
+      impactRing(origin.clone(), tone.mid, 3.8, 'world');
       shidenGlint(origin.clone().setY(origin.y + 1.3 * sc), tone, 2.4);
       castShidenWavesIn(tone);
       for (let i = 0; i < LUNAS_COUNT; i++) crescent(origin, yaw + i * 2 * Math.PI / LUNAS_COUNT, def.power, hit);
@@ -259,7 +258,7 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
     case 'eclipse': {
       // the ring at the edge drags the crowd in toward the hollow...
       shidenSlash('neon', origin, yaw, ECLIPSE_RADIUS, Math.PI, sc, true, { tone, dir, inner: ECLIPSE_HOLLOW / ECLIPSE_RADIUS });
-      impactRing(origin.clone(), tone.mid, ECLIPSE_RADIUS * 2 - 1);
+      impactRing(origin.clone(), tone.mid, ECLIPSE_RADIUS * 2 - 1, 'world');
       for (const e of enemies) {
         if (!alive(e)) continue;
         if (flat(e.g.position, origin) <= ECLIPSE_RADIUS + .45 * e.scale) strike(e, def.power, origin, { knock: -5.5 });
@@ -277,7 +276,7 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
     sfx.hit({ heavy: art !== 'corte', pan, count: landed.length });
     if (tone.accent !== undefined) for (const e of landed) {
       const at = e.g.position.clone().setY(e.g.position.y + 1.1 * e.scale);
-      spray(tone.accentSpark ?? 'ember', at, tone.accent, 6, 2.2, .07, { gravity: -1, life: .6, drag: .93, jitter: .3, noFloor: true });
+      spray(tone.accentSpark ?? 'plasma', at, tone.accent, 6, 2.2, .07, { gravity: -1, life: .6, drag: .93, jitter: .3, noFloor: true });
     }
   }
   return { strike: def.strike, recovery: def.recovery, lunge };
@@ -341,7 +340,7 @@ function hoverBlade(c: ArtBody, e: Enemy, tone: Palette, windup: number, going: 
   wheels.set(e, wheel);
   const sc = c.def.scale;
   // the materials and geometry belong to the shared sword; the prop frees nothing of its own
-  addVfxProp(markCombatFx(group), [], windup + .6, (p, dt) => {
+  addVfxProp(group, [], windup + .6, (p, dt) => {
     if (wheel.falling >= 0) {
       wheel.falling += dt;
       const k = Math.min(1, wheel.falling / FALL);
@@ -354,7 +353,7 @@ function hoverBlade(c: ArtBody, e: Enemy, tone: Palette, windup: number, going: 
     group.position.set(e.g.position.x, surfaceY(e.g.position.x, e.g.position.z) + 3.2 * sc + .4 * (1 - k), e.g.position.z);
     group.rotation.y += dt * (2 + 6 * k);
     group.scale.setScalar(1.3 * THREE.MathUtils.smoothstep(k, 0, .35));
-    if (Math.random() < dt * 30) spray('glow', group.position, tone.mid, 1, .6, .06, { gravity: 2, life: .35, drag: .9, jitter: .4, noFloor: true });
+    if (Math.random() < dt * 30) spray('plasma', group.position, tone.mid, 1, .6, .06, { gravity: 2, life: .35, drag: .9, jitter: .4, noFloor: true });
   });
 }
 
@@ -392,7 +391,7 @@ function crescent(origin: THREE.Vector3, yaw: number, power: number, hit: ArtHit
   wave.rotation.y = yaw;
   const scale = wave.scale.x, cut = new Set<Enemy>(), from = new THREE.Vector3();
   // the crescent's material is the palette's own (shared); the prop frees nothing
-  addVfxProp(markCombatFx(wave), [], LUNAS_RANGE / LUNAS_SPEED, (p, dt) => {
+  addVfxProp(wave, [], LUNAS_RANGE / LUNAS_SPEED, (p, dt) => {
     wave.position.addScaledVector(v, dt);
     const { x, z } = wave.position;
     if (!isFree(x, z, .2)) { p.life = p.t; return; }

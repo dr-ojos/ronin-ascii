@@ -14,7 +14,8 @@ import { WEAPONS } from './weapons';
 import { canWield } from './classes';
 import { ARMORS } from './armor';
 import { shadowLimit } from './shadow-bonds';
-import { rankAt, hasPerk, isMilestone, MAX_LEVEL, onLevelUp, type LevelUp } from './progression';
+import { BATTALION } from './jin-gear';
+import { hasPerk, isMilestone, MAX_LEVEL, onLevelUp, type LevelUp } from './progression';
 
 const GOLD = 0xffd27a;
 const NEON = new THREE.Color(0xffdc00), HOT = new THREE.Color(0xfffbe0), AMBER = new THREE.Color(0xffa000);
@@ -165,9 +166,13 @@ function show(e: LevelUp, milestone: boolean, top: boolean) {
   const lines: string[] = [];
   lines.push(`<span class="lu-pts">+${e.points} ${e.points === 1 ? 'punto' : 'puntos'} para atributos y técnicas</span> <kbd>I</kbd> <kbd>U</kbd>`);
   lines.push(`<span class="lu-mon">+${e.mon} mon</span>${e.maxHp > 0 ? ` · <span class="lu-heal">+${e.maxHp} vida máxima</span>` : ''}${e.heal > 0 ? ` · <span class="lu-heal">+${e.heal} vida</span>` : ''}${e.jade ? ` · <span class="lu-jade">+${e.jade} ${e.jade === 1 ? 'sello' : 'sellos'} de jade</span>` : ''}`);
-  const capacity = shadowLimit(rankAt(e.to));
-  if (capacity > shadowLimit(rankAt(e.from))) {
-    lines.push(`<span class="lu-perk">Hasta ${capacity} sombras de jefes distintos</span> <kbd>I</kbd>`);
+  const capacity = shadowLimit(e.to);
+  if (capacity > shadowLimit(e.from)) {
+    const text = capacity === 1 ? 'Ya puedes reclutar una sombra de jefe' : `Hasta ${capacity} sombras de jefes distintos`;
+    lines.push(`<span class="lu-perk">${text}</span> <kbd>I</kbd>`);
+  }
+  if (state.cls === 'jinwoo' && e.from < BATTALION.minLevel && e.to >= BATTALION.minLevel) {
+    lines.push(`<span class="lu-item">Masa · Batallón de ${BATTALION.size} guerreros sombra</span> <kbd>R</kbd>`);
   }
   // a big jump (several levels at once) would list too much: the latest few, and the rest in the U menu
   const perks = e.perks.slice(-3), items = e.items.filter(forYou), shownItems = items.slice(-3);

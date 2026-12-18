@@ -7,7 +7,7 @@ import { createOniWarrior } from './rig';
 import { createHunterModel } from './hunter-model';
 import { finalizeCompanionRoot, type CompanionModel } from './companion-models';
 import { glyphShader } from './surface-glyphs';
-import { SHADOW_CYAN } from './shadow-bonds';
+import { eligibleShadow, SHADOW_CYAN } from './shadow-bonds';
 import { shadowShells, addShadowShells, shadowPlumes } from './shadow-fire';
 import { summonSeal } from './summon-seal';
 import { companionMist } from './companion-shadow';
@@ -20,10 +20,11 @@ const SMALL_BONE = /finger|thumb|index|middle|ring|pinky|toe|twist|end|_ik|ik_/i
 
 export function createShadowModel(kind: EnemyKind): CompanionModel {
   const def = KINDS[kind];
-  if (!def.look || !def.boss || def.look.colossal) throw new Error('Jefe sin sombra');
+  if (!def.look || !eligibleShadow(kind, def)) throw new Error('Jefe sin sombra');
   const look = { ...def.look, big: def.heavy, tint: 0x03060c, mask: 0x081426, eye: SHADOW_CYAN, neonTrim: SHADOW_CYAN, shadowBond: true };
+  const shiden = !!def.human?.shiden;
   const actor = !rigGltf ? null : def.human
-    ? createHunterModel(rigGltf, { ...def.human, shiden: { ribbon: SHADOW_CYAN } }, look, SHADOW_CYAN)
+    ? createHunterModel(rigGltf, def.human.shiden ? { ...def.human, shiden: { ribbon: kind === 'shidenCarmesi' ? 0xcf1745 : 0xff142b } } : def.human, look, SHADOW_CYAN)
     : createOniWarrior(rigGltf, look);
   const root = (actor?.root as THREE.Group | undefined) ?? proceduralOni({ ...def, look, maskC: look.mask }).g;
   if (actor) actor.ring.visible = false;
@@ -33,10 +34,18 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   const trim = new THREE.MeshBasicMaterial({ color: SHADOW_CYAN, toneMapped: false, side: THREE.DoubleSide });
   const ink = new Map<string, THREE.MeshStandardMaterial>();
   // A view-dependent edge runs over the animated normals, including skin and cloth.
-  // Apply the game's glyph pass after shading, preserving Shiden's letters in 3D.
+  // Shiden keeps the etched plate surfaces in both views.
+  const darkened = new Set<THREE.Material>();
   function surface(m: THREE.Material) {
-    if (m instanceof THREE.MeshBasicMaterial ||
-      (m instanceof THREE.MeshStandardMaterial && m.emissive.g * m.emissiveIntensity > .38)) return trim;
+    if (!shiden && (m instanceof THREE.MeshBasicMaterial ||
+      (m instanceof THREE.MeshStandardMaterial && m.emissive.g * m.emissiveIntensity > .38))) return trim;
+    if (shiden) {
+      if (!(m instanceof THREE.MeshStandardMaterial)) return m;
+      if (darkened.has(m)) return m;
+      darkened.add(m);
+      m.color.multiplyScalar(.65);
+      return m;
+    }
     const yUp = !!m.userData.glyphYUp;
     const key = m.side + '/' + yUp;
     let mat = ink.get(key);
@@ -73,7 +82,8 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   // The fire sheds ASCII embers from the limbs (or, on a procedural body, from its silhouette).
   const bones: THREE.Bone[] = [];
   root.traverse(o => { if ((o as THREE.Bone).isBone && !SMALL_BONE.test(o.name)) bones.push(o as THREE.Bone); });
-  const plumes = shadowPlumes(root, bones, fireTime, fireGain);
+  // Shiden already carries a smaller flame field on his rig.
+  const plumes = shiden && actor ? undefined : shadowPlumes(root, bones, fireTime, fireGain);
   const mist = companionMist(root, .58, 2.05);
   const palette = { glow: new THREE.Color(SHADOW_CYAN), edge: new THREE.Color(0xb8ffff) };
   let embers = 0;
@@ -93,7 +103,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
         at.z += Math.cos(a) * out;
       } else at.set(Math.sin(a) * .42 * s, (.15 + Math.random() * 1.9) * s, Math.cos(a) * .42 * s).add(root.position);
       const glyph = Math.random() < .72 ? 'flame' : 'vapor';
-      spray(glyph, at, SHADOW_CYAN, 1, .55, (glyph === 'flame' ? .16 : .12) * Math.min(1.25, s), {
+      spray(shiden ? 'plasma' : glyph, at, SHADOW_CYAN, 1, .55, (glyph === 'flame' ? .16 : .12) * Math.min(1.25, s), {
         gravity: -3.4, life: 1.05, drag: .93, flutter: .45, jitter: .16 * s, lift: 1.4, color2: 0xb8ffff, noFloor: true
       });
     }
@@ -123,13 +133,13 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
         progress: o.attackProg, style: o.technique?.style ?? style, move: o.technique?.move, fighting: wind || strike, look: THREE.MathUtils.clamp((o.turnRate ?? 0) * .04, -.4, .4)
       });
       else root.rotation.x = wind ? -.28 : strike ? .35 : 0;
-      plumes.update();
+      plumes?.update();
     },
     dispose() {
       actor?.dispose?.();
       ui.disposeUi();
       seal.dispose();
-      plumes.dispose();
+      plumes?.dispose();
       mist.dispose();
       trim.dispose();
       outline.dispose();

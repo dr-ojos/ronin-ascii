@@ -10,7 +10,7 @@ import { rnd } from './utils';
 import { deathElements, type DeathElement } from './death-elements';
 import { emberTex, flameGlyphTex, FLAME_GLYPH_COUNT, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, petalSpriteTex, smokeTex, softGlowTex, vaporTex, VAPOR_GLYPH_COUNT } from './vfx-art';
 
-export type ParticleKind = 'glow' | 'streak' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'flame' | 'jinGlyph' | 'deathGlyph';
+export type ParticleKind = 'plasma' | 'filament' | 'glow' | 'streak' | 'ember' | 'petal' | 'smoke' | 'vapor' | 'flame' | 'jinGlyph' | 'deathGlyph';
 
 export interface SprayOpts {
   /** downward pull in m/s² (negative: the particles rise, like embers or smoke). Default 9 */
@@ -39,7 +39,7 @@ export interface SprayOpts {
   floorY?: number;
 }
 
-const MAX: Record<ParticleKind, number> = { glow: 3600, streak: 1800, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128, deathGlyph: 4096 };
+const MAX: Record<ParticleKind, number> = { plasma: 1350, filament: 800, glow: 3600, streak: 1800, ember: 3600, petal: 2400, smoke: 1400, vapor: 640, flame: 900, jinGlyph: 128, deathGlyph: 4096 };
 
 // A bright square about two pixels across, surrounded by a faint additive halo.
 const deathGlyph = /* glsl */`
@@ -98,7 +98,7 @@ class Pool {
   constructor(kind: ParticleKind, tex: THREE.Texture | null) {
     const n = this.max = MAX[kind];
     this.smoke = kind === 'smoke';
-    this.streak = kind === 'streak';
+    this.streak = kind === 'streak' || kind === 'filament';
     this.death = kind === 'deathGlyph';
     const crisp = kind === 'jinGlyph', vapor = kind === 'vapor' || kind === 'flame' || crisp;
     const vaporClock = this.vaporClock = vapor ? { value: 0 } : undefined;
@@ -179,7 +179,7 @@ class Pool {
     this.points.name = `${kind}-particles`;
     this.points.frustumCulled = false;
     // Keep authored glyphs intact in the hybrid world pass.
-    if (!vapor && !this.death) markCombatFx(this.points);
+    if (!vapor && !this.death && kind !== 'plasma' && kind !== 'filament') markCombatFx(this.points);
     scene.add(this.points);
   }
 
@@ -260,6 +260,8 @@ class Pool {
 
 let pools: Record<ParticleKind, Pool> | null = null;
 const getPools = () => pools ??= {
+  filament: new Pool('filament', softGlowTex),
+  plasma: new Pool('plasma', softGlowTex),
   streak: new Pool('streak', softGlowTex),
   glow: new Pool('glow', softGlowTex), ember: new Pool('ember', emberTex),
   petal: new Pool('petal', petalSpriteTex), smoke: new Pool('smoke', smokeTex), vapor: new Pool('vapor', vaporTex),

@@ -438,7 +438,7 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                 look: { tint: 0x030305, mask: 0x060608, eye: 0x57cecf, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608, tempo: 0.76,
                 moves: ['twinStep', 'neonFan', 'shadowCut', 'bladeRain', 'flashStep', 'riposte'],
                 elite: { aura: 0x00f5ff, enraged: ['eightMoons', 'twinStep', 'hollowMoon', 'bladeRain', 'eclipseSlash', 'flashStep', 'storm', 'riposte'] },
-                human: { form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329, hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b, shiden: { ribbon: 0xc82d39 } } },
+                human: { form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329, hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b, shiden: { ribbon: 0xff142b } } },
   // the final boss of the red portals: the same blade, burning. More life and more weight in every cut,
   // quicker wind-ups and recoveries, counters when struck and conjures ice reflections of itself
   // (shiden-boss.ts). Three phases: at 66 % and 33 % it grows faster and calls more reflections.
@@ -544,7 +544,7 @@ onLevelUp(({ from, to }) => {
 });
 function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
   g.position.set(x, surfaceY(x, z), z); g.rotation.y = Math.random() * Math.PI * 2;
-  g.traverse(o => { if ((o as THREE.Mesh).isMesh && o !== skip && !o.layers.isEnabled(COMBAT_FX_LAYER)) { o.castShadow = true; o.layers.enable(ACTOR_LAYER); } });
+  g.traverse(o => { if ((o as THREE.Mesh).isMesh && o !== skip && !o.layers.isEnabled(COMBAT_FX_LAYER)) { o.castShadow = true; if (!g.userData.solidHunter) o.layers.enable(ACTOR_LAYER); } });
   tagTree(g, CLS.actor);
   scene.add(g);
 }

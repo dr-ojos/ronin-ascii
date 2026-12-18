@@ -673,8 +673,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const pilgrimReady = key([-.245,.96,.24], [.72,.61,.32], [.63,-.72,.08]);
   const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
   const hunterReady = key([-.31, .94, .17], [-.65, .09, .75], [0,-1,0]);
-  const LOW = key([-0.05, 1.09, 0.42], [0.05, 0.5, 0.86], [0, -1, 0]);
-  const LOW_RUN = key([-0.09, 1.05, 0.38], [0.02, 0.3, 0.95], [0, -1, 0]);
+  const LOW = tailoredOutfit?.armorFit ? key([.023, .956, .327], [.54, -.84, .14], [-.84, -.54, .02]) : key([-0.05, 1.09, 0.42], [0.05, 0.5, 0.86], [0, -1, 0]);
+  const LOW_RUN = tailoredOutfit?.armorFit ? key([-.115, 1.04, .39], [.76, .18, .64], [0,-1,0]) : key([-0.09, 1.05, 0.38], [0.02, 0.3, 0.95], [0, -1, 0]);
   const tPos = new V(), tQ = new Q(), hand = new V(), pole = new V(), bq = new Q();
   const POLE_R = new V(-0.48 * side, -0.76, -0.44).normalize(), POLE_L = new V(0.48 * side, -0.76, -0.44).normalize();
   const jinElbowR = new V(-0.24 * side, -0.82, -0.55).normalize();
@@ -1471,6 +1471,16 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       const dualSettle = jin && form === 'dual' && !spinning ? 0.032 * Math.sin(p * Math.PI) : 0;
       body.position.y = rise - 0.08 * squash - 0.022 * w * Math.pow(0.5 + 0.5 * Math.cos(2 * ph), 4) - dualSettle
         + katanaAnimation.settle;
+      if (s.impact) {
+        const hit = s.impact;
+        body.position.y -= hit.sink;
+        rotateBoneWorld(B.Spine, leftAxis, hit.pitch * .6);
+        rotateBoneWorld(B.Spine1, leftAxis, hit.pitch * .4);
+        rotateBoneWorld(B.Spine1, fwd, hit.roll);
+        rotateBoneWorld(B.Spine2, UP, hit.twist);
+        rotateBoneWorld(B.Neck, leftAxis, -hit.pitch * .42);
+        rotateBoneWorld(B.Neck, fwd, -hit.roll * .48);
+      }
     }
     root.updateMatrixWorld(true);
     if (s.fall) {

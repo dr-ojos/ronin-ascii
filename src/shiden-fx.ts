@@ -1,15 +1,10 @@
-// The art of Shiden's attacks, in the colour of the form that throws them (shiden-boss.ts):
-//  - a cut draws a sweeping blade of light: a razor edge that runs across the arc, and behind it a
-//    wake of streaks that breaks into ASCII glyphs before it fades;
-//  - a crescent wave flies as a two-layer blade, its flow running backwards and shedding glyphs;
-//  - a dash leaves a crossed streak of energy along its path and a seam burnt into the ground.
-// Everything is additive light tagged as combat FX, so it reads in 3D, ASCII and hybrid modes alike.
+// Shiden's slashes, crescents and dash use continuous light in both rendering modes.
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
-import { CLS, markCombatFx, tagMat } from './materials';
+import { CLS, tagMat } from './materials';
 import { spray, type ParticleKind } from './particles';
 import { surfaceY } from './structures';
-import { addVfxProp, anamorphicFlareTex, jinAuraGlyphTex, JIN_AURA_GLYPH_COUNT, makeEnergyPillarMat, makeShockRingMat, NOISE_GLSL, vfxTime } from './vfx-art';
+import { addVfxProp, anamorphicFlareTex, makeEnergyPillarMat, makeShockRingMat, NOISE_GLSL, vfxTime } from './vfx-art';
 import { impactRing } from './fx';
 import { spiritSword } from './spirit-sword';
 import type { EnemyAttack } from './enemy-moves';
@@ -17,11 +12,11 @@ import { rnd } from './utils';
 
 export type ShidenElement = 'neon' | 'flame' | 'ice';
 /** `accent`: a second element that sparks through the cuts once he is pressed (phase 2 and 3) */
-export interface Palette { core: number; mid: number; edge: number; spark: ParticleKind; accent?: number; accentSpark?: ParticleKind }
+export interface Palette { core: number; mid: number; edge: number; spark: ParticleKind; hot?: boolean; accent?: number; accentSpark?: ParticleKind }
 export const SHIDEN_PALETTES: Record<ShidenElement, Palette> = {
-  neon: { core: 0xeaffff, mid: 0x2ef0ff, edge: 0x0a5cff, spark: 'jinGlyph' },
-  flame: { core: 0xfff1c0, mid: 0xff7a24, edge: 0xd0181a, spark: 'flame' },
-  ice: { core: 0xffffff, mid: 0xa8ecff, edge: 0x3c8fd8, spark: 'vapor' }
+  neon: { core: 0xeaffff, mid: 0x2ef0ff, edge: 0x0a5cff, spark: 'plasma' },
+  flame: { core: 0xfff1c0, mid: 0xff7a24, edge: 0xd0181a, hot: true, spark: 'plasma' },
+  ice: { core: 0xffffff, mid: 0xa8ecff, edge: 0x3c8fd8, spark: 'plasma' }
 };
 // How each form burns as the fight goes on: the neon blade turns to a violet storm with embers in it
 // (his fire reflection), the crimson one from orange to a white-hot crimson with frost at its edge
@@ -29,20 +24,19 @@ export const SHIDEN_PALETTES: Record<ShidenElement, Palette> = {
 const TONES: Record<ShidenElement, [Palette, Palette, Palette]> = {
   neon: [
     SHIDEN_PALETTES.neon,
-    { core: 0xffffff, mid: 0x5cf4ff, edge: 0x6a2cff, spark: 'jinGlyph', accent: 0xff9a3a, accentSpark: 'ember' },
-    { core: 0xffffff, mid: 0x8af8ff, edge: 0x9a1cff, spark: 'jinGlyph', accent: 0xff7a24, accentSpark: 'ember' }
+    { core: 0xffffff, mid: 0x5cf4ff, edge: 0x6a2cff, spark: 'plasma', accent: 0xff9a3a, accentSpark: 'plasma' },
+    { core: 0xffffff, mid: 0x8af8ff, edge: 0x9a1cff, spark: 'plasma', accent: 0xff7a24, accentSpark: 'plasma' }
   ],
   flame: [
     SHIDEN_PALETTES.flame,
-    { core: 0xfff6dc, mid: 0xff5a1a, edge: 0xb8102a, spark: 'flame', accent: 0xffd27a, accentSpark: 'ember' },
-    { core: 0xffffff, mid: 0xff3a24, edge: 0x6a0a3a, spark: 'flame', accent: 0xbff0ff, accentSpark: 'vapor' }
+    { core: 0xfff6dc, mid: 0xff5a1a, edge: 0xb8102a, hot: true, spark: 'plasma', accent: 0xffd27a, accentSpark: 'plasma' },
+    { core: 0xffffff, mid: 0xff3a24, edge: 0x6a0a3a, hot: true, spark: 'plasma', accent: 0xbff0ff, accentSpark: 'plasma' }
   ],
   ice: [SHIDEN_PALETTES.ice, SHIDEN_PALETTES.ice, SHIDEN_PALETTES.ice]
 };
 /** the palette of a form at its phase of the fight (1..3) */
 export const shidenTone = (element: ShidenElement, phase: number) => TONES[element][Math.min(3, Math.max(1, phase)) - 1];
 
-const GLYPHS = JIN_AURA_GLYPH_COUNT.toFixed(1);
 const VERT = /* glsl */`
   uniform float uShift;
   varying vec2 vP;
@@ -56,12 +50,14 @@ const VERT = /* glsl */`
 const HEAD = /* glsl */`
   ${NOISE_GLSL}
   uniform vec3 uCore, uMid, uEdge;
-  uniform sampler2D tGlyphs;
   varying vec2 vP;
   varying vec2 vUv;
-  float glyphAt(vec2 grid) {
-    float cell = mod(floor(grid.x) * 5.0 + floor(grid.y) * 3.0, ${GLYPHS});
-    return texture2D(tGlyphs, vec2((cell + fract(grid.x)) / ${GLYPHS}, fract(grid.y))).a;
+  // Two branching streamers. The screen-space derivative keeps distant cuts antialiased.
+  float filamentAt(vec2 p) {
+    float bend = vnoise(vec2(p.x*.43, 3.)) + .37*vnoise(vec2(p.x*1.83, 8.));
+    float d = abs(fract(p.y*.72+bend)-.5);
+    float aa = clamp(fwidth(p.y)*.55,.014,.19);
+    return (1.-smoothstep(.012,.028+aa,d)) * (.25+.75*vnoise(p*.33));
   }
 `;
 
@@ -86,19 +82,19 @@ const SLASH_FRAG = /* glsl */`
     float streak = vnoise(vec2(u * 28.0 - uAge * 10.0, r * 18.0));
     float shred = vnoise(vec2(u * 64.0, r * 40.0 - uAge * 6.0));
     float wake = body * (0.3 + 0.7 * streak) * exp(-since * 1.9) * (0.75 + 0.5 * shred);
-    // glyph cells about a quarter metre wide, whatever the reach of the cut
+    // Keep the ribbons spaced in metres, independent of the reach of the cut.
     float cellsU = uSpan * 2.0 * uRadius * 3.6, cellsR = (1.0 - uInner) * uRadius * 3.6;
-    float glyph = glyphAt(vec2(u * cellsU, ring * cellsR - uAge * 2.0)) * body
+    float filament = filamentAt(vec2(u * cellsU, ring * cellsR - uAge * 2.0)) * body
       * smoothstep(0.06, 0.4, since) * step(0.48, streak) * exp(-since * 0.9);
-    float intensity = (hot * 1.7 + wake * 0.75 + glyph * 1.05) * tip * fade;
+    float intensity = (hot * 1.7 + wake * 0.75 + filament * 1.05) * tip * fade;
     if (intensity < 0.02) discard;
-    vec3 col = mix(uEdge, uMid, clamp(wake * 1.4 + glyph, 0.0, 1.0));
+    vec3 col = mix(uEdge, uMid, clamp(wake * 1.4 + filament, 0.0, 1.0));
     col = mix(col, uCore, clamp(hot * 1.2, 0.0, 1.0));
     gl_FragColor = vec4(col * intensity, min(1.0, intensity));
   }
 `;
 
-// A flying crescent: steady shape, its flow and glyphs running back from the leading edge.
+// A flying crescent: steady shape, its flow and sparks running back from the leading edge.
 const WAVE_FRAG = /* glsl */`
   ${HEAD}
   uniform float uTime, uSpan, uInner;
@@ -113,11 +109,11 @@ const WAVE_FRAG = /* glsl */`
     float shred = vnoise(vec2(u * 60.0, r * 30.0 + uTime * 21.0));
     float body = smoothstep(0.0, 1.0, ring) * smoothstep(1.02, 0.95, r);
     float wake = body * (0.45 + 0.55 * flow) * (0.7 + 0.5 * shred) * (0.35 + 0.65 * ring);
-    float glyph = glyphAt(vec2(u * 34.0, ring * 4.0 + uTime * 5.0)) * body * step(0.5, flow) * smoothstep(0.1, 0.6, ring);
+    float filament = filamentAt(vec2(u * 34.0, ring * 4.0 + uTime * 5.0)) * body * step(0.5, flow) * smoothstep(0.1, 0.6, ring);
     float flicker = 0.85 + 0.15 * sin(uTime * 37.0 + u * 9.0);
-    float intensity = (edge * 1.8 + wake * 1.25 + glyph * 1.0) * tip * flicker;
+    float intensity = (edge * 1.8 + wake * 1.25 + filament * 1.0) * tip * flicker;
     if (intensity < 0.02) discard;
-    vec3 col = mix(uEdge, uMid, clamp(wake * 1.3 + glyph, 0.0, 1.0));
+    vec3 col = mix(uEdge, uMid, clamp(wake * 1.3 + filament, 0.0, 1.0));
     col = mix(col, uCore, clamp(edge * 1.1, 0.0, 1.0));
     gl_FragColor = vec4(col * intensity, min(1.0, intensity));
   }
@@ -136,12 +132,12 @@ const STREAK_FRAG = /* glsl */`
     float n = vnoise(vec2(x * 34.0 - uAge * 22.0, y * 5.0));
     float core = exp(-pow(y / (0.05 + 0.22 * since), 2.0)) * exp(-since * (uGround > 0.5 ? 0.6 : 1.6));
     float halo = exp(-y * 3.2) * (0.25 + 0.75 * n) * exp(-since * 0.8);
-    float glyph = glyphAt(vec2(x * 48.0, y * 3.0 + uAge * 3.0)) * step(0.55, n) * exp(-y * 2.0) * smoothstep(0.03, 0.2, since);
+    float filament = filamentAt(vec2(x * 48.0, y * 3.0 + uAge * 3.0)) * step(0.55, n) * exp(-y * 2.0) * smoothstep(0.03, 0.2, since);
     // on the ground the seam cools from white heat to the deep colour, then dies away
     float cool = uGround * smoothstep(0.0, 0.6, uAge);
-    float intensity = (core * 1.5 + halo * 0.55 + glyph * 0.9) * taper * fade;
+    float intensity = (core * 1.5 + halo * 0.55 + filament * 0.9) * taper * fade;
     if (intensity < 0.02) discard;
-    vec3 col = mix(uEdge, uMid, clamp(halo + glyph, 0.0, 1.0));
+    vec3 col = mix(uEdge, uMid, clamp(halo + filament, 0.0, 1.0));
     col = mix(col, uCore, clamp(core * (1.0 - cool), 0.0, 1.0));
     gl_FragColor = vec4(col * intensity, min(1.0, intensity));
   }
@@ -151,7 +147,7 @@ function material(frag: string, palette: Palette, uniforms: Record<string, THREE
   return tagMat(new THREE.ShaderMaterial({
     uniforms: {
       uCore: { value: new THREE.Color(palette.core) }, uMid: { value: new THREE.Color(palette.mid) },
-      uEdge: { value: new THREE.Color(palette.edge) }, tGlyphs: { value: jinAuraGlyphTex }, uShift: { value: 0 },
+      uEdge: { value: new THREE.Color(palette.edge) }, uShift: { value: 0 },
       ...uniforms
     },
     vertexShader: VERT, fragmentShader: frag,
@@ -162,16 +158,26 @@ function material(frag: string, palette: Palette, uniforms: Record<string, THREE
 
 const _at = new THREE.Vector3(), _drift = new THREE.Vector3();
 
-/** Glyph sparks thrown off `n` random points of an arc of `radius` around `origin`. */
+/** The afterimage follows the dash in the same continuous pass as the blade. */
+export function shidenAfterimage(pos: THREE.Vector3, yaw: number, strength: number, tint: number) {
+  const x = Math.sin(yaw), z = Math.cos(yaw);
+  _drift.set(-x, 0, -z).multiplyScalar(7 * strength);
+  for (let i = 0; i < 7; i++) {
+    const offset = (i % 2 ? 1 : -1) * rnd(.12, .33);
+    _at.set(pos.x + z * offset, pos.y + .18 + i * .21, pos.z - x * offset);
+    spray('filament', _at, tint, 1, .38, .044, { drift: _drift, life: .16, gravity: 0, noFloor: true });
+  }
+}
+
+/** Sparks thrown off `n` random points of an arc of `radius` around `origin`. */
 function arcSparks(palette: Palette, origin: THREE.Vector3, yaw: number, radius: number, span: number, height: number, n: number) {
   for (let i = 0; i < n; i++) {
     const a = yaw + rnd(-span, span), r = radius * rnd(0.82, 1.02);
     _at.set(origin.x + Math.sin(a) * r, origin.y + height + rnd(-0.15, 0.2), origin.z + Math.cos(a) * r);
     _drift.set(Math.sin(a) * 2.4, rnd(0.4, 1.4), Math.cos(a) * 2.4);
-    // the glyph pool is small: neon throws one glyph in three, the rest are plain sparks
-    const kind = palette.spark === 'jinGlyph' && i % 3 ? 'streak' : palette.spark;
-    spray(kind, _at, i % 3 ? palette.mid : palette.core, 1, 1.2, kind === 'streak' ? rnd(0.04, 0.06) : rnd(0.07, 0.11),
-      { gravity: palette.spark === 'flame' ? -2.2 : -0.3, life: rnd(0.45, 0.8), drag: 0.92, drift: _drift, noFloor: true, color2: palette.edge, jitter: 0.06 });
+    const kind = palette.spark === 'plasma' && i % 3 ? 'filament' : palette.spark;
+    spray(kind, _at, i % 3 ? palette.mid : palette.core, 1, 1.2, kind === 'filament' ? rnd(0.04, 0.06) : rnd(0.07, 0.11),
+      { gravity: palette.hot ? -2.2 : -0.3, life: rnd(0.45, 0.8), drag: 0.92, drift: _drift, noFloor: true, color2: palette.edge, jitter: 0.06 });
   }
   if (palette.accent === undefined) return;
   // the second element, thrown off the same arc
@@ -179,8 +185,8 @@ function arcSparks(palette: Palette, origin: THREE.Vector3, yaw: number, radius:
     const a = yaw + rnd(-span, span), r = radius * rnd(0.7, 1);
     _at.set(origin.x + Math.sin(a) * r, origin.y + height + rnd(-0.2, 0.3), origin.z + Math.cos(a) * r);
     _drift.set(Math.sin(a) * 1.4, rnd(0.6, 1.8), Math.cos(a) * 1.4);
-    spray(palette.accentSpark ?? 'ember', _at, palette.accent, 1, 0.9, rnd(0.06, 0.1),
-      { gravity: palette.accentSpark === 'vapor' ? -0.4 : -1.6, life: rnd(0.5, 0.9), drag: 0.93, drift: _drift, noFloor: true, jitter: 0.1 });
+    spray(palette.accentSpark ?? 'plasma', _at, palette.accent, 1, 0.9, rnd(0.06, 0.1),
+      { gravity: palette.accent === 0xbff0ff ? -0.4 : -1.6, life: rnd(0.5, 0.9), drag: 0.93, drift: _drift, noFloor: true, jitter: 0.1 });
   }
 }
 
@@ -227,7 +233,7 @@ export function shidenSlash(element: ShidenElement, origin: THREE.Vector3, yaw: 
     g.rotation.y = yaw;
     g.scale.setScalar(radius * size);
     g.add(roll);
-    addVfxProp(markCombatFx(g), [mat], life + delay, p => {
+    addVfxProp(g, [mat], life + delay, p => {
       mat.uniforms.uAge.value = Math.max(0, p.t - delay) / life;
     }, [geo]);
   }
@@ -256,7 +262,7 @@ export function shidenGlint(at: THREE.Vector3, palette: Palette, size = 1.6, lif
     sprite.userData.stretch = stretch;
     g.add(sprite);
   }
-  addVfxProp(markCombatFx(g), mats, life, p => {
+  addVfxProp(g, mats, life, p => {
     const t = p.t / p.life, pop = t < 0.25 ? t / 0.25 : 1 - (t - 0.25) / 0.75;
     for (const [i, sprite] of (g.children as THREE.Sprite[]).entries()) {
       const s = size * (0.35 + 0.65 * Math.sqrt(pop)) * sprite.userData.stretch;
@@ -301,7 +307,7 @@ export function shidenWave(element: ShidenElement, width: number) {
   return wave;
 }
 
-/** Every frame of a flying wave: glyphs shed from its edge, left drifting behind it. */
+/** Every frame of a flying wave: sparks shed from its edge, left drifting behind it. */
 export function shidenWaveTrail(element: ShidenElement, wave: THREE.Object3D, velocity: THREE.Vector3, dt: number) {
   const palette: Palette = wave.userData.tone ?? SHIDEN_PALETTES[element], half = wave.scale.x * Math.sin(WAVE_SPAN);
   const fx = Math.sin(wave.rotation.y), fz = Math.cos(wave.rotation.y);
@@ -310,9 +316,9 @@ export function shidenWaveTrail(element: ShidenElement, wave: THREE.Object3D, ve
     const s = rnd(-1, 1) * half, back = (1 - Math.cos(s / half * WAVE_SPAN)) * wave.scale.x;
     _at.set(wave.position.x + fz * s - fx * back, wave.position.y + rnd(-0.05, 0.3), wave.position.z - fx * s - fz * back);
     _drift.copy(velocity).multiplyScalar(-0.08).setY(rnd(0.2, 0.9));
-    const kind = palette.spark === 'jinGlyph' && i % 2 ? 'streak' : palette.accent !== undefined && i === 3 ? palette.accentSpark ?? 'ember' : palette.spark;
-    spray(kind, _at, i === 3 && palette.accent !== undefined ? palette.accent : i % 2 ? palette.mid : palette.core, 1, 0.5, kind === 'streak' ? rnd(0.04, 0.06) : rnd(0.06, 0.1),
-      { gravity: kind === 'flame' ? -2 : -0.4, life: rnd(0.35, 0.6), drag: 0.9, drift: _drift, noFloor: true, color2: palette.edge });
+    const kind = palette.spark === 'plasma' && i % 2 ? 'filament' : palette.accent !== undefined && i === 3 ? palette.accentSpark ?? 'plasma' : palette.spark;
+    spray(kind, _at, i === 3 && palette.accent !== undefined ? palette.accent : i % 2 ? palette.mid : palette.core, 1, 0.5, kind === 'filament' ? rnd(0.04, 0.06) : rnd(0.06, 0.1),
+      { gravity: palette.hot ? -2 : -0.4, life: rnd(0.35, 0.6), drag: 0.9, drift: _drift, noFloor: true, color2: palette.edge });
   }
 }
 
@@ -336,7 +342,7 @@ export function shidenDash(element: ShidenElement, origin: THREE.Vector3, yaw: n
     parts.push([strip, mat, ground ? 1.5 : 0.7]);
   }
   const life = 1.5;
-  addVfxProp(markCombatFx(g), parts.map(([, mat]) => mat), life, p => {
+  addVfxProp(g, parts.map(([, mat]) => mat), life, p => {
     for (const [strip, mat, span] of parts) {
       mat.uniforms.uReveal.value = Math.min(1.2, p.t / duration);
       mat.uniforms.uAge.value = Math.min(1, p.t / span);
@@ -349,7 +355,7 @@ export function shidenDash(element: ShidenElement, origin: THREE.Vector3, yaw: n
     _at.set(origin.x + fx * d, origin.y + rnd(0.3, 1.6) * scale, origin.z + fz * d);
     _drift.set(fz * side * rnd(1, 2.6) + fx * 1.5, rnd(0.3, 1.2), -fx * side * rnd(1, 2.6) + fz * 1.5);
     spray(palette.spark, _at, i % 3 ? palette.mid : palette.core, 1, 0.8, rnd(0.07, 0.11),
-      { gravity: palette.spark === 'flame' ? -2 : -0.3, life: rnd(0.5, 0.9), drag: 0.92, drift: _drift, noFloor: true, color2: palette.edge });
+      { gravity: palette.hot ? -2 : -0.3, life: rnd(0.5, 0.9), drag: 0.92, drift: _drift, noFloor: true, color2: palette.edge });
   }
 }
 
@@ -377,7 +383,7 @@ export function shidenDashCut(tone: Palette, origin: THREE.Vector3, yaw: number,
     parts.push(mat); geos.push(geo);
   }
   let opened = false;
-  addVfxProp(markCombatFx(g), parts, delay + 0.5, p => {
+  addVfxProp(g, parts, delay + 0.5, p => {
     const t = p.t - delay;
     if (t < 0) return;
     g.visible = true;
@@ -392,9 +398,9 @@ export function shidenDashCut(tone: Palette, origin: THREE.Vector3, yaw: number,
     for (let i = 0; i < (big ? 26 : 18); i++) {
       const a = rnd(0, Math.PI * 2), v = rnd(2, big ? 6 : 4.5);
       _drift.set(Math.sin(a) * v, rnd(-0.5, 2), Math.cos(a) * v);
-      spray('streak', _at, i % 3 ? tone.mid : tone.core, 1, 0.4, rnd(0.04, 0.07), { gravity: 4, life: rnd(0.25, 0.45), drag: 0.9, drift: _drift, noFloor: true, color2: tone.edge });
+      spray('filament', _at, i % 3 ? tone.mid : tone.core, 1, 0.4, rnd(0.04, 0.07), { gravity: 4, life: rnd(0.25, 0.45), drag: 0.9, drift: _drift, noFloor: true, color2: tone.edge });
     }
-    impactRing(_at.setY(gy), tone.mid, big ? 3.2 : 2.4);
+    impactRing(_at.setY(gy), tone.mid, big ? 3.2 : 2.4, 'world');
     onCut?.();
   }, geos);
 }
@@ -408,7 +414,7 @@ export function shidenImplode(tone: Palette, origin: THREE.Vector3, radius: numb
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(origin.x, surfaceY(origin.x, origin.z) + 0.1, origin.z);
   let burst = false;
-  addVfxProp(markCombatFx(ring), [mat], 0.42, p => {
+  addVfxProp(ring, [mat], 0.42, p => {
     const t = p.t / p.life, e = t * t * (3 - 2 * t);
     ring.scale.setScalar(Math.max(0.25, radius * 1.5 * (1 - e)));
     mat.uniforms.uOpacity.value = 1.1 * Math.min(1, t * 4) * (1 - 0.6 * t);
@@ -417,7 +423,7 @@ export function shidenImplode(tone: Palette, origin: THREE.Vector3, radius: numb
     _at.set(origin.x, ring.position.y + 0.2, origin.z);
     for (let i = 0; i < 24; i++) {
       _drift.set(rnd(-0.6, 0.6), rnd(4, 9) * scale, rnd(-0.6, 0.6));
-      spray(i % 4 ? 'glow' : tone.spark === 'jinGlyph' ? 'streak' : tone.spark, _at, i % 2 ? tone.core : tone.mid, 1, 0.3, rnd(0.06, 0.1),
+      spray(i % 4 ? 'filament' : tone.spark, _at, i % 2 ? tone.core : tone.mid, 1, 0.3, rnd(0.06, 0.1),
         { gravity: 2, life: rnd(0.4, 0.7), drag: 0.95, drift: _drift, noFloor: true, jitter: 0.5, color2: tone.edge });
     }
   });
@@ -429,19 +435,19 @@ export function shidenBladeImpact(tone: Palette, at: THREE.Vector3, radius: numb
   const mat = makeEnergyPillarMat(tone.core, tone.mid, 0.85);
   const shaft = new THREE.Mesh(PILLAR, mat);
   shaft.position.copy(at);
-  addVfxProp(markCombatFx(shaft), [mat], final ? 0.55 : 0.4, p => {
+  addVfxProp(shaft, [mat], final ? 0.55 : 0.4, p => {
     const t = p.t / p.life;
     shaft.scale.set(radius * (0.25 + 0.35 * t), (final ? 6 : 4.2) * (1 - t * t) + 0.3, radius * (0.25 + 0.35 * t));
     mat.uniforms.uOpacity.value = 0.9 * (1 - t);
   });
-  impactRing(at, tone.mid, radius * (final ? 1.6 : 1.15));
+  impactRing(at, tone.mid, radius * (final ? 1.6 : 1.15), 'world');
   for (let i = 0; i < (final ? 30 : 16); i++) {
     const a = rnd(0, Math.PI * 2), v = rnd(2.5, final ? 7 : 5);
     _drift.set(Math.sin(a) * v, rnd(1, 3.5), Math.cos(a) * v);
     _at.set(at.x + Math.sin(a) * 0.3, at.y + 0.2, at.z + Math.cos(a) * 0.3);
-    spray(i % 3 ? 'streak' : 'glow', _at, i % 2 ? tone.mid : tone.core, 1, 0.3, rnd(0.04, 0.08), { gravity: 9, life: rnd(0.3, 0.55), drag: 0.93, drift: _drift, color2: tone.edge });
+    spray(i % 3 ? 'filament' : 'plasma', _at, i % 2 ? tone.mid : tone.core, 1, 0.3, rnd(0.04, 0.08), { gravity: 9, life: rnd(0.3, 0.55), drag: 0.93, drift: _drift, color2: tone.edge });
   }
-  if (tone.accent !== undefined) spray(tone.accentSpark ?? 'ember', _at.set(at.x, at.y + 0.4, at.z), tone.accent, final ? 14 : 8, 2.4, 0.08, { gravity: -1, life: 0.7, drag: 0.93, jitter: radius * 0.4, noFloor: true });
+  if (tone.accent !== undefined) spray(tone.accentSpark ?? 'plasma', _at.set(at.x, at.y + 0.4, at.z), tone.accent, final ? 14 : 8, 2.4, 0.08, { gravity: -1, life: 0.7, drag: 0.93, jitter: radius * 0.4, noFloor: true });
 }
 
 export interface WindupFx {
@@ -484,7 +490,7 @@ export function shidenWindupFx(tone: Palette, o: WindupFx) {
         const d = rnd(0.4, o.lane * 0.5), s = rnd(-0.5, 0.5);
         _at.set(at.x + fx * d + fz * s, at.y + rnd(0.25, 1.2) * sc, at.z + fz * d - fx * s);
         _drift.set(fx * 9, 0, fz * 9);
-        spray('streak', _at, Math.random() < 0.3 ? tone.core : tone.mid, 1, 0.2, rnd(0.035, 0.055), { gravity: 0, life: 0.22, drag: 1, drift: _drift, noFloor: true, color2: tone.edge });
+        spray('filament', _at, Math.random() < 0.3 ? tone.core : tone.mid, 1, 0.2, rnd(0.035, 0.055), { gravity: 0, life: 0.22, drag: 1, drift: _drift, noFloor: true, color2: tone.edge });
         continue;
       }
       // drawn in from round him to the blade at his chest
@@ -492,7 +498,7 @@ export function shidenWindupFx(tone: Palette, o: WindupFx) {
       _c.set(at.x + fx * 0.4 * sc, at.y + 1.3 * sc, at.z + fz * 0.4 * sc);
       _at.set(at.x + Math.sin(a) * r, at.y + rnd(0.2, 2.2) * sc, at.z + Math.cos(a) * r);
       _drift.subVectors(_c, _at).multiplyScalar(1 / 0.3);
-      spray('glow', _at, Math.random() < 0.35 ? tone.core : tone.mid, 1, 0.1, rnd(0.05, 0.08), { gravity: 0, life: 0.3, drag: 1, drift: _drift, noFloor: true, color2: tone.edge });
+      spray('plasma', _at, Math.random() < 0.35 ? tone.core : tone.mid, 1, 0.1, rnd(0.05, 0.08), { gravity: 0, life: 0.3, drag: 1, drift: _drift, noFloor: true, color2: tone.edge });
     }
     if (glinted || o.glint <= 0 || k < o.glintAt) return;
     glinted = true;
@@ -530,7 +536,7 @@ export function fallingBlades(attack: EnemyAttack, element: ShidenElement) {
     group.add(sword);
   }
   group.name = 'shiden-blades';
-  warning.add(markCombatFx(group));
+  warning.add(group);
   const floor = group.position.y;
   attack.animateWarning = t => {
     if (!ring) group.rotation.y = attack.yaw + t * 1.42;

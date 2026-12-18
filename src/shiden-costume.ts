@@ -5,6 +5,7 @@ import { spray, type SprayOpts } from './particles';
 import { BLADE_PROFILE, mesh, openCyl } from './samurai';
 import type { TailoredPalette } from './jin-outfit';
 import { weather } from './weathering';
+import { blueSteel } from './shiden-steel';
 import { CLS, tagMat } from './materials';
 
 /** The red-portal boss wears its plume burning, its ice reflection frozen, the wanderer's fire
@@ -15,9 +16,9 @@ const TAU = Math.PI * 2;
 const { lerp, smoothstep } = THREE.MathUtils;
 
 export const shidenPalette: TailoredPalette = {
-  shirt: 0x48414a, collar: 0x514954, coat: 0x322f3a, lining: 0x64525a, facing: 0x68555e,
-  lapel: 0x4d424d, hood: 0x2b2731, hoodEdge: 0x4b414b, cuff: 0x4b3b43,
-  pants: 0x35313d, forearm: 0x34313a, boot: 0x242532, sole: 0x211d24, welt: 0x3e3941, lace: 0x38333d,
+  shirt: 0x182145, collar: 0x313e67, coat: 0x142041, lining: 0x30488f, facing: 0x435488,
+  lapel: 0x283761, hood: 0x131b32, hoodEdge: 0x374671, cuff: 0x263b65,
+  pants: 0x15182d, forearm: 0x243560, boot: 0x10172c, sole: 0x111628, welt: 0x364977, lace: 0x4b5581,
 };
 
 function fabricTexture(hemmed: boolean) {
@@ -148,7 +149,7 @@ function flameMaterial(clock: { value: number }) {
   return tagMat(mat, CLS.light);
 }
 
-/** Sheds rising ASCII flame glyphs from random points of the burning bands, in world space. */
+/** Sheds rising sparks from random points of the burning bands, in world space. */
 function flameSparks(meshes: THREE.Mesh[]) {
   const at = new THREE.Vector3(), drift = new THREE.Vector3(), scale = new THREE.Vector3();
   const opts: SprayOpts = {
@@ -168,7 +169,7 @@ function flameSparks(meshes: THREE.Mesh[]) {
       const k = scale.setFromMatrixScale(mesh.matrixWorld).x;
       drift.set(0, 0.45 * k, 0);
       const hot = row < rows * 0.45;
-      spray('flame', at, hot ? 0xffe08a : 0xffa040, 1, 0.42 * k, (hot ? 0.055 : 0.07) * k, opts);
+      spray('plasma', at, hot ? 0xffe08a : 0xffa040, 1, 0.42 * k, (hot ? 0.055 : 0.07) * k, opts);
     }
   };
 }
@@ -176,22 +177,42 @@ function flameSparks(meshes: THREE.Mesh[]) {
 function shidenKnot(color: number, variant: ShidenVariant) {
   ribbon ??= fabricTexture(true);
   const burning = variant === 'flame' || variant === 'ember', clock = { value: Math.random() * 10 };
-  const red = burning ? flameMaterial(clock) : new THREE.MeshStandardMaterial({
-    color, ...ribbon, bumpScale: 0.009, roughness: 0.98, side: THREE.DoubleSide
+  const red = burning ? flameMaterial(clock) : new THREE.MeshPhysicalMaterial({
+    color, ...ribbon, bumpScale:.003, roughness:.38,
+    emissive: new THREE.Color(color).multiplyScalar(.54), emissiveIntensity:.74, sheen:.72, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff),.18), side:THREE.DoubleSide
   });
-  red.userData.illustrated = !burning;
   const group = new THREE.Group();
   group.name = 'shiden-knot';
-  group.position.set(0.002, 0.176, -0.084);
-  group.add(fixedStrip(red, [[-0.029, -0.01, 0.017], [-0.019, 0.011, -0.009], [0.01, 0.014, -0.016],
-    [0.035, -0.005, -0.009]], 0.047, -0.42));
-
+  group.position.set(0, .15, -.061);
+  // A stiff swept crest carries the loose cloth tails past the back of the helmet.
+  for(let i=-3;i<=3;i++) {
+    const u=i/3, drop=Math.abs(u);
+    const curve=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0,0,0), new THREE.Vector3(.039*u,.085,-.017),
+      new THREE.Vector3(.078*u+.024,.236-.072*drop,-.154),
+      new THREE.Vector3(.122*u+.059,.218-.092*drop,-.321),
+      new THREE.Vector3(.126*u+.095,.057-.086*drop,-.423),
+      new THREE.Vector3(.115*u+.141,-.183-.065*drop,-.465)
+    ]);
+    const plume = new THREE.TubeGeometry(curve,28,.047,9,false);
+    const pos=plume.attributes.position;
+    for(let j=0;j<=28;j++) {
+      const t=j/28, point=curve.getPointAt(t);
+      const radius=(.33+Math.sin(t*Math.PI)*.88)*(1-smoothstep(t,.7,1)*.98);
+      for(let k=j*10;k<j*10+10;k++) {
+        pos.setXYZ(k,point.x+(pos.getX(k)-point.x)*radius*.76,point.y+(pos.getY(k)-point.y)*radius,
+          point.z+(pos.getZ(k)-point.z)*radius);
+      }
+    }
+    plume.computeVertexNormals();
+    mesh(plume,red,group);
+  }
   const tailMaterial = burning ? red : red.clone();
   tailMaterial.userData.glyphRest = !burning;
   // a flame rises and never hangs still: upward pull and a constant flicker through the band
   const physics = burning
     ? { gravity: -2.4, drape: 20, drapeMoving: 11, drag: 4.4, flutter: 3.6 }
-    : { gravity: 2.6, drape: 26, drapeMoving: 13, drag: 3.6 };
+    : { gravity: 1.85, drape: 24, drapeMoving: 12, drag: 3.5, flutter: variant === 'neon' ? 3.8 : 0 };
   const tail = (path: number[][], width: number, twist: number) => {
     const cloth = new HangingCloth({
       cols: TAIL_COLS, rows: TAIL_ROWS, closed: false, material: tailMaterial,
@@ -201,21 +222,25 @@ function shidenKnot(color: number, variant: ShidenVariant) {
     group.add(cloth.mesh);
     return cloth;
   };
-  const long = tail([[0.003, 0.005, -0.011], [0.028, 0.096, -0.047], [0.071, 0.149, -0.144],
-    [0.108, 0.09, -0.264], [0.129, -0.056, -0.361], [0.13, -0.23, -0.407], [0.132, -0.416, -0.459]], 0.116, 0.41);
-  const short = tail([[-0.008, 0.001, -0.015], [-0.021, 0.085, -0.057], [-0.043, 0.121, -0.14],
-    [-0.044, 0.059, -0.218], [-0.052, -0.063, -0.294], [-0.054, -0.273, -0.364]], 0.067, -0.76);
+  const long = tail([[.098,.115,-.38],[.13,-.02,-.46],[.18,-.18,-.48],
+    [.26,-.36,-.46],[.30,-.52,-.39],[.36,-.66,-.48]],.133,.81);
+  const short = tail([[.023,.124,-.342],[.038,-.06,-.40],[-.02,-.23,-.48],
+    [-.101,-.36,-.454],[-.18,-.45,-.55]],.079,-1.1);
   const sparks = burning ? flameSparks([long.mesh, short.mesh]) : undefined;
   return {
-    group,
+    group, tails: [long.mesh, short.mesh],
     update(dt: number, speed: number, colliders: Capsule[], ground: number) {
       const moving = THREE.MathUtils.clamp(speed / 5, 0, 1);
+      clock.value = (clock.value + dt) % 600;
+      if (variant === 'neon' || variant === 'flame') {
+        const t = clock.value;
+        group.rotation.x = .065*Math.sin(t*3.7) + .036*Math.sin(t*6.1) + .22*moving;
+        group.rotation.y = .14*Math.sin(t*2.85) + .063*Math.cos(t*5.3);
+        group.rotation.z = .07*Math.cos(t*4.2);
+      }
       long.update(dt, moving, colliders, ground);
       short.update(dt, moving, colliders, ground);
-      if (sparks && dt > 0) {
-        clock.value = (clock.value + dt) % 600;
-        sparks(dt, moving);
-      }
+      if (sparks && dt > 0) sparks(dt, moving);
     }
   };
 }
@@ -249,12 +274,9 @@ function forgeGrain() {
 }
 
 function forgedIron(color: number, exposed = false) {
-  forge ??= forgeGrain();
-  const iron = weather(new THREE.MeshStandardMaterial({ color, roughness: 0.77, metalness: 0.48,
-    bumpMap: forge, bumpScale: 0.009, side: THREE.DoubleSide
-  }), 'metal', { under: exposed ? 0x8d8385 : 0x62606a, scale: 27, wear: exposed ? 0.20 : 0.09, mottle: 0.18, grime: 0.15 });
-  iron.userData.illustrated = true;
-  return iron;
+  return weather(blueSteel(color, exposed), 'metal', {
+    under: exposed ? 0x7591bf : 0x445885, scale: 38, wear: exposed ? .16 : .075, mottle:.1, grime:.07
+  });
 }
 
 function neon(color: number, intensity: number) {
@@ -262,6 +284,7 @@ function neon(color: number, intensity: number) {
     color: 0x32616b, emissive: color, emissiveIntensity: intensity, roughness: 0.95, side: THREE.DoubleSide
   });
   mat.userData.noGlyphs = true;
+  mat.userData.shidenLight = true;
   return mat;
 }
 
@@ -338,9 +361,9 @@ function visorInlay(group: THREE.Group, mat: THREE.Material, points: number[][],
 export function shidenHead(color: number, glow: number, variant: ShidenVariant = 'neon') {
   const group = new THREE.Group();
   group.name = 'shiden-helmet';
-  const shell = forgedIron(0x3c3c46), face = forgedIron(0x45454e), edge = forgedIron(0x675e67, true);
+  const shell = forgedIron(0x364887), face = forgedIron(0x526197), edge = forgedIron(0x9aadff, true);
   const recess = new THREE.MeshBasicMaterial({ color: 0x100d16, side: THREE.DoubleSide });
-  const light = neon(glow, 0.89);
+  const light = neon(glow, 2.4);
   const shellGeo = surface(40, 28, (u, v) => {
     const h = v * (shellRows.length - 1);
     const low = Math.min(shellRows.length - 2, Math.floor(h));
@@ -380,6 +403,21 @@ export function shidenHead(color: number, glow: number, variant: ShidenVariant =
     });
     mesh(flange, shell, group);
   }
+  // A fluted trident grows out of the brow. Each point has a raised central facet.
+  for (const side of [-1,0,1]) {
+    const height=side ? .222 : .275;
+    const tine=solidPlate(8,14,(u,v)=>[
+      side*(.072+.042*v)+u*(side?.044:.052)*(1-v**1.3),
+      .043+height*v-.025*Math.abs(u)*(1-v),
+      .113-.049*Math.abs(side)-.097*v+.03*(1-Math.abs(u))*(1-v)
+    ],.012);
+    mesh(tine,shell,group);
+    if(side) {
+      seam(group,light,[[0,-.025,.162],[side*.04,.012,.153],[side*.083,.041,.095],[side*.139,.093,.007]],.0051);
+      seam(group,edge,[[0,.008,.164],[side*.046,.048,.14],[side*.075,.123,.075],[side*.103,.232,.012]],.0036);
+    }
+  }
+  seam(group,light,[[0,-.098,.122],[0,-.045,.156],[0,-.02,.162],[0,.03,.15]],.0041);
   // The swept center ridge narrows into the plume's socket at the back of the helmet.
   const crest = solidPlate(10, 16, (u, v) => [
     u * lerp(0.018, 0.025, v),
@@ -395,7 +433,7 @@ export function shidenHead(color: number, glow: number, variant: ShidenVariant =
   socket.rotation.x = -0.60;
   const plume = shidenKnot(color, variant);
   group.add(plume.group);
-  return { group, update: plume.update };
+  return { group, knot: plume.group, tails: plume.tails, update: plume.update };
 }
 
 let frost: THREE.CanvasTexture | undefined, frostBump: THREE.CanvasTexture | undefined;
@@ -457,7 +495,7 @@ export function shidenIce(glyphRest = false) {
     color: 0xe6f8ff, map: frost, bumpMap: bump, bumpScale: 0.012, roughness: 0.12, metalness: 0.04,
     emissive: 0x5cb8e8, emissiveIntensity: 0.5, emissiveMap: frost, side: THREE.DoubleSide
   });
-  mat.userData.glyphIn3d = true;
+  mat.userData.noGlyphs = true;
   mat.userData.glyphRest = glyphRest;
   return mat;
 }
@@ -504,30 +542,25 @@ export function shidenEmber(glyphRest = false) {
     color: 0xffc0a0, map: lava, roughness: 0.62, metalness: 0.2,
     emissive: 0xff7a2a, emissiveIntensity: 0.75, emissiveMap: lava, side: THREE.DoubleSide
   });
-  mat.userData.glyphIn3d = true;
+  mat.userData.noGlyphs = true;
   mat.userData.glyphRest = glyphRest;
   return mat;
 }
 
 /** Separate plates for the torso and limbs. Each follows an existing bone of the player's rig. */
 export function shidenArmor(glow: number, luminousTrim = false) {
-  const iron = forgedIron(luminousTrim ? 0x222630 : 0x4d4852);
-  const under = forgedIron(luminousTrim ? 0x161922 : 0x3e3945);
-  const edge = forgedIron(luminousTrim ? 0x323e48 : 0x6d626a, true);
-  const inset = neon(glow, luminousTrim ? 1.76 : 0.67);
-  const lacing = fabric(0x80514f), lining = fabric(0x48424a);
-  if (luminousTrim) {
-    inset.color.setHex(0x2a9fa4);
-    inset.userData.noGlyphs = false;
-    for (const mat of [iron, under, edge, inset, lacing, lining]) mat.userData.fineGlyphs = true;
-  }
+  const iron = forgedIron(0x566cc0);
+  const under = forgedIron(0x2b3978);
+  const edge = forgedIron(0xa1bdff, true);
+  const inset = neon(glow, luminousTrim ? 1.32 : 0.67);
+  const lacing = fabric(0x556695), lining = fabric(0x222859);
   const chest = new THREE.Group();
   chest.name = 'shiden-cuirass';
 
   // The upper breastplate wraps around the ribs. Four articulated-looking lames descend to the obi.
   for (let i = 0; i < 5; i++) {
     const top = -0.062 - i * 0.063, height = i === 0 ? 0.115 : 0.082;
-    const width = 0.165 - i * 0.0045, depth = 0.164 - i * 0.004;
+    const width = .215 - i * .017, depth = .183 - i * .009;
     const arc = (u: number, v: number): [number, number, number] => {
       const edgeLift = Math.abs(u) * (i === 0 ? 0.057 : 0.035);
       return [u * (width + 0.008 * v), top - (1 - v) * height + edgeLift,
@@ -549,12 +582,41 @@ export function shidenArmor(glow: number, luminousTrim = false) {
     }
   }
 
+  // Narrow overlapping chevrons lead the eye from the gorget into the waist.
+  for(const side of [-1,1]){
+    for(let i=0;i<4;i++) {
+      const y=-.17-.062*i;
+      const wedge=surface(16,3,(u,v)=>{
+        const t=(u+1)*.5;
+        return [side*(.003+(.134-.018*i)*t),y+.069*t+.022*v*Math.sin(Math.PI*t),
+          .205-.009*i-.052*t*t+.003*v];
+      });
+      mesh(wedge,inset,chest);
+    }
+    for(let i=0;i<2;i++){
+      const spike=solidPlate(6,12,(u,v)=>[
+        side*(.183+.046*i+(.18+.10*i)*v)+u*.038*(1-v),
+        -.023-i*.066+(.255-.077*i)*v-.037*Math.abs(u)*(1-v),
+        -.065-.158*v+.048*(1-Math.abs(u))*(1-v)
+      ],.015);
+      mesh(spike,iron,chest);
+    }
+    seam(chest,edge,[[0,-.179,.21],[side*.101,-.113,.18],[side*.19,-.05,.112],[side*.226,.006,.017]],.009);
+  }
+  // Fluted gorget. The three lit chevrons sit between the mask and the upper lame.
+  for (let i=0; i<3; i++) {
+    const throat = surface(12, 3, (u,v) => [
+      u * (.063 + i*.013), -.038 - .028*i + .045*Math.abs(u) + v*.017,
+      .152 + i*.025 - .056*u*u + .005*v
+    ]);
+    mesh(throat, inset, chest);
+  }
   const collar = mesh(openCyl(0.072, 0.115, 0.072, -1.48, 2.96, 28), under, chest, 0, -0.024, 0.022);
   collar.rotation.x = 0.29;
 
   const belt = new THREE.Group();
   belt.name = 'shiden-obi';
-  const wraps = [fabric(0x39323a), fabric(0x4e3b3e), lining];
+  const wraps = [fabric(0x151a35), fabric(0x242b57), lining];
   for (let i = 0; i < 3; i++) {
     const band = mesh(openCyl(0.146 - i * 0.003, 0.144 - i * 0.003, 0.035, 0, TAU, 40), wraps[i], belt,
       0, 0.018 - 0.024 * i, 0);
@@ -564,17 +626,30 @@ export function shidenArmor(glow: number, luminousTrim = false) {
   belt.add(fixedStrip(lacing, [[0.027, -0.041, 0.134], [0.056, -0.007, 0.15], [0.078, 0.011, 0.127],
     [0.096, -0.011, 0.107]], 0.035, -0.2));
 
+  // Raised ridges break up the belt and run into the articulated thigh plates.
+  for (const side of [-1, 1]) {
+    seam(belt, edge, [[0,-.079,.152], [.079*side,-.037,.135], [.137*side,.015,.066]], .009);
+    seam(belt, inset, [[0,-.048,.158], [.052*side,-.026,.146], [.11*side,.015,.102]], .006);
+    const skirt = solidPlate(12, 12, (u,v) => [
+      side*(.14+.052*(1-v)+u*.062), -.206+.234*v+.093*Math.abs(u)*(1-v),
+      .023-.08*u+.059*(1-u*u)
+    ],.013);
+    mesh(skirt, under, belt);
+  }
+  const clasp = mesh(new THREE.OctahedronGeometry(1), inset, belt, 0, -.014, .157);
+  clasp.scale.set(.027,.049,.012);
+
   function shoulder(large: boolean, side: number) {
     const group = new THREE.Group();
     group.name = 'shiden-sode';
-    const count = large ? 3 : 2;
+    const count = 3;
     for (let i = 0; i < count; i++) {
-      const w = (large ? 0.108 : 0.098) + i * 0.006, h = 0.071;
+      const w = (large ? .151 : .145) + i * .006, h = .091;
       const arc = (u: number, v: number): [number, number, number] => {
         const flare = Math.max(0, u * side);
         return [u * w + side * (0.012 + 0.024 * v) * flare,
           v * h - i * 0.045 + (i === 0 ? 0.087 : 0.043) * flare ** 1.8 + 0.010 * Math.abs(u),
-          0.079 + 0.019 * v - 0.064 * u * u];
+          .106 + .024 * v - .089 * u * u];
       };
       mesh(solidPlate(18, 6, arc, 0.008), i === 0 ? iron : under, group);
       const hem = [-0.88, -0.58, -0.26, 0.08, 0.40, 0.75].map(u => {
@@ -597,7 +672,7 @@ export function shidenArmor(glow: number, luminousTrim = false) {
   function guard(shin: boolean) {
     const group = new THREE.Group();
     group.name = shin ? 'shiden-greave' : 'shiden-bracer';
-    const w = shin ? 0.071 : 0.047, h = shin ? 0.25 : 0.133, depth = shin ? 0.079 : 0.057;
+    const w = shin ? .087 : .068, h = shin ? .33 : .188, depth = shin ? .092 : .068;
     const arc = (u: number, v: number): [number, number, number] => [
       u * w * lerp(0.6, 1, v), (v - 0.48) * h - 0.018 * Math.abs(u), depth - 0.041 * u * u + 0.006 * Math.sin(v * Math.PI)
     ];
@@ -615,6 +690,27 @@ export function shidenArmor(glow: number, luminousTrim = false) {
         return [x, y, z + 0.003];
       }), 0.0023);
     }
+    if (shin) {
+      const knee = solidPlate(14, 9, (u,v) => [
+        u*(.052+.034*v), .066+.181*v+(.075-.117*v)*Math.abs(u), .109-.062*u*u+.019*v
+      ], .012);
+      mesh(knee, under, group);
+      seam(group, edge, [[-.081,.211,.065],[0,.252,.132],[.081,.211,.065]],.005);
+      seam(group, inset, [[-.06,.181,.09],[0,.117,.12],[.06,.181,.09]],.003);
+    }
+    return group;
+  }
+
+  function sabaton() {
+    const group = new THREE.Group();
+    group.name = 'shiden-sabaton';
+    for (let i=0; i<3; i++) {
+      const cap = solidPlate(14, 6, (u,v) => [
+        u*(.064-.007*i), -.006-.022*i-.022*v-.048*u*u,
+        .021+.041*i+.054*v+.034*(1-Math.abs(u))-.018*u*u
+      ], .009);
+      mesh(cap, i===1 ? iron : under, group);
+    }
     return group;
   }
   function tasset() {
@@ -622,8 +718,8 @@ export function shidenArmor(glow: number, luminousTrim = false) {
     group.name = 'shiden-thigh';
     for (let i = 0; i < 3; i++) {
       const arc = (u: number, v: number): [number, number, number] => [
-        u * (0.083 - i * 0.005) * lerp(0.83, 1, v),
-        0.075 - i * 0.058 + v * 0.080 + 0.025 * Math.abs(u),
+        u * (0.096 - i * 0.005) * lerp(0.83, 1, v),
+        0.048 - i * 0.084 + v * 0.106 + 0.038 * Math.abs(u),
         0.104 - i * 0.004 - 0.059 * u * u + 0.010 * (1 - v)
       ];
       mesh(solidPlate(18, 6, arc, 0.008), i === 1 ? under : iron, group);
@@ -635,7 +731,7 @@ export function shidenArmor(glow: number, luminousTrim = false) {
     }
     return group;
   }
-  return { chest, belt, shoulder, guard, tasset };
+  return { chest, belt, shoulder, guard, tasset, sabaton };
 }
 
 /** Changes the player katana's blade and furniture while preserving the rig's hilt axis. */
@@ -644,31 +740,51 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
   const hilt = blade.parent!;
   const { base, length } = BLADE_PROFILE;
   const bevel = new THREE.Shape();
-  bevel.moveTo(0, -0.032);
-  bevel.quadraticCurveTo(length * 0.43, -0.047, length * 0.72, -0.032);
-  bevel.lineTo(length, 0.015);
-  bevel.lineTo(length * 0.77, 0.038);
-  bevel.quadraticCurveTo(length * 0.44, 0.047, length * 0.10, 0.036);
-  bevel.lineTo(0, 0.027);
+  bevel.moveTo(0,-.061);
+  bevel.lineTo(.056,-.089);
+  bevel.quadraticCurveTo(.062,-.058,.132,-.055);
+  bevel.lineTo(.119,-.076);
+  bevel.quadraticCurveTo(.24,-.054,.42,-.055);
+  bevel.lineTo(length,-.004);
+  bevel.lineTo(.53,.046);
+  bevel.quadraticCurveTo(.24,.059,.16,.045);
+  bevel.lineTo(.111,.065);
+  bevel.lineTo(.064,.056);
+  bevel.lineTo(.022,.096);
+  bevel.lineTo(0,.063);
   const geo = new THREE.ExtrudeGeometry(bevel, {
     depth: 0.007, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 2
   });
   geo.rotateY(-Math.PI / 2);
   geo.translate(0.0035, 0, base);
   blade.geometry = geo;
+  steel.color.setHex(0x41598e);
+  steel.roughness = .34;
+  steel.emissiveIntensity = .018;
   steel.bumpMap = forge ??= forgeGrain();
   steel.bumpScale = 0.004;
   weather(steel, 'metal', { under: 0x687d86, mottle: 0.17, wear: 0.15, grime: 0.14 });
   blade.material = steel;
 
   const accents = new THREE.Group();
-  const inlay = neon(glow, 0.51);
+  const inlay = neon(glow, 1.5);
   for (const side of [-1, 1]) {
-    const depth = side * 0.007;
-    seam(accents, inlay, [[depth, 0.012, base + 0.049], [depth, 0.016, base + 0.20],
-      [depth, 0.02, base + 0.36], [depth, 0.018, base + 0.48]], 0.0027);
+    const x = side * .008;
+    // A tapered cutting edge runs from the ricasso to the point.
+    const edge = surface(24, 3, (u,v) => {
+      const t = .5*(u+1);
+      return [x, (.046-.012*v)*(1-t) - .004*t, base+.16+(length-.16)*t];
+    });
+    mesh(edge, inlay, accents);
+    seam(accents, inlay, [[x,.048,base],[x,.026,base+.123],[x,.041,base+.28],
+      [x,.034,base+.52],[x,-.004,base+length]],.0036);
+    seam(accents, inlay, [[x,-.058,base+.047],[x,-.016,base+.124],[x,.008,base+.196],
+      [x,.029,base+.35]],.0022);
+    const rib = solidPlate(12,5,(u,v)=>[x+side*.011*(1-v),.022*u*(1-v),base+v*.59],.002);
+    mesh(rib, forgedIron(0x5675bb), accents);
   }
   blade.add(accents);
+  hilt.rotation.z = .92;  // cant the cutting edge about the grip, leaving both palms seated
   const [grip, guard, collar] = hilt.children as THREE.Mesh[];
   const binding = fabric(0x302a30);
   const fittings = forgedIron(0x46414a);
@@ -683,7 +799,7 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
   return hilt;
 }
 
-/** ASCII vapor rises from the shoulder and waist plates and drifts in world space. */
+/** Cold mist rises from the shoulder and waist plates and drifts in world space. */
 const VAPOR_TONES: Record<ShidenVariant, [number, number]> = {
   neon: [0x8ffbff, 0x00cde8], flame: [0xffb878, 0xff4a1e], ice: [0xf0fcff, 0x8fe6ff], ember: [0xffc07a, 0xff5a1e]
 };
@@ -716,7 +832,49 @@ export function shidenVapor(root: THREE.Object3D, shoulders: THREE.Object3D, wai
       origin.y += (low ? 0.09 : 0.13) * size;
       origin.z -= cos * 0.18 * size;
       drift.set(-sin * rear, (low ? 0.27 : 0.56) * size, -cos * rear).addScaledVector(outward, 0.21 * size);
-      spray('vapor', origin, tone, 1, 0.31 * size, (low ? 0.051 : 0.066) * size, opts);
+      spray('plasma', origin, tone, 1, 0.31 * size, (low ? 0.051 : 0.066) * size, opts);
+    }
+  };
+}
+
+// The mantle is pinned to the shoulder blades and streams behind the torso.
+export function shidenMantle() {
+  const cols=39, rows=25;
+  const velvet=fabric(0x192354);
+  velvet.userData.glyphRest=true;
+  const cloth = new HangingCloth({
+    cols, rows, closed:false, material:velvet, gravity:5.7, drape:18, drapeMoving:6,
+    drag:3.2, flutter:4.1, ceiling:true, behind:.105,
+    rest(i,j,p) {
+      const u=i/(cols-1)*2-1, v=j/rows;
+      return p.set(u*(.233+.431*v)+.63*v*v, -.028-1.25*v-.041*u*u,
+        -.126-.52*v+.048*Math.cos(14*u+v*3)*(.53+v)-.05*Math.abs(u));
+    }
+  });
+  cloth.mesh.name='shiden-mantle';
+  // Taper the torn edge after the solve so no ragged column stretches its neighbours.
+  const pos = cloth.mesh.geometry.attributes.position;
+  const tears = Array.from({length: cols}, (_,i) => {
+    const u = i/(cols-1)*2-1;
+    return .09 + .053*Math.sin(13*u) + .035*Math.sin(24*u)
+      + Math.max(0, .27-.14*Math.abs(i-10), .31-.15*Math.abs(i-23), .19-.12*Math.abs(i-32));
+  });
+  const tip = new THREE.Vector3(), anchor = new THREE.Vector3();
+  function trimHem() {
+    const start = rows - 9;
+    for (let i=0; i<cols; i++) {
+      anchor.fromBufferAttribute(pos, start*cols+i);
+      for (let j=start+1; j<=rows; j++) {
+        const index = j*cols+i;
+        tip.fromBufferAttribute(pos,index).lerp(anchor,tears[i]*1.74);
+        pos.setXYZ(index,tip.x,tip.y,tip.z);
+      }
+    }
+  }
+  return {
+    mesh: cloth.mesh,
+    update(dt: number, moving: number, colliders: Capsule[], ground: number) {
+      cloth.update(dt, moving, colliders, ground, trimHem);
     }
   };
 }

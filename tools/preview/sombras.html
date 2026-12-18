@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { renderer, scene, camera } from '/src/renderer.ts';
 import { KINDS } from '/src/enemies.ts';
+import { eligibleShadow } from '/src/shadow-bonds.ts';
 import { createShadowModel } from '/src/shadow-model.ts';
 import { updateParticles } from '/src/particles.ts';
 import { updateVfxArt } from '/src/vfx-art.ts';
@@ -17,7 +18,7 @@ import { setActorAscii } from '/src/surface-glyphs.ts';
 import { renderHybrid, resizeAscii } from '/src/ascii.ts';
 
 const q = new URLSearchParams(location.search);
-const eligible = Object.keys(KINDS).filter(k => { const d = KINDS[k]; return d.boss && !d.clone && d.look && !d.look.colossal; });
+const eligible = Object.keys(KINDS).filter(k => eligibleShadow(k, KINDS[k]));
 const ids = q.get('k') ? q.get('k').split(',') : eligible.slice(0, 3);
 document.getElementById('lbl').textContent = ids.join(' · ') + '   (todas: ' + eligible.join(', ') + ')';
 scene.fog = null;
