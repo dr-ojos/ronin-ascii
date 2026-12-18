@@ -558,6 +558,10 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
     } else if ((en.state === 'windup' || en.state === 'charge') && !en.big) staggerEnemy(en, 0.5);
     const contact = en.g.position.clone().addScaledVector(tmp, -(shieldRadius(en) || Math.min(.36 * en.scale, d * .4)));
     contact.y += Math.min(1.25 * en.scale, 1.65);
+    // The shield rides the forearm, away from the centre of the hit volume.
+    if (guarding && (blocked || heavy) && en.model?.shield) {
+      en.model.shield.localToWorld(contact.set(0, 0, .08));
+    }
     const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8
       : riftHand ? .68*riftHand : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
     if (!blocked && en.hp > 0) markEnemy(en, player.attackKind === 'combined');

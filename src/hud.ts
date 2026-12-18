@@ -32,6 +32,7 @@ import { DASH_IMAGE, orbImage, POTION_IMAGE, techniqueImage } from './skill-icon
 import { KI_BURST } from './ki';
 import { KI_POWER } from './upgrades';
 import { chargingBreaker } from './boss-breaker';
+import { isIron } from './iron';
 import { isBroodBoss } from './brood-counter';
 
 const hud = document.getElementById('hud')!, msgEl = document.getElementById('msg')!, promptEl = document.getElementById('prompt')!;
@@ -557,7 +558,7 @@ function updateTHud() {
     r.bossLv.textContent = `NV ${flv}`;
     r.bossRank.setAttribute('aria-label', `Rango ${frk} · nivel ${flv}`);
     const affix = affixLabel(foe);
-    const technique = isBroodBoss(foe.kind) && chargingBreaker(foe) ? 'Onda expansiva · esquiva'
+    const technique = (isBroodBoss(foe.kind) || isIron(foe.kind)) && chargingBreaker(foe) ? 'Onda expansiva · esquiva'
       : foe.eventPower && chargingBreaker(foe) ? 'Ruptura · esquiva'
       : foe === veiled ? 'Velo del eclipse'
       : (fight || def.creature || isWezaemon(foe.kind) || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;

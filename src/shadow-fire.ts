@@ -13,9 +13,9 @@ float fireNoise(vec3 x) {
 }
 `;
 
-export function shadowShells(ember = false) {
+export function shadowShells(ember = false, palette?: { glow: THREE.Color; edge: THREE.Color }) {
   // A back-face shell gives the silhouette a continuous edge even at gameplay distance.
-  const outline = new THREE.MeshBasicMaterial({ color: 0x08dcff, side: THREE.BackSide, toneMapped: false });
+  const outline = new THREE.MeshBasicMaterial({ color: palette?.glow ?? 0x08dcff, side: THREE.BackSide, toneMapped: false });
   if (ember) aura.tint(outline);
   outline.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace(
@@ -49,8 +49,8 @@ export function shadowShells(ember = false) {
   fire.onBeforeCompile = (sh) => {
     sh.uniforms.uFireTime = fireTime;
     sh.uniforms.uStyle = ember ? aura.style : { value: 0 };
-    sh.uniforms.uGlow = { value: ember ? aura.glow : new THREE.Color(0., .48, 1.) };
-    sh.uniforms.uEdge = { value: ember ? aura.edge : new THREE.Color(.72, 1., 1.) };
+    sh.uniforms.uGlow = { value: ember ? aura.glow : palette?.glow ?? new THREE.Color(0., .48, 1.) };
+    sh.uniforms.uEdge = { value: ember ? aura.edge : palette?.edge ?? new THREE.Color(.72, 1., 1.) };
     sh.uniforms.uFireGain = fireGain;
     sh.vertexShader =
       'uniform float uFireTime, uFireGain, uStyle;\nuniform vec3 uGlow, uEdge;\nvarying float vFire;\nvarying vec3 vFirePos;\n' +

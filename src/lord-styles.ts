@@ -91,6 +91,8 @@ export const styles: Partial<Record<EnemyKind, Style>> = {
   hannya: design('thorn','damask',gold,5,'porcelain'),
   yamauba: design('grove','fur',bone,6,'oak'),
   goriki: design('grave','hide',brass,4,'lion'),
+  ironMaldito: design('foundry','steel',0xff5312,4),
+  iron: design('astral','steel',0x42f6ff,4),
   shidenNeon: design('tempest','lamellar',jade,6),
   shidenCarmesi: design('foundry','steel',silver,5),
 };

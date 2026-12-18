@@ -48,7 +48,8 @@ test('Every current shadow has a portrait, none belong to the eight event bosses
   const events = readFileSync(new URL('../src/world-events.ts', import.meta.url), 'utf8');
   const titans = [...events.matchAll(/boss: '(\w+)'/g)].map(m => m[1]);
   assert.equal(titans.length, 8);
-  assert.equal(files.length, 21 + SHADOW_HUNTERS.length);
+  assert.equal(files.length, 23 + SHADOW_HUNTERS.length);
+  assert.ok(files.includes('iron.webp') && files.includes('ironMaldito.webp'));
   for (const kind of SHADOW_HUNTERS) assert.ok(files.includes(kind + '.webp'));
   for (const f of files) {
     assert.ok(!titans.includes(f.slice(0, -5)), f);
@@ -123,4 +124,20 @@ test('A newer shadow roster replaces legacy falls, preserves each counter and cl
   const lost = { shadowFallsById: {}, fadedShadows: current.companions };
   assert.deepEqual(mergeCompanions(current, lost), []);
   assert.deepEqual(shadowSnapshot(current, lost), lost);
+});
+
+test('Iron and Iron Maldito are independently earned, guaranteed Baluarte pacts', () => {
+  const kinds = ['iron', 'ironMaldito'];
+  const pacts = kinds.map((kind, i) => {
+    const def = { ...boss, name: i ? 'Iron Maldito, el Baluarte de las Cenizas' : 'Iron, el Baluarte del Abismo', look: { weapon: 'bigclub' } };
+    assert.ok(leavesShadow(kind, () => assert.fail('no second roll after victory')));
+    const pact = shadowDef(kind, def);
+    assert.equal(pact.minLevel, 30);
+    assert.equal(pact.role, 'Baluarte');
+    assert.equal(pact.name, i ? 'Sombra de Iron Maldito' : 'Sombra de Iron');
+    return pact;
+  });
+  assert.notEqual(pacts[0].color, pacts[1].color);
+  assert.deepEqual(restoredBosses({ defeatedBosses: ['iron'] }, {}, kinds), ['iron']);
+  assert.deepEqual(limitShadows(pacts.map(p => p.id), [], shadowLimit(50)), ['sombra:iron', 'sombra:ironMaldito']);
 });

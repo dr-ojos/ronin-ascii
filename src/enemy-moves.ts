@@ -43,7 +43,22 @@ export type Move = {
   | { shape: 'volley'; arrows: number; angle: number }
 );
 
+const ironMoves = {
+  ironCharge: { title: 'Embestida del baluarte', shape: 'charge', range: 9, length: 10.5, width: 1.32, duration: .54,
+    windup: 1, minWindup: .74, recovery: 1.6, power: .94, color: 0x26e8ff },
+  ironChop: { title: 'Hacha del verdugo', shape: 'arc', range: 3.9, radius: 4.65, angle: .73, motion: 'crush',
+    windup: 1.02, minWindup: .74, recovery: 1.6, power: 1.18, color: 0x60f7ff },
+  ironGuard: { title: 'Guardia de hierro', shape: 'arc', range: 3.2, radius: 3.9, angle: 1.03, parry: true,
+    windup: 1.14, minWindup: .82, recovery: 1.6, power: .83, color: 0x6ecaff },
+  ironSweep: { title: 'Barrido del abismo', shape: 'arc', range: 4.25, radius: 5, angle: 2.22,
+    windup: .93, minWindup: .68, recovery: 1.55, power: .96, color: 0x3be9ff },
+} as const satisfies Record<string, Move>;
 const MOVES = {
+  ...ironMoves,
+  cursedCharge: { ...ironMoves.ironCharge, title: 'Embestida de brasas', color: 0xff4812 },
+  cursedChop: { ...ironMoves.ironChop, title: 'Hacha incandescente', color: 0xff8f26 },
+  cursedGuard: { ...ironMoves.ironGuard, title: 'Guardia maldita', color: 0xff3812 },
+  cursedSweep: { ...ironMoves.ironSweep, title: 'Barrido de ceniza', color: 0xff6318 },
   ...realmMoves,
   ...titanMoves,
   ...legionMoves,

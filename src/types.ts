@@ -84,7 +84,7 @@ export type EnemyKind = import('./realms').RealmKind | import('./eclipse-foes').
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
   | 'kensei' | 'tengu' | 'raijin'
   | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon'
-  | 'shidenCarmesi' | 'shidenHielo' | 'shidenFuego';
+  | 'iron' | 'ironMaldito' | 'shidenCarmesi' | 'shidenHielo' | 'shidenFuego';
 export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invocador' | 'errante' | 'espinoso';
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
 
@@ -97,6 +97,7 @@ export interface EnemyHitPose {
 }
 export interface EnemyModel {
   root: THREE.Object3D;
+  shield?: THREE.Object3D;
   ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   update(dt: number, o: {
     moving: number;

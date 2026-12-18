@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { KINDS, proceduralOni } from './enemies';
 import { createOniWarrior } from './rig';
+import { createIron, isIron } from './iron';
 import { createHunterModel } from './hunter-model';
 import { finalizeCompanionRoot, type CompanionModel } from './companion-models';
 import { glyphShader } from './surface-glyphs';
-import { eligibleShadow, SHADOW_CYAN } from './shadow-bonds';
+import { eligibleShadow, shadowColor } from './shadow-bonds';
 import { shadowShells, addShadowShells, shadowPlumes } from './shadow-fire';
 import { summonSeal } from './summon-seal';
 import { companionMist } from './companion-shadow';
@@ -21,25 +22,27 @@ const SMALL_BONE = /finger|thumb|index|middle|ring|pinky|toe|twist|end|_ik|ik_/i
 export function createShadowModel(kind: EnemyKind): CompanionModel {
   const def = KINDS[kind];
   if (!def.look || !eligibleShadow(kind, def)) throw new Error('Jefe sin sombra');
-  const look = { ...def.look, big: def.heavy, tint: 0x03060c, mask: 0x081426, eye: SHADOW_CYAN, neonTrim: SHADOW_CYAN, shadowBond: true };
-  const shiden = !!def.human?.shiden;
-  const actor = !rigGltf ? null : def.human
-    ? createHunterModel(rigGltf, def.human.shiden ? { ...def.human, shiden: { ribbon: kind === 'shidenCarmesi' ? 0xcf1745 : 0xff142b } } : def.human, look, SHADOW_CYAN)
+  const glow = shadowColor(kind);
+  const edge = kind === 'ironMaldito' ? 0xffca6c : 0xb8ffff;
+  const look = { ...def.look, big: def.heavy, tint: 0x03060c, mask: 0x081426, eye: glow, neonTrim: glow, shadowBond: true };
+  const bespoke = !!def.human?.shiden || isIron(kind);
+  const actor = isIron(kind) ? createIron(kind) : !rigGltf ? null : def.human
+    ? createHunterModel(rigGltf, def.human.shiden ? { ...def.human, shiden: { ribbon: kind === 'shidenCarmesi' ? 0xcf1745 : 0xff142b } } : def.human, look, glow)
     : createOniWarrior(rigGltf, look);
   const root = (actor?.root as THREE.Group | undefined) ?? proceduralOni({ ...def, look, maskC: look.mask }).g;
   if (actor) actor.ring.visible = false;
   root.name = 'Sombra · ' + def.name;
 
   const light = { value: 1 }, flash = { value: 0 };
-  const trim = new THREE.MeshBasicMaterial({ color: SHADOW_CYAN, toneMapped: false, side: THREE.DoubleSide });
+  const trim = new THREE.MeshBasicMaterial({ color: glow, toneMapped: false, side: THREE.DoubleSide });
   const ink = new Map<string, THREE.MeshStandardMaterial>();
   // A view-dependent edge runs over the animated normals, including skin and cloth.
-  // Shiden keeps the etched plate surfaces in both views.
+  // Iron and Shiden keep their etched plate surfaces in both views.
   const darkened = new Set<THREE.Material>();
   function surface(m: THREE.Material) {
-    if (!shiden && (m instanceof THREE.MeshBasicMaterial ||
+    if (!bespoke && (m instanceof THREE.MeshBasicMaterial ||
       (m instanceof THREE.MeshStandardMaterial && m.emissive.g * m.emissiveIntensity > .38))) return trim;
-    if (shiden) {
+    if (bespoke) {
       if (!(m instanceof THREE.MeshStandardMaterial)) return m;
       if (darkened.has(m)) return m;
       darkened.add(m);
@@ -68,7 +71,8 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
     }
     return mat;
   }
-  const { outline, fire, fireTime, fireGain } = shadowShells();
+  const palette = { glow: new THREE.Color(glow), edge: new THREE.Color(edge) };
+  const { outline, fire, fireTime, fireGain } = shadowShells(false, kind === 'ironMaldito' ? palette : undefined);
   const shells: THREE.Mesh[] = [];
   root.traverseVisible(o => {
     if (!(o instanceof THREE.Mesh) || o === actor?.ring || o.material instanceof THREE.ShaderMaterial) return;
@@ -77,15 +81,15 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
     if (o.material !== trim && o.material.side !== THREE.DoubleSide && o.geometry.attributes.normal && (o instanceof THREE.SkinnedMesh || o.geometry.attributes.position.count > 350))
       shells.push(o);
   });
-  const ui = finalizeCompanionRoot(root, SHADOW_CYAN, 2.43, .98);
+  const hpBarY = isIron(kind) ? 2.72 : 2.43;
+  const ui = finalizeCompanionRoot(root, glow, hpBarY, .98);
   addShadowShells(shells, outline, fire);
   // The fire sheds ASCII embers from the limbs (or, on a procedural body, from its silhouette).
   const bones: THREE.Bone[] = [];
   root.traverse(o => { if ((o as THREE.Bone).isBone && !SMALL_BONE.test(o.name)) bones.push(o as THREE.Bone); });
-  // Shiden already carries a smaller flame field on his rig.
-  const plumes = shiden && actor ? undefined : shadowPlumes(root, bones, fireTime, fireGain);
+  // The bespoke models already carry their own flames.
+  const plumes = bespoke && actor ? undefined : shadowPlumes(root, bones, fireTime, fireGain);
   const mist = companionMist(root, .58, 2.05);
-  const palette = { glow: new THREE.Color(SHADOW_CYAN), edge: new THREE.Color(0xb8ffff) };
   let embers = 0;
   const at = new THREE.Vector3();
   function shedEmbers(dt: number, rate: number) {
@@ -103,8 +107,8 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
         at.z += Math.cos(a) * out;
       } else at.set(Math.sin(a) * .42 * s, (.15 + Math.random() * 1.9) * s, Math.cos(a) * .42 * s).add(root.position);
       const glyph = Math.random() < .72 ? 'flame' : 'vapor';
-      spray(shiden ? 'plasma' : glyph, at, SHADOW_CYAN, 1, .55, (glyph === 'flame' ? .16 : .12) * Math.min(1.25, s), {
-        gravity: -3.4, life: 1.05, drag: .93, flutter: .45, jitter: .16 * s, lift: 1.4, color2: 0xb8ffff, noFloor: true
+      spray(bespoke ? 'plasma' : glyph, at, glow, 1, .55, (glyph === 'flame' ? .16 : .12) * Math.min(1.25, s), {
+        gravity: -3.4, life: 1.05, drag: .93, flutter: .45, jitter: .16 * s, lift: 1.4, color2: edge, noFloor: true
       });
     }
   }
@@ -115,7 +119,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   const style: EnemyAnimStyle = w === 'staff' || w === 'bow' ? 'cast'
     : w === 'scythe' || w === 'sword' || w === 'spear' ? 'sweep' : 'overhead';
   return {
-    root, ...ui, hpBarY: 2.43,
+    root, ...ui, hpBarY,
     setFlash(v) { flash.value = v; actor?.setFlash(v); },
     update(dt, o) {
       age += dt;

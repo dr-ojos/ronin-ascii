@@ -60,6 +60,8 @@ const DUNGEON_BOSSES: BossPreset[] = [
   { kind: 'senorCripta', escort: ['espectro', 'duelista'], portalColors: PORTAL_PALETTES.senorCripta, colorHex: '#c996ff', lightColor: 0xa45eff },
   { kind: 'yukiOnna', escort: ['espectro', 'sombra'], portalColors: PORTAL_PALETTES.yukiOnna, colorHex: '#f4f0e5', lightColor: 0xf4f0e5 },
   { kind: 'kagutsuchi', escort: ['piromante', 'bruto'], portalColors: PORTAL_PALETTES.kagutsuchi, colorHex: '#ff9e4a', lightColor: 0xff8428 },
+  { kind: 'iron', escort: ['escudero', 'espectro'], portalColors: PORTAL_PALETTES.iron, colorHex: '#31edff', lightColor: 0x31edff },
+  { kind: 'ironMaldito', escort: ['escudero', 'piromante'], portalColors: PORTAL_PALETTES.ironMaldito, colorHex: '#ff601b', lightColor: 0xff4812 },
   // every red portal ends in Shiden's throne room (shiden-boss.ts)
   { kind: 'shidenCarmesi', escort: ['sombra', 'duelista'], portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff5a1e', lightColor: 0xff4a1e },
   { kind: 'daimyoHueso', escort: ['espectro', 'escudero', 'arquero'], portalColors: PORTAL_PALETTES.daimyoHueso, colorHex: '#74ffc2', lightColor: 0x52ffb4 }
@@ -418,6 +420,8 @@ export function pullOntoDungeonFloor(p: { x: number; z: number }, home: { x: num
 }
 
 function portalName(boss: BossPreset) {
+  if (boss.kind === 'ironMaldito') return 'Portal del Baluarte Maldito';
+  if (boss.kind === 'iron') return 'Portal del Baluarte';
   if (boss.hardPortal) return 'Portal rojo';
   return boss.portalColors.stone === 'white' ? 'Portal blanco' : 'Portal';
 }

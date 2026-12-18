@@ -34,7 +34,7 @@ const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
   orochiVeneno: 'viento', yamauba: 'viento', daimyoHueso: 'viento', hannya: 'viento',
   guardianAgua: 'agua', kuroOnmyoji: 'agua', kuroSombra: 'agua', taikoDemonio: 'agua',
   shidenHielo: 'hielo', yukiOnna: 'hielo', tsukuyomiHielo: 'hielo', kensei: 'hielo',
-  shidenNeon: 'rayo', guardianRayo: 'rayo', raijin: 'rayo', raijinMayor: 'rayo',
+  iron: 'rayo', shidenNeon: 'rayo', guardianRayo: 'rayo', raijin: 'rayo', raijinMayor: 'rayo',
   wezaemon: 'rayo', wezaemonOscuro: 'rayo', susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
 };
 const inks = new Map<EnemyKind, ElementInk>();

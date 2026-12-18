@@ -6,6 +6,7 @@ import type { CompanionDef } from './companions';
 import type { OniLook } from './oni-costume';
 
 export const SHADOW_CYAN = 0x00efff;
+export const shadowColor = (kind: EnemyKind) => kind === 'ironMaldito' ? 0xff5012 : SHADOW_CYAN;
 export const shadowId = (kind: EnemyKind) => `sombra:${kind}` as const;
 export const isShadowId = (id: string) => id.startsWith('sombra:');
 // A shadow is a costly pact: paid in mon and jade, and it fades after five falls.
@@ -84,7 +85,7 @@ export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undef
   const short = kind === 'shidenNeon' ? 'Shiden de Neón' : def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
   const title = /^(Señor|Oni|Tengu|Capitán|Maestro|Daimyō|Shōgun|Rōnin) /.test(short);
   const common = {
-    id: shadowId(kind), shadow: kind, name: (title ? 'Sombra del ' : 'Sombra de ') + short, short, kanji: 'S', color: SHADOW_CYAN,
+    id: shadowId(kind), shadow: kind, name: (title ? 'Sombra del ' : 'Sombra de ') + short, short, kanji: 'S', color: shadowColor(kind),
     price: SHADOW_PRICE_MON, minLevel: SHADOW_LEVELS[0], scale: Math.min(1.27, def.scale * .74), radius: .55
   };
   if (w === 'staff' || w === 'bow') return {

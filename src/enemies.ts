@@ -2,6 +2,7 @@
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
 import { rules } from './difficulty';
 import { eventPower, eventRole, isWezaemon } from './event-balance';
+import { createIron, isIron } from './iron';
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
 import { rigGltf } from './assets';
@@ -76,6 +77,10 @@ for(const [i,r] of realms.entries()){
   localKinds[s]={name:r.names[2],creature:s,scale:1.03,hp:5,speed:[3.9,4.7],dmg:14,reach:10,windup:1.1,
     heavy:false,ranged:true,points:325,glyph:'s',moves:[`${s}_spell`,`${s}_rays`]};
 }
+const ironFrame = {
+  scale: 1.59, speed: [4.15, 4.65] as [number, number], reach: 3.85, windup: .86,
+  heavy: true, glyph: 'I', robe: 0x080c1b, maskC: 0x162241
+};
 export const KINDS: Record<EnemyKind, KindDef> = {
   ...localKinds,
   velaria: { name:'Velaria, Madre del Velo', creature:'velaria', scale:1.54, hp:36, speed:[3.9,4.4], dmg:23, reach:12, windup:1.1, heavy:false, points:1320, glyph:'V', ranged:true,
@@ -402,6 +407,16 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   raijin:   { name: 'oni del trueno', scale: 1.48, hp: 26, speed: [2.9, 3.2], dmg: 26, reach: 2.8, windup: 0.68, heavy: true, points: 850, glyph: 'R',
               look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub', plated: true, spikes: true, crest: 'halo' }, robe: 0x1a2a5a, maskC: 0x4a6ad8,
               moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } },
+  iron: { ...ironFrame, name: 'Iron, el Baluarte del Abismo', hp: 150, dmg: 36, tempo: .89, points: 3200,
+    look: { tint: 0x0b1021, mask: 0x101932, eye: 0x80ffff, weapon: 'bigclub', shield: true },
+    moves: ['ironCharge', 'ironChop', 'ironGuard', 'ironSweep'],
+    boss: { aura: 0x36f7ff, enraged: ['ironGuard', 'ironCharge', 'ironSweep', 'ironChop'],
+      phase3: ['ironCharge', 'ironSweep', 'ironChop', 'ironGuard', 'ironChop'] } },
+  ironMaldito: { ...ironFrame, name: 'Iron Maldito, el Baluarte de las Cenizas', hp: 166, dmg: 38, tempo: .82, points: 3600,
+    look: { tint: 0x1c0d0b, mask: 0x231212, eye: 0xff721b, weapon: 'bigclub', shield: true },
+    moves: ['cursedCharge', 'cursedChop', 'cursedGuard', 'cursedSweep'],
+    boss: { aura: 0xff4812, enraged: ['cursedGuard', 'cursedCharge', 'cursedSweep', 'cursedChop'],
+      phase3: ['cursedCharge', 'cursedSweep', 'cursedChop', 'cursedGuard', 'cursedChop'] } },
   // --- the wandering sub-bosses (encounters.ts HUNTERS): they come looking for you on their own ---
   // a cursed masterless swordsman who duels (ronin-maldito.ts): measures your power, reads and turns aside
   // your cuts, answers when struck; his own chained techniques (ronin-techniques.ts) in three phases
@@ -550,6 +565,7 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 }
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
+  if (isIron(kind)) return spawnAnimated(createIron(kind), camp, kind, x, z);
   if (kind === 'lycaon') return spawnAnimated(createLycaon(), camp, kind, x, z);
   if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
   if (def.creature) {
@@ -660,7 +676,7 @@ export function despawn(en: Enemy, keepFallingBody = false) {
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
   const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;
-  if (heraldry) dressLordArt(model, kind, heraldry.aura);
+  if (heraldry && !isIron(kind)) dressLordArt(model, kind, heraldry.aura);
   const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);

@@ -9,6 +9,8 @@
 import { enemies, KINDS } from './enemies';
 import { clearEnemyAttack, moveDef } from './enemy-moves';
 import { dungeonFights } from './dungeon-bosses';
+import { ironCounter, ironCounterName } from './iron-counter';
+import { isIron, type IronKind } from './iron';
 import { broodCounter, FRONT_TIME, isBroodBoss, shockFront, type BroodBoss } from './brood-counter';
 import { bossInk } from './boss-attack-fx';
 import { breakerArmor, breakerBurst, breakerCharge } from './boss-breaker-fx';
@@ -58,7 +60,7 @@ function poiseOf(en: Enemy) {
 /** pressure needed right now: the later phases break free sooner */
 export function breakNeed(en: Enemy) {
   const rank = rankOf(en);
-  if (!rank) return Infinity;
+  if (!rank || isIron(en.kind)) return Infinity;
   const need = en.eventPower ? (en.eventPower.duel ? 5 : 7) : BREAK_AT[rank];
   return need * ((en.phase ?? 1) >= 3 ? 0.7 : (en.phase ?? 1) === 2 ? 0.85 : 1);
 }
@@ -90,9 +92,9 @@ function gather(en: Enemy, p: Poise) {
   breakerCharge(en, inkOf(en), breakRadius(en), () => 1 - p.charge / CHARGE, () => p.charge > 0 && en.hp > 0 && !!en.g.parent);
 }
 
-// Brood lords trade the pressure trigger for one response per phase. A real stagger
+// Iron and the brood lords trade the pressure trigger for one response per phase. A real stagger
 // can stop the windup without consuming the response, or interrupt the combo.
-function updateBrood(en: Enemy, kind: BroodBoss, p: Poise, dt: number) {
+function updatePhase(en: Enemy, kind: BroodBoss | IronKind, p: Poise, dt: number) {
   if ((en.dazedT ?? 0) > 0 || isWarded(en)) {
     p.charge = p.armorT = 0;
     p.wave = undefined;
@@ -110,7 +112,8 @@ function updateBrood(en: Enemy, kind: BroodBoss, p: Poise, dt: number) {
     // The dungeon finale is the first turn of phase IV. Launch its own chain
     // behind the wave and count the turn so the boss won't cast it twice.
     const finale = p.answered === 4;
-    const move = finale ? dungeonFights[kind][3][0] : broodCounter(kind, p.answered, moveDef);
+    const move = finale ? dungeonFights[kind][3][0]
+      : isIron(kind) ? ironCounter(kind, p.answered, inkOf(en)) : broodCounter(kind, p.answered, moveDef);
     if (!counterChain(en, move, !finale)) {
       en.state = 'chase'; en.t = p.armorT = 0;
     }
@@ -134,7 +137,7 @@ function updateBrood(en: Enemy, kind: BroodBoss, p: Poise, dt: number) {
   // Keep teleport and frost affixes out of the telegraph and rapid follow-ups.
   en.affixT = Math.max(en.affixT ?? 0, state.time + 4);
   gather(en, p);
-  const name = KINDS[kind].name.split(',')[0];
+  const name = isIron(kind) ? ironCounterName(kind) : KINDS[kind].name.split(',')[0];
   const warning = phase === 4 ? 'Último aliento' : `${phase + 1} contraataques`;
   showMsg(`¡ ONDA EXPANSIVA · ESQUIVA !\n${name} · ${warning}`, 1.2);
 }
@@ -192,8 +195,8 @@ export function updateBossBreaker(dt: number) {
   for (const en of enemies) {
     const rank = rankOf(en);
     if (!rank || en.hp <= 0) continue;
-    const brood = isBroodBoss(en.kind) ? en.kind : undefined;
-    if (brood && (state.dead || en.state === 'return' || en.state === 'idle')) {
+    const phaseBoss = isBroodBoss(en.kind) || isIron(en.kind) ? en.kind : undefined;
+    if (phaseBoss && (state.dead || en.state === 'return' || en.state === 'idle')) {
       const prev = poises.get(en);
       if (prev) { prev.charge = 0; poises.delete(en); }
       continue;
@@ -203,8 +206,8 @@ export function updateBossBreaker(dt: number) {
       p.armorT -= dt;
       if ((p.fxT -= dt) <= 0) { p.fxT = 0.08; breakerArmor(en, inkOf(en)); }
     }
-    if (brood) {
-      updateBrood(en, brood, p, dt);
+    if (phaseBoss) {
+      updatePhase(en, phaseBoss, p, dt);
       continue;
     }
     // a hit is any life it lost since last frame, whoever dealt it

@@ -12,6 +12,8 @@ export interface PortalPalette {
 }
 
 export const PORTAL_PALETTES = {
+  ironMaldito: { tones: [0x510507, 0xff3a08, 0xffb335] },
+  iron: { tones: [0x192056, 0x00c7e9, 0x94ffff] },
   senorCripta: { tones: [0x3b1278, 0x9b4dff, 0x8af6ff] },
   enma: { tones: [0x560a14, 0xff3735, 0xffc190], stone: 'crimson' },
   yukiOnna: { tones: [0x575b65, 0xe8e6de, 0xfffdf4], stone: 'white' },

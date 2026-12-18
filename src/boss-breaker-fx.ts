@@ -5,6 +5,8 @@
 //  - the burst: an anamorphic flash, a dome of energy thrown out, two shock fronts at different speeds,
 //    a column of light, the ground fractured under it, sparks, dust and its element's own particles
 // Nothing here applies damage or moves anyone.
+import { elementalFront } from './iron-front';
+import { isIron } from './iron';
 import { warningDisc } from './ground-warning';
 import { FRONT_TIME, shockFront } from './brood-counter';
 import * as THREE from 'three';
@@ -17,6 +19,7 @@ import { addLight, removeLights } from './lights';
 import { impactFlash } from './cinematic';
 import { cameraKick, cameraPunch } from './hit-feel';
 import { surfaceY } from './structures';
+import { surfaceGlyphs } from './surface-glyphs';
 import { quality } from './quality';
 import { sfx, panOf } from './sfx';
 import { player, state } from './state';
@@ -88,6 +91,10 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
   const at = en.g.position, gy = surfaceY(at.x, at.z), cy = chestY(en), sc = Math.min(en.scale, 2.6);
   const low = quality === 'baja';
 
+  const elemental = isIron(en.kind);
+  const hybrid = () => elemental && surfaceGlyphs.uActorAscii.value > .5;
+  if (elemental) elementalFront(en, ink, radius);
+
   // 1. the flash: a white-hot anamorphic flare on its chest and the screen washed in its colour
   const flareMat = tagMat(new THREE.SpriteMaterial({ map: anamorphicFlareTex, color: ink.edge, transparent: true,
     depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }), CLS.fx);
@@ -96,7 +103,7 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
   addVfxProp(flare, [flareMat], 0.34, p => {
     const u = p.t / p.life;
     flare.scale.set((7 + 9 * u) * sc, (3.2 + 2 * u) * sc, 1);
-    flareMat.opacity = (1 - u) ** 1.6;
+    flareMat.opacity = (1 - u) ** 1.6 * (hybrid() ? .28 : 1);
   });
 
   // 2. a dome of its power thrown out to the edge of the burst
@@ -106,7 +113,7 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
   addVfxProp(dome, [domeMat], 0.44, p => {
     const u = p.t / p.life, e = 1 - (1 - u) ** 3;
     dome.scale.set(radius * (0.25 + 0.85 * e), radius * (0.2 + 0.55 * e), radius * (0.25 + 0.85 * e));
-    domeMat.uniforms.uOpacity.value = 0.95 * (1 - u) ** 1.5;
+    domeMat.uniforms.uOpacity.value = (hybrid() ? .08 : elemental ? .38 : .95) * (1 - u) ** 1.5;
   });
 
   // 3. two shock fronts on the ground: a fast white one and a wide one in its colour
@@ -118,11 +125,12 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
     addVfxProp(m, [mat], life, p => {
       const u = p.t / p.life;
       m.scale.setScalar(0.5 + (reach / 0.89) * shockFront(u));
-      mat.uniforms.uOpacity.value = o * 1.2 * (1 - u * u);
+      const gain = hybrid() ? .114 : 1.2;
+      mat.uniforms.uOpacity.value = o * gain * (1 - u * u);
     });
   };
   ring(0xffffff, ink.edge, 1, radius * 1.08, FRONT_TIME);
-  ring(ink.edge, ink.glow, 0.8, radius * 1.75, 0.78);
+  if (!elemental) ring(ink.edge, ink.glow, 0.8, radius * 1.75, 0.78);
 
   // 4. a column of light out of it, squeezing thin as it fades
   const pillarMat = makeEnergyPillarMat(ink.edge, ink.glow, 0.95);
@@ -131,7 +139,7 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
   addVfxProp(pillar, [pillarMat], 0.55, p => {
     const u = p.t / p.life, w = (1.5 - 1.2 * u) * sc;
     pillar.scale.set(w, (4 + 8 * Math.min(1, u * 4)) * sc, w);
-    pillarMat.uniforms.uOpacity.value = 0.95 * (1 - u) ** 1.2;
+    pillarMat.uniforms.uOpacity.value = (hybrid() ? .2 : .95) * (1 - u) ** 1.2;
   });
 
   // 5. the ground broken under it, lit from inside while it cools
@@ -148,7 +156,7 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
   spray('glow', _at.setY(cy), ink.glow, low ? 18 : 46, 9, 0.12, { gravity: 2, drag: 0.95, life: 0.7, color2: ink.edge, jitter: 0.4 });
   spray(SPARK[ink.id], _at, ink.glow, low ? 20 : 60, 8, ink.id === 'rayo' ? 0.16 : 0.12,
     { gravity: ink.id === 'fuego' ? -1.5 : 3, life: 1.6, drag: 0.94, flutter: 0.8, color2: ink.edge, jitter: 0.8 });
-  if (!low) for (let i = 0; i < 18; i++) {
+  if (!low && (!elemental || ink.id === 'fuego')) for (let i = 0; i < 18; i++) {
     const a = (i / 18) * Math.PI * 2;
     _at.set(at.x + Math.sin(a) * radius * 0.35, gy + 0.15, at.z + Math.cos(a) * radius * 0.35);
     spray('smoke', _at, 0x8a7a6c, 1, 0.5, 0.55, { gravity: -0.4, life: 1.5, grow: 1.6, drag: 0.93,
@@ -165,7 +173,8 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
   const pan = panOf(at.x, at.z);
   sfx.taiko(1.5);
   sfx.roar({ big: true, pan });
-  sfx.crystalShatter(pan);
+  if (!elemental || ink.id === 'hielo') sfx.crystalShatter(pan);
+  else sfx.orbHit(ink.id, pan);
 }
 
 /** While its armour holds after a Ruptura: motes of its colour slide off it, so you can read it. */

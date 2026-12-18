@@ -4,6 +4,7 @@
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
 import { isWezaemon } from './event-balance';
 import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
+import { isIron } from './iron';
 import { isBroodBoss } from './brood-counter';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
@@ -65,9 +66,11 @@ export function affixesOf(en: Enemy): Affix[] {
   const pool = en.kind === 'lycaon' || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador') : ALL.slice();
   // The guardian duels alone. No summons, frost or reflected damage interrupt his chains.
   const out: Affix[] = isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
+  // Iron always wears armour. Count it as one of his rolled traits, never twice.
+  if (isIron(en.kind)) out.push(...pool.splice(pool.indexOf('acorazado'), 1));
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
-  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
+  en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isIron(en.kind) ? 1.45 : isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
   if (en.eventPower) en.staggerNeed *= en.eventPower.duel ? 1.45 : 1.2;
   en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecoveryAt(lv);
   if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
@@ -92,7 +95,7 @@ export function addStagger(en: Enemy, amount: number) {
   if (en.stagger < en.staggerNeed!) return;
   en.stagger = 0; en.staggerNeed! *= NEED_GROWTH;
   // Preserve a punish window even when an event boss is preparing a counter.
-  en.dazedT = en.eventPower ? (en.eventPower.duel ? 1.45 : 2.1) : isShiden(en) ? 1.7 : isRonin(en) ? RONIN_DAZE : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
+  en.dazedT = en.eventPower ? (en.eventPower.duel ? 1.45 : 2.1) : isIron(en.kind) ? 2.1 : isShiden(en) ? 1.7 : isRonin(en) ? RONIN_DAZE : KINDS[en.kind].boss?.phase3 ? 3.6 : en.camp.templeGuard ? 3.0 : DAZE[rank];
   staggerEnemy(en, en.dazedT);
   en.knock.set(0, 0, 0);
   const p = en.g.position, at = new THREE.Vector3(p.x, p.y + 2 * en.scale, p.z);
@@ -109,7 +112,7 @@ export function phaseBreak(en: Enemy) {
   if (isShiden(en)) return;   // Shiden opens each phase with his signature attack instead (shiden-boss.ts)
   const colossal = !!KINDS[en.kind].boss?.phase3;
   // Brood lords give the player their opening after the counter, keeping earned stuns intact.
-  if (!isBroodBoss(en.kind)) {
+  if (!isBroodBoss(en.kind) && !isIron(en.kind)) {
     const opening = en.eventPower ? (en.eventPower.duel ? .85 : 1.5) : colossal ? 2.6 : 2.0;
     en.dazedT = Math.max(en.dazedT ?? 0, opening);
     staggerEnemy(en, en.dazedT);

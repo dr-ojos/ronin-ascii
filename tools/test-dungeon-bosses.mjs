@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dungeonFight, dungeonFights, dungeonPhase, inArc, spokeYaws } from '../src/dungeon-bosses.ts';
 
-const bosses = ['senorCripta','kagutsuchi','yukiOnna','shidenCarmesi','daimyoHueso','karvax','selyth','morveth','nayra'];
+const bosses = ['iron','ironMaldito','senorCripta','kagutsuchi','yukiOnna','shidenCarmesi','daimyoHueso','karvax','selyth','morveth','nayra'];
 
 test('Only portal room leaders use the four dungeon rotations', () => {
   for (const kind of bosses) {
@@ -65,4 +65,16 @@ test('Ordinary arcs preserve forward, rear, ring and companion collisions', () =
   assert.ok(inArc(arc, 0, 0, 4, .5));
   assert.ok(inArc({...arc, angle:Math.PI}, 0, 0, -2));
   assert.ok(!inArc({...arc, innerRadius:2}, 0, 0, 1));
+});
+
+test('The cursed shield forces a change of distance and leaves an opening after the slam', () => {
+  const rush = dungeonFights.ironMaldito[3][0], ring = rush.next, slam = ring.next;
+  assert.equal(rush.shape, 'charge');
+  assert.ok(!inArc(ring, 0, 0, 3) && inArc(ring, 0, 0, 6));
+  assert.ok(inArc(slam, 0, 0, 3) && !inArc(slam, 0, 0, 6));
+  assert.equal(slam.exhaustion, 1.15);
+  for (const rotation of dungeonFights.ironMaldito) for (const turn of rotation) {
+    if (typeof turn === 'string') assert.match(turn, /^cursed/);
+    else for (let beat = turn; beat; beat = beat.next) assert.equal(beat.color >>> 16, 255);
+  }
 });

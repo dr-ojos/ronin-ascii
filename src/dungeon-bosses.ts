@@ -86,7 +86,29 @@ const feast = circle('Banquete rojo · sal', 0xff3863, 4.7);
 const loom = crown('Telar de sombras', 0xbe87ff, 6, 12, 2);
 const knots = mark('Nudos del eclipse', 0xbe87ff, 'silk', 'curse', 1.38);
 
+const breach: Move = { title: 'Aríete de Iron', shape: 'charge', range: 11, length: 11.7, width: 1.45, duration: .55,
+  windup: 1.13, minWindup: .83, recovery: 1.7, power: .91, color: 0x4ceaff };
+const cleave = crown('Hendidura del hacha', 0x30eaff, 4, 10, 1.35);
+const anvil = circle('Yunque del abismo · aléjate', 0x67fdff, 5.4);
+// The cursed shield closes distance, then forces a switch between the safe
+// centre of the outer ring and the unsafe centre of the axe slam.
+const cinderRush: Move = { ...breach, title: 'Aríete de ceniza', color: 0xff4911 };
+const cinderRing = circle('Cerco de brasas · acércate', 0xff5815, 10.6, 4.4);
+const cinderSlam = circle('Yunque maldito · aléjate', 0xff9226, 4.8);
+const cinderFan = fan('Filos de escoria', 0xff5915, 5, .38);
 export const dungeonFights = {
+  ironMaldito: [
+    [cinderRush, 'cursedChop', cinderFan, 'cursedGuard'],
+    [chain(cinderRush, cinderRing), 'cursedSweep', cinderFan, 'cursedGuard'],
+    [chain(cinderRing, cinderSlam), 'cursedCharge', 'cursedChop', chain(cinderFan, cinderRush)],
+    [chain(cinderRush, cinderRing, cinderSlam), 'cursedGuard', chain(cinderFan, cinderRush), 'cursedSweep']
+  ],
+  iron: [
+    [breach, 'ironChop', 'ironGuard', 'ironSweep'],
+    [chain(breach, anvil), 'ironGuard', cleave, 'ironChop'],
+    [chain(cleave, turn(cleave)), chain(breach, anvil), 'ironSweep', 'ironGuard'],
+    [chain(breach, cleave, turn(cleave)), 'ironGuard', chain(breach, anvil), chain(cleave, turn(cleave))]
+  ],
   senorCripta: [
     [crypt, 'bladeRush', 'eclipseSlash', 'quake'],
     [chain(verdict, crypt), 'whirlwind', 'bladeRush', 'storm'],
