@@ -26,7 +26,7 @@ import { updateHair } from './warrior-hair';
 import { eyelid, warriorFace } from './hero-portrait';
 import { applyLook, opt, look } from './look';
 import { ARMORS, armor, armorLevel, type Armor, type AuraKind, type RobeSpec } from './armor';
-import { keys, player, state } from './state';
+import { player, state } from './state';
 import { hasPerk } from './progression';
 import { kiAuraLight } from './ki';
 import { fineAura, type AuraPalette } from './fine-aura';
@@ -1181,11 +1181,12 @@ export function updateOutfit(dt = 0) {
   const power = playing && state.kiT > 0;
   const focus = playing && (state.kiCharging || (!wornAura && state.ki >= 1));
   const tint = power ? tones.gold : focus ? focusTone : wornAura ?? (playing && hasPerk('leyenda') ? tones.gold : undefined);
-  if (mixed && tint && root.visible) {
-    const run = playing && !state.photo && player.dashT <= 0 && !player.rushing &&
-      player.attackT < 0 && player.moving > .1 && !!(keys.ShiftLeft || keys.ShiftRight);
-    const energy = power || focus ? .26 + 1.8 * kiAuraLight() : tint === shadowTone ? .6 : 1;
-    mist.update(state.time, tint, run, energy, tint === tones.lightning || (tint === jinPalette && jinPalette.style.value === 2));
+  if (tint && root.visible && (playing || mixed)) {
+    const moving = playing && !state.photo && player.dashT <= 0 && !player.rushing &&
+      player.attackT < 0 && player.moving > .1;
+    const energy = power || focus ? .26 + 1.8 * kiAuraLight() : 1;
+    const electric = tint === tones.lightning || (tint === jinPalette && jinPalette.style.value === 2);
+    mist.update(state.time, tint, moving, energy, mixed, electric);
   } else mist.hide();
   updateRoninArt(dt);
   guardianSuit?.update(state.time, player.moving, player.attackT >= 0, displayedWeapon().form === 'dual');

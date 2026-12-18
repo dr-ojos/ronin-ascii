@@ -1,6 +1,7 @@
 // Fixed-distance samples in world space. Interpolate across slow frames and
 // corners instead of rebuilding the wake along the current facing direction.
-export const AURA_LIFE = .48;
+// Let even a walking stride extend beyond Jin's cape.
+export const AURA_LIFE = .65;
 export const AURA_STEPS = 112;
 const spacing = .08;
 type Point = { x: number; y: number; z: number };
@@ -21,13 +22,13 @@ export class AuraPath {
     this.last = -1;
   }
 
-  advance(p: Point, time: number, running: boolean) {
+  advance(p: Point, time: number, moving: boolean) {
     const dt = time - this.last;
     const dx = p.x - this.x, dy = p.y - this.y, dz = p.z - this.z;
     const distance = Math.hypot(dx, dz);
     if (this.last < 0 || dt < 0 || dt > .25 || distance > .15 + dt * 22 || Math.abs(dy) > 2) {
       this.clear();
-    } else if (running && dt > 0 && distance > .001) {
+    } else if (moving && dt > 0 && distance > .001) {
       for (; this.gap <= distance; this.gap += spacing) {
         const u = this.gap / distance;
         const k = 4 * this.head;
@@ -39,7 +40,7 @@ export class AuraPath {
         if (this.count < AURA_STEPS) this.count++;
       }
       this.gap -= distance;
-    } else if (!running) this.gap = spacing;
+    } else if (!moving) this.gap = spacing;
     while (this.count && time - this.samples[this.offset(this.count - 1) + 3] >= AURA_LIFE) this.count--;
     this.x = p.x; this.y = p.y; this.z = p.z; this.last = time;
   }

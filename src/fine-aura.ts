@@ -92,13 +92,12 @@ export function fineAura(root: T.Object3D, radius: number, height: number, compa
   function hide() { points.visible = false; path.clear(); geo.setDrawRange(0, 0); }
   return {
     hide,
-    update(time: number, palette: AuraPalette, running: boolean, energy: number, electric = false) {
+    update(time: number, palette: AuraPalette, moving: boolean, energy: number, mixed: boolean, electric = false) {
       if (!u.glow.value.equals(palette.glow) || !u.edge.value.equals(palette.edge)) path.clear();
       u.glow.value.copy(palette.glow); u.edge.value.copy(palette.edge);
       u.clock.value = time; u.energy.value = energy; u.electric.value = electric;
-      points.visible = true;
       root.getWorldPosition(center);
-      path.advance(center, time, running);
+      path.advance(center, time, moving);
       let n = around;
       for (let i = 0; i < path.count; i++) {
         const k = path.offset(i), a = path.samples;
@@ -110,7 +109,11 @@ export function fineAura(root: T.Object3D, radius: number, height: number, compa
         history.addUpdateRange(around * 4, (n-around) * 4);
         history.needsUpdate = true;
       }
-      geo.setDrawRange(0, n);
+      // In 3D keep the original body aura and draw only the world-space trail.
+      // The same samples survive switching modes in the middle of a stride.
+      const first = mixed ? 0 : around;
+      geo.setDrawRange(first, n - first);
+      points.visible = n > first;
     },
     dispose() { root.remove(points); geo.dispose(); mat.dispose(); }
   };

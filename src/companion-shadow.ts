@@ -55,13 +55,13 @@ export function companionMist(root: THREE.Group, radius: number, height: number,
   let mist: ReturnType<typeof fineAura> | undefined;
   return {
     update(o: CompanionAnimInput, age: number, palette: AuraPalette, energy: number, electric = false) {
-      if (state.viewMode !== 'hybrid' || !root.visible || !root.parent || state.dead) {
+      if (!root.visible || !root.parent || state.dead) {
         mist?.hide();
         return;
       }
       mist ??= fineAura(root, radius, height, true, flying);
-      const fast = o.sprinting === undefined ? o.speed >= 7 : o.sprinting > .3;
-      mist.update(age, palette, !state.menu && o.moving > .1 && fast, energy, electric);
+      const moving = !state.menu && !state.photo && o.moving > .1;
+      mist.update(age, palette, moving, energy, state.viewMode === 'hybrid', electric);
     },
     dispose() { mist?.dispose(); }
   };

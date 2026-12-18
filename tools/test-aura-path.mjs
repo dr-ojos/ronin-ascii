@@ -5,7 +5,7 @@ import { AuraPath, AURA_LIFE, AURA_STEPS } from '../src/aura-path.ts';
 const at = (x, z = 0, y = 0) => ({ x, y, z });
 const sample = (path, i) => Array.from(path.samples.slice(path.offset(i), path.offset(i) + 4));
 
-test('only running with actual displacement emits a wake', () => {
+test('standing still or disabling emission cannot leave a wake', () => {
   const path = new AuraPath();
   path.advance(at(0), 0, true);
   path.advance(at(0), .1, true);
@@ -17,8 +17,21 @@ test('only running with actual displacement emits a wake', () => {
   path.advance(at(1.5), .5, false);
   assert.ok(path.count > 0);
   path.advance(at(1.5), .7, false);
+  path.advance(at(1.5), .9, false);
   path.advance(at(1.5), .3 + AURA_LIFE, false);
   assert.equal(path.count, 0);
+});
+
+test('walking leaves a visible trail beyond the cape and sprinting extends it', () => {
+  function length(speed) {
+    const path = new AuraPath();
+    for (let i = 0; i <= 60; i++) path.advance(at(speed * i / 60), i / 60, true);
+    assert.ok(path.count > 0);
+    return speed - sample(path, path.count - 1)[0];
+  }
+  const walk = length(5.6), run = length(10);
+  assert.ok(walk > 3 && run > walk);
+  assert.ok(Math.abs(walk / 5.6 - run / 10) < .02);
 });
 
 test('the trail follows turns and samples the same path at different frame rates', () => {
