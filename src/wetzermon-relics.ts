@@ -41,7 +41,7 @@ export const thunderArmor: Armor = {
   price: 0,
   tier: 3,
   hp: 145,
-  guard: 0.45,
+  guard: 0.5175,
   regen: 1.25,
   dash: 0.83,
   run: 0.88,
