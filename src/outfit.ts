@@ -26,7 +26,10 @@ import { updateHair } from './warrior-hair';
 import { eyelid, warriorFace } from './hero-portrait';
 import { applyLook, opt, look } from './look';
 import { ARMORS, armor, armorLevel, type Armor, type AuraKind, type RobeSpec } from './armor';
-import { player, state } from './state';
+import { keys, player, state } from './state';
+import { hasPerk } from './progression';
+import { kiAuraLight } from './ki';
+import { fineAura, type AuraPalette } from './fine-aura';
 import type { ClassId } from './classes';
 import { armorElemFX, mangaFinish, roninRobe } from './manga-art';
 import { dressRoninArt, setupRoninArt, updateRoninArt } from './ronin-art';
@@ -1020,6 +1023,18 @@ function ensureClassRobe(clsId: NewClassId, cur: Armor): string {
 
 /** show the armour you wear (and its helmet instead of the kasa), with your chosen colours */
 let activeAura: THREE.Group | undefined;
+const mist = fineAura(root, .49, 1.82);
+const pair = (glow: number, edge: number) => ({ glow: new THREE.Color(glow), edge: new THREE.Color(edge) });
+const tones: Record<AuraKind, AuraPalette> = {
+  foxfire: pair(0x299cff, 0xb4faff), wind: pair(0x18edac, 0xc3ffe2),
+  fire: pair(0xff4206, 0xffca36), whitefire: pair(0x98cdff, 0xffffff),
+  blackfire: pair(0x7755df, 0xe5ebff), lightning: pair(0x29afff, 0xffffff),
+  gold: pair(0xff9b14, 0xffef83), neon: pair(0x88daff, 0xffffff),
+  cyberneon: pair(0x12efff, 0xff38c8)
+};
+const shadowTone = pair(0x06ceff, 0x70faff), focusTone = pair(0x3d8bff, 0x9fe8ff);
+let wornAura: AuraPalette | undefined;
+
 let activeSkirt: HingedPanel[] | undefined;
 // Independent from the companion element. Two layers follow the legs and shoulders.
 const jinPalette = { style: { value: 0 }, glow: new THREE.Color(), edge: new THREE.Color() };
@@ -1078,6 +1093,9 @@ export function dressUp(cur = armor(), capePreview?: string) {
   const auraId = fixedHero ? worn : cur.id;
   for (const [id, g] of auras) g.visible = id === auraId;
   activeAura = auras.get(auraId);
+  const kind = fixedHero ? undefined : cur.look?.aura ?? cur.robe?.aura ?? cur.look?.elemFx;
+  wornAura = aura ? jinPalette : kind ? tones[kind] : state.cls === 'jinwoo' ? shadowTone : undefined;
+  mist.hide();
   activeSkirt = skirtPanels.get(worn);
   // Drive live animated elemental surface shaders directly on the cloth & armor plates (no floating orbs!)
   const ef = fixedHero ? undefined : (cur.look?.elemFx ?? cur.robe?.theme);
@@ -1142,6 +1160,7 @@ const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 /** every frame: swing hinged kusazuri skirt panels ahead of striding legs and animate the auras */
 export function updateOutfit(dt = 0) {
   if (state.dead) {
+    mist.hide();
     eyelid.value = 1;
     if (activeAura) activeAura.visible = false;
     for (const fx of jinStreams) fx.mesh.visible = false;
@@ -1153,7 +1172,21 @@ export function updateOutfit(dt = 0) {
   const blink = (state.time + .23*Math.sin(state.time*.8)) % 4.31;
   eyelid.value = THREE.MathUtils.smoothstep(blink, 3.61, 3.68) * (1 - THREE.MathUtils.smoothstep(blink, 3.7, 3.82));
   armorElemFX.uElemTime.value = state.time;
-  for (const fx of jinStreams) if (fx.mesh.visible) fx.clock.value = state.time;
+  const mixed = state.viewMode === 'hybrid';
+  for (const fx of jinStreams) {
+    fx.mesh.visible = !mixed && wornAura === jinPalette;
+    if (fx.mesh.visible) fx.clock.value = state.time;
+  }
+  const playing = state.playing && !state.menu && !state.showcase;
+  const power = playing && state.kiT > 0;
+  const focus = playing && (state.kiCharging || (!wornAura && state.ki >= 1));
+  const tint = power ? tones.gold : focus ? focusTone : wornAura ?? (playing && hasPerk('leyenda') ? tones.gold : undefined);
+  if (mixed && tint && root.visible) {
+    const run = playing && !state.photo && player.dashT <= 0 && !player.rushing &&
+      player.attackT < 0 && player.moving > .1 && !!(keys.ShiftLeft || keys.ShiftRight);
+    const energy = power || focus ? .26 + 1.8 * kiAuraLight() : tint === shadowTone ? .6 : 1;
+    mist.update(state.time, tint, run, energy, tint === tones.lightning || (tint === jinPalette && jinPalette.style.value === 2));
+  } else mist.hide();
   updateRoninArt(dt);
   guardianSuit?.update(state.time, player.moving, player.attackT >= 0, displayedWeapon().form === 'dual');
   heroUpdates.get(state.cls)?.(state.time, dt, !state.playing || state.menu ? 0 : player.dashT > 0 ? 1.35 : player.moving);
@@ -1226,7 +1259,7 @@ export function updateOutfit(dt = 0) {
       const y = 1.08 + Math.sin(t * 2.4 + i * 2.09) * 0.24;
       w.position.set(Math.sin(a) * rad, y, Math.cos(a) * rad);
       w.rotation.set(Math.cos(t * 2.4 + i * 2.09) * 0.18, a + Math.PI / 2, Math.sin(t * 2.1 + i) * 0.14);
-      w.scale.setScalar(0.94 + Math.sin(t * 5.2 + i * 2.1) * 0.08);
+      w.scale.setScalar((mixed ? .64 : 1) * (0.94 + Math.sin(t * 5.2 + i * 2.1) * 0.08));
       const crystal = w.getObjectByName('crystal');
       if (crystal) { crystal.rotation.y = t * 3.4 + i; crystal.rotation.x = t * 2.1 + i; }
       const ringA = w.getObjectByName('ringA');
@@ -1246,7 +1279,7 @@ export function updateOutfit(dt = 0) {
     const a = t * 1.6 + i * (TAU / 3);
     w.position.set(Math.sin(a) * 0.85, 1.05 + Math.sin(t * 2.3 + i) * 0.25, Math.cos(a) * 0.85);
     w.rotation.set(0, a + Math.PI / 2, 0);
-    w.scale.setScalar(0.9 + Math.sin(t * 7.5 + i * 2) * 0.1);
+    w.scale.setScalar((mixed ? .64 : 1) * (0.9 + Math.sin(t * 7.5 + i * 2) * 0.1));
   });
   else if (g.name === 'cyberneon') {
     const r1 = g.getObjectByName('cnRing1') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
@@ -1263,7 +1296,7 @@ export function updateOutfit(dt = 0) {
     outer.material.opacity = 0.18 + Math.sin(t * 2.6) * 0.08;
   } else {
     const ring = g.getObjectByName('ring')! as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    (g.userData.glyphHalo as GlyphHalo).update(dt, t);
+    (g.userData.glyphHalo as GlyphHalo).update(dt, t, mixed ? .62 : 1);
     const bloom = g.getObjectByName('bloom') as THREE.Sprite;
     bloom.material.opacity = 0.16 + Math.sin(t * 1.7) * 0.05;
     ring.rotation.z = t * 0.8; ring.scale.setScalar(1 + Math.sin(t * 2) * 0.06);
@@ -1289,7 +1322,7 @@ function updateHeroMotion(dt: number) {
   bones[side + (shadow && !landing ? 'Hand' : 'Foot')].getWorldPosition(port);
   drift.set(-Math.sin(player.face), 0.5, -Math.cos(player.face)).multiplyScalar(dash ? 2 : 0.6);
   const n = dash || landing ? 6 : 2;
-  if (shadow) spray('jinGlyph', port, 0x29dfff, n, 0.65, 0.078,
+  if (shadow) spray('jinGlyph', port, 0x29dfff, n, 0.65, state.viewMode === 'hybrid' ? .046 : .078,
     { color2: 0x569bff, drag: 0.97, jitter: 0.065, life: 0.72, drift, gravity: -0.6, noFloor: true });
   else if (state.cls === 'lumen' || state.cls === 'hwarang') spray('petal', port, state.cls === 'lumen' ? 0xacfa52 : 0xff8ba5, n, 0.88, 0.066,
     { gravity: 1.2, flutter: 1.4, life: 0.68, spin: 7, lift: 0.48, drift, noFloor: true });

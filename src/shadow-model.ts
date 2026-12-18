@@ -10,6 +10,8 @@ import { glyphShader } from './surface-glyphs';
 import { SHADOW_CYAN } from './shadow-bonds';
 import { shadowShells, addShadowShells, shadowPlumes } from './shadow-fire';
 import { summonSeal } from './summon-seal';
+import { companionMist } from './companion-shadow';
+import { state } from './state';
 import { spray } from './particles';
 import type { EnemyKind, EnemyAnimStyle } from './types';
 
@@ -72,6 +74,8 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   const bones: THREE.Bone[] = [];
   root.traverse(o => { if ((o as THREE.Bone).isBone && !SMALL_BONE.test(o.name)) bones.push(o as THREE.Bone); });
   const plumes = shadowPlumes(root, bones, fireTime, fireGain);
+  const mist = companionMist(root, .58, 2.05);
+  const palette = { glow: new THREE.Color(SHADOW_CYAN), edge: new THREE.Color(0xb8ffff) };
   let embers = 0;
   const at = new THREE.Vector3();
   function shedEmbers(dt: number, rate: number) {
@@ -110,7 +114,8 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
       light.value = 1 + .16 * Math.sin(age * 3) + surge * 2 + (wind || strike ? .9 : 0);
       fireTime.value = age % 1000;
       fireGain.value = .9 + .12 * Math.sin(age * 5.3) + surge * 1.1 + (wind ? .35 : strike ? .55 : 0);
-      shedEmbers(dt, 55 + surge * 70 + (wind || strike ? 30 : 0) + o.moving * 10);
+      mist.update(o, age, palette, fireGain.value);
+      if (state.viewMode !== 'hybrid') shedEmbers(dt, 55 + surge * 70 + (wind || strike ? 30 : 0) + o.moving * 10);
       motion = THREE.MathUtils.damp(motion, o.moving, 10, dt);
       root.updateMatrixWorld(true);
       if (actor) actor.update(dt, {
@@ -125,6 +130,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
       ui.disposeUi();
       seal.dispose();
       plumes.dispose();
+      mist.dispose();
       trim.dispose();
       outline.dispose();
       fire.dispose();

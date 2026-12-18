@@ -27,6 +27,8 @@ let auraK = 0, sparkT = 0, toldFull = false;
 const tmp = new THREE.Vector3();
 
 export const kiFull = () => state.ki >= 1 && state.kiT <= 0;
+/** Preserve the final second's flicker on the fine particles too. */
+export const kiAuraLight = () => aura?.group.visible ? aura.mat.uniforms.uOpacity.value as number : 0;
 export const kiActive = () => state.kiT > 0;
 
 /** combat feeds the bar (nothing while the power is already burning) */
@@ -107,6 +109,8 @@ export function updateKi(dt: number) {
   auraK += (want - auraK) * Math.min(1, dt * 8);
   aura.group.visible = auraK > 0.01 && !state.dead;
   if (!aura.group.visible) return;
+  // In Mixto the fine glyphs on the avatar carry this colour and its wake.
+  aura.shell.visible = state.viewMode !== 'hybrid';
   const pulse = 0.85 + 0.15 * Math.sin(state.time * (burning ? 14 : 8));
   // the last second flickers: the power is about to fade
   const fading = burning && state.kiT < 1 ? (Math.floor(state.time * 16) % 2 ? 0.45 : 1) : 1;
@@ -114,13 +118,13 @@ export function updateKi(dt: number) {
   aura.mat.uniforms.uOuter.value.set(burning ? BURST_OUTER : CHARGE_OUTER);
   aura.mat.uniforms.uOpacity.value = 0.85 * auraK * pulse * fading;
   aura.glowMat.color.set(burning ? BURST_OUTER : CHARGE_OUTER);
-  aura.glowMat.opacity = 0.55 * auraK * pulse * fading;
+  aura.glowMat.opacity = (state.viewMode === 'hybrid' ? .075 : .55) * auraK * pulse * fading;
   aura.group.position.copy(player.pos);
   aura.shell.scale.set(1 + 0.08 * Math.sin(state.time * 11), 1, 1 + 0.08 * Math.cos(state.time * 11));
   aura.shell.rotation.y += dt * 3;
   aura.glow.scale.setScalar((burning ? 3.8 : 2.8) * (0.9 + 0.2 * auraK) * pulse);
   // embers rising off the warrior
-  if ((sparkT -= dt) <= 0 && (burning || state.kiCharging)) {
+  if (state.viewMode !== 'hybrid' && (sparkT -= dt) <= 0 && (burning || state.kiCharging)) {
     sparkT = burning ? 0.06 : 0.1;
     const a = Math.random() * Math.PI * 2, r = 0.4 + Math.random() * 0.4;
     tmp.set(player.pos.x + Math.cos(a) * r, player.pos.y + 0.2 + Math.random() * 1.4, player.pos.z + Math.sin(a) * r);

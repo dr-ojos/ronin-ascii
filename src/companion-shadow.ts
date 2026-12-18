@@ -9,6 +9,8 @@ import { CLS, tagMat } from './materials';
 import { spray } from './particles';
 import { softGlowTex } from './vfx-art';
 import { quality } from './quality';
+import { fineAura, type AuraPalette } from './fine-aura';
+import { state } from './state';
 import type { CompanionAnimInput } from './companion-models';
 
 // Batch rigid pieces in joint space. Never bake animated joints or mutate shared source geometry.
@@ -46,6 +48,23 @@ export function glowAt(parent: THREE.Group, x: number, y: number, z: number, dia
   anchor.position.set(x, y, z);
   anchor.userData.glow = diameter;
   parent.add(anchor);
+}
+
+/** A smaller particle budget for allies, shared by elemental and cyan shadow auras. */
+export function companionMist(root: THREE.Group, radius: number, height: number, flying = false) {
+  let mist: ReturnType<typeof fineAura> | undefined;
+  return {
+    update(o: CompanionAnimInput, age: number, palette: AuraPalette, energy: number, electric = false) {
+      if (state.viewMode !== 'hybrid' || !root.visible || !root.parent || state.dead) {
+        mist?.hide();
+        return;
+      }
+      mist ??= fineAura(root, radius, height, true, flying);
+      const fast = o.sprinting === undefined ? o.speed >= 7 : o.sprinting > .3;
+      mist.update(age, palette, !state.menu && o.moving > .1 && fast, energy, electric);
+    },
+    dispose() { mist?.dispose(); }
+  };
 }
 
 export function spiritFinish(root: THREE.Group, radius: number, height: number, flying: boolean,
@@ -114,6 +133,7 @@ export function spiritFinish(root: THREE.Group, radius: number, height: number, 
   });
   const at = new THREE.Vector3();
   let shed = 0;
+  const mist = companionMist(root, radius * .87, height * .85, flying);
   return {
     // Install after the shadow-map and actor-layer pass so FX never cast solid shadows.
     mount() {
@@ -126,11 +146,13 @@ export function spiritFinish(root: THREE.Group, radius: number, height: number, 
       fireTime.value = age % 1000;
       fireGain.value = 0.9 + 0.08 * Math.sin(age * 5.3) + 0.46 * charge + surge;
       glow.opacity = 0.7 * pulse.value;
-      streams.mesh.visible = quality !== 'baja';
+      const mixed = state.viewMode === 'hybrid';
+      streams.mesh.visible = !mixed && quality !== 'baja';
+      mist.update(o, age, aura, .92 + .35 * charge + surge, aura.style.value === 2);
       streams.clock.value = fireTime.value;
       streams.gain.value = .84 + .22 * o.moving + .52 * charge + surge;
       // Sample animated joints so embers detach into world space as the pack moves.
-      if (root.parent && root.visible && embers.length && quality !== 'baja') {
+      if (!mixed && root.parent && root.visible && embers.length && quality !== 'baja') {
         shed += dt * (13 + 21 * surge + 13 * charge + 6 * o.moving);
         while (shed >= 1) {
           shed--;
@@ -163,6 +185,7 @@ export function spiritFinish(root: THREE.Group, radius: number, height: number, 
       flash.value = v;
     },
     dispose() {
+      mist.dispose();
       root.remove(streams.mesh);
       streams.mesh.material.dispose();
       glow.dispose();

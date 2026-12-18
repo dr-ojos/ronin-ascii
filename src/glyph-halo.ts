@@ -48,7 +48,7 @@ function haloMaterial() {
 }
 
 export interface GlyphHalo {
-  update(dt: number, t: number): void;
+  update(dt: number, t: number, scale: number): void;
 }
 
 /** builds the halo inside `parent` (the aura group), centred on `center` in its space */
@@ -133,7 +133,8 @@ export function buildGlyphHalo(parent: THREE.Object3D, center: THREE.Vector3): G
     sGlyph[i] = sGlyph[last]; sHeat[i] = sHeat[last]; sTick[i] = sTick[last];
   }
 
-  function update(dt: number, t: number) {
+  function update(dt: number, t: number, particleScale: number) {
+    points.material.size = particleScale;
     if (lastT < 0 || t - lastT > 0.5 || t < lastT) { alive = 0; emitClock = 0; nextBand = t + 0.6; }   // just put on: start clean
     lastT = t;
     anchor.updateWorldMatrix(true, false);
