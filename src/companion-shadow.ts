@@ -61,7 +61,7 @@ export function companionMist(root: THREE.Group, radius: number, height: number,
       }
       mist ??= fineAura(root, radius, height, true, flying);
       const moving = !state.menu && !state.photo && o.moving > .1;
-      mist.update(age, palette, moving, energy, state.viewMode === 'hybrid', electric);
+      mist.update(age, palette, moving, energy, electric);
     },
     dispose() { mist?.dispose(); }
   };

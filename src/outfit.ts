@@ -1186,7 +1186,7 @@ export function updateOutfit(dt = 0) {
       player.attackT < 0 && player.moving > .1;
     const energy = power || focus ? .26 + 1.8 * kiAuraLight() : 1;
     const electric = tint === tones.lightning || (tint === jinPalette && jinPalette.style.value === 2);
-    mist.update(state.time, tint, moving, energy, mixed, electric);
+    mist.update(state.time, tint, moving, energy, electric);
   } else mist.hide();
   updateRoninArt(dt);
   guardianSuit?.update(state.time, player.moving, player.attackT >= 0, displayedWeapon().form === 'dual');
