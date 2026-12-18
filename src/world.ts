@@ -556,7 +556,7 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
   const roofM = finish(0x4a3933, 'agedMetal'), roofL = finish(0x6e5040, 'agedMetal');
   const roofPanel = finish(0x414c5e, 'shrineTile');
   const boards = finish(0x795540, 'oakPlanks');
-  const stoneB = tagMat(surfaceMaterial(M(0x88827c), 'ruinStone'), CLS.ground);
+  const stoneB = tagMat(surfaceMaterial(M(0x88827c), 'ruinStone'), CLS.masonry);
   const stoneBase = wallStone();
   const shoji = firelight('shoji'), chochin = firelight('lamp');
   const g = new THREE.Group(); g.position.set(0, 0, -24);

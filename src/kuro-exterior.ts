@@ -10,9 +10,9 @@ import { seeded } from './map';
 import { CLS, M, tagMat } from './materials';
 import { surfaceMaterial, surfaceNoise, surfaceWeather } from './surfaces';
 
-const bronze = tagMat(M(0xb28150, { metalness: .58, roughness: .54, emissive: 0x251305 }), CLS.wood);
-const basalt = tagMat(surfaceMaterial(M(0x514e49), 'ruinStone'), CLS.ground);
-const soot = tagMat(surfaceMaterial(M(0x2c2626), 'ruinStone'), CLS.ground);
+const bronze = tagMat(M(0xb28150, { metalness: .58, roughness: .54, emissive: 0x251305 }), CLS.building);
+const basalt = tagMat(surfaceMaterial(M(0x514e49), 'ruinStone'), CLS.masonry);
+const soot = tagMat(surfaceMaterial(M(0x2c2626), 'ruinStone'), CLS.masonry);
 const ember = tagMat(M(0x601e0d, { emissive: 0xff671c, emissiveIntensity: 1.65 }), CLS.light);
 const pi = Math.PI;
 

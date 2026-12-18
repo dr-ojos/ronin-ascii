@@ -68,9 +68,9 @@ const MAT = {
   bib: tagMat(M(0xc0281c, { roughness: 1, side: THREE.DoubleSide }), CLS.wood),
   paper: tagMat(M(0xf2eee0, { roughness: 1, side: THREE.DoubleSide, emissive: 0x302c24 }), CLS.wood),
   rope: tagMat(M(0xb8a070, { roughness: 1 }), CLS.wood),
-  bark: tagMat(M(0x2e2420, { roughness: 1, flatShading: true }), CLS.wood),
+  bark: tagMat(M(0x2e2420, { roughness: 1, flatShading: true }), CLS.bark),
   canopy: tagMat(M(0x264a30, { roughness: 1, flatShading: true }), CLS.foliage),
-  charred: tagMat(M(0x18141a, { roughness: 1 }), CLS.wood),
+  charred: tagMat(M(0x18141a, { roughness: 1 }), CLS.bark),
   steel: tagMat(M(0x9aa0ac, { metalness: 0.8, roughness: 0.35 }), CLS.wood)
 };
 

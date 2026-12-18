@@ -22,7 +22,7 @@ async function pieces(id:string) {
       m.transparent=false;
       m.depthWrite=true;
       if(m.map) m.map.anisotropy=4;
-      tagMat(m,CLS.ground);
+      tagMat(m,id==='grass_medium_02'?CLS.grassBlade:CLS.ground);
       out.push(obj);
     });
   } catch { console.warn('Paso del Eclipse · modelo no disponible',id); }

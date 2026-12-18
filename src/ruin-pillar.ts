@@ -5,11 +5,11 @@ import { CLS, M, tagMat } from './materials';
 import { surfaceMaterial } from './surfaces';
 import { seeded } from './map';
 
-const ashlar = (tint: number) => tagMat(surfaceMaterial(M(tint), 'ruinStone'), CLS.ground);
+const ashlar = (tint: number) => tagMat(surfaceMaterial(M(tint), 'ruinStone'), CLS.masonry);
 export const carvedStone = ashlar(0x99968c);
 const slate = ashlar(0x585961),
   recess = ashlar(0x292930);
-const brass = tagMat(M(0xb58a52, { metalness: 0.54, roughness: 0.58, emissive: 0x281603 }), CLS.wood);
+const brass = tagMat(M(0xb58a52, { metalness: 0.54, roughness: 0.58, emissive: 0x281603 }), CLS.building);
 const rib = new THREE.CylinderGeometry(0.88, 1, 1, 7);
 const gem = mergeVertices(new THREE.OctahedronGeometry(1));
 

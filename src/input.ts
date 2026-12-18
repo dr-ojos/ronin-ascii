@@ -149,7 +149,7 @@ addEventListener('keydown', e => {
   if (e.repeat) { if (e.code !== 'Equal' && e.code !== 'Minus' && e.code !== 'NumpadAdd' && e.code !== 'NumpadSubtract' && e.key !== '+' && e.key !== '-') return; }
   if (e.code === 'KeyT') {
     state.viewMode = state.viewMode === '3d' ? 'hybrid' : '3d';
-    showMsg(state.viewMode === 'hybrid' ? 'MODO MIXTO · personajes y combate ASCII' : 'MODO 3D', 1.6);
+    showMsg(state.viewMode === 'hybrid' ? 'MODO MIXTO · personajes, combate y entorno ASCII' : 'MODO 3D', 1.6);
   }
   if (e.code === 'KeyG') toggleSurfaceGlyphs();   // letters on the figures' surface <-> screen-grid characters
   if (e.code === 'KeyM') sfx.setMuted(!sfx.muted);

@@ -14,9 +14,9 @@ import { carvedStone, ruinPillar } from './ruin-pillar';
 import { groundY } from './terrain';
 
 const moss = tagMat(surfaceMaterial(M(0x526b32, { roughness: 1 }), 'stone'), CLS.ground);
-const bronze = tagMat(M(0xb47b3d, { metalness: .65, roughness: .46 }), CLS.wood);
-const patina = tagMat(surfaceMaterial(M(0x397064, { metalness: .42 }), 'clay'), CLS.wood);
-const glaze = tagMat(surfaceMaterial(M(0x35455b, { side: THREE.DoubleSide }), 'sweptTiles'), CLS.wood);
+const bronze = tagMat(M(0xb47b3d, { metalness: .65, roughness: .46 }), CLS.building);
+const patina = tagMat(surfaceMaterial(M(0x397064, { metalness: .42 }), 'clay'), CLS.building);
+const glaze = tagMat(surfaceMaterial(M(0x35455b, { side: THREE.DoubleSide }), 'sweptTiles'), CLS.building);
 const ring = new THREE.TorusGeometry(1, .052, 6, 36);
 const chainLink = new THREE.TorusGeometry(1,.151,5,14);
 const bell = new THREE.LatheGeometry([[0,1.1],[.28,1.04],[.46,.88],[.51,.2],[.6,.06],[.6,0],[.5,0],[.42,.7],[0,.8]]

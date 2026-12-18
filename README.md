@@ -1,6 +1,6 @@
 # Ronin ASCII
 
-Ronin ASCII es un mundo abierto de fantasía épica. Explora ruinas y mazmorras, descubre cofres ocultos y enfréntate a goblins, onis y monstruos en 3D o en modo mixto. En el modo mixto, el mundo sigue en 3D y los personajes y efectos de combate se dibujan con caracteres ASCII.
+Ronin ASCII es un mundo abierto de fantasía épica. Explora ruinas y mazmorras, descubre cofres ocultos y enfréntate a goblins, onis y monstruos en 3D o en modo mixto. En el modo mixto, los personajes, el combate, los edificios, los árboles y el pasto se dibujan con caracteres ASCII. El terreno, los caminos, el agua y el cielo conservan su acabado 3D.
 
 Cada región y cada pueblo tienen su propia identidad visual. La estética samurái pertenece a personajes y lugares concretos. Los goblins de las guaridas llevan pieles, cuero remendado y amuletos de hueso.
 

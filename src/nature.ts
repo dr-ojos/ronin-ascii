@@ -10,6 +10,7 @@ import { tagMat, CLS, asciiGrid, FLOWER_GLYPHS } from './materials';
 import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise, surfaceWeather } from './surfaces';
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
 import { branchVisibility, canopyVisibility } from './canopy-visibility';
+import { state } from './state';
 import { GRASS_TILE, grassVisibility } from './grass-visibility';
 import { heights, HN, HCELL, TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
 import { groundAt, seeded, treeBlocked, place } from './map';
@@ -307,7 +308,7 @@ const MAT = (() => {
   surfaceMaterial(culm, 'bamboo');
   surfaceMaterial(leaf, 'leafBlade');
   surfaceMaterial(rock, 'boulder', 'rounded');
-  tagMat(bark, CLS.wood); tagMat(culm, CLS.foliage);
+  tagMat(bark, CLS.bark); tagMat(culm, CLS.bark);
   tagMat(leaf, CLS.foliageLeaf); tagMat(petal, CLS.foliageLeaf); tagMat(flower, CLS.light);
   tagMat(wild, CLS.light); tagMat(rock, CLS.ground);
   tagMat(lowShrub, CLS.foliageLeaf);
@@ -679,10 +680,21 @@ export function createKit(o: KitOpts) {
 }
 export type Kit = ReturnType<typeof createKit>;
 
+// Keep nearby motes from covering several letters as they cross the camera.
+const smallMotes = { value: false };
+function sizeMotes(sh: ShaderParams) {
+  sh.uniforms.uSmallMotes = smallMotes;
+  sh.vertexShader = 'uniform bool uSmallMotes;\n' + sh.vertexShader.replace(/}\s*$/, `
+    if (uSmallMotes) gl_PointSize = min(gl_PointSize * .65, 7.0);
+  }`);
+}
+
 /** Cut a notched, tapered petal out of each point. Flutter around the long axis. */
 export function fallingPetalMaterial(color: number, size: number) {
   const mat = new THREE.PointsMaterial({ color, size });
+  mat.customProgramCacheKey = () => 'falling-petal';
   mat.onBeforeCompile = sh => {
+    sizeMotes(sh);
     sh.uniforms.uTime = wind.uTime;
     sh.vertexShader = 'uniform float uTime; varying float vTurn;\n' + sh.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vTurn = uTime * 1.6 + position.x * 4.1 + position.z;');
@@ -827,11 +839,15 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
   const FF = 140, ffPos = new Float32Array(FF * 3), ffSeed = new Float32Array(FF * 3);
   for (let i = 0; i < FF; i++) { ffSeed.set([rnd(-24, 24), rnd(0.4, 2.4), rnd(-24, 24)], i * 3); }
   const ffGeo = new THREE.BufferGeometry(); ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
-  const ffMat = tagMat(new THREE.PointsMaterial({ color: 0xd8ff7a, size: 0.12, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
+  const ffMat = new THREE.PointsMaterial({ color: 0xd8ff7a, size: 0.12, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
+  ffMat.onBeforeCompile = sizeMotes;
+  ffMat.customProgramCacheKey = () => 'firefly';
+  tagMat(ffMat, CLS.light);
   const nest = place('aerie');
   const fireflies = new THREE.Points(ffGeo, ffMat); fireflies.frustumCulled = false; scene.add(fireflies);
 
   return function update(t: number, center: XZ) {
+    smallMotes.value = state.viewMode === 'hybrid';
     wind.uTime.value = t;
     wind.uCenter.value.set(center.x, center.z);
     for (let i = 0; i < FF; i++) {
@@ -888,7 +904,7 @@ const MEADOW_HEIGHT = /* glsl */`
 `;
 function buildGrass(scene: THREE.Scene) {
   const TILE = GRASS_TILE, tufts = 24000;
-  const geo = grassTuft();
+  const geo = grassTuft(), asciiTuft = grassTuft(true);
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, wind, terrainUniforms, {
@@ -1023,7 +1039,9 @@ function buildGrass(scene: THREE.Scene) {
   scene.onBeforeRender = function (...args) {
     before.apply(this, args);
     const camera = args[2];
-    if (camera.layers.test(grass.layers)) select(camera, wind.uCenter.value, wind.uPush.value);
+    if (!camera.layers.test(grass.layers)) return;
+    grass.geometry = state.viewMode === 'hybrid' ? asciiTuft : geo;
+    select(camera, wind.uCenter.value, wind.uPush.value);
   };
 }
 

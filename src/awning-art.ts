@@ -8,7 +8,7 @@ import { MT, box, type Obj } from './structures';
 
 const linen = tagMat(surfaceMaterial(M(0xb4996c, {
   roughness: 1, metalness: 0, side: THREE.DoubleSide
-}), 'cloth'), CLS.wood);
+}), 'cloth'), CLS.building);
 new THREE.TextureLoader().load('./textures/toldos.webp', map => {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

@@ -8,7 +8,7 @@ import { dressedStone, bronzeTrim } from './dungeon-finishes';
 import type { courtyardFinishes } from './courtyard-finishes';
 
 export function finish(color: number, kind: keyof typeof courtyardFinishes | 'ruinStone' | 'flagstone') {
-  return tagMat(surfaceMaterial(M(color, { roughness: .89 }), kind), CLS.wood);
+  return tagMat(surfaceMaterial(M(color, { roughness: .89 }), kind), kind === 'flagstone' ? CLS.ground : CLS.building);
 }
 
 export const wallStone = () => dressedStone('slate', 0xbab1a8);

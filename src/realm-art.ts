@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { CLS, tagMat } from './materials';
 import {escarpment} from './escarpment';
 import {Carving,type Point} from './realm-craft';
 import {realms} from './realms';
@@ -26,8 +27,10 @@ function finish(file:string){
 const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.62,roughness:.28,side:T.DoubleSide});
 const sites=sanctums.map(s=>({...s,root:new T.Group(),wheel:new T.Group(),ember:new T.MeshBasicMaterial({vertexColors:true})}));
 export function prepareSanctums(){
+  // The cliffs share the temple textures but retain the terrain finish.
+  const cliffs=tagMat(finish('rock_01').clone(), CLS.ground);
   for(const s of sites){
-    escarpment(s,finish('rock_01'));
+    escarpment(s,cliffs);
     const {x,z,ry,root,i}=s;
     root.position.set(x,groundY(x,z),z);root.rotation.y=ry;root.name=realms[i].temple;
     disc(x,z,12);FOOTPRINTS.clearings.push([x,z,30]);
@@ -227,8 +230,8 @@ function construct({i,root,wheel,ember}:typeof sites[number]){
   const mesh=(c:Carving,m:T.Material,parent=root)=>{
     const o=new T.Mesh(c.finish(),m);o.castShadow=m!==ember;o.receiveShadow=true;parent.add(o);
   };
-  if(i!==2)mesh(wall,finish('slate'));
-  mesh(cut,finish('rock_01'));mesh(trim,metal);mesh(lit,ember);
+  if(i!==2)mesh(wall,tagMat(finish('slate'), CLS.masonry));
+  mesh(cut,tagMat(finish('rock_01'), CLS.masonry));mesh(trim,metal);mesh(lit,ember);
   mesh(orbit,metal,wheel);root.add(wheel);root.updateMatrixWorld(true);
 }
 

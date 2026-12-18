@@ -31,7 +31,7 @@ function casement() {
 }
 const glass = casement();
 const cold = tagMat(M(0x697b94,{ map: glass.map, emissiveMap: glass.map, emissive: 0x395275,
-  emissiveIntensity: .58, roughness: .35 }),CLS.wood);
+  emissiveIntensity: .58, roughness: .35 }),CLS.building);
 const stone = wallStone(), iron = finish(0x434049,'agedMetal'), copper = finish(0xc18d54,'agedMetal');
 const lime = finish(0xc5ad8a,'limewash'), ash = finish(0x968e82,'limewash');
 const slate = finish(0x424855,'villageSlate'), straw = finish(0x725232,'rushes');

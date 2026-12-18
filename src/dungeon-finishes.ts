@@ -162,10 +162,10 @@ function loadStone(name: string) {
   }));
 }
 const scans = new Map<string, ReturnType<typeof loadStone>>();
-export function dressedStone(name: 'slate' | 'rock_01', color: number) {
+export function dressedStone(name: 'slate' | 'rock_01', color: number, cls = CLS.masonry) {
   const carved = name === 'rock_01';
   const mat = tagMat(surfaceMaterial(M(0x716e69, { vertexColors: carved, metalness: .02,
-    roughness: .91, envMapIntensity: .62 }), 'keepWall'), CLS.ground);
+    roughness: .91, envMapIntensity: .62 }), 'keepWall'), cls);
   if (!scans.has(name)) scans.set(name, loadStone(name));
   scans.get(name)!.then(([map, normal, arm]) => {
     mat.color.setHex(color).multiplyScalar(carved ? 1.55 : 1.21);
@@ -244,7 +244,7 @@ function finishes(style: DungeonStyle) {
   const mosaic = tagMat(surfaceMaterial(M(0xddd5c9, { map, bumpMap: map, bumpScale: .04,
     emissiveMap: map, emissive: 0xffedcf, emissiveIntensity: .14 }), 'flagstone'), CLS.ground);
   const lamp = tagMat(M(light, { emissive: light, emissiveIntensity: 2.6 }), CLS.light);
-  const lacquer = tagMat(surfaceMaterial(M(dye), 'wood'), CLS.wood);
+  const lacquer = tagMat(surfaceMaterial(M(dye), 'wood'), CLS.building);
   const floor = tagMat(surfaceMaterial(M(stone, { roughness: .72 }), style === 'catacumbas' ? 'cryptPaving' : 'keepPaving'), CLS.ground);
   const wall = dressedStone('slate', style === 'castilloKuro' ? 0xadaba6 : style === 'cavernas' ? 0x859ca7 : style === 'catacumbas' ? 0x9b98a1 : 0xa59c92);
   const carving = dressedStone('rock_01', style === 'castilloKuro' ? 0xc9bda8 : style === 'cavernas' ? 0x98cace : style === 'catacumbas' ? 0xd4cdd3 : 0xe4d3b8);

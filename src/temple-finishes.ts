@@ -175,7 +175,7 @@ export function templeFinishes(temple: TemplePlace) {
   const map = texture(seal);
   const metal = forgedMetalPBR();
   const crest = inlay(M(0xb18951, { map, emissiveMap: map, emissive: color, emissiveIntensity: .7,
-    normalMap: metal.normal, metalness: .55, roughness: .48 }), CLS.wood);
+    normalMap: metal.normal, metalness: .55, roughness: .48 }), CLS.building);
   const mosaic = inlay(surfaceMaterial(M(0xc99752, { map, bumpMap: map, bumpScale: .035 }), 'flagstone'), CLS.ground);
 
   const c = canvas(256, 512);
@@ -193,9 +193,9 @@ export function templeFinishes(temple: TemplePlace) {
   c.fillStyle = '#ffe7ac'; drawEmblem(c, 128, 263, 74);
   c.fillStyle = '#e9bb70'; c.fill(new Path2D('M40 361 L128 414 L216 361 L128 445 Z M114 463 L128 450 L142 463 L128 476 Z'));
   const cloth = texture(c);
-  const banner = inlay(surfaceMaterial(M(0xe5d9cd, { normalMap: braidedSilkPBR().normal, normalScale: new THREE.Vector2(.13, .13), map: cloth, emissiveMap: cloth, emissive: 0xffdbac, emissiveIntensity: .29, side: THREE.DoubleSide }), 'cloth'), CLS.wood);
-  const roof = tagMat(surfaceMaterial(M(tile, { roughness: .48, side: THREE.DoubleSide }), 'sweptTiles'), CLS.wood);
-  const lacquer = tagMat(surfaceMaterial(M(dye), 'wood'), CLS.wood);
+  const banner = inlay(surfaceMaterial(M(0xe5d9cd, { normalMap: braidedSilkPBR().normal, normalScale: new THREE.Vector2(.13, .13), map: cloth, emissiveMap: cloth, emissive: 0xffdbac, emissiveIntensity: .29, side: THREE.DoubleSide }), 'cloth'), CLS.building);
+  const roof = tagMat(surfaceMaterial(M(tile, { roughness: .48, side: THREE.DoubleSide }), 'sweptTiles'), CLS.building);
+  const lacquer = tagMat(surfaceMaterial(M(dye), 'wood'), CLS.building);
   const rug = canvas(256, 768);
   rug.fillStyle = dye; rug.fillRect(0, 0, 256, 768);
   rug.strokeStyle = '#d1a469'; rug.lineWidth = 4;
@@ -207,6 +207,6 @@ export function templeFinishes(temple: TemplePlace) {
     for (const r of [18, 29]) rug.strokeRect(-r, -r, 2 * r, 2 * r);
     rug.restore();
   }
-  const runner = tagMat(surfaceMaterial(M(0xdbbd9f, { map: texture(rug) }), 'cloth'), CLS.wood);
+  const runner = tagMat(surfaceMaterial(M(0xdbbd9f, { map: texture(rug) }), 'cloth'), CLS.building);
   return { roof, lacquer, banner, runner, crest, mosaic, color };
 }

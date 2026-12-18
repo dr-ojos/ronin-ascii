@@ -1,7 +1,7 @@
-// Mixto overlays ASCII actors and combat effects on the finished 3D world.
+// Mixto draws selected scenery, actors and combat effects in ASCII over the 3D terrain.
 import * as THREE from 'three';
 import { renderer, DPR } from './renderer';
-import { asciiGrid, BLADE_SHEEN_ALPHA, BLADE_SPARK_ALPHA, COMBAT_FX_LAYER } from './materials';
+import { CLS, asciiGrid, BLADE_SHEEN_ALPHA, BLADE_SPARK_ALPHA, COMBAT_FX_LAYER } from './materials';
 import { flareUniforms, MAX_FLARES, projectFlares } from './flare';
 import { surfaceGlyphs } from './surface-glyphs';
 import { finishWorld } from './world-effects';
@@ -25,13 +25,23 @@ const ACTOR_RAMPS = [
   " .,:coaeO0@Q"       // skin: round letters model the flesh
 ];
 const EDGE_CHARS = '|\\-/';  // outline strokes, picked by edge direction
-const N = 12, FX_ROW = 0, CLOTH_ROW = 1, METAL_ROW = 2, SKIN_ROW = 3, EDGE_ROW = 4, ROWS = 5;
+const N = 12, FX_ROW = 0, CLOTH_ROW = 1, METAL_ROW = 2, SKIN_ROW = 3, EDGE_ROW = 4;
+// The background has its own strokes. Keep their spacing looser than the actors'
+// so that the silhouette and the equipment stay legible in dense vegetation.
+const SCENERY_RAMPS = [
+  ".,:-=+|/TXH#", // beams and roofs
+  ".:-=+[]H%8#@", // masonry
+  ".,:!i|tlYkXM", // bark
+  ".,:~x+o*%&#@", // leaves and blossom
+  ".,':/\\ivYVWw"  // grass
+];
+const SCENERY_ROW = EDGE_ROW + 1, ROWS = SCENERY_ROW + SCENERY_RAMPS.length;
 const SPARK_GLYPH = EDGE_ROW * N + EDGE_CHARS.length;
 // a cell's alpha = glyph code + glow level * GLOW_STEP (codes stay below it; half floats hold whole numbers exactly up to 2048)
 const GLOW_STEP = 512;
 if (ROWS * N >= GLOW_STEP) throw new Error('glyph codes overflow GLOW_STEP');
 const FONT_FAMILY = '"Courier New", Courier, monospace';
-const OVERLAP = 1.8;   // glyph size / cell size (must stay < 3: each pixel looks at the 3x3 neighbouring cells)
+const OVERLAP = 1.8;   // glyph size / cell size (must stay <= 2: at most two glyphs per axis)
 
 // each ramp sorted by ink coverage (measured once on a large reference glyph)
 const RAMPS = (() => {
@@ -53,8 +63,12 @@ const RAMPS = (() => {
 
 // The font atlas is rasterised at the exact on-screen glyph size and read with texelFetch
 // (1 atlas texel = 1 screen pixel), so characters stay sharp: no scaling, no mipmap blur.
+function sceneryPitch(gw: number, gh: number) {
+  // Keep small strokes readable at 1x without changing the combat grid.
+  return [Math.max(4, Math.round(gw * .52)), Math.max(6, Math.round(gh * .52))];
+}
 function buildAtlas(gw: number, gh: number, actor: boolean) {
-  const a = document.createElement('canvas'); a.width = gw * N; a.height = gh * ROWS;
+  const a = document.createElement('canvas'); a.width = gw * N; a.height = gh * (actor ? SCENERY_ROW : ROWS);
   const x = a.getContext('2d')!;
   x.fillStyle = '#000'; x.fillRect(0, 0, a.width, a.height);
   const size = Math.max(actor ? 5 : 6, Math.floor(Math.min(gh * 0.95, gw / 0.6)));   // Courier advance = 0.6em
@@ -63,6 +77,12 @@ function buildAtlas(gw: number, gh: number, actor: boolean) {
   RAMPS.forEach((ramp, row) => ramp.forEach((c, i) => put(c, i, row)));
   [...EDGE_CHARS].forEach((c, i) => put(c, i, EDGE_ROW));
   put('*', EDGE_CHARS.length, EDGE_ROW);
+  if (!actor) {
+    const [w, h] = sceneryPitch(gw, gh);
+    x.font = `bold ${Math.floor(Math.min(h, w / .6))}px ${FONT_FAMILY}`;
+    SCENERY_RAMPS.forEach((ramp, row) => [...ramp].forEach((c, i) =>
+      x.fillText(c, i * gw + w / 2, (SCENERY_ROW + row) * gh + h / 2)));
+  }
   const t = new THREE.CanvasTexture(a);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = false;
   return t;
@@ -348,6 +368,8 @@ const postMat = new THREE.ShaderMaterial({
     tMask: { value: maskRT.texture }, uRes: { value: bufSize.clone() }, uN: { value: N },
     tScene: { value: rt.texture }, tWorld: { value: rt.texture }, uMode: cellMat.uniforms.uMode, uHit: cellMat.uniforms.uHit, uRim: { value: 1.15 * DPR },
     uCell: { value: new THREE.Vector2() }, uGlyph: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector2() },
+    uScenery: { value: new THREE.Vector2() }, tDepth: { value: asciiSceneDepth },
+    uClip: { value: new THREE.Vector2() },
     uCellA: { value: new THREE.Vector2() }, uGlyphA: { value: new THREE.Vector2() }, uGridA: { value: new THREE.Vector2() },
     tGlow: { value: glowA.texture }, tGlowW: { value: wideA.texture }, uGlow: flareUniforms.uGlow,
     uSurf: surfaceGlyphs.uSurfGlyph,   // 1: the figures carry their letters on their own surface (surface-glyphs.ts)
@@ -357,6 +379,7 @@ const postMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     uniform sampler2D tCells; uniform sampler2D tFont; uniform sampler2D tCellsA; uniform sampler2D tFontA; uniform sampler2D tMask;
     uniform vec2 uRes; uniform float uN;
+    uniform vec2 uScenery, uClip; uniform sampler2D tDepth;
     uniform vec2 uCell; uniform vec2 uGlyph; uniform vec2 uGrid; uniform vec2 uCellA; uniform vec2 uGlyphA; uniform vec2 uGridA;
     uniform sampler2D tScene; uniform sampler2D tWorld; uniform float uMode; uniform float uHit; uniform float uRim;
     uniform sampler2D tGlow; uniform sampler2D tGlowW; uniform float uGlow; uniform float uSurf;
@@ -380,19 +403,58 @@ const postMat = new THREE.ShaderMaterial({
       return mix(b, vec3(1.0, 0.12, 0.08) * max(band, 0.3), uHit * 0.5) * 0.4;   // under the characters: the figure reads as one coloured mass
     }
     // Palette and hit tint for strokes already drawn on a surface in the scene render.
-    vec3 surfaceInk(vec3 c){
+    vec3 palette(vec3 c){
       float l = luma(c);
       if (uMode > 2.5) c = vec3(0.93) * l;
       else if (uMode > 1.5) c = vec3(1.0, 0.68, 0.22) * l * 1.3;
       else if (uMode > 0.5) c = vec3(0.25, 1.0, 0.45) * l * 1.3;
-      return mix(c, vec3(1.0, 0.12, 0.08) * max(l, 0.3), uHit * 0.5);
+      return c;
     }
-    // all glyphs of the 3x3 neighbouring cells that cover this pixel; returns (strongest, sum)
+    vec3 surfaceInk(vec3 c){
+      return mix(palette(c), vec3(1.0, 0.12, 0.08) * max(luma(c), 0.3), uHit * 0.5);
+    }
+    // Read the material from the original frame, never from filtered alpha:
+    // a blend between two unrelated IDs could otherwise turn a road into a tree.
+    vec3 scenery(vec2 fc) {
+      vec2 uv = fc / uRes;
+      vec3 base = texture2D(tWorld, uv).rgb;
+      float id = texelFetch(tScene, ivec2(uv * vec2(textureSize(tScene, 0))), 0).a;
+      int row;
+      if (abs(id - ${CLS.building.toFixed(2)}) < .002) row = 0;
+      else if (abs(id - ${CLS.masonry.toFixed(2)}) < .002) row = 1;
+      else if (abs(id - ${CLS.bark.toFixed(2)}) < .002) row = 2;
+      else if (abs(id - ${CLS.foliage.toFixed(2)}) < .002 || abs(id - ${CLS.foliageLeaf.toFixed(2)}) < .002) row = 3;
+      else if (abs(id - ${CLS.grass.toFixed(2)}) < .002 || abs(id - ${CLS.grassBlade.toFixed(2)}) < .002) row = 4;
+      else return base;
+
+      vec2 cell = floor(fc / uScenery);
+      vec2 center = (cell + .5) * uScenery / uRes;
+      vec3 colour = texture2D(tWorld, center).rgb;
+      float noise = fract(52.982 * fract(dot(cell, vec2(.06711, .00584))));
+      float shade = smoothstep(.0, .85, luma(colour));
+      int index = int(clamp(2.5 + 7.5 * sqrt(shade) + (noise - .5) * 4., 0., uN - 1.));
+      ivec2 p = ivec2(fc - cell * uScenery);
+      p.y = int(uScenery.y) - 1 - p.y;
+      ivec2 atlas = ivec2(index, row + ${SCENERY_ROW}) * ivec2(uGlyph);
+      float ink = texelFetch(tFont, atlas + p, 0).r;
+      // Retain the actual fragment's shading at silhouettes and through
+      // gaps in the canopy. Do not borrow the sky colour for a narrow branch.
+      vec3 pigment = mix(base, colour, .55 * (1. - smoothstep(.08, .32, distance(base, colour))));
+      // Keep the same atmospheric perspective as the underlying world.
+      float z = texture2D(tDepth, uv).r;
+      float depth = uClip.x / (1. - z * uClip.y);
+      float mist = smoothstep(18., 82., depth);
+      vec3 paper = pigment * .59;
+      vec3 stroke = pigment * 1.54 + vec3(.13, .135, .15);
+      return mix(mix(paper, palette(stroke), ink), pigment, .72 * mist);
+    }
+    // Each glyph is at most two pitches wide and tall. Start at the last
+    // cell whose glyph can cover this pixel and check only its three neighbours.
     void layer(sampler2D cells, sampler2D font, vec2 C, vec2 Gs, vec2 grid, vec2 fc, out vec3 top, out vec3 sum){
-      vec2 cell = floor(fc / C);
+      vec2 cell = floor((fc + .5 * (Gs - C)) / C);
       ivec2 G = ivec2(Gs);
       top = vec3(0.0); sum = vec3(0.0);
-      for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 0; dy++) for (int dx = -1; dx <= 0; dx++) {
         vec2 nc = cell + vec2(dx, dy);
         if (nc.x < 0.0 || nc.y < 0.0 || nc.x >= grid.x || nc.y >= grid.y) continue;
         vec4 cd = texelFetch(cells, ivec2(nc), 0);
@@ -416,7 +478,7 @@ const postMat = new THREE.ShaderMaterial({
       if (mask(fc) > 0.5) {
         col = uSurf > 0.5 ? surfaceInk(grade(uActorExp * texture2D(tScene, fc / uRes).rgb)) : max(actor, actorBacking(fc));
       } else {
-        col = texture2D(tWorld, fc / uRes).rgb;
+        col = scenery(fc);
         float r = uRim * 2.2, d = r * 0.7;
         float near = max(max(max(mask(fc + vec2(r, 0.)), mask(fc - vec2(r, 0.))), max(mask(fc + vec2(0., r)), mask(fc - vec2(0., r)))),
                          max(max(mask(fc + vec2(d, d)), mask(fc - vec2(d, d))), max(mask(fc + vec2(d, -d)), mask(fc + vec2(-d, d)))));
@@ -438,6 +500,7 @@ const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 function makeGrid(cw: number, ch: number, ov: number, actor = false): Grid {
   const gw = Math.max(actor ? 3 : 1, Math.round(cw * ov));
   const gh = Math.max(actor ? 5 : 1, Math.round(ch * ov));
+  if (gw > cw * 2 || gh > ch * 2) throw new Error('Glyph exceeds the two-cell sampling window');
   return { cw, ch, gw, gh, cols: Math.ceil(bufSize.x / cw), rows: Math.ceil(bufSize.y / ch), font: buildAtlas(gw, gh, actor) };
 }
 export function applyDensity() {
@@ -455,6 +518,8 @@ export function applyDensity() {
   cellMat.uniforms.uRes.value.copy(bufSize);
   const u = postMat.uniforms;
   u.uRes.value.copy(bufSize);
+  const [sw, sh] = sceneryPitch(E.gw, E.gh);
+  u.uScenery.value.set(sw, sh);
   u.uCell.value.set(E.cw, E.ch); u.uGlyph.value.set(E.gw, E.gh); u.uGrid.value.set(E.cols, E.rows); u.tFont.value = E.font;
   buildActorGrid(actorPitch(fitPx > 0 ? fitPx / ACTOR_ROWS : Infinity));
 }
@@ -485,8 +550,9 @@ export function changeDensity(step: number) {
   applyDensity();
 }
 
-/** Hybrid T mode: 3D world + ASCII characters + ASCII combat effects (depth-tested against the 3D scene) */
-export function renderHybrid(scene: THREE.Scene, camera: THREE.Camera) {
+/** Hybrid T mode shares the same scene depth across scenery, actors and combat. */
+export function renderHybrid(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  postMat.uniforms.uClip.value.set(camera.near, 1 - camera.near / camera.far);
   projectFlares();
   // 1. Render 3D world + actors (excluding combat FX layer) into rt + sceneDepth
   camera.layers.set(0);

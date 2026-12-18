@@ -223,7 +223,7 @@ export function lowShrubGeometry() {
 }
 
 /** Eight narrow ribbons share one instance. Each root is sampled separately on slopes and path edges. */
-export function grassTuft() {
+export function grassTuft(ascii = false) {
   const random = seeded(9284);
   const parts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 8; i++) {
@@ -233,13 +233,19 @@ export function grassTuft() {
     const width = 0.033 + random() * 0.019, height = 0.46 + random() * 0.30;
     const lean = height * (0.12 + 0.31 * random());
     const face = turn + (random() - 0.5) * 1.6;
-    const blade = new THREE.PlaneGeometry(1, 1, 1, 2);
+    // A single triangle covers the same root and tip in the glyph grid.
+    // Keep all eight blades, their seed, wind weights and total projected area.
+    const blade = new THREE.PlaneGeometry(1, 1, 1, ascii ? 1 : 2);
+    if (ascii) {
+      blade.setIndex([0, 2, 3]);
+      blade.attributes.uv.setX(0, 0.5);
+    }
     const { position, normal, uv } = blade.attributes;
     // xy is the root offset; zw is the ribbon's half-width vector, for the broad pale leaves.
     const offsets = new Float32Array(position.count * 4);
     for (let j = 0; j < position.count; j++) {
       const t = uv.getY(j), side = uv.getX(j) - 0.5;
-      const edge = side * width * (1 - 0.80 * t * t);
+      const edge = side * width * (ascii ? 1.4 : 1 - 0.80 * t * t);
       const bend = lean * t * (0.62 + 0.38 * t);
       const edgeX = -Math.sin(face) * edge, edgeZ = Math.cos(face) * edge;
       position.setXYZ(j, dirX * bend + edgeX, height * t + edge * t, dirZ * bend + edgeZ);

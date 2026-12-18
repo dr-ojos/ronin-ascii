@@ -9,10 +9,10 @@ import { seeded, type TemplePlace } from './map';
 
 type Finish = ReturnType<typeof templeFinishes>;
 type Group = THREE.Group;
-const bronze = tagMat(M(0xb68042, { metalness: .68, roughness: .41 }), CLS.wood);
-const iron = tagMat(surfaceMaterial(M(0x29292e), 'clay'), CLS.wood);
-const timber = tagMat(surfaceMaterial(M(0x4a241c), 'wood'), CLS.wood);
-const deck = tagMat(surfaceMaterial(M(0x52342a), 'boards'), CLS.wood);
+const bronze = tagMat(M(0xb68042, { metalness: .68, roughness: .41 }), CLS.building);
+const iron = tagMat(surfaceMaterial(M(0x29292e), 'clay'), CLS.building);
+const timber = tagMat(surfaceMaterial(M(0x4a241c), 'wood'), CLS.building);
+const deck = tagMat(surfaceMaterial(M(0x52342a), 'boards'), CLS.building);
 const slate = tagMat(surfaceMaterial(M(0x646464), 'flagstone'), CLS.ground);
 const paper = lanternPaper();
 const roundel = new THREE.CircleGeometry(.5, 64);

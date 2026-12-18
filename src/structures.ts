@@ -30,27 +30,27 @@ const rnd = (a: number, b: number) => a + R() * (b - a);
 
 // ------------------------------------------------------------ materials
 export const MT = {
-  wood: tagMat(surfaceMaterial(M(0x3e2b22, { roughness: 0.9 }), 'wood'), CLS.wood),
-  siding: tagMat(surfaceMaterial(M(0x3e2b22, { roughness: 0.9 }), 'siding'), CLS.wood),
-  woodL: tagMat(surfaceMaterial(M(0x6a4630, { roughness: 0.8 }), 'wood'), CLS.wood),
-  red: tagMat(surfaceMaterial(M(0xb3261e, { roughness: 0.6 }), 'wood'), CLS.wood),
-  vermilion: tagMat(surfaceMaterial(M(0xd8381c, { roughness: 0.55, emissive: 0x5a1004, emissiveIntensity: 1 }), 'wood'), CLS.wood),
-  black: tagMat(surfaceMaterial(M(0x16141a), 'wood'), CLS.wood),
-  roof: tagMat(surfaceMaterial(M(0x2b3246, { roughness: 0.6, metalness: 0.25 }), 'tiles'), CLS.wood),
-  roofL: tagMat(surfaceMaterial(M(0x5a6478, { roughness: 0.6, metalness: 0.3 }), 'clay'), CLS.wood),
-  thatch: tagMat(surfaceMaterial(M(0x5e5038, { roughness: 1 }), 'thatch'), CLS.wood),
-  plaster: tagMat(surfaceMaterial(M(0xc9c6bc, { roughness: 0.9 }), 'plaster'), CLS.wood),
-  stone: tagMat(surfaceMaterial(M(0x6e6f75, { roughness: 1 }), 'stone'), CLS.ground),
-  foundation: tagMat(surfaceMaterial(M(0x6e6f75, { roughness: 1 }), 'masonry'), CLS.ground),
-  stoneD: tagMat(surfaceMaterial(M(0x4d4f57, { roughness: 1, flatShading: true }), 'masonry'), CLS.ground),
+  wood: tagMat(surfaceMaterial(M(0x3e2b22, { roughness: 0.9 }), 'wood'), CLS.building),
+  siding: tagMat(surfaceMaterial(M(0x3e2b22, { roughness: 0.9 }), 'siding'), CLS.building),
+  woodL: tagMat(surfaceMaterial(M(0x6a4630, { roughness: 0.8 }), 'wood'), CLS.building),
+  red: tagMat(surfaceMaterial(M(0xb3261e, { roughness: 0.6 }), 'wood'), CLS.building),
+  vermilion: tagMat(surfaceMaterial(M(0xd8381c, { roughness: 0.55, emissive: 0x5a1004, emissiveIntensity: 1 }), 'wood'), CLS.building),
+  black: tagMat(surfaceMaterial(M(0x16141a), 'wood'), CLS.building),
+  roof: tagMat(surfaceMaterial(M(0x2b3246, { roughness: 0.6, metalness: 0.25 }), 'tiles'), CLS.building),
+  roofL: tagMat(surfaceMaterial(M(0x5a6478, { roughness: 0.6, metalness: 0.3 }), 'clay'), CLS.building),
+  thatch: tagMat(surfaceMaterial(M(0x5e5038, { roughness: 1 }), 'thatch'), CLS.building),
+  plaster: tagMat(surfaceMaterial(M(0xc9c6bc, { roughness: 0.9 }), 'plaster'), CLS.building),
+  stone: tagMat(surfaceMaterial(M(0x6e6f75, { roughness: 1 }), 'stone'), CLS.masonry),
+  foundation: tagMat(surfaceMaterial(M(0x6e6f75, { roughness: 1 }), 'masonry'), CLS.masonry),
+  stoneD: tagMat(surfaceMaterial(M(0x4d4f57, { roughness: 1, flatShading: true }), 'masonry'), CLS.masonry),
   gravel: tagMat(surfaceMaterial(M(0x33374a, { roughness: 0.4, metalness: 0.1 }), 'gravel'), CLS.ground),
   lane: tagMat(surfaceMaterial(M(0x33374a, { roughness: 0.4, metalness: 0.1 }), 'lane'), CLS.ground),
   pavers: tagMat(surfaceMaterial(M(0x33374a, { roughness: 0.4, metalness: 0.1 }), 'pavers'), CLS.ground),
   fire: tagMat(M(0xffb050, { emissive: 0xff9530, emissiveIntensity: 2.4 }), CLS.light),
   chochin: tagMat(M(0xff6a2a, { emissive: 0xff5a1a, emissiveIntensity: 2.2 }), CLS.light),
   gold: tagMat(M(0xffd060, { emissive: 0xffb030, emissiveIntensity: 1.6, metalness: 0.6 }), CLS.light),
-  cloth: tagMat(surfaceMaterial(M(0xd8d0b8, { roughness: 1, side: THREE.DoubleSide }), 'cloth'), CLS.wood),
-  banner: [0xb3261e, 0xe8e0cc, 0x1c2a4a].map(c => tagMat(M(c, { roughness: 1, side: THREE.DoubleSide }), CLS.wood)),
+  cloth: tagMat(surfaceMaterial(M(0xd8d0b8, { roughness: 1, side: THREE.DoubleSide }), 'cloth'), CLS.building),
+  banner: [0xb3261e, 0xe8e0cc, 0x1c2a4a].map(c => tagMat(M(c, { roughness: 1, side: THREE.DoubleSide }), CLS.building)),
   water: lakeWater(),
   river: ribbonWater('river', RIVER.width, RIVER_FLOW, {}, RIVER_BANK_PAD),
   moat: ribbonWater('moat', 9, 0, { colour: 0x07120f, clear: 1.2 }),
@@ -58,7 +58,7 @@ export const MT = {
   lily: tagMat(M(0x2f5a2a, { roughness: 0.7, side: THREE.DoubleSide }), CLS.foliage),
   reed: tagMat(M(0x4f6a3a, { roughness: 0.8 }), CLS.grass),
   shoji: tagMat(surfaceMaterial(new THREE.MeshStandardMaterial({ map: shojiTexture(), emissiveMap: shojiTexture(), emissive: 0xffffff, emissiveIntensity: 1.4, color: 0x333333 }), 'paper'), CLS.light),
-  shojiDark: tagMat(surfaceMaterial(new THREE.MeshStandardMaterial({ map: shojiTexture(true), color: 0x8a8478, roughness: 0.9 }), 'paper'), CLS.wood)
+  shojiDark: tagMat(surfaceMaterial(new THREE.MeshStandardMaterial({ map: shojiTexture(true), color: 0x8a8478, roughness: 0.9 }), 'paper'), CLS.building)
 };
 
 function roadMaterial() {
@@ -575,7 +575,7 @@ function buildCastle() {
   const pl = kuroCastleSite, y = pl.level!, cx = pl.x, cz = pl.z, g = new THREE.Group(); g.position.set(cx, y, cz);
   const paving = tagMat(surfaceMaterial(M(0x777570, { roughness: .89 }), 'kuroPath'), CLS.ground);
   const fabric = dungeonFinishes('castilloKuro').banner;
-  const darkLacquer = tagMat(surfaceMaterial(M(0x482b2e, { roughness: 0.72 }), 'wood'), CLS.wood);
+  const darkLacquer = tagMat(surfaceMaterial(M(0x482b2e, { roughness: 0.72 }), 'wood'), CLS.building);
   // outer stone wall (gate to the south, where the road arrives), corner towers
   const H = KURO_OUTER_WALL, wallH = 4.2, th = 2.2, gate = 6;
   const wall = (x0: number, z0: number, x1: number, z1: number) => {

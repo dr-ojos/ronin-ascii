@@ -50,7 +50,7 @@ function pennant() {
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
   const cloth = tagMat(M(0xffffff,{ map, bumpMap:map, bumpScale:.012, side:T.DoubleSide, alphaTest:.5,
-    roughness:.94, emissiveMap:map, emissive:0xdb8a68, emissiveIntensity:.39 }), CLS.wood);
+    roughness:.94, emissiveMap:map, emissive:0xdb8a68, emissiveIntensity:.39 }), CLS.building);
   const geo = new T.PlaneGeometry(1,1,24,28), p = geo.attributes.position;
   for (let i=0;i<p.count;i++) {
     const x=p.getX(i), y=p.getY(i), f=.5-y;
@@ -69,12 +69,13 @@ function build() {
   const shade=contactMap();
   root.name = 'Paso del Eclipse';
   const slate = dressedStone('slate',0xb1ada9), rock = dressedStone('rock_01',0xa69c97);
+  const outcrop = dressedStone('rock_01',0xa69c97,CLS.ground);
   const trim = bronzeTrim().clone(), glass = dungeonFinishes('fortaleza').glass.clone();
-  const iron = tagMat(surfaceMaterial(M(0x342c2b,{metalness:.58,roughness:.48}), 'ruinStone'),CLS.wood);
-  const gold = tagMat(M(0xd69955,{metalness:.66,roughness:.43,emissive:0x391905}),CLS.wood);
+  const iron = tagMat(surfaceMaterial(M(0x342c2b,{metalness:.58,roughness:.48}), 'ruinStone'),CLS.building);
+  const gold = tagMat(M(0xd69955,{metalness:.66,roughness:.43,emissive:0x391905}),CLS.building);
   const fire = tagMat(M(0xffae55,{emissive:0xff6313,emissiveIntensity:3.4}),CLS.light);
   const soul = tagMat(M(0x9efade,{emissive:0x38ffd7,emissiveIntensity:2.1}),CLS.light);
-  const bark = tagMat(surfaceMaterial(M(0x3a2824),'wood'),CLS.wood);
+  const bark = tagMat(surfaceMaterial(M(0x3a2824),'wood'),CLS.bark);
   const cloth = pennant();
   // Dither foreground scenery in a cone around the camera ray. This also
   // works when the player turns around under a tower, without hiding enemies.
@@ -95,7 +96,7 @@ function build() {
     };
     mat.customProgramCacheKey=()=>key+'|eclipse';
   }
-  for(const mat of [slate,rock,iron,gold,trim,glass,bark,cloth.material,fire]) cutaway(mat);
+  for(const mat of [slate,rock,outcrop,iron,gold,trim,glass,bark,cloth.material,fire]) cutaway(mat);
   const block = new RoundedBoxGeometry(1,1,1,1,.052);
   const square = new T.BoxGeometry(), shaft = new T.CylinderGeometry(1,1,1,10);
   const point = new T.ConeGeometry(1,1,8), wedge = new T.CylinderGeometry(.54,1,1,6);
@@ -360,7 +361,7 @@ function build() {
   function crag(x:number,z:number,r:number,h:number) {
     if(onExit(x,z,5+r))return;
     const y=groundY(x,z);
-    add(crags[Math.floor(rand()*5)],rock,x,y+h*.12,z,r,h,r*range(.61,1.3),range(-.34,.34),rand()*tau,range(.46,1.05));
+    add(crags[Math.floor(rand()*5)],outcrop,x,y+h*.12,z,r,h,r*range(.61,1.3),range(-.34,.34),rand()*tau,range(.46,1.05));
     shade(x,z,r*1.92,.96);
     if(r>1.3 && h>1.4) addCollider({x,z,r:r*.82});
   }
@@ -402,7 +403,7 @@ function build() {
     const d=trackDistance(x,GATE_Z-z), r=d<2.45?range(.022,.113):range(.056,.41);
     const y=groundY(x,z)-.15*T.MathUtils.smoothstep(d,3,6);
     shade(x,z,r*2.1+.096);
-    add(pebble,rock,x,y-.015,z,r,r*range(.3,.86),r*range(.58,1.41),rand()*.43,rand()*pi,range(.38,1.59));
+    add(pebble,outcrop,x,y-.015,z,r,r*range(.3,.86),r*range(.58,1.41),rand()*.43,rand()*pi,range(.38,1.59));
     if(i%3===0 && d>3.2) {
       for(let j=0;j<5;j++) {
         const h=range(.17,.77);

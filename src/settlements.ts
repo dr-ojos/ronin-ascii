@@ -26,7 +26,7 @@ const rnd = (a: number, b: number) => a + R() * (b - a);
 const pick = <T,>(l: T[]) => l[Math.floor(R() * l.length)];
 
 const MAT = {
-  charred: tagMat(surfaceMaterial(M(0x17131a, { roughness: 1, flatShading: true }), 'wood'), CLS.wood),
+  charred: tagMat(surfaceMaterial(M(0x17131a, { roughness: 1, flatShading: true }), 'wood'), CLS.bark),
   moss: tagMat(M(0x4a5a3e, { roughness: 1, flatShading: true }), CLS.ground),
   wisp: tagMat(M(0x9ff0ff, { emissive: 0x6fd8ff, emissiveIntensity: 2.2 }), CLS.light),
   crate: tagMat(surfaceMaterial(M(0x7a5a3a, { roughness: 1 }), 'boards'), CLS.wood),
