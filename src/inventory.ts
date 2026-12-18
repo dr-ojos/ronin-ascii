@@ -33,6 +33,7 @@ import {
 import {
   armorChips, armorStatBars, cap, clamp01, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
 } from './equipment-ui';
+import { techniqueImage } from './skill-icons';
 
 export const inventoryButton = document.querySelector<HTMLButtonElement>('#inventory-btn')!;
 const viewed = new Set<string>();
@@ -172,7 +173,7 @@ function inventoryRows(): MenuRow[] {
   const t2 = state.technique2 ? TECHNIQUES[state.technique2]?.short : '—';
   rows.push({
     label: 'Técnicas', kanji: 'T', head: true,
-    sub: `P: ${t1} · J: ${t2} · ${free} ${free === 1 ? 'pto libre' : 'pts libres'}`
+    sub: `O: ${t1} · P: ${t2} · ${free} ${free === 1 ? 'pto libre' : 'pts libres'}`
   });
   for (const id of state.learnedTechniques) {
     const move = TECHNIQUES[id], slot = slotOf(id);
@@ -187,7 +188,7 @@ function inventoryRows(): MenuRow[] {
       cta: slot ? `Mover a ${SLOT_KEY[otherSlot]}` : `Equipar en ${SLOT_KEY[1]}`,
       cls: slot ? 'y' : 'b',
       equipped: Boolean(slot),
-      image: itemImage('tecnicas', id),
+      image: techniqueImage(id),
       kanji: move.kanji,
       accent: hex(move.color),
       desc: move.description,

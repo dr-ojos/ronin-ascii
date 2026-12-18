@@ -28,6 +28,7 @@ import { SHADOW_SLOTS } from './companion-movement';
 import { cls } from './classes';
 import { freePoints, level, MAX_LEVEL, rankAt, type RankId, threatLabel, xp, xpFrac, xpNeed } from './progression';
 import { itemImage } from './equipment-ui';
+import { DASH_IMAGE, orbImage, POTION_IMAGE, techniqueImage } from './skill-icons';
 import { KI_BURST } from './ki';
 import { KI_POWER } from './upgrades';
 import { chargingBreaker } from './boss-breaker';
@@ -45,8 +46,6 @@ const ICON_MON = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circl
 const ICON_JADE = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5L13.5 8 8 14.5 2.5 8 8 1.5z" stroke="#87efbd" stroke-width="1.5" fill="rgba(135,239,189,.2)"/></svg>';
 const ICON_WEAPON = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.5 2.5L6.2 9.8M4.8 8.4l2.8 2.8M3 13l2.2-2.2" stroke="#8fb4ff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 // action-bar art for the keys that have no picture in the inventory
-const ICON_POTION = '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M12.5 4h7v2.2h-.9v5.6l6.4 9.6A4.2 4.2 0 0 1 21.5 28h-11a4.2 4.2 0 0 1-3.5-6.6l6.4-9.6V6.2h-.9z" fill="rgba(92,255,157,.14)" stroke="#5cff9d" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.6 20.5h14.8l1.4 2a2.7 2.7 0 0 1-2.3 4.2H9.5a2.7 2.7 0 0 1-2.3-4.2z" fill="#5cff9d"/><circle cx="14" cy="17" r="1.3" fill="#d6ffe6"/><circle cx="17.5" cy="14.5" r=".9" fill="#d6ffe6" opacity=".8"/></svg>';
-const ICON_DASH = '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 11h7M1.5 16h8.5M3 21h7" stroke="#87efbd" stroke-width="1.8" stroke-linecap="round" opacity=".5"/><path d="M12 8.5l7.5 7.5-7.5 7.5" stroke="#87efbd" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/><path d="M19 7l9 9-9 9" stroke="#c9ffe6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_ARMOR = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2l5 2v4.2c0 2.9-2.1 5-5 5.8-2.9-.8-5-2.9-5-5.8V4l5-2z" stroke="#cfd8ea" stroke-width="1.4" fill="rgba(207,216,234,.12)"/></svg>';
 
 /*
@@ -138,9 +137,12 @@ type THudRefs = {
 
 let tRefs: THudRefs | null = null;
 
+// the slot's frame: worn iron with chamfered corners, a bronze line inside and a stud on each corner
+const SLOT_FRAME = '<svg class="th-sk-f" viewBox="0 0 72 72" aria-hidden="true"><path class="ink" d="M7 1h58l6 6v58l-6 6H7l-6-6V7z"/><path class="iron" d="M8 3.5h56L68.5 8v56L64 68.5H8L3.5 64V8z"/>' +
+  '<path class="lit" d="M3 62V7.5L7.5 3H62"/><path class="rim" d="M6.5 6.5h59v59h-59z"/><path class="stud" d="M6 0l6 6-6 6-6-6zM66 0l6 6-6 6-6-6zM6 60l6 6-6 6-6-6zM66 60l6 6-6 6-6-6z"/></svg>';
 const skill = (r: string, key: string, label: string, extra = '') =>
   `<div class="th-sk${extra}" data-r="${r}" role="img" aria-label="${label}"><kbd>${key}</kbd>` +
-  `<span class="th-sk-g"></span><span class="th-sk-v"></span><span class="th-sk-n"></span></div>`;
+  `<span class="th-sk-g"></span>${SLOT_FRAME}<span class="th-sk-v"></span><span class="th-sk-n"></span></div>`;
 
 function mountTHud(): THudRefs {
   hud.dataset.mode = 't';
@@ -254,16 +256,22 @@ function mountTHud(): THudRefs {
  *  it like an emblem */
 const shownIcon = new WeakMap<HTMLElement, string>();
 function setSkill(s: Skill, o: {
-  icon: string; art?: 'portrait' | 'shadow'; name: string; color: string; p: number; ready: boolean; val: string; kind?: string
+  icon: string; art?: 'portrait' | 'shadow'; name: string; color: string; p: number; ready: boolean; val: string; kind?: string;
+  /** a thin bar along the bottom, 0..1: a companion's life, the orb's next charge */
+  bar?: number
 }) {
   s.el.hidden = false;
   s.el.dataset.ready = o.ready ? '1' : '0';
   if (o.kind) s.el.dataset.kind = o.kind; else delete s.el.dataset.kind;
   s.el.style.setProperty('--c', o.color);
   s.el.style.setProperty('--p', Math.max(0, Math.min(1, o.p)).toFixed(3));
+  s.el.dataset.bar = o.bar === undefined ? '0' : '1';
+  if (o.bar !== undefined) s.el.style.setProperty('--bar', Math.max(0, Math.min(1, o.bar)).toFixed(3));
   if (shownIcon.get(s.glyph) !== o.icon) {
     shownIcon.set(s.glyph, o.icon);
-    s.glyph.innerHTML = o.icon.startsWith('<') ? o.icon : `<img src="${o.icon}" alt="" draggable="false" decoding="async">`;
+    // drawn twice: dark and grey underneath, in colour on top, uncovered from the bottom as it charges
+    const pic = o.icon.startsWith('<') ? o.icon : `<img src="${o.icon}" alt="" draggable="false" decoding="async">`;
+    s.glyph.innerHTML = `<span class="off">${pic}</span><span class="on">${pic}</span>`;
     s.el.dataset.art = o.art ?? 'emblem';
   }
   if (s.name.textContent !== o.name) s.name.textContent = o.name;
@@ -408,7 +416,7 @@ function updateTHud() {
   // ---- action bar (bottom centre)
   const tech = (s: Skill, id: typeof state.technique, charge: number) => {
     const t = TECHNIQUES[id], ready = charge >= 1;
-    setSkill(s, { icon: itemImage('tecnicas', id), name: t.short, color: hex(t.color), p: charge, ready, val: ready ? '' : `${Math.floor(charge * 100)}%` });
+    setSkill(s, { icon: techniqueImage(id), name: t.short, color: hex(t.color), p: charge, ready, val: ready ? '' : `${Math.floor(charge * 100)}%` });
   };
   tech(r.slot1, state.technique, state.special);
   tech(r.slot2, state.technique2, state.special2);
@@ -424,7 +432,7 @@ function updateTHud() {
       // summoned: the dial becomes its life
       const f = Math.max(0, Math.min(1, c.hp / Math.max(1, c.maxHp)));
       const count = c.id === 'esqueleto' || c.id === 'soldado' ? `×${c.members} ` : '';
-      setSkill(s, { icon, art, name, color: f > 0.5 ? '#5fe3a1' : f > 0.25 ? '#ffc957' : '#ff4d40', p: f, ready: false, val: `${count}${c.hp}`, kind: 'alive' });
+      setSkill(s, { icon, art, name, color: f > 0.5 ? '#5fe3a1' : f > 0.25 ? '#ffc957' : '#ff4d40', p: 1, bar: f, ready: false, val: `${count}${Math.ceil(c.hp)}`, kind: 'alive' });
     } else {
       const ready = c.charge >= 1;
       setSkill(s, { icon, art, name, color, p: c.charge, ready, val: ready ? '' : `${Math.floor(c.charge * 100)}%` });
@@ -435,14 +443,14 @@ function updateTHud() {
   const shadows = shadowStatuses();
   r.shadows.forEach((skill, i) => comp(skill, shadows[i]));
 
-  setSkill(r.potion, { icon: ICON_POTION, name: 'Poción', color: '#5cff9d', p: state.potions > 0 ? 1 : 0, ready: state.potions > 0, val: `×${state.potions}`, kind: 'count' });
+  setSkill(r.potion, { icon: POTION_IMAGE, name: 'Poción', color: '#ff5a5a', p: state.potions > 0 ? 1 : 0, ready: state.potions > 0, val: `×${state.potions}`, kind: 'count' });
 
   const orbEl = state.rangedElement;
   if (!orbEl) r.orb.el.hidden = true;
   else {
     const orb = ORB_INFO[orbEl], full = state.rangedCharges >= MAX_RANGED_CHARGES;
     setSkill(r.orb, {
-      icon: itemImage('tecnicas', orbEl), name: orb.short, color: hex(orb.color), p: full ? 1 : state.rangedCharge,
+      icon: orbImage(orbEl), name: orb.short, color: hex(orb.color), p: full ? 1 : state.rangedCharge, bar: full ? undefined : state.rangedCharge,
       ready: state.rangedCharges > 0, val: `${state.rangedCharges}/${MAX_RANGED_CHARGES}`, kind: 'count'
     });
   }
@@ -450,7 +458,7 @@ function updateTHud() {
   if (player.dashCd <= 0) dashMax = 0;
   else dashMax = Math.max(dashMax, player.dashCd);
   const dashP = player.dashCd > 0 ? 1 - player.dashCd / Math.max(0.01, dashMax) : 1;
-  setSkill(r.dash, { icon: ICON_DASH, name: 'Esquiva', color: '#87efbd', p: dashP, ready: player.dashCd <= 0, val: player.dashCd > 0 ? player.dashCd.toFixed(1) : '' });
+  setSkill(r.dash, { icon: DASH_IMAGE, name: 'Esquiva', color: '#87efbd', p: dashP, ready: player.dashCd <= 0, val: player.dashCd > 0 ? player.dashCd.toFixed(1) : '' });
 
   r.xpBar.max = 100;
   r.xpBar.value = lv >= MAX_LEVEL ? 100 : Math.floor(xf * 100);

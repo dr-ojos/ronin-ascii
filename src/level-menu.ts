@@ -14,6 +14,7 @@ import {
   totalXp, xp, xpFrac, xpNeed, hasPerk, critChance, secondWindIn,
   MAX_RANK, rank, rankCost, rankCharge, rankPower, ROMAN, upgradeTechnique, levelHp, foeHp, foeDmg, foeXp
 } from './progression';
+import { techniqueImage } from './skill-icons';
 
 const btn = document.createElement('button');
 btn.type = 'button'; btn.id = 'level-btn';
@@ -137,12 +138,12 @@ function view(list: MenuRow[], sel: number, status: string) {
   // ---- techniques
   const techHtml = techs.length ? techs.map((id, k) => {
     const i = STAT_IDS.length + k, t = TECHNIQUES[id], r = rank(id), top = r >= MAX_RANK, cost = rankCost(r), can = !top && free >= cost;
-    const slot = state.technique === id ? 'P' : state.technique2 === id ? 'J' : '';
+    const slot = state.technique === id ? 'O' : state.technique2 === id ? 'P' : '';
     const pips = Array.from({ length: MAX_RANK }, (_, n) => `<i${n < r ? ' class="f"' : ''}></i>`).join('');
     const now = r > 1 ? `Daño ${pctUp(rankPower(r))} · carga ${pctUp(rankCharge(r))}` : 'Rango base';
     const next = top ? 'Rango máximo' : `Rango ${ROMAN[r + 1]}: daño ${pctUp(rankPower(r + 1))} · carga ${pctUp(rankCharge(r + 1))}`;
     return `<div class="mr lv-tech${on(i)}${top ? ' full' : ''}" data-i="${i}" style="--c:${hex(t.color)}">` +
-      `<span class="lv-art"><img src="${itemImage('tecnicas', id)}" alt="" width="44" height="44" decoding="async" draggable="false"></span>` +
+      `<span class="lv-art"><img src="${techniqueImage(id)}" alt="" width="44" height="44" decoding="async" draggable="false"></span>` +
       `<div class="lv-main"><div class="lv-top"><b>${esc(t.name)}</b>${slot ? `<kbd title="Equipada en ${slot}">${slot}</kbd>` : ''}</div>` +
       `<div class="lv-rank" aria-label="Rango ${ROMAN[r]} de ${ROMAN[MAX_RANK]}">${pips}<span>${ROMAN[r]}</span></div>` +
       `<p class="lv-eff">${now}</p><p class="lv-next">${next}</p></div>` +
