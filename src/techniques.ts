@@ -1,3 +1,4 @@
+import { spectralCount, spectralDuration } from './spectral-motion';
 import { state } from './state';
 import type { CharacterClass } from './classes';
 import type { Vault } from './vault';
@@ -8,7 +9,7 @@ export const TECHNIQUES = {
   rayo: { name: 'Rayo de Raijin', short: 'Rayo', kanji: 'R', color: 0xaacbff,
     description: 'Una tormenta de 3 s: hasta 8 rayos caen sobre los onis a 15 m, una réplica vuelve a golpear a 5 y un último rayo doble castiga al más cercano. Se gana venciendo al guardián del Templo del Rayo.' },
   viento: { name: 'Corte del Vendaval', short: 'Vendaval', kanji: 'V', color: 0x81ffcc, cost: 2,
-    description: 'Lanzas tres olas de viento, cada una más ancha que la anterior, que atraviesan a los onis en línea recta hasta 24 m.' },
+    description: 'Lanzas tres pares de ráfagas cada vez más anchas. Atraviesan y empujan a los enemigos hasta 24 m por delante y por detrás de ti.' },
   fuego: { name: 'Anillo de Brasas', short: 'Brasas', kanji: 'B', color: 0xff993f, cost: 3,
     description: 'Tres oleadas de fuego se expanden desde ti hasta 10 m: cada una quema, aturde y empuja a los onis.' },
   agua: { name: 'Marea Lunar', short: 'Marea Lunar', kanji: 'ML', color: 0x76c5ff, cost: 4,
@@ -22,12 +23,12 @@ export const TECHNIQUES = {
     description: 'Seis sutras de luz giran a tu alrededor durante 12 s. Cada una detiene un golpe y estalla contra los onis que te rodean.' },
   // the swordsmen from across the sea start with their own
   feijian: { name: 'Espadas Voladoras', short: 'Feijian', kanji: 'EV', color: 0x7dffc0,
-    description: 'Seis espadas de luz giran contigo dos vueltas completas cortando a los onis pegados a ti, y luego vuelan hasta 6 onis a 15 m: cada una hiere, aturde y los empuja.' },
+    description: 'Seis espadas de jade giran dos veces a tu alrededor y cortan a los enemigos cercanos. Luego vuelan por parejas hacia un máximo de seis objetivos a 15 m, los aturden y los empujan.' },
   petalos: { name: 'Tormenta de Pétalos', short: 'Pétalos', kanji: 'TP', color: 0xff8ab8,
     description: 'Tres remolinos de pétalos de 10 m brotan de ti: hieren y aturden a los onis, te curan por cada uno (4 el primero, 2 los siguientes) y te vuelven intocable 1 s.' },
   // every class's second technique, ready on J from the first run (arts.ts)
   iai: { name: 'Iaijutsu del Relámpago', short: 'Iai', kanji: 'I', color: 0xfff4d6,
-    description: 'Desenvainas y cruzas 12 m en un instante, intocable. Al envainar, cada oni de tu camino recibe un corte profundo y queda aturdido.' },
+    description: 'Avanzas hasta 12 m, vuelves al inicio y avanzas de nuevo. Al envainar, un relámpago hiere y aturde a los enemigos alcanzados en cualquiera de las tres pasadas.' },
   rueda: { name: 'Rueda del Dharma', short: 'Dharma', kanji: 'RD', color: 0xffb347,
     description: 'Tu bastón gira durante 3 s y arrastra hacia ti a los onis a 8 m, golpeándolos sin parar. Al final los despide con una onda.' },
   palma: { name: 'Palma del Buda', short: 'Palma', kanji: 'PB', color: 0xffe08a,
@@ -44,7 +45,7 @@ export const TECHNIQUES = {
   tierra: { name: 'Grieta del Trueno', short: 'Grieta', kanji: 'GT', color: 0xd9b27a, cost: 4,
     description: 'Golpeas la tierra y una grieta corre 18 m: colmillos de roca y chispas lanzan por los aires a cada oni del camino.' },
   espectros: { name: 'Clones Espectrales', short: 'Espectros', kanji: 'CE', color: 0x72f0ff, cost: 4,
-    description: 'Invocas 3 copias espectrales de tu guerrero que persiguen y atacan a los onis durante 8 s.' },
+    description: `Invocas ${spectralCount} copias espectrales de tu guerrero que rodean y atacan a los enemigos durante ${spectralDuration} s.` },
 } as const;
 
 export type TechniqueId = keyof typeof TECHNIQUES;

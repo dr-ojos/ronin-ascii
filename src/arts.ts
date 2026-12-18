@@ -1,5 +1,5 @@
 // The newer techniques, staged like film shots. Every class has a second one of its own, in the second slot from the first run:
-//   Iaijutsu del Relámpago (ronin)  one flash across 12 m; a beat of stillness; the cut opens on everyone in the way
+//   Iaijutsu del Relámpago  three passes over the same line, one discharge on sheathing
 //   Rueda del Dharma (sōhei)        a golden dharma wheel rises behind him, the staff spins and drags the onis in
 //   Palma del Buda (xiákè)          a mandala opens in the sky and a golden palm crashes down through it
 //   Lluvia de Flechas (hwarang)     a fan of arrows goes up, a ring opens above the onis and the sky rains arrows
@@ -11,18 +11,20 @@
 // The gathering before each one (chargeAura) is in special.ts, the flashes in cinematic.ts, the title card in announce.ts.
 // All damage goes through specialDamage (its cap per enemy and cast keeps the katana needed).
 import * as THREE from 'three';
-import { corolla, cutWake, cyclone, faultRocks, quills } from './technique-shapes';
+import { corolla, cutWake, cyclone, faultRocks, quills, thunderSeam, thunderMark } from './technique-shapes';
 import { gilded, preserveInk, strokeMaterial } from './technique-finish';
 import { camera, scene } from './renderer';
 import { frostCluster, frostMaterial, frozenGround } from './impact-art';
 import { sam } from './avatar';
 import { enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
+import { spiritCut, spiritImpact } from './eteru-combat';
 import { fragments, gathering } from './technique-art';
 import { burst, dashGhost, dashRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { CLS, markCombatFx, tagMat } from './materials';
+import { advanceIai, iaiPass, IAI_DURATION, IAI_TIME } from './iai-motion';
 import { collide, roofBelow } from './physics';
 import { panOf, sfx } from './sfx';
 import { specialDamage } from './special-damage';
@@ -36,7 +38,7 @@ import { impactFlash, screenSlash } from './cinematic';
 import {
   makeCrescentSlashMat, makeEnergyPillarMat, makeFireBladeMat, makeFresnelShellMat,
   makeShockRingMat, makeStormPortalMat, makeVolumetricBeamMat, makeVortexFunnelMat,
-  fissureTex, frostTex, mandalaTex, scorchTex, spawnGroundSeal, spawnMiniArc,
+  fissureTex, frostTex, mandalaTex, scorchTex, spawnGroundSeal, spawnMiniArc, spawnCinematicBolt,
 } from './vfx-art';
 import { spray } from './particles';
 
@@ -56,7 +58,11 @@ const FANG = faultRocks();
 const strata = preserveInk(tagMat(new THREE.MeshBasicMaterial({
   vertexColors: true, side: THREE.DoubleSide, toneMapped: false
 }), CLS.fx), .106);
-const DRAW = cutWake(true);
+const DRAW = cutWake(true), SEAM = thunderSeam(), MARK = thunderMark();
+// Narrow the lightning at both endpoints so the sheath leaves a tapered edge.
+const IAI_BEAM = new THREE.LatheGeometry(Array.from({length:25}, (_,i) =>
+  new THREE.Vector2(.5*Math.sin(i*Math.PI/24)**.68, i/24-.5)), 10).rotateX(Math.PI/2);
+const IAI_INK = {id:'rayo', glow:0x297aff, edge:0xffecad} as const;
 const VORTEX = cyclone();
 const LOTUS = corolla(8, 0xff6f13, 0xffbc35, 0xfff6af);
 const DHARMA = corolla(8, 0x7e220b, 0xe56a0b, 0xffe499).rotateX(Math.PI / 2);
@@ -184,7 +190,7 @@ function pillar(at: V3, c: number, h: number, w = 1, life = 0.6, opacity = 0.78)
 }
 /** the trace of a sweeping cut: a razor-edged cinematic crescent slash at `at` */
 function crescent(at: V3, c: number, r: number, yaw: number, roll: number, life = 0.35, opacity = 0.95) {
-  const mat = makeCrescentSlashMat(0xffffff, c, opacity), m = new THREE.Mesh(PLANE_2, mat), g = new THREE.Group();
+  const mat = preserveInk(makeCrescentSlashMat(0xffffff, c, opacity), .045), m = new THREE.Mesh(PLANE_2, mat), g = new THREE.Group();
   m.rotation.x = -Math.PI / 2; g.add(m);
   g.position.copy(at); g.rotation.set(0, yaw, roll); g.scale.setScalar(r * 0.82);
   addProp(g, [mat], life, p => {
@@ -296,7 +302,24 @@ export function startArt(id: ArtId) {
 }
 
 // ------------------------------------------------------------ Iaijutsu del Relámpago
-const IAI_LEN = 12, IAI_TIME = 0.16, IAI_SHEATH = 0.42;
+const IAI_LEN = 12, IAI_SHEATH = 0.42;
+const RETURN_INK = {id:'rayo', glow:0xffa22f, edge:0xffffdc} as const;
+
+function iaiFloor(p: V3, before: V3) {
+  const floor = collide(p, .45, before.y);
+  return Math.max(floor, roofBelow(p,before.y,before.x,before.z), surfaceY(p.x,p.z));
+}
+
+function markIaiTargets(a: V3, b: V3, marked: Set<Enemy>) {
+  const dx = b.x-a.x, dz = b.z-a.z, lengthSq = dx*dx + dz*dz;
+  if (lengthSq < .000001) return;
+  for (const e of enemies) {
+    if (e.hp <= 0 || marked.has(e)) continue;
+    const p = e.g.position;
+    const u = THREE.MathUtils.clamp(((p.x-a.x)*dx + (p.z-a.z)*dz)/lengthSq, 0, 1);
+    if (Math.hypot(p.x-a.x-dx*u,p.z-a.z-dz*u) < 2+.4*e.scale) marked.add(e);
+  }
+}
 
 function startIai() {
   const c = color('iai'), from = player.pos.clone(), dir = ahead();
@@ -309,70 +332,118 @@ function startIai() {
   }
   if (target) dir.set(target.g.position.x - from.x, 0, target.g.position.z - from.z).normalize();
   const to = from.clone().addScaledVector(dir, target ? Math.min(IAI_LEN, best + 2.2) : IAI_LEN);
-  player.face = Math.atan2(dir.x, dir.z);
+  const yaw = Math.atan2(dir.x, dir.z);
+  const marked = new Set<Enemy>();
+  const before = new THREE.Vector3(), sample = new THREE.Vector3(), start = from.clone();
+  let elapsed = 0, pass = -1, ghost = 0, stopped = false;
   player.dancing = true;
-  player.invuln = Math.max(player.invuln, IAI_TIME + IAI_SHEATH + 0.3);
-  // the draw: a white crescent at the hip, a ring of wind under the feet
-  crescent(lift(from, 1.1), 0xffffff, 1.8, player.face, 0.25, 0.22);
-  dashRing(from); dust(from, 24, 4); sfx.technique('iai', 'cast');
-  let t = 0, ghost = 0;
-  const before = new THREE.Vector3();
+  player.invuln = Math.max(player.invuln, IAI_DURATION + IAI_SHEATH + .3);
   actives.push(dt => {
-    t += dt;
-    const k = Math.min(1, t / IAI_TIME), ease = 1 - (1 - k) ** 3;
-    before.copy(player.pos);
-    player.pos.lerpVectors(from, to, ease);
-    const floor = collide(player.pos, 0.45, before.y);
-    player.pos.y = Math.max(floor, roofBelow(player.pos, before.y, before.x, before.z), surfaceY(player.pos.x, player.pos.z));
-    ghost -= Math.hypot(player.pos.x - before.x, player.pos.z - before.z);
-    while (ghost <= 0) { ghost += 0.45; dashGhost(player.pos, player.face, 0.9); }
-    fragments('iai', lift(player.pos, rnd(0.3, 1.6)), k > 0.5 ? c : 0xffffff, 2, 2, 0.1);
-    // white-hot sparks and lightning motes shed along the flash, hanging in the air behind it
-    spray('ember', lift(player.pos, rnd(0.4, 1.5)), 0xffffff, 4, 2.5, 0.07, { gravity: 4, life: 0.9, drag: 0.93, color2: c });
-    spray('glow', lift(player.pos, rnd(0.6, 1.6)), 0xfff4d6, 2, 0.6, 0.12, { gravity: -0.3, life: 1.2, flutter: 0.4, jitter: 0.3, color2: 0x9fd0ff });
-    sam.root.position.copy(player.pos); sam.root.rotation.y = player.face;
-    if (k < 1) return true;
+    if (dt <= 0) return true;
+    elapsed += dt;
+    const { index, t, travel, returning, arrived } = iaiPass(elapsed);
+    const ink = returning ? RETURN_INK : IAI_INK;
+    const facing = returning ? yaw + Math.PI : yaw;
+    if (index !== pass) {
+      pass = index;
+      start.copy(player.pos);
+      stopped = false;
+      ghost = 0;
+      // Alternate the slashes and finish with the full draw.
+      Object.assign(player, { face:facing, combo:index, attackT:t, attackDur:IAI_TIME, hitDone:true });
+      spiritCut(lift(start, returning ? 1.28 : .91), facing, ink, {
+        span:returning ? 1.87 : -1.87, radius:index === 2 ? 2.85 : 2.25, tilt:returning ? -.74 : .58
+      });
+      groundRing(start, ink.glow, 2.6, .34, .55);
+      dashRing(start); dust(start, 14, 4);
+      sfx.technique('iai', 'cast', 0, index === 2 ? 1 : .75);
+    }
+    if (!stopped) {
+      before.copy(player.pos);
+      const clear = advanceIai(player.pos,start,returning ? from : to,travel,sample,iaiFloor);
+      const distance = before.distanceTo(player.pos);
+      for (; ghost < distance; ghost += .82) {
+        tmp.lerpVectors(before,player.pos,ghost/distance);
+        dashGhost(tmp,facing,1.12,ink.glow);
+      }
+      ghost -= distance;
+      markIaiTargets(before,player.pos,marked);
+      fragments('iai',lift(player.pos,rnd(.3,1.6)),ink.edge,2,2,.1);
+      spray('ember',lift(player.pos,1),ink.edge,4,2.5,.07,{gravity:4,life:.64,drag:.93,color2:ink.glow});
+      if (!clear || arrived) {
+        stopped = true;
+        if (index === 0) to.copy(player.pos);
+        if (index < 2 && start.distanceToSquared(player.pos) > .01) {
+          const low = lift(start,returning ? 1.48 : .65), high = lift(player.pos,returning ? .65 : 1.48);
+          spawnMiniArc(low,high,ink.edge,ink.glow,{steps:15,spread:.39,radius:.039,life:.33,fork:true});
+          beam(low,high,ink.glow,.044,.24,.62);
+          flare(high,c,{size:.63,life:.22});
+        }
+      }
+    }
+    // Keep the silhouette visible between passes while the invulnerability timer runs.
+    sam.root.visible = true;
+    sam.root.position.copy(player.pos);
+    sam.root.rotation.y = player.face = facing;
+    if (index < 2 || !arrived) return true;
     player.dancing = false;
-    sheath(from, player.pos.clone());
+    // End the borrowed attack pose before normal movement can add a melee lunge.
+    player.attackT = -1;
+    sheath(start,player.pos.clone(),[...marked]);
     return false;
   });
 }
 
-function sheath(a: V3, b: V3) {
+function sheath(a: V3, b: V3, victims: Enemy[]) {
   const c = color('iai'), dx = b.x - a.x, dz = b.z - a.z, len = Math.max(0.1, Math.hypot(dx, dz)), yaw = Math.atan2(dx, dz);
   // the path stays drawn in the air: a white-hot core in a volumetric halo + crackling lightning arcs along the cut
   const coreMat = makeVolumetricBeamMat(0xffffff, c, 1), haloMat = makeVolumetricBeamMat(c, 0x88b8ff, 0.55), g = new THREE.Group();
-  const core = new THREE.Mesh(BEAM_CYL, coreMat), halo = new THREE.Mesh(BEAM_CYL, haloMat);
-  core.scale.set(.055, .055, len); halo.scale.set(.42, .18, len); g.add(core, halo);
-  const silk = strokeMaterial(), sweep = new THREE.Mesh(DRAW, silk);
-  sweep.scale.z = len;
-  g.add(sweep);
+  preserveInk(coreMat, .05); preserveInk(haloMat);
+  const core = new THREE.Mesh(IAI_BEAM, coreMat), halo = new THREE.Mesh(IAI_BEAM, haloMat);
+  core.scale.set(.055, .055, 1); halo.scale.set(.42, .18, 1); g.add(core, halo);
+  const silk = preserveInk(strokeMaterial(.85), .028), sweep = new THREE.Mesh(DRAW, silk);
+  const charge = preserveInk(strokeMaterial(), .048), seam = new THREE.Mesh(SEAM, charge);
+  g.name = 'iai-thunder-seam';
+  g.add(seam, sweep);
   g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2 + 1.1, (a.z + b.z) / 2); g.rotation.y = yaw;
-  addProp(g, [coreMat, haloMat, silk], IAI_SHEATH + 0.5, p => {
+  g.rotateX(-Math.atan2(b.y-a.y,len));
+  const length = Math.max(.1, a.distanceTo(b));
+  sweep.scale.z = seam.scale.z = core.scale.z = halo.scale.z = length;
+  addProp(g, [coreMat, haloMat, silk, charge], IAI_SHEATH + .82, p => {
     const hold = Math.min(1, p.t / IAI_SHEATH);
-    const burst = Math.max(0, (p.t - IAI_SHEATH) * 2);
+    const burst = Math.max(0, (p.t - IAI_SHEATH)/(p.life - IAI_SHEATH));
+    const split = 1 - (1-burst)**4;
+    const size = Math.min(1, len/4);
+    seam.scale.x = size * (1.62 - 1.49*hold + 2.35*split);
+    seam.scale.y = size * (1.4 - 1.22*hold + 2.5*split);
+    seam.rotation.z = -.65 + .86*hold + .58*split;
+    charge.opacity = (.68 + .32*hold) * (1-burst)**1.5;
     sweep.rotation.z = hold*2.1 + burst*1.7;
-    sweep.scale.x = sweep.scale.y = 1.38 - .99*hold + 3.1*burst;
-    silk.opacity = 1 - burst;
+    sweep.scale.x = sweep.scale.y = size * (1.32 - .99*hold + 2.6*split);
+    silk.opacity = .78*(1-burst)**2;
     if (p.t < IAI_SHEATH) { haloMat.uniforms.uOpacity.value = .34 * (.7 + .3 * Math.sin(p.t * 60)); return; }
     const k = (p.t - IAI_SHEATH) / (p.life - IAI_SHEATH);
-    core.scale.y = .055 + k*.54; halo.scale.y = .18 + k*1.55;
-    coreMat.uniforms.uOpacity.value = 1 - k; haloMat.uniforms.uOpacity.value = 0.55 * (1 - k);
+    core.scale.y = .055 + k*.16; halo.scale.y = .18 + k*.84;
+    coreMat.uniforms.uOpacity.value = (1-k)**2; haloMat.uniforms.uOpacity.value = .32 * (1-k)**2;
   });
   // Crackling electric filament along the Iaijutsu dash line
-  spawnMiniArc(lift(a, 1.1), lift(b, 1.1), 0xffffff, c, { steps: 10, spread: .27, radius: .022, life: IAI_SHEATH + 0.2, fork: true });
-  const victims = enemies.filter(e => {
-    if (e.hp <= 0) return false;
-    const p = e.g.position, s = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (len * len)));
-    return Math.hypot(p.x - a.x - dx * s, p.z - a.z - dz * s) < 2 + 0.4 * e.scale;
-  });
+  spawnMiniArc(lift(a, 1.1), lift(b, 1.1), 0xffffff, 0x5adfff, { steps: 19, spread: .48, radius: .037, life: IAI_SHEATH + .2, fork: true });
   for (const e of victims.slice(0, 6)) flare(e.g.position, c, { pre: IAI_SHEATH, life: 0, lift: 1.1 * e.scale, follow: true });
   sfx.technique('iai', 'cast', 0, .65);
   // the stillness before the click
   after(IAI_SHEATH, () => {
     // the click of the guard against the scabbard: everyone in the way is cut at once, and the screen with them
     screenSlash(screenAngle(a, b), c);
-    impactFlash(0xffffff, victims.length ? .45 : .26);
+    impactFlash(0xcdeeff, victims.length ? .29 : .15);
+    // A single branching return stroke, even when the line crosses a crowd.
+    const focus = victims.find(alive);
+    const contact = focus ? chest(focus) : lift(b, .85);
+    spawnCinematicBolt(contact, { skyHeight: 12, skyPortal: false, groundImpact: false,
+      glowColor: 0x53dfff, outerColor: 0x343dff, radius: .043, life: .7, leaders: true, branches: 4 });
+    spawnMiniArc(lift(b, 1.2), lift(a, .9), 0xfff2b5, 0x54dfff,
+      { steps: 22, spread: .85, radius: .061, life: .65, fork: true });
+    groundRing(contact, 0x5adfff, 3.3, .65, .72);
+    spiritCut(lift(b,1.12), yaw + Math.PI, IAI_INK, {span:1.78, radius:3.18, tilt:-.82});
     impactLight(a.clone().lerp(b, 0.5), 0xffffff, 110, 0.35);
     // the whole line bursts into motes of light that drift up and fade
     for (let i = 0; i <= 12; i++) spray('glow', lift(a.clone().lerp(b, i / 12), 1.1), i % 2 ? c : 0xffffff, 4, 1.5, 0.1,
@@ -384,15 +455,24 @@ function sheath(a: V3, b: V3) {
       const p = e.g.position, side = Math.sign((p.x - a.x) * dz - (p.z - a.z) * dx) || 1;
       strike('iai', e, 11, 1.7, new THREE.Vector3(dz * side, 0, -dx * side), 4);
       const at = chest(e);
-      // a diagonal sheet of light through the body
-      const cutMat = glow(0xffffff, 1), cut = new THREE.Mesh(BOX, cutMat);
-      cut.position.copy(at); cut.rotation.set(0, yaw + Math.PI / 2, 0.75); cut.scale.set(2.6 * e.scale, 0.04, 0.04);
-      addProp(cut, [cutMat], 0.4, p2 => { const k = p2.t / p2.life; cut.scale.y = 0.04 + k * 0.5; cutMat.opacity = 1 - k; });
-      fragments('iai', at, 0xffffff, 34, 6, 0.14); fragments('iai', at, 0xff2a1e, 26, 5, 0.13); sparkBurst(at, 14, 7);
-      // the cut sprays a fan of sparks along the blade's line, and the wound smoulders red a moment
+      if (hits < 6) {
+        const ink = preserveInk(strokeMaterial(), .06), mark = new THREE.Mesh(MARK, ink);
+        mark.position.copy(at);
+        mark.quaternion.copy(camera.quaternion);
+        mark.rotateZ(side * .73);
+        addProp(mark, [ink], .57, p => {
+          const u = p.t/p.life;
+          mark.scale.setScalar(Math.min(e.scale, 1.6)*(.5+.66*(1-(1-u)**5)));
+          ink.opacity = (1-u)**1.65;
+        });
+        spiritImpact(at, yaw, IAI_INK, 1.42);
+      }
+      fragments('iai', at, 0xffffff, 17, 6, .14);
+      sparkBurst(at, 11, 7);
+      // the cut sprays a fan of sparks along the blade's line, and blue sparks hang in its wake
       _drift.set(dz, 0, -dx).normalize().multiplyScalar(6 * side);
       spray('ember', at, 0xffffff, 40, 7, 0.07, { gravity: 10, life: 1, drag: 0.96, drift: _drift, color2: 0xfff4d6 });
-      spray('glow', at, 0xff4a30, 14, 2, 0.14, { gravity: 2, life: 0.8, drag: 0.92, jitter: 0.3, color2: 0xff8a60 });
+      spray('glow', at, 0x61faff, 14, 2, 0.14, { gravity: 2, life: 0.8, drag: 0.92, jitter: 0.3, color2: 0x354dff });
       flare(at, c, { size: 1, life: 0.5 });
       hits++;
     }

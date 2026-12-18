@@ -1,3 +1,11 @@
+// Four opposing pairs spread out around the caster before picking targets.
+export const spectralTints = [0x29c6ff, 0x43ffda, 0x9c87ff, 0x50ebff,
+  0x6a94ff, 0x5effc2, 0xb49bff, 0x4aaaff] as const;
+export const spectralCount = spectralTints.length;
+export const spectralDuration = 8;
+export const spectralAngle = (slot: number) => (slot + .5) * Math.PI * 2 / spectralCount;
+export const spectralDelay = (slot: number) => (slot % (spectralCount / 2)) * .055;
+
 // Timings are in seconds. One three-cut phrase lasts 1.98 s, including recovery.
 export const spectralMoves = {
   diagonal: { combo: 0, duration: .42, rest: .12, contact: .45, step: .8, side: .46, slope: -.86 },

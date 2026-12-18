@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { corolla, cutWake, cyclone, faultRocks, orbitWake, quills } from '../src/technique-shapes.ts';
+import { thunderMark, thunderSeam, jadeBlade, corolla, cutWake, cyclone, faultRocks, orbitWake, quills } from '../src/technique-shapes.ts';
 
 const shapes = {
   rueda: corolla(8, 0x7e220b, 0xe56a0b, 0xffe499),
   petalos: corolla(5, 0x9a0750, 0xff67aa, 0xffebf1),
   tornado: cyclone(), tierra: faultRocks(), flechas: quills(),
   tajos: cutWake(false), iai: cutWake(true),
-  feijian: orbitWake(1.67, .87, 0x006864, 0x39ffaa)
+  blade: jadeBlade(), seam: thunderSeam(), glint: thunderMark(),
+  feijian: orbitWake(1.86, 1.32, 0x006864, 0x39ffaa)
 };
 
 test('los trazos de cada técnica comparten una malla con colores y opacidad válidos', () => {
@@ -23,7 +24,7 @@ test('los trazos de cada técnica comparten una malla con colores y opacidad vá
 });
 
 test('las dos estelas de desplazamiento terminan en los extremos del trayecto', () => {
-  for (const shape of [shapes.iai, shapes.tajos]) {
+  for (const shape of [shapes.iai, shapes.tajos, shapes.seam]) {
     shape.computeBoundingBox();
     assert.equal(shape.boundingBox.min.z, -.5);
     assert.equal(shape.boundingBox.max.z, .5);
@@ -39,6 +40,6 @@ test('la estela de jade queda detrás del filo y sigue el radio de su órbita', 
   const {position} = shapes.feijian.attributes;
   for (let i = 0; i < position.count; i++) {
     assert.ok(position.getZ(i) <= 0);
-    assert.ok(Math.abs(Math.hypot(1.67-position.getX(i),position.getZ(i)) - 1.67) < 1e-6);
+    assert.ok(Math.abs(Math.hypot(1.86-position.getX(i),position.getZ(i)) - 1.86) < 1e-6);
   }
 });

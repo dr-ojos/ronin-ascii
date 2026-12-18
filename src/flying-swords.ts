@@ -2,7 +2,7 @@
 // whirl round him two full turns (720°) as he spins with them, cutting every oni pressed close once per turn. Then
 // they break out of the ring towards the nearest oni (up to six, 15 m), homing on them as they move.
 // Each one wounds (special-damage.ts caps it), dazes and throws its oni back. With nobody near they fly out
-// ahead in a fan and fade.
+// outwards in three pairs and fade.
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies } from './enemies';
@@ -20,22 +20,41 @@ import { heroSpin } from './hero-spin';
 import { dmgMult } from './upgrades';
 import { player, state } from './state';
 import type { Enemy } from './types';
-import { orbitWake } from './technique-shapes';
+import { jadeBlade, orbitWake } from './technique-shapes';
 import { strokeMaterial } from './technique-finish';
-import { spiritSword } from './spirit-sword';
+import { JADE_ORBIT as ORBIT, JADE_TAIL, jadeFlight, jadeRibbon } from './jade-flight';
 
-const COUNT = 6, RANGE = 15, SPEED = 30, STAGGER = 0.9, DAMAGE = 5.5;
-const proto = spiritSword(TECHNIQUES.feijian.color);
+const COUNT = 6, RANGE = 15, STAGGER = 0.9, DAMAGE = 5.5;
+const proto = new THREE.Group();
+const blade = new THREE.Mesh(jadeBlade(), strokeMaterial(1, false));
+blade.rotation.z = .48;
+blade.renderOrder = 2;
+proto.add(blade);
 
-const jade = new THREE.Mesh(orbitWake(1.67, .87, 0x006864, 0x39ffaa), strokeMaterial(.96, false));
-const stream = new THREE.Mesh(orbitWake(44, .073, 0x00dd8b, 0x56ffd6), strokeMaterial(.92));
+const jade = new THREE.Mesh(orbitWake(1.86, 1.32, 0x006864, 0x39ffaa), strokeMaterial(.96, false));
+const ribbons = Array.from({length: COUNT}, () => {
+  const {geometry,draw} = jadeRibbon();
+  const mesh = markCombatFx(new THREE.Mesh(geometry, strokeMaterial(.86)));
+  mesh.frustumCulled = false;
+  mesh.name = 'jade-flight';
+  return {mesh,draw};
+});
 
-interface Sword { g: THREE.Group; trail: THREE.Mesh; slot: number; target?: Enemy; dir: THREE.Vector3; t: number; life: number; flying: boolean }
+interface Sword {
+  g: THREE.Group;
+  trail: THREE.Mesh;
+  slot: number;
+  target?: Enemy;
+  dir: THREE.Vector3;
+  t: number;
+  flight?: ReturnType<typeof jadeFlight>;
+  landed?: boolean;
+}
 const swords: Sword[] = [];
 const tmp = new THREE.Vector3(), aim = new THREE.Vector3(), look = new THREE.Vector3();
 
 /** the whirl: two full turns (720°) of the six swords round the hero, who turns with them */
-const ORBIT = 0.95, TURNS = 2, RING = 1.55, WHIRL_DAMAGE = 2.2, WHIRL_REACH = 1.2;
+const TURNS = 2, RING = 1.55, WHIRL_DAMAGE = 2.2, WHIRL_REACH = 1.2;
 let whirlT = -1, whirlFace = 0;
 /** onis already cut in each turn of the whirl: the turn they were last cut in */
 const whirlCuts = new Map<Enemy, number>();
@@ -52,10 +71,10 @@ export function startFlyingSwords() {
     g.add(trail);
     g.scale.setScalar(0.01);
     scene.add(markCombatFx(g));
-    swords.push({ g, trail, slot: i, dir: new THREE.Vector3(), t: 0, life: 1.6, flying: false });
+    swords.push({ g, trail, slot: i, dir: new THREE.Vector3(), t: 0 });
     placeInRing(swords[swords.length - 1], 0);
   }
-  player.invuln = Math.max(player.invuln, ORBIT + 0.15);
+  player.invuln = Math.max(player.invuln, 1.1); // keep the original protection window
   const chest = player.pos.clone().setY(player.pos.y + 1.4);
   fragments('feijian', chest, TECHNIQUES.feijian.color, 60, 4.5, 0.15);
   spray('glow', chest, TECHNIQUES.feijian.color, 60, 3, 0.11, { gravity: -1, life: 1.4, drag: 0.94, flutter: 0.7, jitter: 0.8, color2: 0xffffff });
@@ -106,14 +125,12 @@ function release() {
     .map(e => ({ e, d: Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z) }))
     .filter(t => t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, COUNT);
   for (const s of swords) {
-    if (s.flying) continue;
-    s.flying = true;
-    s.trail.geometry = stream.geometry;
-    s.trail.material = stream.material;
-    s.g.scale.set(1.5, 1.5, 1.32);
+    placeInRing(s, 1);
     s.target = targets.length ? targets[s.slot % targets.length].e : undefined;
-    // with nobody to hunt, each flies straight out of the ring, away from the hero
-    s.dir.set(s.g.position.x - player.pos.x, 0.05, s.g.position.z - player.pos.z).normalize();
+    const yaw = whirlFace + s.slot * Math.PI * 2 / COUNT;
+    if (s.target) aim.copy(s.target.g.position).setY(s.target.g.position.y + 1.1*s.target.scale);
+    else aim.copy(s.g.position).addScaledVector(tmp.set(Math.sin(yaw), .04, Math.cos(yaw)), RANGE);
+    s.flight = jadeFlight(s.g.position, aim, s.slot, yaw);
   }
   const chest = player.pos.clone().setY(player.pos.y + 1.3);
   fragments('feijian', chest, TECHNIQUES.feijian.color, 70, 8, 0.16);
@@ -161,38 +178,52 @@ export function updateFlyingSwords(dt: number) {
   }
   for (let i = swords.length - 1; i >= 0; i--) {
     const s = swords[i];
-    s.t += dt;
-    if (!s.flying) {
+    if (!s.flight) {
+      s.t += dt;
       // whirling round the hero, a ribbon of light streaming from each blade
       const open = Math.min(1, s.t / .15);
-      s.g.scale.set(open*1.32, open*1.65, open*1.16);
-      s.trail.scale.set(1/1.32, 1, 1/1.16);
+      s.g.scale.set(open*1.52, open*1.82, open*1.62);
+      s.trail.scale.set(1/1.52, 1, 1/1.62);
       placeInRing(s, Math.min(1, s.t / ORBIT));
       spray('glow', s.g.position, TECHNIQUES.feijian.color, 2, 0.3, 0.12, { gravity: -0.2, life: 0.4, drag: 0.9, jitter: 0.05, color2: 0xffffff });
       if (Math.random() < 0.5) spray('ember', s.g.position, 0xeafff4, 1, 1.2, 0.05, { gravity: 2, life: 0.5, color2: TECHNIQUES.feijian.color });
       continue;
     }
-    // flying: homing on the oni (or straight on when it has none, or it is gone)
-    if (s.target && enemies.includes(s.target) && s.target.hp > 0) {
-      aim.copy(s.target.g.position).setY(s.target.g.position.y + 1.1 * s.target.scale);
-      s.dir.subVectors(aim, s.g.position);
-      const d = s.dir.length();
-      s.dir.normalize();
-      if (d < SPEED * dt + 0.4) { strike(s, s.target); remove(i); continue; }
-    } else s.target = undefined;
-    s.g.position.addScaledVector(s.dir, SPEED * dt);
+    s.t = whirlT - ORBIT - s.flight.delay;
+    if (s.t < 0) continue;
+    const {curve, duration} = s.flight;
+    const ribbon = ribbons[s.slot];
+    if (!ribbon.mesh.parent) {
+      s.trail.visible = false;
+      s.g.scale.set(1.52, 1.65, 1.82);
+      scene.add(ribbon.mesh);
+    }
+    if (s.t >= duration + JADE_TAIL) { remove(i); continue; }
+    if (!s.landed && s.target) {
+      if (!enemies.includes(s.target) || s.target.hp <= 0 || s.target.state === 'return') s.target = undefined;
+      else curve.v2.copy(s.target.g.position).setY(s.target.g.position.y + 1.1*s.target.scale);
+    }
+    ribbon.draw(curve, s.t, duration, whirlFace + s.slot * Math.PI * 2 / COUNT);
+    if (s.landed) continue;
+    const progress = Math.min(1, s.t / duration);
+    curve.getPoint(progress, s.g.position);
+    curve.getTangent(progress, s.dir);
     s.g.lookAt(tmp.copy(s.g.position).add(s.dir));
+    if (progress >= 1) {
+      if (s.target) strike(s, s.target);
+      s.landed = true;
+      s.g.visible = false;
+      continue;
+    }
     // a ribbon of jade light and fine sparks streams off the sword as it flies
     spray('glow', s.g.position, TECHNIQUES.feijian.color, 3, 0.4, 0.12, { gravity: -0.2, life: 0.55, drag: 0.9, jitter: 0.06, color2: 0xffffff });
     if (Math.random() < 0.6) spray('ember', s.g.position, 0xeafff4, 1, 1.2, 0.05, { gravity: 3, life: 0.6, color2: TECHNIQUES.feijian.color });
-    s.life -= dt;
-    if (s.life <= 0) remove(i);
   }
 }
 
 function remove(i: number) {
   const s = swords[i];
-  scene.remove(s.g);
+  scene.remove(s.g, ribbons[s.slot].mesh);
   swords.splice(i, 1);
 }
 

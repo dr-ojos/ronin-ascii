@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { moves, plunge } from '../src/combat-moves.ts';
-import { spectralCut, spectralMoves, spectralPose } from '../src/spectral-motion.ts';
+import { spectralCount, spectralAngle, spectralDelay, spectralTints, spectralDuration, spectralCut, spectralMoves, spectralPose } from '../src/spectral-motion.ts';
 
 test('cada clon alterna tres remates y conserva el ritmo de los tres cortes', () => {
-  for (let slot = 0; slot < 3; slot++) {
+  for (let slot = 0; slot < spectralCount; slot++) {
     const accents = new Set();
     for (let cycle = 0; cycle < 3; cycle++) {
       const cuts = [0, 1, 2].map(i => spectralCut(slot, cycle * 3 + i));
@@ -43,5 +43,16 @@ test('solo el golpe descendente salta y aterriza al impactar', () => {
   assert.ok(spectralPose('drop', .54).vy < 0);
   for (const cut of Object.keys(spectralMoves)) {
     if (cut !== 'drop') assert.equal(spectralPose(cut, apex).height, 0);
+  }
+});
+
+test('ocho espectros salen en cuatro parejas opuestas y duran ocho segundos', () => {
+  assert.equal(spectralCount, 8);
+  assert.equal(spectralDuration, 8);
+  assert.equal(new Set(spectralTints).size, 8);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(spectralDelay(i), spectralDelay(i+4));
+    assert.ok(Math.abs(spectralAngle(i+4) - spectralAngle(i) - Math.PI) < 1e-9);
+    assert.ok(Math.abs(spectralAngle(i+1) - spectralAngle(i) - Math.PI/4) < 1e-9);
   }
 });

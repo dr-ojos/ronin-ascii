@@ -133,3 +133,70 @@ export function orbitWake(radius: number, span: number, color: number, accent: n
   });
   return g.build();
 }
+
+// Jade jian. Two bevels meet at the spine, with gold quillons swept back
+// around the grip. Keep the silhouette visible inside the additive streamers.
+export function jadeBlade() {
+  const g = new Strokes();
+  const width = (t: number) => (.096 - .044*t + .018*sin(8*t)) * Math.min(1, (1-t)*5);
+  for (const face of [-1,1]) {
+    g.strip(28,(t,s) => [
+      s*width(t), face*(s ? 0 : .037*(1-t)), -.09 + 1.13*t,
+      s === 0 ? 0x0d786a : s === face ? 0xdefff2 : 0x40ffc4, 1
+    ]);
+    // Fine central inlay and luminous edges.
+    for (const line of [-1,0,1]) g.strip(28,(t,s) => [
+      width(t)*(line + s*(line ? .19 : .11)),
+      face*(line ? .002 : .038*(1-t)), -.09 + 1.13*t,
+      line ? 0xd3ffe9 : 0xffde76, s ? .15 : 1
+    ]);
+    g.strip(14,(t,s) => [
+      face*t*.21, s*.024*(1-t), -.09+.08*t-.15*t*t+s*.042*(1-t),
+      s ? 0xb77525 : 0xffec95, 1
+    ]);
+  }
+  for (let i=0;i<4;i++) g.strip(16,(t,s) => {
+    const a = (i+(s+1)/2)*Math.PI/2;
+    const r = .028 + .018*Math.max(0, 8*t-7);
+    return [cos(a)*r, sin(a)*r, -.1-.28*t, t>.86 || t<.16 ? 0xffdc81 : 0x08715d, 1];
+  });
+  return g.build();
+}
+
+// The returning stroke of Iaijutsu. The two long edges open above and
+// below the dash. Fine, irregular filaments bridge the space between them.
+export function thunderSeam() {
+  const g = new Strokes();
+  for (let i=0; i<12; i++) {
+    const sign = i%2 ? -1 : 1;
+    const jitter = (k: number) => sin(93*k + i*27) * cos(34*k + i*3);
+    g.strip(80, (t,s) => {
+      const w = sin(Math.PI*t), x = t*2-1;
+      const bolt = i >= 6;
+      const angle = t*5.1 + i*.72;
+      const split = sign*w*(i < 2 ? .68 : .92 + .25*sin(angle));
+      const arc = bolt ? .14*jitter(t) : .037*cos(t*14+i);
+      const width = w*s*(i < 2 ? .39 : bolt ? .036 : .081);
+      return [split + width + arc*w, w*(.22 + .37*sin(angle) + arc) + width*.72 + x*.12,
+        t-.5, s ? 0x254cff : i < 2 ? 0x61faff : i < 4 ? 0xffce65 : 0xe1faff,
+        w*(s ? .014 : bolt ? .68 : .98)];
+    });
+  }
+  return g.build();
+}
+
+// Spear-point glints, aligned with the direction of the blade on contact.
+export function thunderMark() {
+  const g = new Strokes();
+  for (let i=0; i<6; i++) {
+    const angle = [0,1.52,.08,-.12,.76,-.74][i];
+    const len = [2.55,1.12,1.91,1.48,.59,.46][i];
+    g.strip(28,(u,s) => {
+      const t = 2*u-1, w = 1-Math.abs(t);
+      const cross = s*w*w*(i ? .11 : .32) + (i===2 ? .15 : i===3 ? -.13 : 0);
+      return [t*len*cos(angle)-cross*sin(angle), t*len*sin(angle)+cross*cos(angle),0,
+        s ? 0x2769ff : i<2 ? 0xffffff : 0xffcf67, s ? 0 : Math.sqrt(w)];
+    });
+  }
+  return g.build();
+}

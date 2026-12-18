@@ -2244,8 +2244,12 @@ export function makeWindGaleMat(opts: { opacity?: number; seed?: number } = {}) 
       varying vec3 vViewDir;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vNormalW = normalize(mat3(modelMatrix) * normal);
+        mat4 transform = modelMatrix;
+        #ifdef USE_INSTANCING
+          transform = modelMatrix * instanceMatrix;
+        #endif
+        vec4 wp = transform * vec4(position, 1.0);
+        vNormalW = normalize(mat3(transform) * normal);
         vViewDir = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -2272,7 +2276,7 @@ export function makeWindGaleMat(opts: { opacity?: number; seed?: number } = {}) 
         float lead = exp(-pow(abs(vUv.y-.88)/.041,2.));
         float filament = exp(-pow(abs(vUv.y-.64-.096*sin(vUv.x*13.+t*2.))/.023,2.));
         float fanMask = pow(sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265), 0.45);
-        float trailFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.90, vUv.y);
+        float trailFade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.90, 1.0, vUv.y));
 
         vec3 deepJade = vec3(.006,.27,.19);
         vec3 mintWind = vec3(.073, 1., .52);

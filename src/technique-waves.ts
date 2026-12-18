@@ -3,6 +3,7 @@ import { provoke, staggerEnemy } from './enemy-ai';
 import { enemies } from './enemies';
 import { preserveInk, strokeMaterial } from './technique-finish';
 import { corolla } from './technique-shapes';
+import { GALE_RANGE, GALE_TIME, galeSurges, galeContact, galeFront, galeWidth } from './gale';
 import { fragments } from './technique-art';
 import { impactRing } from './fx';
 import { CLS, markCombatFx, tagMat } from './materials';
@@ -26,7 +27,7 @@ import {
 } from './vfx-art';
 
 const WAVES = {
-  viento: { range: 24, time: 0.85, damage: 7.5, stagger: 0.75, knock: 5, halfArc: 0 },
+  viento: { range: GALE_RANGE, time: GALE_TIME, damage: 7.5, stagger: 0.75, knock: 5, halfArc: 0 },
   fuego: { range: 10, time: 0.85, damage: 8, stagger: 1.15, knock: 11, halfArc: Math.PI },
   agua: { range: 12, time: 0.8, damage: 5, stagger: 1.3, knock: 6, halfArc: Math.PI / 3 },
   // the temple bell: a ring of sound all round you that dazes longer than anything else
@@ -37,14 +38,12 @@ const WAVES = {
 /** the techniques that strike in three surges, each from wherever the hero stands when it breaks:
  *  when each one starts, its share of the damage and how big it looks (the last is the finale) */
 const SURGES: Partial<Record<WaveTechniqueId, { delay: number; power: number; scale: number }[]>> = {
-  // Corte del Vendaval: three gale crescents, each wider than the last, cut ahead wherever the hero faces
-  viento: [{ delay: 0, power: 0.8, scale: 1 }, { delay: 0.42, power: 0.55, scale: 1.18 }, { delay: 0.84, power: 0.8, scale: 1.42 }],
+  viento: galeSurges,
   fuego: [{ delay: 0, power: 1, scale: 1 }, { delay: 0.62, power: 0.65, scale: 0.9 }, { delay: 1.24, power: 0.8, scale: 1.22 }],
   petalos: [{ delay: 0, power: 1, scale: 1 }, { delay: 0.6, power: 0.65, scale: 0.92 }, { delay: 1.2, power: 0.8, scale: 1.18 }],
 };
 /** waves that run out all round you, not ahead */
 const ROUND = (id: WaveTechniqueId) => id === 'fuego' || id === 'campana' || id === 'petalos';
-const WIND_WIDTH = 3.1;
 const FADE = 0.45;
 const FIRE_FADE = 0.85;
 const FIRE_SEGMENTS = 96;
@@ -210,6 +209,7 @@ interface Wave {
   healed: number;
   /** the bell's reverberation: fainter rings after the first that strike nobody */
   echo?: boolean;
+  rear?: boolean;
   /** which surge this is (0: the first) for the three-surge techniques */
   index: number;
   /** share of the damage this surge deals */
@@ -570,31 +570,31 @@ function drawWindSlash(wave: Wave, radius: number, fade: number) {
   const { origin, forward, time } = wave;
   const bPos = wind.bladeGeo.attributes.position as THREE.BufferAttribute;
   const wPos = wind.wakeGeo.attributes.position as THREE.BufferAttribute;
-  const width = WIND_WIDTH * (0.85 + 0.35 * Math.min(1, radius / WAVES.viento.range)) * wave.scale;
+  const width = galeWidth(radius, wave.scale);
 
   for (let i = 0; i <= WIND_SEGMENTS; i++) {
     const u = i / WIND_SEGMENTS, t = u * 2 - 1;
     const falloff = Math.max(0, 1 - t * t);
     const flutter = Math.sin(t * 9 - time * 26) * 0.12;
     const side = t * width;
-    const leadAhead = radius - (1.78 + .42*wave.index)*t*t;
-    const tilt = wave.index === 2 ? .24*(1-2*t*t) : t*wave.spin*.81;
+    const leadAhead = galeFront(radius, wave.index, t);
+    const tilt = wave.index === 2 ? .68*(1-2*t*t) : t*wave.spin*1.14;
 
     // Swept forward-leaning aerodynamic crescent blade (from trailing edge to razor front)
     for (let row = 0; row < WIND_ROWS; row++) {
       const v = row / (WIND_ROWS - 1);
-      const ahead = leadAhead - (1 - v) * (2.6 * falloff + 0.5);
+      const ahead = leadAhead - (1 - v) * (3.9 * falloff + 0.65);
       const x = origin.x + forward.x * ahead + forward.z * side;
       const z = origin.z + forward.z * ahead - forward.x * side;
       // Tilted aerodynamic wing profile: dips at leading razor, arches over the middle
-      const yOff = 1.08 + tilt + Math.sin(v*Math.PI)*.4*falloff + (v-.5)*.23 + flutter;
+      const yOff = 1.32 + tilt + Math.sin(v*Math.PI)*.74*falloff + (v-.5)*.23 + flutter;
       bPos.setXYZ(i * WIND_ROWS + row, x, surfaceY(x, z) + yOff, z);
     }
 
     // Ground slipstream pressure wake skimming the terrain below the blade
     for (let row = 0; row < WIND_ROWS; row++) {
       const v = row / (WIND_ROWS - 1);
-      const ahead = leadAhead - 0.4 - (1 - v) * (3.6 * falloff + 0.8);
+      const ahead = leadAhead - 0.4 - (1 - v) * (4.8 * falloff + 0.9);
       const x = origin.x + forward.x * ahead + forward.z * side * 1.1;
       const z = origin.z + forward.z * ahead - forward.x * side * 1.1;
       wPos.setXYZ(i * WIND_ROWS + row, x, surfaceY(x, z) + 0.14 + v * 0.25 * falloff, z);
@@ -610,21 +610,20 @@ function drawWindSlash(wave: Wave, radius: number, fade: number) {
   for (let i = 0; i < WIND_SWIRLS; i++) {
     const s = wind.swirlSeeds[i];
     const side = s.t * width * 0.92;
-    const ahead = Math.max(0.2, radius - 1.5 * s.t * s.t - s.back);
+    const ahead = Math.max(0.2, galeFront(radius, wave.index, s.t * .92) - s.back);
     const x = origin.x + forward.x * ahead + forward.z * side;
     const z = origin.z + forward.z * ahead - forward.x * side;
     _dummy.position.set(x, surfaceY(x, z) + s.h + Math.sin(time * 14 + i) * 0.22, z);
-    _dummy.rotation.set(Math.PI * 0.42, yaw, time * s.spin + i, 'YXZ');
+    _dummy.rotation.set(Math.PI * .42, yaw + .6 * s.t, .35 * Math.sin(time * s.spin + i), 'YXZ');
     _dummy.scale.setScalar(s.scale * (0.65 + 0.35 * fade));
     _dummy.updateMatrix();
     wind.swirls.setMatrixAt(i, _dummy.matrix);
   }
   wind.swirls.instanceMatrix.needsUpdate = true;
 
-  const ghost = wave.echo ? 0.45 : 1;   // the trailing gusts are thinner than the cut itself
-  wind.bladeMat.uniforms.uOpacity.value = 0.96 * fade * ghost;
-  wind.wakeMat.uniforms.uOpacity.value = .42 * fade * ghost;
-  wind.swirlMat.uniforms.uOpacity.value = .65 * fade * ghost;
+  wind.bladeMat.uniforms.uOpacity.value = 0.96 * fade;
+  wind.wakeMat.uniforms.uOpacity.value = .42 * fade;
+  wind.swirlMat.uniforms.uOpacity.value = .65 * fade;
 }
 
 // ------------------------------------------------------------ Campana del Templo: bronze acoustic shockwave
@@ -769,13 +768,14 @@ function drawWave(wave: Wave, radius: number, fade = 1) {
   if (wave.petal) { drawPetalStorm(wave, radius, fade); return; }
 }
 
-interface WaveOpts { delay?: number; echo?: boolean; index?: number; power?: number; scale?: number }
+interface WaveOpts { rearOf?: Wave; delay?: number; echo?: boolean; index?: number; power?: number; scale?: number }
 
 function addWave(id: WaveTechniqueId, o: WaveOpts = {}): Wave {
   const delay = o.delay ?? 0, index = o.index ?? 0;
   const origin = player.pos.clone(), forward = new THREE.Vector3(Math.sin(player.face), 0, Math.cos(player.face));
+  if (o.rearOf) forward.negate();
   const dummyMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
-  const wave: Wave = { id, origin, forward, mesh: dummyMesh, time: -delay, hits: new Set(), healed: 0, echo: o.echo ?? false,
+  const wave: Wave = { id, origin, forward, mesh: dummyMesh, time: -delay, rear: !!o.rearOf, hits: o.rearOf?.hits ?? new Set(), healed: 0, echo: o.echo ?? false,
     index, power: o.power ?? 1, scale: o.scale ?? 1, spin: index % 2 ? -1 : 1, opened: delay <= 0, emit: 0 };
   let group: THREE.Group;
   if (id === 'fuego') { wave.fire = makeFireRingFx(); group = wave.fire.group; drawFireRing(wave, 0.3, 1); }
@@ -847,13 +847,14 @@ function openWindSurge(wave: Wave) {
   fragments('viento', _at.copy(launch).setY(origin.y + 0.8), TECHNIQUES.viento.color, Math.round(42 * scale), 6 * scale, 0.17);
   fragments('viento', _at.copy(launch).setY(origin.y + 1), 0xf0fff8, Math.round(20 * scale), 5, 0.11);
   flare(_at.copy(origin).addScaledVector(forward, 2.4).setY(origin.y + 1.7), TECHNIQUES.viento.color, { size: scale, life: 0.5 });
-  impactRing(origin, TECHNIQUES.viento.color, 4.5 * scale);
+  if (!wave.rear) impactRing(origin, TECHNIQUES.viento.color, 5.4 * scale);
   // leaves torn off the ground and grit flung down the cut's path
   _drift.copy(forward).multiplyScalar(9 * scale);
   spray('petal', _at.copy(launch).setY(origin.y + 1), 0x9dffb0, Math.round(40 * scale), 5, 0.13,
     { gravity: 0.8, life: 1.8, drag: 0.95, flutter: 1.5, spin: 9, drift: _drift, color2: 0x3fbf6a });
   spray('smoke', _at.copy(launch).setY(origin.y + 0.3), 0xa89a80, Math.round(8 * scale), 3, 1,
     { gravity: -0.3, life: 1.4, drag: 0.92, grow: 1.2, jitter: 0.6, drift: _drift, color2: 0x7a6e5a });
+  if (wave.rear) return; // one swing, camera impulse and sound for the pair
   // the hero cuts again for every wave (unless he is already swinging)
   if (index > 0 && player.attackT < 0 && !player.dancing)
     Object.assign(player, { combo: index % 2 ? 1 : 0, attackT: 0, attackDur: 0.45, hitDone: true });
@@ -867,8 +868,11 @@ function startSurges(id: WaveTechniqueId) {
   const surges = SURGES[id]!;
   const surgeWaves = surges.map((s, index) => addWave(id, { delay: s.delay, index, power: s.power, scale: s.scale }));
   if (id === 'viento') {
-    // a thinner gust rides in each cut's wake (for show: only the cuts themselves strike)
-    for (const s of surges) addWave(id, { delay: s.delay + 0.13, echo: true, scale: s.scale * 0.72 });
+    // Both sides launch from the same pose and share a single damage allowance.
+    surges.forEach((s, index) => {
+      const rear = addWave(id, { ...s, index, rearOf: surgeWaves[index] });
+      if (!index) openWindSurge(rear);
+    });
     openWindSurge(surgeWaves[0]);
     return;
   }
@@ -930,7 +934,9 @@ export function startTechniqueWave(id: WaveTechniqueId) {
 /** the wind cut: leaves and grit whipped along in its slipstream */
 function emitWind(wave: Wave, radius: number) {
   const { origin, forward } = wave;
-  const side = (Math.random() * 2 - 1) * WIND_WIDTH * wave.scale, ahead = Math.max(0.3, radius - 1.4 * (side / WIND_WIDTH) ** 2 - Math.random() * 1.5);
+  const across = Math.random() * 2 - 1;
+  const side = across * galeWidth(radius, wave.scale);
+  const ahead = Math.max(.3, galeFront(radius, wave.index, across) - Math.random() * 1.5);
   const x = origin.x + forward.x * ahead + forward.z * side, z = origin.z + forward.z * ahead - forward.x * side, gy = surfaceY(x, z);
   _drift.copy(forward).multiplyScalar(10);
   spray('petal', _at.set(x, gy + 0.3 + Math.random() * 1.4, z), 0x9dffb0, 2, 2, 0.12,
@@ -1012,10 +1018,9 @@ function hitEnemies(wave: Wave, before: number, radius: number) {
     const p = enemy.g.position, dx = p.x - origin.x, dz = p.z - origin.z;
     const pad = 0.45 * enemy.scale, range = Math.hypot(dx, dz), ahead = dx * forward.x + dz * forward.z;
     const side = dx * forward.z - dz * forward.x;
-    const windW = WIND_WIDTH * wave.scale;
-    const front = id === 'viento' ? ahead + 1.5 * (side / windW) ** 2 : range;
-    if (front < before - pad || front > radius + pad) continue;
-    if (id === 'viento' && (ahead < -pad || Math.abs(side) > windW + pad)) continue;
+    if (id === 'viento') {
+      if (!galeContact(ahead, side, pad, before, radius, wave.index, wave.scale)) continue;
+    } else if (range < before - pad || range > radius + pad) continue;
     if (id === 'agua' && ahead < range * Math.cos(effect.halfArc) - pad) continue;
     wave.hits.add(enemy);
     specialDamage(enemy, effect.damage * wave.power * dmgMult()); enemy.flash = 1;
@@ -1078,6 +1083,7 @@ function removeWave(wave: Wave) {
     wave.wind.bladeGeo.dispose();
     wave.wind.wakeGeo.dispose();
     wave.wind.swirls.geometry.dispose();
+    wave.wind.swirls.dispose();
     wave.wind.bladeMat.dispose();
     wave.wind.wakeMat.dispose();
     wave.wind.swirlMat.dispose();
@@ -1113,10 +1119,13 @@ export function updateTechniqueWaves(dt: number) {
       // a later surge breaks out of wherever the hero stands now
       wave.opened = true;
       wave.origin.copy(player.pos);
-      if (wave.id === 'viento') wave.forward.set(Math.sin(player.face), 0, Math.cos(player.face));
+      if (wave.id === 'viento') {
+        wave.forward.set(Math.sin(player.face), 0, Math.cos(player.face));
+        if (wave.rear) wave.forward.negate();
+      }
       if (wave.id === 'fuego') openFireSurge(wave);
       else if (wave.id === 'petalos') openPetalSurge(wave);
-      else if (wave.id === 'viento' && !wave.echo) openWindSurge(wave);
+      else if (wave.id === 'viento') openWindSurge(wave);
     }
     const custom = wave.fire?.group ?? wave.water?.group ?? wave.wind?.group ?? wave.bell?.group ?? wave.petal?.group;
     if (custom) custom.visible = true;
@@ -1137,13 +1146,14 @@ export function updateTechniqueWaves(dt: number) {
       }
     }
     // Live emerald wind-shear sparks streaming off Corte del Vendaval
-    if (wave.id === 'viento' && wave.time < time && !wave.echo) {
-      for (let k = 0; k < 3; k++) {
-        const side = (Math.random() * 2 - 1) * WIND_WIDTH * 0.9;
-        const ahead = Math.max(0.2, radius - 1.2 * (side / WIND_WIDTH) ** 2);
+    if (wave.id === 'viento' && wave.time < time) {
+      for (let k = 0; k < 2; k++) {
+        const across = (Math.random() * 2 - 1) * .9;
+        const side = across * galeWidth(radius, wave.scale);
+        const ahead = Math.max(.2, galeFront(radius, wave.index, across));
         const x = wave.origin.x + wave.forward.x * ahead + wave.forward.z * side;
         const z = wave.origin.z + wave.forward.z * ahead - wave.forward.x * side;
-        fragments('viento', new THREE.Vector3(x, surfaceY(x, z) + 0.5 + Math.random() * 1.1, z), k === 0 ? 0xf0fff8 : 0x5effbe, 3, 3.2, 0.11);
+        fragments('viento', _at.set(x, surfaceY(x, z) + 0.5 + Math.random() * 1.1, z), k === 0 ? 0xf0fff8 : 0x5effbe, 3, 3.2, 0.11);
       }
     }
     // the fire ring throws embers and soot, the petal storm blossoms and glints, at a steady rate

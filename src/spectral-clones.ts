@@ -1,4 +1,4 @@
-// Clones Espectrales (分身): summons 3 translucent spectral copies of the player character
+// Clones Espectrales (分身): summons eight translucent spectral copies of the player character
 // that autonomously hunt, flank, and slash enemies for 8 seconds before dissolving into spirit embers.
 import * as THREE from 'three';
 import { rigGltf } from './assets';
@@ -14,7 +14,8 @@ import { flare } from './flare';
 import { dashStrokes, impactStroke } from './combat-strokes';
 import { spiritCut } from './eteru-combat';
 import { spectralTrail } from './spectral-trail';
-import { spectralCut, spectralMoves, spectralPose, type SpectralCut } from './spectral-motion';
+import { spectralAngle, spectralCount, spectralDelay, spectralDuration, spectralTints,
+  spectralCut, spectralMoves, spectralPose, type SpectralCut } from './spectral-motion';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { collide } from './physics';
 import { panOf, sfx } from './sfx';
@@ -30,11 +31,8 @@ import { angDiff, rnd } from './utils';
 import { mandalaTex, vfxTime } from './vfx-art';
 import type { Avatar, Enemy } from './types';
 
-const COUNT = 3;
-const DURATION = 8.0;
 const SEEK_RANGE = 18;
 const RUN_SPEED = 11.5;
-const TINTS = [0x29c6ff, 0x43ffda, 0x9c87ff];
 const a = new THREE.Vector3(), b = new THREE.Vector3(), drift = new THREE.Vector3();
 const { smoothstep } = THREE.MathUtils;
 const HIT_DAMAGE = 2.0;
@@ -128,7 +126,7 @@ function makeSpectralBladeMat(fadeUniform: { value: number }) {
   return tagMat(mat, CLS.fx);
 }
 
-// ------------------------------------------------------------ reusable pool of 3 spectral clones
+// ------------------------------------------------------------ reusable pool of spectral clones
 interface CloneSlot {
   avatar: Avatar;
   fade: { value: number };
@@ -155,15 +153,16 @@ interface CloneSlot {
   target: Enemy | null;
 }
 
+const claimed = new Map<Enemy, number>();
 let pool: CloneSlot[] | null = null;
 let activeTime = 0;
 let formationYaw = 0;
 
 function buildPool(): CloneSlot[] {
-  return Array.from({ length: COUNT }, (_, i) => {
+  return Array.from({ length: spectralCount }, (_, i) => {
     const avatar = rigGltf ? createRealSamurai(rigGltf) : createSamurai();
     const fade = { value: 1 };
-    const tint = TINTS[i], pulse = { value: 0 };
+    const tint = spectralTints[i], pulse = { value: 0 };
     const bodyMat = makeSpectralBodyMat(fade, pulse, tint);
     const bladeMat = makeSpectralBladeMat(fade);
 
@@ -191,7 +190,7 @@ function buildPool(): CloneSlot[] {
       });
     }
 
-    // All three copies carry the same spectral sword, even with a different player loadout.
+    // All copies carry the same spectral sword, even with a different player loadout.
     avatar.katana.scale.z *= 1.42;
     avatar.root.name = 'spectral-clone';
 
@@ -220,7 +219,7 @@ function buildPool(): CloneSlot[] {
       hitDone: false,
       cooldown: 0.1 + i * 0.08,
       wispT: 0,
-      orbitAngle: (i / COUNT) * Math.PI * 2,
+      orbitAngle: (i / spectralCount) * Math.PI * 2,
       target: null,
     };
   });
@@ -228,17 +227,20 @@ function buildPool(): CloneSlot[] {
 
 const alive = (e: Enemy | null): e is Enemy => !!e && e.hp > 0 && enemies.includes(e);
 
-function pickTarget(c: CloneSlot, claimed: Set<Enemy>): Enemy | null {
-  let bestUnclaimed: Enemy | null = null, bestUnclaimedD = SEEK_RANGE;
-  let bestAny: Enemy | null = null, bestAnyD = SEEK_RANGE;
+// Split evenly when the pack outnumbers nearby enemies. Break ties by distance.
+function pickTarget(c: CloneSlot): Enemy | null {
+  let chosen: Enemy | null = null, fewest = Infinity, closest = SEEK_RANGE ** 2;
   for (const e of enemies) {
     if (e.hp <= 0) continue;
-    const d = Math.hypot(e.g.position.x - c.pos.x, e.g.position.z - c.pos.z);
-    if (d < bestAnyD) { bestAnyD = d; bestAny = e; }
-    if (!claimed.has(e) && d < bestUnclaimedD) { bestUnclaimedD = d; bestUnclaimed = e; }
+    const p = e.g.position;
+    const d = (p.x - c.pos.x)**2 + (p.z - c.pos.z)**2;
+    if (d >= SEEK_RANGE ** 2) continue;
+    const n = claimed.get(e) ?? 0;
+    if (n < fewest || (n === fewest && d < closest)) {
+      chosen = e; fewest = n; closest = d;
+    }
   }
-  const chosen = bestUnclaimed ?? bestAny;
-  if (chosen) claimed.add(chosen);
+  if (chosen) claimed.set(chosen, fewest + 1);
   return chosen;
 }
 
@@ -288,11 +290,11 @@ function performCloneHit(c: CloneSlot) {
   }
 }
 
-// Split out from the same point along three curved paths.
+// Split out from the same point in opposing pairs.
 export function startSpectralClones() {
   pool ??= buildPool();
   formationYaw = player.face + Math.PI;
-  activeTime = DURATION;
+  activeTime = spectralDuration;
   const origin = player.pos;
   impactRing(origin, COLOR, 3.6);
   a.copy(origin).y += 1.15;
@@ -303,7 +305,7 @@ export function startSpectralClones() {
 
   for (const c of pool) {
     c.pos.copy(origin);
-    c.face = c.orbitAngle = player.face + (c.slot - 1) * 1.34;
+    c.face = c.orbitAngle = player.face + spectralAngle(c.slot);
     c.beat = 0;
     c.attackT = -1;
     c.cooldown = .045 * c.slot;
@@ -326,13 +328,13 @@ function move(c: CloneSlot, dx: number, dz: number) {
 
 function appear(c: CloneSlot, dt: number, t: number) {
   const u = Math.min(1, t / .23), prev = Math.max(0, (t-dt) / .23);
-  const step = 2.05 * ((1-prev)**2 - (1-u)**2);
-  const yaw = c.orbitAngle + (c.slot === 2 ? -1 : 1) * (.5 - u) * .88;
+  const step = 2.85 * ((1-prev)**2 - (1-u)**2);
+  const yaw = c.orbitAngle + (.5 - u) * .88;
   move(c, Math.sin(yaw)*step, Math.cos(yaw)*step);
   c.face = yaw;
   if (u === 1) {
     dashRing(c.pos, c.tint);
-    spray('streak', c.pos, c.tint, 12, 4, .02, { life: .5, lift: .95, color2: 0xdfffff });
+    spray('streak', c.pos, c.tint, 8, 4, .02, { life: .5, lift: .95, color2: 0xdfffff });
   }
 }
 
@@ -345,7 +347,7 @@ function approach(c: CloneSlot, dt: number, elapsed: number, shared: boolean) {
     const bearing = Math.atan2(dx, dz);
     const radius = 1.52 + .32*c.target.scale;
     // When sharing an enemy, take different sides. Avoid walking straight through the centre.
-    const sector = formationYaw + (1 - c.slot) * Math.PI*2/COUNT + elapsed*.31;
+    const sector = formationYaw + spectralAngle(c.slot) + elapsed*.31;
     const angle = shared ? sector : bearing + Math.PI + .42;
     const offset = angDiff(angle, bearing + Math.PI);
     const flank = bearing + Math.PI + THREE.MathUtils.clamp(offset, -1.04, 1.04);
@@ -417,7 +419,7 @@ function animate(c: CloneSlot, dt: number, speed: number, strike: ReturnType<typ
   root.position.copy(c.pos).y += height;
   root.rotation.y = c.face;
   c.ring.position.y = .08 - height;
-  c.ring.rotation.z += dt * (c.slot === 1 ? 2.4 : -2.4);
+  c.ring.rotation.z += dt * (c.slot % 2 ? 2.4 : -2.4);
   c.ring.scale.setScalar(.66 + pulse*.21);
   c.ringMat.opacity = (.28 + pulse*.32) * c.fade.value;
   c.avatar.update(dt, {
@@ -442,7 +444,7 @@ function animate(c: CloneSlot, dt: number, speed: number, strike: ReturnType<typ
     c.wispT += dashing ? .045 : .095;
     a.copy(root.position).y += rnd(.35,1.45);
     drift.set(-Math.sin(c.face), .55, -Math.cos(c.face)).multiplyScalar(dashing ? 3 : 1);
-    spray('glow', a, c.tint, dashing ? 4 : 2, .64, .095,
+    spray('glow', a, c.tint, dashing ? 2 : 1, .64, .095,
       { gravity: -.86, life: .72, drag: .94, jitter: .25, drift, color2: 0x344afa });
   }
 }
@@ -455,8 +457,8 @@ export function updateSpectralClones(dt: number) {
   if (activeTime <= 0 || state.dead) {
     for (const c of pool) {
       a.copy(c.pos).y += 1;
-      fragments('espectros', a, c.tint, 32, 5, .15);
-      spray('streak', a, c.tint, 16, 4, .018, { life: .65, gravity: -2, lift: 1.6, jitter: .4 });
+      fragments('espectros', a, c.tint, 15, 5, .15);
+      spray('streak', a, c.tint, 8, 4, .018, { life: .65, gravity: -2, lift: 1.6, jitter: .4 });
       impactRing(c.pos, c.tint, 1.65);
     }
     if (!state.dead) sfx.technique('espectros', 'cast', 0, .65);
@@ -464,20 +466,20 @@ export function updateSpectralClones(dt: number) {
     return;
   }
 
-  const elapsed = DURATION - activeTime;
+  const elapsed = spectralDuration - activeTime;
   // Reserve living targets before replacing any lost ones. A new foe can split a shared pursuit.
-  const claimed = new Set<Enemy>();
+  claimed.clear();
   for (const c of pool) {
     if (!alive(c.target) || c.target.g.position.distanceToSquared(c.pos) > (SEEK_RANGE+4)**2) c.target = null;
     else if (claimed.has(c.target) && c.attackT < 0) c.target = null;
-    else claimed.add(c.target);
+    else claimed.set(c.target, (claimed.get(c.target) ?? 0) + 1);
   }
-  // Choose from each landing point, not the common origin of the three copies.
+  // Choose from each landing point, not the common origin of the copies.
   for (const c of pool) {
-    if (elapsed > .23 + c.slot * .048 && !c.target && c.attackT < 0) c.target = pickTarget(c, claimed);
+    if (elapsed > .23 + spectralDelay(c.slot) && !c.target && c.attackT < 0) c.target = pickTarget(c);
   }
   for (const c of pool) {
-    const age = elapsed - c.slot * .048;
+    const age = elapsed - spectralDelay(c.slot);
     if (age <= 0) continue;
     c.fade.value = smoothstep(age, 0, .16) * smoothstep(activeTime, 0, .36);
     if (age - dt < .23) {
@@ -485,7 +487,7 @@ export function updateSpectralClones(dt: number) {
       animate(c, dt, 12, null);
       continue;
     }
-    const shared = !!c.target && pool.some(other => other !== c && other.target === c.target);
+    const shared = !!c.target && (claimed.get(c.target) ?? 0) > 1;
     const speed = c.attackT < 0 ? approach(c, dt, elapsed, shared) : 0;
     const strike = c.attackT >= 0 ? attack(c, dt) : null;
     animate(c, dt, speed, strike);
@@ -494,6 +496,7 @@ export function updateSpectralClones(dt: number) {
 
 export function clearSpectralClones() {
   activeTime = 0;
+  claimed.clear();
   if (pool) for (const c of pool) {
     c.avatar.root.visible = false;
     c.edge.clear();
