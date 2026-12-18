@@ -238,6 +238,10 @@ export function resetSpecial() {
     learnedOrbs, rangedElement, rangedCharges: rangedElement ? MAX_RANGED_CHARGES : 0, rangedCharge: 0,
     jade: v.jade ?? 0, technique, technique2, casting: technique, learnedTechniques: learned
   });
+  clearSpecialEffects();
+}
+
+export function clearSpecialEffects() {
   clearArts();
   clearVfxArt();
   clearElementalOrbs();

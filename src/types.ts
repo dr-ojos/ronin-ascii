@@ -26,6 +26,7 @@ export interface Attack {
 /** what the samurai animation needs each frame */
 export interface AvatarInput {
   time: number;
+  fall?: number;           // collapse onto the ground, 0..1
   moving: number;          // 0 idle .. 1 walking
   walk: number;            // walk cycle phase
   dash: boolean;
@@ -43,6 +44,7 @@ export interface AvatarInput {
 }
 /** the player's samurai, procedural (samurai.ts) or mocap-rigged (rig.ts) */
 export interface Avatar {
+  body: THREE.Object3D;
   root: THREE.Object3D;
   katana: THREE.Object3D;
   offhand: THREE.Object3D;

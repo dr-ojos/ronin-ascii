@@ -5,6 +5,7 @@ import { changeDensity } from './ascii';
 import { toggleSurfaceGlyphs } from './surface-glyphs';
 import { clearAttackQueue, tryAttack, tryDash, tryJump, tryOrbAttack } from './player';
 import { reset } from './encounters';
+import { snapCamera } from './camera';
 import { tryOpen } from './loot';
 import { tryUseDungeonPortal } from './dungeon';
 import { trySpecial } from './special';
@@ -82,6 +83,11 @@ addEventListener('beforeunload', e => {
   e.returnValue = '';
 });
 addEventListener('keydown', e => {
+  if (state.dead) {
+    // Leave Tab and activation to the modal. Held jump must not trigger a retry.
+    if (e.repeat && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault();
+    return;
+  }
   // the title screen's fields and buttons keep their keys (typing an email must not mute the sound)
   if (!state.menu && (e.target as HTMLElement | null)?.closest?.('#overlay')) return;
   // macOS sends no keyup for keys let go while ⌘ is held: W would stay "pressed" and the ronin run forever.
@@ -171,7 +177,7 @@ canvas.addEventListener('mousedown', e => {
 });
 let mapWheel = 0;
 addEventListener('wheel', e => {
-  if (state.menu) return;
+  if (state.menu || state.dead) return;
   if (state.bigMap) {   // trackpads send many small steps: one zoom level per notch
     mapWheel += e.deltaY;
     if (Math.abs(mapWheel) > 60) { zoomBigMap(mapWheel < 0 ? 1 : -1); mapWheel = 0; }
@@ -180,12 +186,33 @@ addEventListener('wheel', e => {
   if (state.photo) state.photoDist = THREE.MathUtils.clamp(state.photoDist + e.deltaY * 0.01, 2, 40);
   else state.camDistUser = THREE.MathUtils.clamp(state.camDistUser + e.deltaY * 0.01, 3, 34);
 }, { passive: true });
+const defeat = document.querySelector<HTMLDialogElement>('#defeat')!;
+defeat.addEventListener('cancel', e => e.preventDefault());
+function resetRun() {
+  if (defeat.open) {
+    defeat.close();
+    document.body.removeAttribute('data-defeat');
+  }
+  releaseKeys();
+  reset();
+  snapCamera();
+}
+defeat.querySelector('#retry')!.addEventListener('click', startGame);
+defeat.querySelector('#main-menu')!.addEventListener('click', () => {
+  state.playing = false;
+  resetRun();
+  dressUp();
+  overlay.style.display = 'flex';
+  dispatchEvent(new Event('ronin:home'));
+});
+
 /** the title screen's start button (title.ts) */
 export function startGame() {
   (document.activeElement as HTMLElement | null)?.blur?.();   // the keys go back to the game, not the hidden button
   sfx.init(); overlay.style.display = 'none';
   if (state.dead || !state.playing) {
-    reset(); resetMinimap(); resetWeapons(); resetArmor(); dressUp(); startRun(); resetTeleport();
+    resetRun();
+    resetMinimap(); resetWeapons(); resetArmor(); dressUp(); startRun(); resetTeleport();
     commitStartingElement();
     saveVault();
   }

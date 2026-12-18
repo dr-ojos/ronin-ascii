@@ -21,13 +21,15 @@ export const player = {
   dancing: false
 };
 
+export const DEFEAT_MENU_DELAY = 1.25;
+
 export const state = {
   // who you play (classes.ts): the ronin or the sōhei, chosen on the title screen
   cls: 'ronin' as ClassId,
   // camera
   yaw: 0, pitch: 0.92, camDistUser: 21, photoDist: 3.2,
   // match
-  kills: 0, playing: false, dead: false, lastHurt: -99,
+  kills: 0, playing: false, dead: false, deathTime: 0, lastHurt: -99,
   // points: a kill streak raises the multiplier, getting hit resets it
   score: 0, best: 0, mult: 1, streakT: 0, campsCleared: 0, gain: '', gainT: 0,
   // loot: chests opened, upgrades (level by id, see upgrades.ts), the "press E" hint

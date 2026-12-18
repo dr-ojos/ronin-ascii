@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { cellMat } from './ascii';
 import { burst, impactRing } from './fx';
 import { sfx } from './sfx';
-import { showDeathScreen, showMsg } from './hud';
+import { showMsg } from './hud';
 import { player, state } from './state';
 import { breakStreak } from './score';
 import { hurtMult } from './upgrades';
@@ -34,7 +34,7 @@ export function hurtPlayer(dmg: number) {
   if (player.hp <= 0) {
     player.hp = 0; state.dead = true;
     burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.2, player.pos.z), 0xff3030, 120, 8);
-    setTimeout(showDeathScreen, 1200);
+    state.deathTime = 0; state.bigMap = false; state.shake = state.hitStop = 0;
   }
   return true;
 }

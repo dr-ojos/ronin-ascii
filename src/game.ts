@@ -3,29 +3,60 @@ import { cellMat } from './ascii';
 import { sam } from './avatar';
 import { updatePetals } from './world';
 import { repelPlayer, updatePlayer } from './player';
-import { updateKi } from './ki';
+import { resetKi, updateKi } from './ki';
 import { updatePotion } from './potion';
 import { updateCompanions, repelCompanions } from './companions';
 import { solidWard } from './calamity-ward';
-import { updateEnemies } from './enemy-ai';
+import { enemies } from './enemies';
+import { clearEnemyAttack } from './enemy-moves';
+import { clearEnemyHazards, updateEnemies } from './enemy-ai';
 import { updateBattle, updateMusic } from './battle';
 import { updateEncounters } from './encounters';
 import { updateDungeon } from './dungeon';
 import { updateWorldEvents } from './world-events';
 import { updateLiberation } from './liberation';
 import { updateFx } from './fx';
-import { updateSpecial } from './special';
+import { clearSpecialEffects, updateSpecial } from './special';
 import { updateMsg } from './hud';
 import { updateShop } from './shop';
 import { updateTemples } from './temples';
 import { shopStageActive } from './shop-stage';
 import { updateArmor } from './armor';
 import { updateMenu } from './menu';
-import { updateProgression } from './progression';
+import { saveProgress, updateProgression } from './progression';
 import { updateLevelFx } from './level-fx';
 import { applyWeapon, weapon } from './weapons';
 import { updateWeaponMastery } from './weapon-upgrades';
-import { state } from './state';
+import { DEFEAT_MENU_DELAY, player, state } from './state';
+import { saveVault } from './vault';
+
+function updateDeath(dt: number) {
+  // Clear the last attack only after its simulation step has finished.
+  if (dt <= 0) return;
+  if (state.deathTime === 0) {
+    saveProgress(); saveVault();
+    clearEnemyHazards();
+    for (const en of enemies) {
+      clearEnemyAttack(en);
+      en.ring.visible = false;
+      en.model?.setFlash(0);
+    }
+    clearSpecialEffects();
+    resetKi();
+    player.attackT = -1;
+    player.orbCast = null;
+    player.dashT = player.moving = 0;
+    player.rushing = false;
+    player.pos.y -= player.jumpY;
+  }
+  // Let the killing blow and its trail settle without running combat AI.
+  if (state.deathTime < DEFEAT_MENU_DELAY) {
+    for (const en of enemies) en.model?.update(dt, { moving: 0, speed: 0, state: 'idle', phase: en.phase });
+  }
+  state.deathTime += dt;
+  updateLevelFx(dt);
+  updateFx(dt);
+}
 
 export function update(dt: number, elapsed = dt) {
   state.time += dt;
@@ -43,14 +74,15 @@ export function update(dt: number, elapsed = dt) {
   }
 
   if (!state.playing) { state.yaw += dt * 0.15; return; }
-  if (state.dead) { sam.root.rotation.z = Math.min(sam.root.rotation.z + dt * 2, Math.PI / 2); return; }
-  sam.root.rotation.z = 0;
+  if (state.dead) return updateDeath(dt);
 
+  sam.root.rotation.z = 0;
   updatePlayer(dt);
   updateKi(dt);
   updatePotion(dt);
   updateCompanions(dt);
   updateEnemies(dt);
+  if (state.dead) return updateDeath(dt);
   updateBattle(dt);
   updateEncounters(dt);
   // Portal deadlines use active play time even during hit stop or slow frames.
@@ -63,6 +95,7 @@ export function update(dt: number, elapsed = dt) {
   }
   updateArmor(dt);
   updateSpecial(dt);
+  if (state.dead) return updateDeath(dt);
   // Resolve last: the titan, its pulls and player techniques can all move this frame.
   const ward = solidWard();
   if (ward && !state.dead && !state.inDungeon) {

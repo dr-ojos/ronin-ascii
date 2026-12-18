@@ -1141,6 +1141,13 @@ dressUp();
 const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 /** every frame: swing hinged kusazuri skirt panels ahead of striding legs and animate the auras */
 export function updateOutfit(dt = 0) {
+  if (state.dead) {
+    eyelid.value = 1;
+    if (activeAura) activeAura.visible = false;
+    for (const fx of jinStreams) fx.mesh.visible = false;
+    updateHeroMotion(dt);
+    return;
+  }
   const stride = !state.playing || state.menu ? 0 : player.dashT > 0 ? 1 : player.moving;
   updateHair(state.time, stride, dt);
   const blink = (state.time + .23*Math.sin(state.time*.8)) % 4.31;

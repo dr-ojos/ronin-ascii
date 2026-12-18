@@ -26,11 +26,55 @@ const gameFov = camera.fov;
 let forgeWeight = 0, griffinWeight = 0;
 /** snap the camera target immediately to the player (used after teleports so the camera never whips across the map) */
 export function snapCamera() {
+  deathShot = undefined;
   camTarget.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
   forgeWeight = griffinWeight = 0;
   resetHitFeel();
 }
+// Start at the actual gameplay lens, including any boss framing or manual zoom.
+let deathShot: { distance: number; pitch: number; yaw: number; target: THREE.Vector3 } | undefined;
+function orbitFallen() {
+  if (!deathShot) {
+    const v = tmp.subVectors(camera.position, camTarget);
+    deathShot = { distance: v.length(), pitch: Math.atan2(v.y, Math.hypot(v.x, v.z)),
+      yaw: Math.atan2(v.x, v.z), target: camTarget.clone() };
+  }
+  const t = state.deathTime, mix = THREE.MathUtils.smootherstep(t, 0, 1.65);
+  const distance = THREE.MathUtils.lerp(deathShot.distance, 6.1, mix);
+  const yaw = deathShot.yaw + .23 * t;
+  const sx = Math.sin(yaw), sz = Math.cos(yaw);
+  // Rise smoothly over a nearby attacker as the orbit passes behind them.
+  let elevation = .6;
+  for (const en of enemies) {
+    if (!en.g.visible) continue;
+    const dx = en.g.position.x - player.pos.x, dz = en.g.position.z - player.pos.z;
+    const along = dx * sx + dz * sz;
+    if (along <= 0 || along > 6.1 + en.scale) continue;
+    const across = Math.abs(dx * sz - dz * sx);
+    const aligned = 1 - THREE.MathUtils.smoothstep(across, .45 * en.scale, 1.65 * en.scale);
+    const over = Math.min(1.25, Math.atan2(2.45 * en.scale, along));
+    elevation = Math.max(elevation, THREE.MathUtils.lerp(.6, over, aligned * THREE.MathUtils.smoothstep(along, 0, .7)));
+  }
+  const pitch = THREE.MathUtils.lerp(deathShot.pitch, elevation, mix);
+  camTarget.lerpVectors(deathShot.target, tmp.copy(player.pos).addScaledVector(camera.up, .2), mix);
+  camera.position.set(sx * Math.cos(pitch), Math.sin(pitch), sz * Math.cos(pitch))
+    .multiplyScalar(distance).add(camTarget);
+  if (state.inDungeon) updateDungeonView(camera.position, camTarget);
+  else camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 1.2);
+  camera.lookAt(camTarget);
+  eclipseView(camera.position, camTarget);
+  updateArchitecture();
+}
+
+function updateArchitecture() {
+  updateKuroGatehouseView(camera.position, camTarget);
+  updatePavilionView(camera.position, camTarget);
+  updateTempleView(camera.position, camTarget);
+}
+
 export function updateCamera(dt: number, bladeLength: number) {
+  if (state.dead) return orbitFallen();
+  deathShot = undefined;
   // the look menu (custom.ts) and the title screen frame the samurai close up, like the photo mode
   const portrait = state.showcase && !state.menu && innerWidth > 820;
   const dress = state.menu === 'custom' || (state.showcase && !state.menu);
@@ -152,9 +196,7 @@ export function updateCamera(dt: number, bladeLength: number) {
   }
   if (cine?.roll) camera.rotateZ(cine.roll);   // a slight Dutch angle while a technique or boss reveal plays
   if (!state.photo && !dress) applyCameraFeel(camera, trauma);
-  updateKuroGatehouseView(camera.position, camTarget);
-  updatePavilionView(camera.position, camTarget);
-  updateTempleView(camera.position, camTarget);
+  updateArchitecture();
 }
 
 const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();

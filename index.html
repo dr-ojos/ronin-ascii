@@ -883,6 +883,21 @@
 <div id="combat-tools"></div>
 <button type="button" id="inventory-btn" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog" aria-keyshortcuts="I" hidden><kbd aria-hidden="true">I</kbd> Inventario</button>
 <div id="hint">H / (i) movimientos y teclas · I inventario · U nivel · B tienda · N mapa</div>
+<dialog id="defeat" aria-labelledby="defeat-title">
+  <header>
+    <h2 id="defeat-title">Has caído</h2>
+    <svg viewBox="0 0 400 65" aria-hidden="true" fill="none" stroke="currentColor">
+      <use href="#filigree"/><use href="#filigree" transform="translate(400 0) scale(-1 1)"/>
+      <path d="M200 5l5 19 11 8-11 8-5 20-5-20-11-8 11-8z" fill="#7d1008"/>
+      <path d="M200 20l5 12-5 12-5-12z" fill="#ff9a5f"/>
+    </svg>
+    <p></p>
+  </header>
+  <footer>
+    <button type="button" class="tbtn primary" id="retry" autofocus>Volver a jugar</button>
+    <button type="button" class="tbtn" id="main-menu">Menú principal</button>
+  </footer>
+</dialog>
 <div id="overlay" data-step="home" data-loading>
   <div class="embers" aria-hidden="true"></div>
   <div class="tpanel">
@@ -957,8 +972,6 @@
 
     <section class="step step-pick" aria-labelledby="pick-title">
       <button class="tlink back" type="button" id="home-btn">‹ &nbsp; Volver al inicio</button>
-      <div class="k"></div>
-      <div class="sub"></div>
       <h2 id="pick-title">Elige tu guerrero</h2>
       <div class="classes" id="class-pick" role="radiogroup" aria-labelledby="pick-title"></div>
       <div class="cdesc" id="class-desc"></div>

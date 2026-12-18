@@ -101,8 +101,9 @@ for (const turn of document.querySelectorAll<HTMLElement>('[data-turn]')) {
 }
 addEventListener('ronin:class', renderHero);
 addEventListener('ronin:overlay', renderHero);
+addEventListener('ronin:home', () => setStep('home'));
 
-// the camera frames the warrior while the title (or death) screen is up; custom.ts and the (i) screen hide it for a while
+// the camera frames the warrior while the title screen is up; custom.ts and the (i) screen hide it for a while
 const visible = () => overlay.style.display !== 'none';
 function onShow() {
   state.showcase = visible();

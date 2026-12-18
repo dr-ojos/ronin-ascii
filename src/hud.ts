@@ -10,7 +10,7 @@ import { wardInfo } from './calamity-ward';
 import { liberationStatus, liberatedCount } from './liberation';
 import { dungeonStatus } from './dungeon';
 import { activeWorldEvent } from './world-events';
-import { player, state } from './state';
+import { DEFEAT_MENU_DELAY, player, state } from './state';
 import { camps, discovered, placeCount, chestsLeft } from './encounters';
 import { upgradeList } from './upgrades';
 import { look } from './look';
@@ -618,6 +618,11 @@ function updateKillStreak(r: THudRefs) {
 let hudT = 0;
 // Every view (3D, ASCII…) shares the same card HUD for life, ki, techniques and progress.
 export function updateHud(dt: number) {
+  if (state.dead) {
+    if (!document.body.hasAttribute('data-defeat')) document.body.setAttribute('data-defeat', '');
+    if (state.deathTime >= DEFEAT_MENU_DELAY && !defeat.open) showDeathScreen();
+    return;
+  }
   if (tRefs) updateKillStreak(tRefs);
   hudT -= dt;
   if (hudT > 0) return;
@@ -626,14 +631,11 @@ export function updateHud(dt: number) {
   updateTHud();
 }
 
-export function showDeathScreen() {
+const defeat = document.querySelector<HTMLDialogElement>('#defeat')!;
+function showDeathScreen() {
   document.exitPointerLock?.();
-  overlay.querySelector('.k')!.textContent = 'CAÍDO';
-  const record = state.score > 0 && state.score >= state.best ? ' · ¡ nuevo récord !' : ` · récord ${state.best}`;
-  dispatchEvent(new Event('ronin:overlay'));   // class-select.ts refreshes the level under the class
-  const lib = liberatedCount();
-  const libTxt = lib.done ? ` · ${lib.done}/${lib.total} pueblos liberados` : '';
-  overlay.querySelector('.sub')!.textContent = `nivel ${level()} · ${state.score} puntos · ${state.kills} bajas · ${state.campsCleared} guaridas · ${state.chests} cofres · ${discovered.size} lugares${libTxt}${record}`;
-  document.getElementById('go')!.textContent = 'Volver a empezar';
-  overlay.style.display = 'flex';
+  const record = state.score > 0 && state.score >= state.best ? 'Nuevo récord' : `Récord ${fmt(state.best)}`;
+  defeat.querySelector('p')!.textContent = `Nivel ${level()}  ·  ${fmt(state.score)} puntos  ·  ${state.kills} ${state.kills === 1 ? 'baja' : 'bajas'}  ·  ${record}`;
+  dispatchEvent(new Event('ronin:overlay'));
+  defeat.showModal();
 }

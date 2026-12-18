@@ -31,29 +31,29 @@
 #difficulty{border:0;margin:0;padding:0;min-width:0}
 #difficulty legend{padding:0 .1em;width:100%;text-align:center}
 #difficulty .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:1.7cqw}
-#overlay :is(.tbtn,.cls),#difficulty label,#element-pick button{
+:is(#overlay,#defeat) :is(.tbtn,.cls),#difficulty label,#element-pick button{
   background:linear-gradient(170deg,#29211cdb,#0e0a09eb);border:1px solid #70543b;box-shadow:inset 0 0 0 2px #100d0a,inset 0 0 15px #0009,0 3px 10px #0005;
   cursor:pointer;font:600 14px var(--title);color:#e7d3b5;transition:color .15s,border-color .15s,background-color .15s}
 #difficulty label{display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;height:19cqw;gap:1.6cqw;
   text-transform:uppercase;font-size:2.64cqw;letter-spacing:.035em}
 #difficulty svg{pointer-events:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;width:8cqw;color:#c6a785;filter:drop-shadow(0 2px 2px black)}
 #difficulty input{position:absolute;opacity:0;margin:0;width:100%;height:100%;cursor:pointer;inset:0}
-#overlay :is(button:enabled,#difficulty label):hover{border-color:#ebc599;color:#fff4dd;background-color:#6d4b28}
-#overlay :is(button:focus-visible,label:has(input:focus-visible)){outline:2px solid #ffe2ab;outline-offset:3px}
+:is(#overlay,#defeat) :is(button:enabled,#difficulty label):hover{border-color:#ebc599;color:#fff4dd;background-color:#6d4b28}
+:is(#overlay,#defeat) :is(button:focus-visible,label:has(input:focus-visible)){outline:2px solid #ffe2ab;outline-offset:3px}
 #difficulty label:has(:checked),#overlay .cls.on{
   border-color:#ecc388;color:#ffe5b4;background:radial-gradient(ellipse at bottom,#852611a8,transparent 90%),#28100c;
   box-shadow:inset 0 0 0 3px #1d100c,inset 0 0 0 4px #b87f517d,inset 0 0 16px #b8482880,0 0 14px #a9321650}
 #difficulty label:has(:checked) svg{color:#ffda99;filter:drop-shadow(0 0 5px #ff5b21a8)}
 #difficulty label:has(:checked):after{content:"";position:absolute;bottom:-5px;background:#f3c281;width:8px;height:8px;transform:rotate(45deg);border:1px solid #592415;box-shadow:0 0 6px #f35919}
 #difficulty-hint{margin:4cqw auto 5cqw;max-width:95%;font-size:clamp(13px,3cqw,16px);line-height:1.5;min-height:3em;color:#e0d2bf;text-shadow:0 1px 3px black;text-wrap:balance}
-#overlay .tbtn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;gap:8px;padding:4px 10px}
-#overlay .tbtn.primary{
+:is(#overlay,#defeat) .tbtn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;gap:8px;padding:4px 10px}
+:is(#overlay,#defeat) .tbtn.primary{
   background:linear-gradient(0deg,#2d0805,transparent 30%,#ff9a551c 91%,#ffba7654),radial-gradient(ellipse,#b82b17,#650c07 85%);
   border-color:#c78b52;box-shadow:inset 0 0 0 2px #370e08,inset 0 0 0 3px #a5673a,inset 0 0 20px #2b0302,0 3px 18px #0008;
   color:#ffedc7;text-shadow:0 2px 3px #240300;text-transform:uppercase;letter-spacing:.1em}
 #overlay .big{width:100%;min-height:clamp(46px,11cqw,62px);font-size:clamp(15px,3.7cqw,21px);gap:6%}
 #overlay .big:before,#overlay .big:after{content:"";width:8px;height:8px;transform:rotate(45deg);border:1px solid #f0be78;box-shadow:inset 0 0 0 2px #681004;background:#e5b379}
-#overlay .primary:hover:enabled{filter:brightness(1.22);border-color:#ffdfa7}
+:is(#overlay,#defeat) .primary:hover:enabled{filter:brightness(1.22);border-color:#ffdfa7}
 #overlay .tbtn:disabled{opacity:.65;cursor:wait}
 #overlay .tlink{font:inherit;background:none;color:var(--gilt);border:0;cursor:pointer;padding:4px;text-decoration:underline;text-underline-offset:4px}
 #overlay .who{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;color:#bfb3a3;font-size:13px;margin-top:18px}
@@ -88,11 +88,6 @@ body[data-title] :is(#combat-tools,#inventory-btn,#info-btn,#level-btn,#weapon-n
 #overlay[data-step=pick] .sigil{position:absolute;width:64%;top:11.6cqw;left:18%;pointer-events:none}
 #overlay .back{position:fixed;top:2.2vh;left:2vw;font:600 13px var(--title);letter-spacing:.05em;text-decoration:none;text-shadow:0 1px 5px black}
 #overlay .back:hover{background:none}
-#overlay .k{font:600 15px var(--title);color:#ff9878}
-#overlay .sub{color:#d9c9b9;font-size:12px}
-#overlay .step-pick:has(.sub:not(:empty)) #pick-title{display:none}
-#overlay .step-pick:has(.sub:not(:empty)) .sub{margin:0 auto 18px}
-#overlay .tpanel:has(.sub:not(:empty)) .sigil{display:none}
 #overlay #pick-title{
   margin:1cqw 0 12cqw;font:800 6.35cqw/1.2 var(--title);letter-spacing:.02em;
   background:linear-gradient(#72513b,#ffedcb 30%,#fff5d8 49%,#c39d70 75%,#ffe3b9);
@@ -177,3 +172,19 @@ body[data-title] :is(#combat-tools,#inventory-btn,#info-btn,#level-btn,#weapon-n
   #overlay[data-loading][data-step=pick]{--stage:url('./eclipse-hall.jpg');background-color:#100d0d}
   #overlay[data-loading] .hero :is(button,.drag-note){visibility:hidden}
 }
+
+body[data-defeat] :is(#hud,#minimap,#bigmap,#zone,#hint,#tags,#prompt,#msg,#combat-tools,#weapon-notice,#shadow-notice,#announce,#levelup,#levelup-flash){visibility:hidden}
+#defeat{
+  --title:Cinzel,Georgia,serif;position:fixed;inset:0;margin:0;box-sizing:border-box;
+  width:100%;height:100%;max-width:none;max-height:none;border:0;padding:8vh 0 10vh;
+  background:transparent;text-align:center;color:#f1dcc0;text-shadow:0 2px 5px #000,0 0 18px #000}
+#defeat[open]{display:flex;flex-direction:column;justify-content:space-between;align-items:center;animation:fallen-in .65s ease-out both}
+#defeat::backdrop{background:radial-gradient(ellipse at center,transparent 19%,#10050869 73%,#080306d9),
+  linear-gradient(#080506b8,transparent 39%,transparent 61%,#080407cf);animation:fallen-in .7s ease-out both}
+#defeat h2{margin:0;font:800 clamp(30px,6.4vh,76px)/1.16 var(--title);letter-spacing:.13em;padding-left:.13em;
+  text-transform:uppercase;color:#ffdab1;text-shadow:0 2px 4px #170000,0 2px 16px #700a02,0 0 32px #862111}
+#defeat svg{display:block;width:min(38vw,39vh);color:#d9ac76;margin:-.65vh auto 0;filter:drop-shadow(0 2px 3px #000)}
+#defeat p{margin:0;font:500 clamp(13px,1.8vh,19px)/1.4 system-ui,sans-serif;white-space:pre-wrap}
+#defeat footer{display:flex;gap:16px}
+#defeat .tbtn{width:clamp(200px,19vw,292px);min-height:clamp(44px,6.4vh,64px);font-size:clamp(14px,1.84vh,19px);text-transform:uppercase;letter-spacing:.07em}
+@keyframes fallen-in{from{opacity:0}to{opacity:1}}

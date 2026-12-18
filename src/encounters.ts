@@ -355,6 +355,8 @@ export function reset() {
   for (const c of camps) { c.active = false; c.roster = c.kinds.slice(); c.threat = undefined; c.clearedAt = -1; }
   resetChests(); resetUpgrades();
   Object.assign(player, { hp: baseHp(), maxHp: baseHp(), attackT: -1, combo: 0, dashT: 0, dashCd: 0, invuln: 1, snareT: 0, stunT: 0, jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false });
+  Object.assign(player, { face: Math.PI, moving: 0, rushing: false, melee: false, orbCast: null, lastAttackEnd: -9 });
+  Object.assign(state, { deathTime: 0, photo: false, bigMap: false, indoors: false, prompt: '', shake: 0, hitStop: 0 });
   player.pos.set(0, 0, 4); state.yaw = 0; state.dead = false; state.lastHurt = -99; state.chests = 0;
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('grifo')) {
     const {x,z}=place('aerie');

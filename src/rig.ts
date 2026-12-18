@@ -1360,7 +1360,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     jinAnimation.update(s, katana, offhand);
     const spinning = !!move?.spin;
     jump.update(dt, s);
-    const L = locomotion(dt, atk, spinning, !jin && !showingWeapon && !s.dash ? GUARD[form].mix * (s.portrait ? 0.18 : 1) : 0);
+    const L = locomotion(dt, atk, spinning, !s.fall && !jin && !showingWeapon && !s.dash ? GUARD[form].mix * (s.portrait ? 0.18 : 1) : 0);
     if (restoreSample) for (const { bone, rotation } of sampled) bone.quaternion.copy(rotation);
     mixer.update(dt);
     if (fittedHands && (!restoreSample || previousForm !== form)) rightRotation.copy(katana.quaternion);
@@ -1418,6 +1418,17 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       rotateBoneWorld(B.LeftUpLeg, leftAxis, -0.28 * squash); rotateBoneWorld(B.LeftLeg, leftAxis, 0.56 * squash);
     }
 
+    if (s.fall) {
+      const bend = Math.sin(Math.PI * s.fall);
+      rotateBoneWorld(B.RightUpLeg, leftAxis, -.68 * bend - .23 * s.fall);
+      rotateBoneWorld(B.RightLeg, leftAxis, 1.35 * bend + .46 * s.fall);
+      rotateBoneWorld(B.LeftUpLeg, leftAxis, -.56 * bend);
+      rotateBoneWorld(B.LeftLeg, leftAxis, 1.12 * bend);
+      rotateBoneWorld(B.Spine, leftAxis, .28 * bend);
+      rotateBoneWorld(B.Neck, leftAxis, .24 * bend);
+      rotateBoneWorld(B.Neck, UP, -.46 * s.fall);
+    }
+
     const cutTwist = katanaAnimation.twist;
     const hipsYaw = katanaAnimation.hipsYaw;
     rotateBoneWorld(B.Hips, UP, hipsYaw);
@@ -1452,7 +1463,19 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         + katanaAnimation.settle;
     }
     root.updateMatrixWorld(true);
-    plantAttackFeet(s);
+    if (s.fall) {
+      // Once supine, local Z is height above the floor. Bring both heels
+      // down from the staggered guard, leaving one knee slightly bent.
+      for (const [i, foot] of footwork.entries()) {
+        const sign = i === 0 ? -side : side;
+        footTarget.set(sign * .21, i === 0 ? .16 : .08, -.09).applyMatrix4(body.matrixWorld);
+        kneePole.set(sign * .42, 0, 1).transformDirection(body.matrixWorld);
+        ik2(foot.upper, foot.lower, foot.foot, footTarget, kneePole, s.fall);
+        body.getWorldQuaternion(footRotation).multiply(foot.rotation);
+        foot.foot.parent!.getWorldQuaternion(footParent).invert();
+        foot.foot.quaternion.slerp(footParent.multiply(footRotation), s.fall);
+      }
+    } else plantAttackFeet(s);
 
     const phase = TAU * loco.phase - Math.PI / 2;
     const gait = Math.sin(phase);
@@ -1495,6 +1518,11 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       tPos.y = tPos.y * ky + 0.008 * Math.sin(t * 1.9);
       tQ.copy(portrait.q);
     }
+    // Let go of the two-handed guard. The weapon comes to rest beside the hand.
+    if (s.fall) {
+      tPos.lerp(wristTarget.set(-.55, .87, -.07), s.fall);
+      tQ.slerp(swQ.setFromAxisAngle(AX_X, Math.PI / 2), s.fall);
+    }
     const k = showingWeapon || atk ? 1 : 1 - Math.exp(-dt * (jin ? 24 : 18));
     // The displayed hilt is pinned to the palm below; keep that correction out of the next IK
     // target, or the fist (which follows the forearm) and the pinned hilt chase each other and shake.
@@ -1515,6 +1543,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         tPos.y *= ky;
         katanaAnimation.blendWeapon(tPos, tQ, s, offhandGrip.idle, ky, true);
       }
+      if (s.fall) {
+        tPos.lerp(wristTarget.set(.53, .86, -.07), s.fall);
+        tQ.slerp(swQ.setFromAxisAngle(AX_X, Math.PI / 2), s.fall);
+      }
       if (previousForm !== 'dual') { leftGrip.copy(tPos); offhand.quaternion.copy(tQ); }
       offhand.position.copy(leftGrip.lerp(tPos, k));
       if (jin) {
@@ -1527,7 +1559,14 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 
     body.getWorldQuaternion(bq);
     const leftWeapon = form === 'dual' ? offhand : katana;
-    if (showingWeapon) {
+    if (s.fall) {
+      gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, POLE_R, rightHandData, 1);
+      if (form === 'dual') gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, POLE_L, leftHandData, 1);
+      else {
+        body.localToWorld(wristTarget.set(.61, .99, -.08));
+        ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, wristTarget, pole.copy(POLE_L).applyQuaternion(bq), s.fall);
+      }
+    } else if (showingWeapon) {
       const [rightZ, leftZ] = previewGripOffsets[form];
       rigFromWorld.copy(rig.holder.matrixWorld).invert();
       if (fittedHands) fitRight(katana,rightZ,POLE_R);
@@ -1613,7 +1652,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     for (const g of kusa) g.rotation.x = -0.2 - Math.abs(Math.sin(t * 9)) * 0.08 * m;
     tabard.rotation.x = -0.3 - (0.12 + 0.18 * L.runW) * L.move * Math.abs(Math.sin(TAU * loco.phase)) + 0.02 * Math.sin(t * 1.7);
   }
-  return { root, update, katana, offhand, realistic: true, fitOutfit(fitted, jin) {
+  return { root, body, update, katana, offhand, realistic: true, fitOutfit(fitted, jin) {
     rig.skinned.geometry = jin ? jinHands : fitted ? outfitBody : travelBody;
     scarfInit = false;
     robe.resetDrape();

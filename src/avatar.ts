@@ -12,6 +12,7 @@ import { CLS, tagTree } from './materials';
 import { updateNature, placeMoonShadow } from './world';
 import { enemies } from './enemies';
 import { player, state } from './state';
+import { surfaceY } from './structures';
 import { angDiff } from './utils';
 import { shopRoninPos, shopRoninFacing, shopStageActive } from './shop-stage';
 import { mangaFinish } from './manga-art';
@@ -53,18 +54,37 @@ mangaFinish(sam.root);
 tagTree(sam.root, CLS.actor);
 scene.add(sam.root);
 
+// Fall backwards around the hips, keeping the contact shadow horizontal.
+let settled = false;
+function collapse(fall: number) {
+  const { x, z } = player.pos, dx = Math.sin(player.face), dz = Math.cos(player.face);
+  const rise = surfaceY(x - dx, z - dz) - surfaceY(x + dx, z + dz);
+  const slope = THREE.MathUtils.clamp(Math.atan2(rise, 2), -.45, .45);
+  const angle = (Math.PI / 2 + slope) * fall;
+  sam.body.rotation.x = -angle;
+  sam.body.position.z = .9 * Math.sin(angle);
+  const air = Math.max(0, player.jumpY - 12 * state.deathTime ** 2);
+  sam.body.position.y += air + (.19 + .9 * Math.sin(slope)) * fall - .08 * Math.sin(Math.PI * fall);
+  sam.body.updateMatrixWorld(true);
+  settled = fall === 1 && air === 0;
+}
+
 export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false) {
   updateNature(state.time, player.pos);
   const push = natureWind.uPush.value;
-  push[0].set(player.pos.x, player.pos.z, 1.5, 0);
+  push[0].set(player.pos.x, player.pos.z, state.dead ? 2.6 : 1.5, 0);
   for (let i = 1; i < push.length; i++) {
     const en = enemies[i - 1];
     if (en) push[i].set(en.g.position.x, en.g.position.z, 1.3 * en.scale, 0); else push[i].set(-999, -999, 0.001, 0);
   }
+  if (state.dead && settled) return;
+  settled = false;
+  sam.body.rotation.x = sam.body.position.z = 0;
+  const fall = state.dead ? THREE.MathUtils.smoothstep(state.deathTime, .04, .88) : 0;
   const trading = shopStageActive();
   const showcase = state.showcase && !state.menu;
-  const idlePreview = trading || showcase;
-  if (showcase) {
+  const idlePreview = trading || showcase || state.dead;
+  if (state.dead || showcase) {
     sam.root.visible = true;
     sam.root.rotation.z = 0;
   }
@@ -80,7 +100,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
   }
   if (!idlePreview && player.attackT >= 0 && player.melee) weaponForm = attackForm(state.weapon, weaponForm);
   sam.update(dt, {
-    time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
+    fall, time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
     showWeapon: trading, style: state.cls, weaponForm, jinBlade, portrait: showcase,
     dash: !idlePreview && (player.dashT > 0 || player.rushing),
     jumpY: idlePreview ? 0 : player.jumpY,
@@ -95,5 +115,6 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
         : attackPose(player.attackT / player.attackDur, attackMove(weaponForm, player.attackKind, player.combo))
     } : null
   });
+  if (state.dead) collapse(fall);
   placeMoonShadow(sam.root.position);
 }

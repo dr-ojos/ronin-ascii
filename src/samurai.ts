@@ -703,7 +703,7 @@ export function createSamurai(): Avatar {
     previousForm = form;
   }
 
-  return { root, update, katana, offhand };
+  return { root, body, update, katana, offhand };
 }
 
 // shared building blocks for the realistic (skinned) characters in rig.js
