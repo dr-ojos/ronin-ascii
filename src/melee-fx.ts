@@ -10,7 +10,7 @@ import type { Enemy } from './types';
 
 // Both hands reuse the actual swept geometry from katana-fx. Age runs from
 // the current edge back along the stroke, and st.y runs from guard to tip.
-const styles = { fuego: 0, hielo: 1, rayo: 2, agua: 3, viento: 4 };
+export const styles = { fuego: 0, hielo: 1, rayo: 2, agua: 3, viento: 4 };
 export function bladeFilm() {
   return tagMat(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,

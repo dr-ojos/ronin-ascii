@@ -36,13 +36,15 @@ import { angDiff } from './utils';
 import { reactToOniHit } from './enemy-reactions';
 import { cameraKick, cameraPunch, hitShake } from './hit-feel';
 import { spawnJinCircularTrail } from './vfx-art';
+import { spawnElementalCut } from './elemental-cut';
 import { spray } from './particles';
+import { flare } from './flare';
 import { kuroOpeningCombat } from './kuro-castle';
 import { stepTravel } from './attack-timing';
 import type { AttackKind, Enemy } from './types';
 import { shieldRadius } from './calamity-ward';
 import { repelFromDome } from './ward-boundary';
-import { DASH_SPEED, DASH_TIME, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
+import { DASH_SPEED, DASH_TIME, followDistance, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
 
 const JUMP_VEL = 9.8;
 const GRAVITY = 26;
@@ -102,7 +104,7 @@ export function tryJump(now = performance.now()) {
 
 // K / click chain the current weapon's three cuts; L is the weapon's own heavy attack.
 let queued: AttackKind | undefined;
-let launchHeight = 0, advance = 0;
+let launchHeight = 0, advance = 0, followStep = 0;
 let rushDuration = 0, rushGap = 0;
 let wake: ReturnType<typeof rushTrail> | undefined;
 const rushOrigin = new THREE.Vector3();
@@ -141,6 +143,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   player.orbCast = null;
   player.melee = true;
   player.attackKind = kind;
+  followStep = 0;
   player.rushing = false;
   player.attackT = 0; player.hitDone = false;
   const move = currentMove(w);
@@ -191,6 +194,8 @@ export function tryAttack(kind: AttackKind = 'light') {
   if (sweep) showMsg(sweeps[attackForm(w.id, w.form)].name.toUpperCase(), .85);
   else if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
+  // Close part of the gap left by knockback, without dragging the player past a nearby target.
+  if (aim && kind === 'light') followStep = followDistance(best,move.reach + rch);
   if (combined) {
     // Stop short of the target even when it is already within striking range.
     advance = plungeDistance(aim ? best : undefined);
@@ -385,7 +390,8 @@ export function updatePlayer(dt: number) {
     const combined = player.attackKind === 'combined';
     const sweep = player.attackKind === 'sweep';
     const [from, to] = move.lungeAt ?? [0.2, 0.55];
-    const travel = move.lunge * player.attackDur * (stepTravel(p, from, to) - stepTravel(previous, from, to));
+    const stride = move.lunge * player.attackDur + (player.melee ? followStep / (to-from) : 0);
+    const travel = stride * (stepTravel(p, from, to) - stepTravel(previous, from, to));
     if (travel > 0 && !player.orbCast && !combined && !player.dancing && !sweep) {
       player.pos.x += Math.sin(player.face) * travel;
       player.pos.z += Math.cos(player.face) * travel;
@@ -407,6 +413,11 @@ export function updatePlayer(dt: number) {
         const reach = move.reach + weaponReach(w);
         const compactEffects = kuroOpeningCombat();
         strikeWith(w, strike, reach, player.combo >= 2, i === move.strikes.length - 1);
+        if (player.melee) {
+          spawnElementalCut(player.pos, player.face, reach, strike, cutElement, {
+            combo: player.combo, index: i, last: i === move.strikes.length - 1, compact: compactEffects, combined, sweep
+          });
+        }
         if (combined) {
           const at = player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 1.65);
           at.y = surfaceY(at.x, at.z);
@@ -539,6 +550,14 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
     const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8 : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
     if (!blocked && en.hp > 0) markEnemy(en, player.attackKind === 'combined');
     if (!blocked && hits <= 2) elementalImpact(contact, heavy);
+    if (!blocked && hits <= 2) {
+      flare(contact, cutElement.edge, { size: heavy && last ? .59 : .36, life: .19 });
+      const side = (player.combo === 1 ? -1 : 1) * 4;
+      spray('streak', contact, cutElement.glow, heavy && last ? 32 : 18, 10, .044, {
+        drift: tmp.set(Math.cos(heading)*side, 1.1, -Math.sin(heading)*side),
+        color2: cutElement.edge, gravity: 14, drag: .966, life: .59
+      });
+    }
     impactStroke(contact, heading, slope, cutElement.glow, (heavy ? 1.24 : 1) * (kuroOpeningCombat() ? 0.78 : 1), !!blocked, crit);
     if (blocked || crit || heavy) {
       spray('streak', contact, blocked ? 0xff7922 : cutElement.glow, blocked ? 24 : 14, blocked ? 10 : 7, .026,

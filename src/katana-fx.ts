@@ -18,7 +18,7 @@ import { player, state } from './state';
 import { rnd } from './utils';
 import { shopStageActive } from './shop-stage';
 import { kuroOpeningCombat } from './kuro-castle';
-import { bladeFilm, colorFilm, bladeFlecks } from './melee-fx';
+import { bladeFilm, colorFilm, bladeFlecks, styles } from './melee-fx';
 import { cutElement, type MeleeElement } from './melee-elements';
 import { attackForm, attackMove } from './combat-moves';
 import { attackPose, cutWindow } from './attack-timing';
@@ -196,10 +196,14 @@ offhandHalo.visible = false;
 sam.offhand.add(offhandHalo);
 
 // ---------------------------------------------------------------- blade flames
-// Volumetric animated flame sheath wrapping fire blades (extra: 'flames'): two crossed ribbons
-// running from guard to past the tip with 2-octave turbulent fire noise & flickering tongues.
+// Three crossed ribbons from guard to tip. The weapon's native fire returns
+// when the temporary elemental coating fades.
 const flameUniforms = {
   uTime: { value: 0 },
+  uIgnition: { value: 0 },
+  uStyle: { value: 0 },
+  uInk: { value: new THREE.Color() },
+  uRim: { value: new THREE.Color() },
   uIntensity: { value: 1 },
   uCore: { value: new THREE.Color(0xfff0a8) },
   uMid: { value: new THREE.Color(0xff6218) },
@@ -211,11 +215,13 @@ const flameMat = new THREE.ShaderMaterial({
   blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
   blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.ZeroFactor,
   vertexShader: /* glsl */`
-    uniform float uTime;
+    uniform float uTime, uIgnition;
     varying vec2 vUv;
     void main() {
       vUv = uv;
       vec3 p = position;
+      p.xy *= 1. + uIgnition * 2.8;
+      p.z += uv.y * .26 * uIgnition;
       // subtle licking whip along the upper half of the flame sheath
       float whip = smoothstep(0.15, 1.0, uv.y);
       p.x += sin(uv.y * 11.0 - uTime * 13.0) * 0.014 * whip;
@@ -223,7 +229,9 @@ const flameMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
     }`,
   fragmentShader: /* glsl */`
-    uniform float uTime, uIntensity;
+    uniform float uTime, uIntensity, uIgnition;
+    uniform float uStyle;
+    uniform vec3 uInk, uRim;
     uniform vec3 uCore, uMid, uEdge;
     varying vec2 vUv;
     float fhash(vec2 p) {
@@ -248,10 +256,30 @@ const flameMat = new THREE.ShaderMaterial({
       float envelope = rootFade * tipFade;
       float tongue = (1.0 - across) * (0.68 + 0.42 * envelope) + (n - 0.46) * (0.58 + 0.35 * along);
       float alpha = smoothstep(0.24, 0.78, tongue) * rootFade * (1.0 - smoothstep(0.86, 1.0, along));
-      if (alpha < 0.045) discard;
       float heat = clamp((1.0 - across) * 0.72 + n * 0.55 - along * 0.18, 0.0, 1.0);
       vec3 col = mix(uEdge, uMid, smoothstep(0.18, 0.56, heat));
       col = mix(col, uCore, smoothstep(0.56, 0.90, heat));
+      if (uIgnition > 0. && uStyle == 0.) {
+        col = mix(vec3(.85,.008,.001),vec3(1.,.19,.009),smoothstep(.27,.74,heat));
+        col += vec3(.65,.53,.12)*smoothstep(.78,.96,heat);
+      } else if (uIgnition > 0.) {
+        float x = vUv.x*2.-1.;
+        float width = .48;
+        float offset = 0.;
+        if(uStyle==1.) {
+          width += .34*abs(2.*fract(along*9.)-1.);
+        } else if(uStyle==2.) {
+          offset = .97*(fnoise(vec2(along*14.,floor(uTime*14.)))-.5);
+          width = .29;
+        } else {
+          offset = .31*sin(16.*along-11.*uTime+2.*n);
+          width = uStyle==3. ? .54 : .26;
+        }
+        float hot = 1.-smoothstep(0.,width,abs(x-offset));
+        col = mix(uInk,uRim,hot*hot*.78);
+        alpha = envelope*(hot+.29*heat)*(1.-smoothstep(.72,1.,across));
+      }
+      if (alpha < 0.045) discard;
       float bright = alpha * uIntensity * (0.95 + 0.35 * n);
       gl_FragColor = vec4(col * bright, ${CLS.light.toFixed(2)});
       #include <colorspace_fragment>
@@ -704,7 +732,7 @@ sparkPts.frustumCulled = false; scene.add(markCombatFx(sparkPts));
 let spNext = 0, sparkAcc = 0, moteAcc = 0, awakeAcc = 0, bloodAcc = 0, flameAcc = 0, bladeHeat = 0, swingS = 0;
 // 0..1: how much the ronin is fighting right now. Running swings the blade too, but only a cut
 // (player.attackT >= 0) may draw the white trail, flare the halo or shower sparks.
-let fight = 0;
+let fight = 0, coatingTime = 0;
 let wasDisplaying = false;
 const bladeBase = new THREE.Vector3(), bladeTip = new THREE.Vector3(), prevTip = new THREE.Vector3(), tipVel = new THREE.Vector3(), spTmp = new THREE.Vector3();
 const prevBase = new THREE.Vector3();
@@ -889,7 +917,9 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     track.clock += dt;
     colorFilm(track.film, element, track.clock);
     if (active) {
-      track.film.uniforms.etch.value = (player.combo >= 2 ? 1.38 : 1.05)*(compact ? .65 : 1);
+      // Keep the molten edge visible all the way from the hilt to the projected cut.
+      track.film.uniforms.etch.value = element.id === 'fuego' ? 0
+        : (player.combo >= 2 ? 1.75 : 1.42)*(compact ? .65 : 1);
       track.film.uniforms.metal.value.setHex(displayedWeapon().fx.glow);
     }
     streak.mesh.material = track.film;
@@ -906,9 +936,8 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
   const sLife = (element ? (light ? .235 : .31) : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
   const vapourBrightness = (compact ? .56 : 1) * (element && light ? .44 : 1);
   const tracing = emit && fight > 0.5 && swing > 0.12 && dist < 6;
-  // Each hand sheds the last of its elemental trail as soon as its cut ends.
-  const ageStep = element && !tracing ? dt * 3 : dt;
-  for (const s of keys) s.age += ageStep;
+  // Preserve the finish through recovery. A fresh move still clears both hands.
+  for (const s of keys) s.age += dt;
   while (keys.length && keys[keys.length - 1].age > vLife) keys.pop();
   if (tracing) {
     // Seed the start of a fresh cut so even frame 1 forms a clean arc
@@ -1196,13 +1225,24 @@ export function updateSparks(dt: number, emit: boolean) {
   offhandHalo.scale.copy(halo.scale);
   offhandHalo.visible = dual && (w.jinBlade ? sam.root.visible && leftCut > 0.05 : halo.visible);
   const curvedFire = w.sigil === 'moonfang' || w.sigil === 'bloodclaws';
-  const hasFlames = !curvedFire && (!w.design || cutting) && w.fx.extra === 'flames' && sam.root.visible && !state.dead;
+  if (!emit || player.orbCast || !state.playing) coatingTime = 0;
+  else if (cutting && player.melee) coatingTime = 1.25;
+  else coatingTime = changed ? 0 : Math.max(0,coatingTime-dt);
+  const ignition = THREE.MathUtils.smoothstep(coatingTime,0,.73) * (.6 + .4*heatTarget);
+  flameUniforms.uIgnition.value = ignition;
+  if (ignition > 0) {
+    flameUniforms.uStyle.value = styles[cutElement.id];
+    flameUniforms.uInk.value.setHex(cutElement.glow);
+    flameUniforms.uRim.value.setHex(cutElement.edge);
+  }
+  const hasFlames = !curvedFire && (ignition > 0 || (!w.design || cutting) && w.fx.extra === 'flames') && sam.root.visible && !state.dead;
   bladeFlames.visible = hasFlames;
   offhandFlames.visible = dual && hasFlames;
   if (hasFlames) {
     flameUniforms.uTime.value = state.time;
     flameUniforms.uIntensity.value = (displaying ? 1.15 : 0.82 + 0.25 * calm + hk * 0.85) * (0.94 + Math.random() * 0.12);
     if (w.legend === 'forge' || w.sigil || w.stockProfile) flameUniforms.uIntensity.value *= .48;
+    if (ignition > 0) flameUniforms.uIntensity.value = .85 * ignition;
   }
   updateEdgeSparks(w, hk, displaying);
   // each blade's own flourish

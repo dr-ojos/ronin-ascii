@@ -2,9 +2,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
-import { DASH_TIME, DASH_SPEED, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, moves, plunge, plungeDistance, plungeMotion } from '../src/combat-moves.ts';
+import { DASH_TIME, DASH_SPEED, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, moves, plunge, plungeDistance, plungeMotion, projectedReach, followDistance } from '../src/combat-moves.ts';
 import { attackPose, cutWindow, stepTravel } from '../src/attack-timing.ts';
 import { sampleKeys, sampleScalar, plungeMove, sweepMove, weaponGrips, offhandGrip } from '../src/weapon-poses.ts';
+
+test('Elemental extension favours short blades without inverting weapon range', () => {
+  assert.equal(moves.katana[0].reach + projectedReach(-.2), 3.8);
+  const bases = [-.4, -.2, -.17, 0, .05, .3, .58, 1.2, 1.6, 2, 2.5];
+  for (const [i,base] of bases.entries()) {
+    const r = projectedReach(base);
+    assert.ok(r > base && r <= base + 1.2);
+    if (i) assert.ok(r > projectedReach(bases[i-1]));
+  }
+});
+
+test('Light cuts close the gap only at distance and preserve space for longer weapons', () => {
+  assert.equal(followDistance(1.6, 3.8), 0);
+  assert.equal(followDistance(3.5, 5.3), 0);
+  assert.equal(followDistance(4.05, 3.8), .6);
+  assert.ok(Math.abs(followDistance(2.7, 3.8)-.3)<1e-8);
+});
 
 for (const [form, chain] of Object.entries(moves)) {
   test(form + ' — impact frames, continuous recovery and step distance', () => {

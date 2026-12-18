@@ -82,7 +82,7 @@ export function weaponStatBars(w: Weapon, eq: Weapon, isEq: boolean): StatBar[] 
     },
     {
       label: 'Alcance',
-      value: clamp01((rch + 0.35) / 1.85),
+      value: clamp01(rch / Math.max(3.6, rch, eqRch)),
       text: Math.abs(rch) > 0.005 ? `${rch > 0 ? '+' : '−'}${fmt(Math.abs(rch))} m` : 'Normal',
       delta: Math.abs(dRch) > 0.01 ? dRch : 0,
       deltaText: Math.abs(dRch) > 0.01 ? `${dRch > 0 ? '+' : '−'}${fmt(Math.abs(dRch))} m` : undefined

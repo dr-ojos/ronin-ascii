@@ -12,6 +12,7 @@ import { showMastery } from './hud';
 import type { Weapon } from './weapons';
 import { awakenRecipe, hasRecipe, spendRecipe } from './forge-parts';
 import { forgePrice, MASTERY_MAX } from './forge-prices';
+import { projectedReach } from './combat-moves';
 import { modDmg, modReach, modSpeed } from './weapon-mods';
 
 export const MAX_WEAPON_LEVEL = 20;
@@ -41,7 +42,8 @@ export const MAX_WEAPON_DMG = 15;
 const dmgAt = (w: Weapon, lv: number) => Math.min(MAX_WEAPON_DMG, w.dmg * (1 + dmgBonus(lv)) * modDmg(w));
 // Effective combat stats including weapon upgrade level
 export const weaponDmg = (w: Weapon) => dmgAt(w, weaponLevel(w.id));
-export const weaponReach = (w: Weapon) => w.reach + 0.04 * weaponLevel(w.id) + modReach(w);
+// Aim, contact and equipment share the same elemental extension.
+export const weaponReach = (w: Weapon) => projectedReach(w.reach) + 0.04 * weaponLevel(w.id) + modReach(w);
 export const weaponSpeed = (w: Weapon) => w.speed * Math.max(0.78, 1 - 0.015 * weaponLevel(w.id)) * modSpeed(w);
 export const weaponHeal = (w: Weapon) => (w.heal ? w.heal + Math.floor(weaponLevel(w.id) / 5) : 0);
 export const weaponCharge = (w: Weapon) => (w.charge ? w.charge * (1 + 0.05 * weaponLevel(w.id)) : 0);

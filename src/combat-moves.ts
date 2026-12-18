@@ -80,6 +80,16 @@ export const moves: Record<WeaponForm, readonly [Move, Move, Move, Move]> = {
   ]
 };
 
+// A projected edge helps short weapons most. Keep the ordering of long
+// weapons and apply tempering and rune bonuses after the base adjustment.
+export function projectedReach(base: number) {
+  return base + Math.max(.45, Math.min(1.2, 1.12 - .4*base));
+}
+
+export function followDistance(distance: number, reach: number) {
+  return Math.min(.6, Math.max(0, distance - Math.max(2.4,reach - 1.4)));
+}
+
 // V and L share their launch speed and duration. L replaces the old per-weapon
 // step and always arrives by the first strike, even on a fully upgraded blade.
 export const DASH_SPEED = 18, DASH_TIME = .2;
