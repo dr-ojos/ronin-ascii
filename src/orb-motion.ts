@@ -7,6 +7,13 @@ export function orbAscent(now: number, until: number, vy: number, y: number, pea
   return Math.sqrt(2 * (peak - y) / gravity);
 }
 
+// Aim at keydown. Only the extra impulse depends on the double-tap window.
+// After a manual double jump use its actual apex. Late casts get a short wind-up.
+export function orbAirRelease(jumpY: number, vy: number, boostTime: number, gravity: number) {
+  if (jumpY <= 0 && vy <= 0) return null;
+  return boostTime || Math.max(.14, vy / gravity);
+}
+
 // The pose reaches the release key at the same instant as the projectile,
 // independently of the delay between Space and Ñ.
 export function castPose(elapsed: number, release: number, duration: number) {
@@ -14,8 +21,8 @@ export function castPose(elapsed: number, release: number, duration: number) {
     : .62 + .38 * Math.min(1, (elapsed - release) / (duration - release));
 }
 
-// Pitch below horizontal, 35° forward from straight down.
-export const ORB_PITCH = 55 * Math.PI / 180;
+// Pitch below horizontal.
+export const ORB_PITCH = Math.PI / 6;
 
 // Trace the release ray to its first contact, even across a roof edge or slope.
 export function orbLanding(start: Vector3, face: number, floor: (point: Vector3) => number) {

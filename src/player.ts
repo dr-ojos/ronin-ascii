@@ -20,7 +20,7 @@ import { resonance } from './dawn-effects';
 import { RUNES } from './dawn-catalogue';
 import { gainWeaponXp, weaponCharge, weaponDaze, weaponDmg, weaponHeal, weaponReach, weaponSpeed } from './weapon-upgrades';
 import { charge } from './special';
-import { orbAscent } from './orb-motion';
+import { orbAirRelease, orbAscent } from './orb-motion';
 import { chargeRanged, tryElementalOrb } from './elemental-orb';
 import { critMult, rollCrit } from './progression';
 import { kiFromHit } from './ki';
@@ -80,13 +80,12 @@ function secondJump(speed: number) {
 export function tryOrbAttack(now = performance.now()) {
   if (player.stunT > 0 || player.orbCast?.drop || (plunging() && !player.hitDone)) return;
   const ascent = orbAscent(now, secondUntil, player.vy, player.pos.y, doublePeak, GRAVITY);
+  const airRelease = orbAirRelease(player.jumpY, player.vy, ascent, GRAVITY);
   // Validate the element and spend one charge before consuming the double jump.
-  if (!tryElementalOrb(ascent)) return;
+  if (!tryElementalOrb(airRelease)) return;
   clearAttackQueue();
-  if (ascent > 0) {
-    player.dashT = 0;
-    secondJump(ascent * GRAVITY);
-  }
+  if (airRelease !== null) player.dashT = 0;
+  if (ascent > 0) secondJump(ascent * GRAVITY);
 }
 
 export function tryJump(now = performance.now()) {
@@ -326,9 +325,11 @@ export function updatePlayer(dt: number) {
   const falling = feet - groundBase > stepDown;
   if (dt > 0 && !leap && !player.dancing && (player.jumpY > 0 || player.vy > 0 || falling)) {
     let y = feet;
+    // Hold a descending cast just until release, then resume the same fall speed.
+    const hold = player.orbCast?.drop && player.vy <= 0 && player.attackT < player.orbCast.release;
     if (player.dashT > 0) {
       player.vy = 0;
-    } else {
+    } else if (!hold) {
       const g = player.attackT >= 0 && !dropping ? GRAVITY * 0.55 : player.vy < 0 ? GRAVITY * 1.15 : GRAVITY;
       y += (player.vy - 0.5 * g * dt) * dt;
       player.vy -= g * dt;

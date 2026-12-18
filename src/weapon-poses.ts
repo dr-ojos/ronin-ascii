@@ -482,7 +482,7 @@ function castGrip(side: number, drop: boolean): Attack {
   const ready = key([x-.08,1,.3],[side*.44,.18,.91],[0,-1,0]);
   const draw = key([x-.16,1.42,.18],[side*.38-.2,.9,.26],[0,-.26,.9]);
   const high = key([x,1.83,.28],[side*.28,.95,.15],[0,-.15,.95]);
-  const aim = drop ? key([x,1.04,.62],[side*.13,-.819,.574],[0,-.574,-.819])
+  const aim = drop ? key([x,1.04,.62],[side*.13,-.5,Math.sqrt(.75)],[0,-Math.sqrt(.75),-.5])
                    : key([x,1.28,.61],[side*.13,.05,1],[0,-1,0]);
   return {
     keys:[[0,ready],[.2,draw],[.43,drop ? high : draw],

@@ -1,6 +1,6 @@
 // Ranged elemental orb attack on Ñ:
 //   - Press Ñ to gather elemental energy in front of the warrior (cinematic charge-up) and hurl an orb.
-//   - Space then Ñ spends the second jump and drops the orb from the apex.
+//   - Airborne Ñ fires downward. A quick Space then Ñ also spends the second jump.
 //   - Press SHIFT+Ñ to switch between Fuego (炎), Rayo (雷), Agua (水), and Viento (風).
 //   - Holds up to 3 charges with a dedicated special recharge (passive + boosted by melee hits and kills).
 //   - Each element has bespoke 3D art (core, orbiting rings/blades/arcs, summoning seal, trails, dynamic light)
@@ -516,7 +516,7 @@ export function cycleRangedElement() {
 }
 
 /** Ñ pressed: gather elemental energy and hurl an orb */
-export function tryElementalOrb(ascent = 0) {
+export function tryElementalOrb(airRelease: number | null) {
   if (!state.playing || state.dead || state.photo || state.menu || player.dancing) return;
   if (charging) return;
   const el = state.rangedElement;
@@ -532,8 +532,8 @@ export function tryElementalOrb(ascent = 0) {
   }
 
   const info = ORB_INFO[el];
-  const drop = ascent > 0;
-  const dur = drop ? ascent : CHARGE_DUR;
+  const drop = airRelease !== null;
+  const dur = airRelease ?? CHARGE_DUR;
   const target = drop ? null : pickTarget();
   if (target) {
     player.face = Math.atan2(target.g.position.x - player.pos.x, target.g.position.z - player.pos.z);
