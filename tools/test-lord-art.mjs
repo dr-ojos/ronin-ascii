@@ -126,3 +126,41 @@ test('An animated guard keeps hit colour, shared assets, and the original death 
   assert.equal(part.material,src);
   assert.equal(root.getObjectsByProperty('name','lord-relief').length,0);
 });
+
+test('Horde scenery follows the boss wave, reverses smoothly and releases the mist after retreat',async t=>{
+  withoutGpu(t);
+  const {module:{updateLordSites,clearLordSites}}=await runnerImport('./src/lord-sites.ts');
+  const scene=new T.Scene(),hero=new T.Vector3();
+  for(const inside of [false,true]){
+    const camp={x:0,z:0,r:14,temp:true,boss:inside?'mordrath':'noctiluma',
+      ...inside?{dungeonHorde:{},dungeonRoom:'trono'}:{massAttack:{}}};
+    const boss={camp,kind:camp.boss,hp:100,g:new T.Group(),scale:2};
+    const escort={camp,kind:'golemBrasa',hp:20};
+    let time=0;
+    const step=(dt,foes)=>updateLordSites(scene,[],foes,hero,inside,time+=dt,(x,z)=>x*.05-z*.03,dt);
+    step(.1,[escort]);
+    assert.equal(scene.children.length,0);
+    step(.6,[boss,escort]);
+    const root=scene.children[0],bank=root.getObjectByName('horde-fog');
+    const density=bank.material.uniforms.density;
+    const presence=root.children.find(o=>o.isPoints).material.uniforms.presence;
+    assert.ok(density.value>presence.value&&presence.value>0);
+    const first=density.value;
+    step(.3,[]);
+    assert.ok(density.value>0&&density.value<first);
+    step(2.4,[boss]);
+    assert.equal(scene.children[0],root);
+    assert.equal(density.value,1);
+    assert.equal(presence.value,1);
+    let disposed=0;
+    for(const asset of [bank,bank.geometry,bank.material])asset.addEventListener('dispose',()=>disposed++);
+    boss.hp=0;
+    step(1.5,[boss,escort]);
+    assert.ok(density.value<1&&density.value>presence.value&&presence.value>0);
+    assert.equal(disposed,0);
+    step(1.55,[]);
+    assert.equal(scene.children.length,0);
+    assert.equal(disposed,3);
+  }
+  clearLordSites();
+});

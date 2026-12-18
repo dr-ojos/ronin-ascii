@@ -2,7 +2,7 @@
 // wildflowers, fallen petals, mossy rocks, a rippling pond and fireflies — all swaying in one wind field.
 // The trees come from a reusable "kit" so the streamed forest chunks (chunks.ts) grow the same species.
 import * as THREE from 'three';
-import { siteAreas, siteGroundGLSL } from './lord-ground';
+import { siteAreas, siteFade, siteGroundGLSL } from './lord-ground';
 import { indexTreeRaycast } from './forest-ray';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -908,7 +908,7 @@ function buildGrass(scene: THREE.Scene) {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, wind, terrainUniforms, {
-      uMeadow: meadowMap, uMask: { value: grassMask() }, uSurfaceTile: { value: surfaceNoise() }, uSiteArea: siteAreas,
+      uMeadow: meadowMap, uMask: { value: grassMask() }, uSurfaceTile: { value: surfaceNoise() }, uSiteArea: siteAreas, uSiteFade: siteFade,
       uDetailedSurfaces: detailedSurfaces,
       uSurfaceWeather: surfaceWeather
     });

@@ -665,7 +665,7 @@ let scan = SCAN_INTERVAL;
 export const forceHorde = () => tryMassAttack(player.pos.x, player.pos.z);
 
 export function updateEncounters(dt: number) {
-  updateLordSites(scene,camps,enemies,player.pos,state.inDungeon,state.time,surfaceY);
+  updateLordSites(scene,camps,enemies,player.pos,state.inDungeon,state.time,surfaceY,dt);
   updateScore(dt);
   updateLoot(dt);
   if (state.inDungeon) {

@@ -1,6 +1,6 @@
 // Materials and rounded geometry for the direct 3D view.
 import * as THREE from 'three';
-import { siteAreas, siteGroundGLSL, siteRock } from './lord-ground';
+import { siteAreas, siteFade, siteGroundGLSL, siteRock } from './lord-ground';
 import { northMaps, northUniforms, trailFinish } from './eclipse-materials';
 import { eclipseShade } from './eclipse-shadows';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
@@ -306,6 +306,7 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
       sh.uniforms.uMeadow = meadowMap;
       sh.uniforms.uMask = { value: grassMask() };
       sh.uniforms.uSiteArea = siteAreas;
+      sh.uniforms.uSiteFade = siteFade;
       sh.uniforms.uSiteRock = siteRock;
     }
     sh.uniforms.uDetailedSurfaces = detailedSurfaces;

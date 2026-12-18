@@ -1,10 +1,11 @@
 // Dressing follows the location of an encounter, never the boss's moving feet.
 // No random gameplay rolls, new colliders or changes to the navigation mesh.
 import * as T from 'three';
+import { hordeFog } from './horde-fog';
 import { Carving, type Point } from './realm-craft';
 import { styles, type Style, type Site, type Finish } from './lord-styles';
 import { engrave, swatch } from './lord-materials';
-import { siteAreas, siteRock } from './lord-ground';
+import { siteAreas, siteFade, siteRock } from './lord-ground';
 import { CLS, tagMat } from './materials';
 import { seeded, sanctums, TEMPLES } from './map';
 import { realms } from './realms';
@@ -61,6 +62,10 @@ const outcrops=Array.from({length:8},(_,i)=>{
   geo.computeVertexNormals();
   return geo;
 });
+
+function hordeBoss(c:Camp){
+  return c.massAttack||c.dungeonHorde?c.boss:undefined;
+}
 
 function siteGeometry(style:Style,camp:Camp,kind:EnemyKind,height:Height,compact:boolean) {
   const {site,trim,relief}=style;
@@ -246,6 +251,8 @@ function siteGeometry(style:Style,camp:Camp,kind:EnemyKind,height:Height,compact
   // Fade through obstructing scenery along the camera-to-player segment.
   // Keep opaque depth for the glyph pass and for enemy attack telegraphs.
   const sight={value:new T.Vector3()},target={value:new T.Vector3()};
+  const presence={value:hordeBoss(camp)?0:1};
+  const solids:T.Mesh[]=[];
   function batch(pieces:Carving,material:T.MeshStandardMaterial){
     const g=pieces.finish();
     if(!g.attributes.position.count){g.dispose();material.dispose();return;}
@@ -255,7 +262,8 @@ function siteGeometry(style:Style,camp:Camp,kind:EnemyKind,height:Height,compact
       compile.call(material,sh,r);
       sh.uniforms.siteFocus=sight;
       sh.uniforms.siteTarget=target;
-      sh.fragmentShader='uniform vec3 siteFocus,siteTarget;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
+      sh.uniforms.sitePresence=presence;
+      sh.fragmentShader='uniform float sitePresence; uniform vec3 siteFocus,siteTarget;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
         #include <clipping_planes_fragment>
         vec3 endView=(viewMatrix*vec4(siteFocus,1.)).xyz;
         float segment=clamp(dot(-vViewPosition,endView)/max(.01,dot(endView,endView)),0.,1.);
@@ -264,11 +272,18 @@ function siteGeometry(style:Style,camp:Camp,kind:EnemyKind,height:Height,compact
         float toward=clamp(dot(-vViewPosition,bossView)/max(.01,dot(bossView,bossView)),0.,1.);
         clearance=min(clearance,length(vViewPosition+bossView*toward));
         float reveal=smoothstep(.84,2.24,clearance)*smoothstep(.36,2.1,length(vViewPosition));
-        if(reveal<fract(dot(floor(gl_FragCoord.xy),vec2(.75488,.56984))))discard;
+        float pixel=fract(dot(floor(gl_FragCoord.xy),vec2(.75488,.56984)));
+        if(sitePresence<1.){
+          // Keep depth testing intact while the highest tips emerge from the mist.
+          reveal*=smoothstep(0.,.57,sitePresence);
+          pixel=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))));
+        }
+        if(reveal<=pixel)discard;
       `);
     };
     const mesh=new T.Mesh(g,tagMat(material,CLS.ground));
     mesh.receiveShadow=true;
+    solids.push(mesh);
     root.add(mesh);
   }
   const paint=(f:Finish,repeat:number,metalness=.04)=>engrave(new T.MeshStandardMaterial({
@@ -290,7 +305,7 @@ function siteGeometry(style:Style,camp:Camp,kind:EnemyKind,height:Height,compact
   const clock={value:0};
   const mist=tagMat(new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{time:clock,tint:{value:new T.Color(glint)},drift:{value:site==='glacier'?-.58:site==='foundry'?.68:.19}},
+    uniforms:{time:clock,presence,tint:{value:new T.Color(glint)},drift:{value:site==='glacier'?-.58:site==='foundry'?.68:.19}},
     vertexShader:`
       uniform float time,drift;
       varying float strength;
@@ -304,28 +319,46 @@ function siteGeometry(style:Style,camp:Camp,kind:EnemyKind,height:Height,compact
         gl_PointSize=clamp(54./max(1.,-mv.z),1.,9.);
       }`,
     fragmentShader:`
+      uniform float presence;
       uniform vec3 tint;
       varying float strength;
       void main(){
         float a=max(0.,1.-length(2.*gl_PointCoord-1.));
-        gl_FragColor=vec4(tint,strength*a*a);
+        gl_FragColor=vec4(tint,presence*strength*a*a);
       }`
   }),CLS.light);
   root.add(new T.Points(dust,mist));
+  const fog=hordeBoss(camp)?hordeFog(radius,sample,rand,glint,clock,sight,target):null;
+  if(fog)root.add(fog);
   const ground=swatch(finish);
+  let progress=0;
+  let groundWeight=fog?0:1;
   return {
     root, kind, radius, ground,
+    // Only the scenery lingers. The encounter and its enemies can be
+    // removed immediately, including during an unfinished entrance.
+    advance(dt:number,active:boolean){
+      if(!fog)return active;
+      progress=T.MathUtils.clamp(progress+(active?dt/2.4:-dt/3),0,1);
+      fog.material.uniforms.density.value=T.MathUtils.smoothstep(progress,0,.72);
+      presence.value=T.MathUtils.smoothstep(progress,.12,1);
+      const drop=4.5*(1-presence.value)**2;
+      for(const mesh of solids)mesh.position.y=-drop;
+      if(ground.ready.value)groundWeight=Math.min(presence.value,groundWeight+dt);
+      return active||progress>0;
+    },
+    get groundWeight(){return groundWeight;},
     tick(time:number,hero:T.Vector3,boss?:Enemy){
       clock.value=time;
       sight.value.copy(hero);sight.value.y+=1.08;
-      target.value.copy(sight.value);
       if(boss?.g){
         target.value.copy(boss.g.position);
         target.value.y+=boss.scale*.78;
-      }
+      }else if(!fog)target.value.copy(sight.value);
     },
     dispose(){
       root.removeFromParent();
+      fog?.dispose();
       for(const o of root.children)if(o instanceof T.Mesh||o instanceof T.Points){
         o.geometry.dispose();o.material.dispose();
       }
@@ -343,19 +376,27 @@ export function clearLordSites(){
 
 // Retain fixed sites after the victory. The mobile bosses leave only small,
 // temporary traces in the clearing where the encounter began.
-export function updateLordSites(scene:T.Scene,camps:Camp[],foes:Enemy[],hero:T.Vector3,inside:boolean,time:number,height:Height){
+export function updateLordSites(scene:T.Scene,camps:Camp[],foes:Enemy[],hero:T.Vector3,inside:boolean,time:number,height:Height,dt=0){
   const nearby=new Map<Camp,{kind:EnemyKind;score:number;compact:boolean}>();
   function offer(c:Camp,kind:EnemyKind|undefined,active:boolean){
-    if(!kind||!styles[kind])return;
+    const lord=hordeBoss(c);
+    if(!kind||!styles[kind]||(lord&&kind!==lord))return;
     const d=(hero.x-c.x)**2+(hero.z-c.z)**2;
     const compact=!!(c.route||c.hunter||c.town||(!c.name&&!c.finalBoss&&!c.massAttack&&!c.worldEvent&&!c.temp&&!inside&&c.z>-1300));
     const range=(compact?30:inside?43:70)+(loaded.has(c)?9:0);
     if(d>range*range)return;
-    const score=d-(active?800:0)-(kind===c.boss?500:0)-(loaded.has(c)?90:0);
+    const score=lord?-Infinity:d-(active?800:0)-(kind===c.boss?500:0)-(loaded.has(c)?90:0);
     if(score<(nearby.get(c)?.score??Infinity))nearby.set(c,{kind,score,compact});
   }
   if(!inside)for(const c of camps)if(!c.temp&&!c.route&&!c.wildlife&&c.name)offer(c,c.boss??c.elite,false);
   for(const e of foes)if(e.hp>0)offer(e.camp,e.kind,true);
+  // Keep the horde in one of the three terrain slots through the last
+  // wisp, even if a patrol moves closer while the arena is dissolving.
+  for(const [c,art] of loaded){
+    const active=nearby.get(c)?.kind===art.kind;
+    if(!art.advance(dt,active))continue;
+    if(!active)nearby.set(c,{kind:art.kind,score:-Infinity,compact:false});
+  }
   const ranked=[...nearby].sort((a,b)=>a[1].score-b[1].score);
   const candidates:typeof ranked=[];
   for(const entry of ranked){
@@ -373,6 +414,7 @@ export function updateLordSites(scene:T.Scene,camps:Camp[],foes:Enemy[],hero:T.V
     let art=loaded.get(c);
     if(!art){
       art=siteGeometry(styles[kind]!,c,kind,height,compact);
+      art.advance(dt,true);
       scene.add(art.root);loaded.set(c,art);
     }
     art.tick(time,hero,foes.find(e=>e.camp===c&&e.kind===kind));
@@ -380,6 +422,7 @@ export function updateLordSites(scene:T.Scene,camps:Camp[],foes:Enemy[],hero:T.V
       const {map,offset,ready}=art.ground;
       if(ready.value){
         siteRock.value=map;
+        siteFade.value.setComponent(slot,art.groundWeight);
         siteAreas.value[slot++].set(art.root.position.x,art.root.position.z,art.radius*1.7,offset.x+2*(1-offset.y));
       }
     }
