@@ -9,7 +9,7 @@
 //   Aliento Glacial (Marea)         a freezing breath: ice spikes rise, the onis are locked in crystal, then it shatters
 //   Grieta del Trueno (Rayo)        a glowing crack races over the ground, fangs of rock and sparks burst from it
 // The gathering before each one (chargeAura) is in special.ts, the flashes in cinematic.ts, the title card in announce.ts.
-// All damage goes through specialDamage (its cap per enemy and cast keeps the katana needed).
+// Damage and follow-up hits retain the technique's rank.
 import * as THREE from 'three';
 import { corolla, cutWake, cyclone, faultRocks, quills, thunderSeam, thunderMark } from './technique-shapes';
 import { gilded, preserveInk, strokeMaterial } from './technique-finish';
@@ -24,9 +24,10 @@ import { burst, dashGhost, dashRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { advanceIai, iaiPass, IAI_DURATION, IAI_TIME } from './iai-motion';
+import { advanceIai, iaiContact, iaiPass, IAI_DURATION, IAI_TIME } from './iai-motion';
 import { collide, roofBelow } from './physics';
 import { panOf, sfx } from './sfx';
+import { ribbons } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { player, state } from './state';
 import { surfaceY } from './structures';
@@ -139,8 +140,7 @@ const tmp = new THREE.Vector3();
 
 /** one blow of a technique: wounds (capped), dazes (less the heavy ones) and pushes along `push` */
 function strike(id: ArtId, e: Enemy, dmg: number, stagger: number, push?: V3, force = 0) {
-  state.casting = id;   // the rank of this technique sets the damage
-  specialDamage(e, dmg * dmgMult()); e.flash = 1; provoke(e);
+  specialDamage(e, dmg * dmgMult(), id); e.flash = 1; provoke(e);
   if (e.state !== 'return' && stagger > 0) staggerEnemy(e, e.big ? stagger * 0.45 : stagger);
   if (push && force) e.knock.set(push.x, 0, push.z).normalize().multiplyScalar(force / (e.big ? 2.6 : 1));
 }
@@ -310,15 +310,21 @@ function iaiFloor(p: V3, before: V3) {
   return Math.max(floor, roofBelow(p,before.y,before.x,before.z), surfaceY(p.x,p.z));
 }
 
-function markIaiTargets(a: V3, b: V3, marked: Set<Enemy>) {
-  const dx = b.x-a.x, dz = b.z-a.z, lengthSq = dx*dx + dz*dz;
-  if (lengthSq < .000001) return;
+// Leave knockback for the final lightning strike so the return can connect.
+function cutIaiTargets(a: V3, b: V3, pass: number, hits: Map<Enemy, number>, yaw: number) {
+  const ink = pass === 1 ? RETURN_INK : IAI_INK;
+  let contacts = 0;
   for (const e of enemies) {
-    if (e.hp <= 0 || marked.has(e)) continue;
-    const p = e.g.position;
-    const u = THREE.MathUtils.clamp(((p.x-a.x)*dx + (p.z-a.z)*dz)/lengthSq, 0, 1);
-    if (Math.hypot(p.x-a.x-dx*u,p.z-a.z-dz*u) < 2+.4*e.scale) marked.add(e);
+    if (e.hp <= 0 || !iaiContact(hits, e, pass, a, b, e.g.position, 2+.4*e.scale)) continue;
+    strike('iai', e, 3, 0);
+    if (++contacts <= 4) {
+      const at = chest(e);
+      spiritImpact(at, yaw, ink, .78);
+      _drift.set(Math.sin(yaw), .32, Math.cos(yaw)).multiplyScalar(6);
+      fragments('iai', at, ink.glow, 12, 4, .09, _drift);
+    }
   }
+  if (contacts) sfx.technique('iai', 'strike', panOf(b.x,b.z), .6);
 }
 
 function startIai() {
@@ -333,7 +339,7 @@ function startIai() {
   if (target) dir.set(target.g.position.x - from.x, 0, target.g.position.z - from.z).normalize();
   const to = from.clone().addScaledVector(dir, target ? Math.min(IAI_LEN, best + 2.2) : IAI_LEN);
   const yaw = Math.atan2(dir.x, dir.z);
-  const marked = new Set<Enemy>();
+  const marked = new Map<Enemy, number>();
   const before = new THREE.Vector3(), sample = new THREE.Vector3(), start = from.clone();
   let elapsed = 0, pass = -1, ghost = 0, stopped = false;
   player.dancing = true;
@@ -367,7 +373,7 @@ function startIai() {
         dashGhost(tmp,facing,1.12,ink.glow);
       }
       ghost -= distance;
-      markIaiTargets(before,player.pos,marked);
+      cutIaiTargets(before,player.pos,index,marked,facing);
       fragments('iai',lift(player.pos,rnd(.3,1.6)),ink.edge,2,2,.1);
       spray('ember',lift(player.pos,1),ink.edge,4,2.5,.07,{gravity:4,life:.64,drag:.93,color2:ink.glow});
       if (!clear || arrived) {
@@ -389,7 +395,7 @@ function startIai() {
     player.dancing = false;
     // End the borrowed attack pose before normal movement can add a melee lunge.
     player.attackT = -1;
-    sheath(start,player.pos.clone(),[...marked]);
+    sheath(start,player.pos.clone(),[...marked.keys()].filter(alive));
     return false;
   });
 }
@@ -517,17 +523,12 @@ function startRueda() {
     inlay.opacity = .91 * close;
     petals.scale.setScalar(1.38 + .12*Math.cos(p.t*2*Math.PI/WHEEL_PULSE));
   });
-  // the staff spun so fast it is a wheel of light at the waist
-  const blurMat = glow(c, 0.7), blur = new THREE.Group();
-  for (let i = 0; i < 6; i++) {
-    const s = new THREE.Mesh(BOX, blurMat);
-    s.scale.set(0.08, 0.08, 3.4); s.rotation.y = i / 6 * Math.PI; blur.add(s);
-  }
-  blur.position.copy(lift(player.pos, 1.05));
-  addProp(blur, [blurMat], WHEEL_TIME, (p, dt) => {
-    blur.position.set(player.pos.x, player.pos.y + 1.05, player.pos.z);
-    blur.rotation.y += dt * 22;
-    blurMat.opacity = 0.7 * Math.min(1, p.t / 0.1) * (0.7 + 0.3 * Math.sin(p.t * 40));
+  ribbons('rueda', player.pos, WHEEL_TIME + .35, (mesh, t, age) => {
+    mesh.position.copy(player.pos);
+    const burst = Math.max(0, age-WHEEL_TIME)/.35;
+    const r = WHEEL_PULL * Math.min(1, age*4) * (.91 + .09*Math.cos(age*7) + burst*.48);
+    mesh.scale.set(r, 1-burst*.85, r);
+    mesh.rotation.y = age*(2.8+2*t);
   });
   // the reach, drawn on the ground as a turning mandala
   runeCircle(lift(player.pos, 0.08), c, WHEEL_PULL, WHEEL_TIME, 0.4, -1.4, () => lift(player.pos, 0.08));
@@ -696,6 +697,11 @@ function startPalma() {
       strike('palma', e, 9, 2, new THREE.Vector3(e.g.position.x - at.x, 0, e.g.position.z - at.z), 10);
       fragments('palma', chest(e), c, 22, 5, 0.14); hits++;
     }
+    ribbons('palma', at, 1.72, (mesh, t) => {
+      const r = PALM_R * (1-(1-t)**7);
+      mesh.scale.set(r, Math.sin(Math.PI*t)**.65, r);
+      mesh.rotation.y = t*.37;
+    });
     const gold = preserveInk(strokeMaterial(.82,false)), bloom = new THREE.Mesh(LOTUS, gold);
     bloom.position.copy(lift(at,.1));
     addProp(bloom, [gold], 1.26, p => {
@@ -738,6 +744,13 @@ function startFlechas() {
     centre.divideScalar(ts.length);
   };
   aim();
+  const yaw = player.face;
+  ribbons('flechas', player.pos, VOLLEY_TIME+.4, (mesh, t, age) => {
+    mesh.position.copy(player.pos);
+    mesh.rotation.set(.24*Math.sin(age*5), yaw, 0, 'YXZ');
+    const spread = Math.min(1, age*3, (1-t)*6);
+    mesh.scale.set(spread, .86+.14*Math.sin(age*5), spread);
+  });
   // the volley goes up first: a fan of arrows of light into the sky
   for (let i = 0; i < 9; i++) {
     const a = player.face + (i / 8 - 0.5) * 1.2, from = lift(player.pos, 1.5);
@@ -759,11 +772,15 @@ function startFlechas() {
     while (spawn <= 0 && t < VOLLEY_TIME) {
       spawn += VOLLEY_EVERY;
       const a = rnd(0, Math.PI * 2), r = VOLLEY_R * Math.sqrt(Math.random());
-      arrow(ground(centre.x + Math.sin(a) * r, centre.z + Math.cos(a) * r), slant, n++ % 6 === 0, 1);
+      // Alternate aimed arrows between living targets. Keep the rest as area denial.
+      const targets = n % 6 === 0 ? nearest(16, 4) : [];
+      const p = targets.length ? targets[(n/6) % targets.length].g.position : null;
+      arrow(p ? ground(p.x,p.z) : ground(centre.x + Math.sin(a)*r, centre.z + Math.cos(a)*r), slant, !!p, 1);
+      n++;
     }
     if (t < VOLLEY_TIME) return true;
-    // the last one: a great arrow drops on the heart of the ring
-    arrow(ground(centre.x, centre.z), slant, true, 4);
+    const last = nearest(16, 1)[0]?.g.position ?? centre;
+    arrow(ground(last.x, last.z), slant, true, 4);
     return false;
   });
 }
@@ -836,6 +853,12 @@ const TWISTER_TIME = 4.5, TWISTER_SPEED = 5, TWISTER_PULL = 6.5, TWISTER_HIT = 2
 function startTornado() {
   const c = color('tornado'), dir = ahead(), pos = player.pos.clone().addScaledVector(dir, 2);
   const g = new THREE.Group();
+  ribbons('tornado', pos, TWISTER_TIME+.25, (mesh, t, age) => {
+    mesh.position.set(pos.x, surfaceY(pos.x,pos.z), pos.z);
+    const r = TWISTER_PULL * Math.min(1, age*4) * (1+.06*Math.sin(age*7));
+    mesh.scale.set(r, 1-t**10, r);
+    mesh.rotation.y = age*3.8;
+  });
   const funnelMat = makeVortexFunnelMat(0x94ffea, 0x00729b, .56);
   const innerFunnelMat = makeVortexFunnelMat(c, 0x06625b, .48);
   const baseMat = makeShockRingMat(0xffffff, c, 0.72);
@@ -1005,6 +1028,12 @@ function meteor(at: V3, sky: V3, first: boolean) {
     spray('smoke', g.position, 0x3a2e28, 1, 0.5, 1.4, { gravity: -0.3, life: 2, drag: 0.95, grow: 1, jitter: 0.4, noFloor: true, color2: 0x5a4a40 });
   });
   after(METEOR_FALL, () => {
+    const yaw = rnd(0, Math.PI*2);
+    ribbons('meteoro', at, .81, (mesh, t) => {
+      const r = METEOR_R * (1-(1-t)**3);
+      mesh.scale.set(r, 4*t*(1-t), r);
+      mesh.rotation.y = yaw;
+    });
     let hits = 0;
     for (const e of near(at.x, at.z, METEOR_R)) {
       strike('meteoro', e, 6, 1, new THREE.Vector3(e.g.position.x - at.x, 0, e.g.position.z - at.z), 9);
@@ -1049,6 +1078,11 @@ function startHielo() {
   const mouth = lift(origin.clone().addScaledVector(dir, 0.8), 1.4);
   fragments('hielo', mouth, c, 50, 6, 0.15);
   flare(lift(origin.clone().addScaledVector(dir, 2), 1.6), c, { size: 1.1, life: 0.5 });
+  ribbons('hielo', origin, 1.35, (mesh, t, age) => {
+    const r = FROST_RANGE * Math.min(1, age/FROST_TIME);
+    mesh.rotation.y = face;
+    mesh.scale.set(r, 1-.94*t**3, r);
+  });
   const frost = frozenGround(origin,face,FROST_RANGE,FROST_HALF,frostTex);
   preserveInk(frost.material);
   addProp(frost, [frost.material], 3.6, p => {
@@ -1174,7 +1208,14 @@ function startTierra() {
     }
     while (nextFang <= front) {
       const side = rnd(-0.6, 0.6);
-      fang(ground(origin.x + dir.x * nextFang + dir.z * side, origin.z + dir.z * nextFang - dir.x * side), c, 1);
+      const point = ground(origin.x + dir.x * nextFang, origin.z + dir.z * nextFang);
+      fang(ground(point.x + dir.z * side, point.z - dir.x * side), c, 1);
+      if (Math.round((nextFang-1)/CRACK_STEP) % 2 === 0) {
+        ribbons('tierra', point, .92, (mesh, t) => {
+          mesh.rotation.y = Math.atan2(dir.x,dir.z) + side*.31;
+          mesh.scale.set(CRACK_W*(1-(1-t)**8), (1+.5*side)*Math.sin(Math.PI*t)**.6, 1);
+        });
+      }
       nextFang += CRACK_STEP;
     }
     // volumetric lightning crackles out of the fissure
@@ -1270,8 +1311,7 @@ export function updateArts(dt: number) {
     if (!alive(e)) { burning.delete(e); continue; }
     if ((b.t -= dt) > 0) continue;
     b.t += BURN_EVERY; b.ticks--;
-    state.casting = 'meteoro';
-    specialDamage(e, 1 * dmgMult()); e.flash = 0.6;
+    specialDamage(e, 1 * dmgMult(), 'meteoro'); e.flash = 0.6;
     fragments('meteoro', chest(e), color('meteoro'), 8, 2.5, 0.14);
     if (b.ticks <= 0) burning.delete(e);
   }

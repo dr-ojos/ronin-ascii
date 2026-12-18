@@ -106,7 +106,7 @@ function whirlCut(k: number) {
     const last = whirlCuts.get(e);
     if (last !== undefined && last >= turn) continue;
     whirlCuts.set(e, turn);
-    specialDamage(e, WHIRL_DAMAGE * dmgMult()); e.flash = 1; provoke(e);
+    specialDamage(e, WHIRL_DAMAGE * dmgMult(), 'feijian'); e.flash = 1; provoke(e);
     staggerEnemy(e, e.big ? 0.25 : 0.5);
     // barely nudged, so the next turn of the ring still catches it
     e.knock.set(p.x - player.pos.x, 0, p.z - player.pos.z).normalize().multiplyScalar(e.big ? 0.4 : 1);
@@ -145,7 +145,7 @@ function release() {
 
 function strike(s: Sword, e: Enemy) {
   const p = e.g.position;
-  specialDamage(e, DAMAGE * dmgMult()); e.flash = 1; provoke(e);
+  specialDamage(e, DAMAGE * dmgMult(), 'feijian'); e.flash = 1; provoke(e);
   if (e.state !== 'return') staggerEnemy(e, e.big ? STAGGER * 0.4 : STAGGER);
   e.knock.copy(s.dir).setY(0).normalize().multiplyScalar(e.big ? 3 : 9);
   const at = new THREE.Vector3(p.x, p.y + 1.15 * e.scale, p.z);

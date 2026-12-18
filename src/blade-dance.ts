@@ -18,6 +18,7 @@ import { surfaceY } from './structures';
 import { TECHNIQUES } from './techniques';
 import type { Enemy } from './types';
 import { dmgMult } from './upgrades';
+import { ribbons } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { flare } from './flare';
 import { weapon } from './weapons';
@@ -128,7 +129,7 @@ function cutAlong(d: Dance) {
     const p = e.g.position;
     const k = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / len2)) : 0;
     if (Math.hypot(p.x - ax - dx * k, p.z - az - dz * k) > CLEAVE + (shieldRadius(e) || .4 * e.scale)) continue;
-    specialDamage(e, CUT * force); e.flash = 1;
+    specialDamage(e, CUT * force, 'tajos'); e.flash = 1;
     provoke(e);
     if (e.state !== 'return') staggerEnemy(e, 0.6);
     e.knock.set(dz, 0, -dx).normalize().multiplyScalar((d.cut % 2 ? 1 : -1) * (e.big ? 1.5 : 4));
@@ -158,9 +159,15 @@ function finishingBlow(d: Dance) {
   let hits = 0;
   for (const e of cut) {
     const p = e.g.position, at = new THREE.Vector3(p.x, p.y + 1.15 * e.scale, p.z);
+    const yaw = Math.atan2(player.pos.x-p.x, player.pos.z-p.z);
+    ribbons('tajos', at, .63, (mesh, t) => {
+      const reach = (1-(1-t)**8) * (doomed.has(e) ? 1.2 : .92);
+      mesh.rotation.y = yaw;
+      mesh.scale.set(reach, reach, 1);
+    });
     if (doomed.has(e)) e.hp = 0;
     else if (!strong(e)) e.hp = Math.min(e.hp, Math.max(1, e.maxHp * (e.big ? LEFT_BIG : LEFT)));
-    else specialDamage(e, FINISH * force);
+    else specialDamage(e, FINISH * force, 'tajos');
     e.flash = 1;
     fragments('tajos', at, 0xffffff, doomed.has(e) ? 40 : 26, 6, 0.14);
     fragments('tajos', at, COLOR, 22, 4, 0.18);

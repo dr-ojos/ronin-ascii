@@ -11,6 +11,7 @@ import { surfaceY } from './structures';
 import { TECHNIQUES } from './techniques';
 import type { Enemy } from './types';
 import { dmgMult } from './upgrades';
+import { ribbons } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { flare } from './flare';
 import { makeFireBladeMat } from './vfx-art';
@@ -109,6 +110,20 @@ function ignite(cast: Cast) {
     fragments('cuatroLlamas', point, GOLD, 32, 5, .16, drift);
     if (impacts.has(target)) continue;
     impacts.add(target);
+    // A blade without a living lock can still land on an enemy at its impact point.
+    if (!target || !enemies.includes(target) || target.hp <= 0) {
+      for (const e of enemies) {
+        const p = e.g.position;
+        if (e.hp > 0 && Math.hypot(p.x-point.x,p.z-point.z) < 1.6+.4*e.scale && !strikes.has(e)) strikes.set(e,1);
+      }
+    }
+    ribbons('cuatroLlamas', point, 1.52, (mesh, t, age) => {
+      if (target && target.hp > 0) mesh.position.copy(target.g.position);
+      else mesh.position.y = surfaceY(mesh.position.x, mesh.position.z);
+      const r = Math.min(1,age*6)*(1-.58*t);
+      mesh.scale.set(r, .75+.25*Math.sin(t*Math.PI), r);
+      mesh.rotation.y = flame.angle + 6*t;
+    });
     impactRing(point, FIRE, 3.2);
     // the blade of fire bursts into a fountain of embers, sparks and a lick of smoke
     spray('ember', point, 0xffe08a, 60, 8, 0.09, { gravity: 2, life: 1.5, drag: 0.95, lift: 0.6, flutter: 0.8, color2: 0xff3c00 });
@@ -116,7 +131,7 @@ function ignite(cast: Cast) {
     spray('smoke', point, 0x2b211c, 4, 1.2, 0.9, { gravity: -1.3, life: 2, drag: 0.94, grow: 1, jitter: 0.3, color2: 0x4d3a2e });
   }
   for (const [enemy, hits] of strikes) {
-    specialDamage(enemy, hits * HIT_DAMAGE * cast.force);
+    specialDamage(enemy, hits * HIT_DAMAGE * cast.force, 'cuatroLlamas');
     enemy.flash = 1;
     provoke(enemy);
     if (enemy.state !== 'return') staggerEnemy(enemy, 0.85);
@@ -136,7 +151,7 @@ export function updateFourFlames(dt: number) {
     if (!enemies.includes(enemy) || enemy.hp <= 0) { burning.delete(enemy); continue; }
     burn.remaining -= dt;
     while (burn.remaining <= 0 && burn.ticks > 0 && enemy.hp > 0) {
-      burn.remaining += TICK_TIME; burn.ticks--; specialDamage(enemy, burn.damage);
+      burn.remaining += TICK_TIME; burn.ticks--; specialDamage(enemy, burn.damage, 'cuatroLlamas');
       enemy.flash = Math.max(0.45, enemy.flash);
       const p = enemy.g.position.clone().add(new THREE.Vector3(0, enemy.scale * 0.7, 0));
       fragments('cuatroLlamas', p, FIRE, 10, 3, 0.13);

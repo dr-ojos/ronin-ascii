@@ -44,9 +44,28 @@ const vertex = /* glsl */`
       r *= .41+.59*ends;
       lift += .12*layer + h*.22;
     }
-    if(theme==2.) lift += .057*sin(f*61.+floor(age*12.))+.036*sin(123.*f);
-    if(theme==3. || theme==4.) lift += .09*sin(13.*f+age*6.+lane);
-    return vec3(sin(a)*max(inner,r),lift,cos(a)*max(inner,r));
+    // Secondary strands wrap the blade in depth. Keep the leading edge
+    // aligned with the strike and the centre of annular attacks open.
+    float envelope=sin(3.14159*f)*min(1.,lane);
+    float coil=t*2.-age*10.+lane*2.4;
+    float curl=min(.27,.079*radius)*envelope;
+    if(theme==0.) {
+      lift+=curl*(.43+1.7*h+.71*sin(3.*coil));
+      r+=curl*.47*cos(1.5*coil);
+    }else if(theme==1.){
+      float tooth=1.-abs(2.*fract(f*12.+lane*.23)-1.);
+      lift+=curl*(tooth*1.75-.48);
+      r-=curl*tooth;
+    }else if(theme==2.){
+      lift+=.057*sin(f*61.+floor(age*12.))+.036*sin(123.*f);
+      r+=curl*sin(47.*f+floor(age*11.)+lane);
+    }else{
+      float spiral=theme==4.?1.48:1.;
+      lift+=curl*spiral*sin(coil)+.08*sin(13.*f+age*6.+lane);
+      r+=curl*spiral*cos(coil);
+    }
+    r=clamp(r,inner,radius);
+    return vec3(sin(a)*r,lift,cos(a)*r);
   }
   void main(){
     float f=position.x, lane=position.z;
@@ -136,6 +155,11 @@ const fragment = /* glsl */`
         color+=hi*.74*threads;
         coverage*=.62+.38*smoothstep(.15,.71,n+.36*fine);
       }
+      // Moving specular crest and a split, receding edge behind it.
+      float crest=exp(-65.*abs(p-.067))*(1.-smoothstep(.05,.26,abs(bound-.4)));
+      float cutouts=smoothstep(.19,.59,p)*smoothstep(.32,.73,1.-n+.19*fiber);
+      color+=hi*crest*1.35;
+      coverage*=1.-.73*cutouts;
       gl_FragColor=vec4(color*ink.z,clamp(coverage*px.w*gain,0.,1.));
       #include <colorspace_fragment>
   }`;
@@ -199,26 +223,44 @@ const sparkVertex = /* glsl */`
   attribute vec3 parcel;
   varying vec4 px;
   varying float tint;
+  varying vec3 chipView;
   void main(){
     float p=clamp((age-flight.w)/parcel.x,0.,1.);
     bool shard=position.z>.5;
-    float loft=shard ? 1.95 : .62;
-    if(theme==0.) loft*=.3;
+    float loft=shard ? 2.2 : .62;
     vec3 at=flight.xyz*(1.-pow(1.-p,1.69));
+    float spin=6.283185*(parcel.z+p*(.6+parcel.z));
+    if(theme==0.) {
+      at.y+=p*p*.8;
+      at.x+=sin(spin)*p*.28;
+      loft*=.28;
+    }else if(theme==2.) {
+      at.x+=.097*sin(floor(p*10.)*5.+parcel.z*7.)*(1.-p);
+      loft*=.55;
+    }else if(theme==4.) {
+      float turn=p*3.7;
+      at.xz=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*at.xz;
+      loft*=.45;
+    }
     at.y-=loft*p*p;
     vec4 mv=modelViewMatrix*vec4(at,1.);
     float size=parcel.y*length(modelViewMatrix[0].xyz)*(1.-.57*p);
-    vec2 uv=position.xy;
+    chipView=vec3(0.);
     if(!shard){
       vec2 line=(mat3(modelViewMatrix)*(flight.xyz-vec3(0.,loft*p,0.))).xy;
       vec2 dir=line/max(.0001,length(line));
-      uv=dir*uv.x*(2.8+parcel.z*4.3)+vec2(-dir.y,dir.x)*uv.y;
+      mv.xy+=size*(dir*position.x*(2.8+parcel.z*4.3)+vec2(-dir.y,dir.x)*position.y);
     }else{
-      float a=6.283185*(p*1.3+parcel.z);
-      uv=mat2(cos(a),sin(a),-sin(a),cos(a))*vec2(uv.x*1.8,uv.y*.76);
+      vec3 d=vec3(position.xy,position.z-2.);
+      d*=theme==1.?vec3(3.6,.87,.8):theme==3.?vec3(1.55,1.,.94):
+        theme==4.?vec3(2.26,1.,.23):theme==2.?vec3(3.2,.42,.43):vec3(2.05,.81,.68);
+      d.xy=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*d.xy;
+      float tumble=spin*.81;
+      d.yz=mat2(cos(tumble),sin(tumble),-sin(tumble),cos(tumble))*d.yz;
+      chipView=mat3(modelViewMatrix)*d;
+      mv.xyz+=chipView*parcel.y*(1.-.57*p);
     }
-    mv.xy+=size*uv;
-    px=vec4(position,smoothstep(.0,.09,p)*(1.-smoothstep(.28,1.,p)));
+    px=vec4(position.xy,shard?1.:0.,smoothstep(.0,.09,p)*(1.-smoothstep(.28,1.,p)));
     tint=parcel.z;
     gl_Position=projectionMatrix*mv;
   }`;
@@ -227,6 +269,7 @@ const sparkFragment = /* glsl */`
   uniform float gain,theme;
   varying vec4 px;
   varying float tint;
+  varying vec3 chipView;
   void main(){
     if(px.w<.004) discard;
     vec3 col=mix(mid,hi,tint*.62);
@@ -236,14 +279,17 @@ const sparkFragment = /* glsl */`
       float core=1.-smoothstep(.0,.18+fwidth(streak),streak);
       a=.84*core+.71*pow(max(0.,1.-length(px.xy)),2.);
       col=mix(col,hi*2.1,.67*core);
-    }else if(theme==3.){
-      float tear=length(px.xy-vec2(clamp(px.x,-.46,.21),0.))-.51-.23*px.x;
-      a=1.-smoothstep(.0,.11+fwidth(tear),tear);
-      col+=hi*.69*exp(-7.*abs(tear+.13));
     }else{
-      float facet=abs(px.y)+px.x*.34;
-      a=1.-smoothstep(.33,.44,facet);
-      col=mix(lo,col,smoothstep(.05,.64,facet+.4*tint));
+      vec3 facet=normalize(cross(dFdx(chipView),dFdy(chipView)));
+      float sun=max(0.,dot(facet,vec3(-.42,.67,.61)));
+      float rim=pow(1.-abs(facet.z),2.);
+      float spec=pow(sun,7.);
+      col=mix(lo,mid,.17+.71*sun)+hi*(.18*rim+1.5*spec);
+      if(theme==0.) col+=mix(mid,hi,.55)*(.3+.75*px.w);
+      if(theme==1. || theme==3.) col+=hi*(.16+.48*rim);
+      if(theme==2.) col+=hi*.84;
+      if(theme==4.) col+=hi*.38*(1.-smoothstep(.0,.12,abs(px.y)));
+      a=theme==3.?.68:1.;
     }
     gl_FragColor=vec4(col,min(1.,a)*px.w*gain);
     #include <colorspace_fragment>

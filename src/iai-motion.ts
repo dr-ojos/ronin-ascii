@@ -30,3 +30,18 @@ export function advanceIai(pos: Vector3, start: Vector3, end: Vector3, travel: n
   }
   return true;
 }
+
+// Each leg can hit a body once, even if it remains inside the swept capsule
+// for several frames. The keys are also the targets of the sheathing strike.
+export function iaiContact<T>(hits: Map<T, number>, target: T, pass: number,
+  a: Vector3, b: Vector3, p: Vector3, radius: number) {
+  const mask = hits.get(target) ?? 0;
+  const bit = 1 << pass;
+  if (mask & bit) return false;
+  const dx = b.x - a.x, dz = b.z - a.z, lengthSq = dx*dx + dz*dz;
+  if (lengthSq < .000001) return false;
+  const u = Math.max(0, Math.min(1, ((p.x-a.x)*dx + (p.z-a.z)*dz) / lengthSq));
+  if ((p.x-a.x-dx*u)**2 + (p.z-a.z-dz*u)**2 >= radius*radius) return false;
+  hits.set(target, mask | bit);
+  return true;
+}

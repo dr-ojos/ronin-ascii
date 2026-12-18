@@ -20,8 +20,10 @@ export function strokeGeometry(steps: number, lanes: number) {
   return geometry;
 }
 
-// The bright needles carry the cutting direction. Darker, heavier fragments
-// and a few drops separate from the edge later and fall under gravity.
+// Keep the same batch for the bright needles and closed, six-vertex chips.
+// A chip's equator is at z=2, reserving z=0 for the camera-facing needles.
+const chip = [-1,0,2, 0,-1,2, .14,0,3, 0,1,2, -.12,0,1, 1,0,2];
+const faces = [0,1,2, 0,2,3, 0,3,4, 0,4,1, 5,2,1, 5,3,2, 5,4,3, 5,1,4];
 export function burstGeometry(count: number) {
   let seed = 2049;
   const random = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
@@ -34,13 +36,15 @@ export function burstGeometry(count: number) {
     const lag = random()*.16, duration = .42+random()*.41;
     const width = (shard ? .047 : .016)*(.7+random());
     const tint = random();
-    for (let k=0; k<4; k++) {
-      vertices.push(k%2*2-1,k>1 ? 1 : -1,shard ? 1 : 0);
+    const j = vertices.length/3;
+    for (let k=0; k<(shard ? 6 : 4); k++) {
+      if (shard) vertices.push(chip[k*3],chip[k*3+1],chip[k*3+2]);
+      else vertices.push(k%2*2-1,k>1 ? 1 : -1,0);
       flight.push(x,y,z,lag);
       parcel.push(duration,width,tint);
     }
-    const j = i*4;
-    indices.push(j,j+1,j+2,j+2,j+1,j+3);
+    if (shard) for (const index of faces) indices.push(j+index);
+    else indices.push(j,j+1,j+2,j+2,j+1,j+3);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));

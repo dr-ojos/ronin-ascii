@@ -89,7 +89,7 @@ export function absorbHit() {
     if (en.hp <= 0) continue;
     const dx = en.g.position.x - player.pos.x, dz = en.g.position.z - player.pos.z, d = Math.hypot(dx, dz);
     if (d > BURST_R + 0.45 * en.scale) continue;
-    specialDamage(en, 2.5 * dmgMult()); en.flash = 1; provoke(en);
+    specialDamage(en, 2.5 * dmgMult(), 'sutras'); en.flash = 1; provoke(en);
     if (en.state !== 'return') staggerEnemy(en, en.big ? 0.4 : 0.9);
     en.knock.set(dx, 0, dz).normalize().multiplyScalar(en.big ? 3 : 9);
   }

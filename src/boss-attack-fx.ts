@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import { chargeStorm, stormRelease } from './wezaemon-storm';
 import { legion, type LegionKind } from './legion';
 import { KINDS } from './enemies';
-import { markCombatFx } from './materials';
+import { CLS, markCombatFx, tagMat } from './materials';
+import { strikeMaterials } from './strike-materials';
 import { spiritCut, spiritImpact } from './eteru-combat';
-import { bladeFlecks, elementalImpact } from './melee-fx';
+import { bladeFlecks, elementalImpact, styles as themes } from './melee-fx';
 import type { ElementInk } from './melee-elements';
 import { impactScar } from './impact-art';
 import { dashStrokes, impactStroke } from './combat-strokes';
@@ -70,11 +71,77 @@ function sweep(at: THREE.Vector3, yaw: number, radius: number, span: number, ink
   spiritCut(at,yaw,ink,{radius,span:sign*span,inner,echo,tilt:sign*Math.min(.98,radius*.23)});
 }
 
-function shock(at: THREE.Vector3, radius: number, ink: ElementInk, inner = 0) {
+// A broken vertical crest follows the shock front after the hit. It stays
+// inside the affected annulus, even for attacks with a safe centre.
+const crests = strikeMaterials(4);
+const crestStrip = new THREE.PlaneGeometry(1, 1, 144, 6);
+function breakingCrest(at: THREE.Vector3, radius: number, inner: number, ink: ElementInk) {
+  const uniforms = {
+    age: { value: 0 }, radius: { value: radius }, inner: { value: inner },
+    theme: { value: themes[ink.id] }, gain: { value: 1 },
+    baseInk: { value: new THREE.Color(ink.glow) }, glint: { value: new THREE.Color(ink.edge) }
+  };
+  const material = crests.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
+    uniforms, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: /* glsl */`
+      uniform float age,radius,inner,theme;
+      varying vec2 st;
+      void main(){
+        st=uv;
+        float a=uv.x*6.283185, v=uv.y;
+        float front=1.-pow(1.-age,3.);
+        float rise=sin(3.14159*pow(age,.78));
+        float fin=.52+.25*sin(7.*a+3.)+.23*cos(13.*a-1.);
+        float tip=.42+.9*fin;
+        float twist=.15;
+        if(theme==0.) tip+=.38*sin(18.*a+age*14.);
+        if(theme==1.) tip*=.48+1.15*abs(2.*fract(18.*uv.x)-1.);
+        if(theme==2.) tip+=.32*sin(28.*a+floor(age*12.));
+        if(theme==3.) tip=.72+.24*sin(5.*a-8.*age);
+        if(theme==4.) twist=.78;
+        float h=rise*v*min(radius*.37,1.86)*tip;
+        a+=twist*v*rise;
+        float r=mix(inner,radius,front*(1.-.11*v+.05*sin(v*3.14159)));
+        r=clamp(r,inner,radius);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(r*sin(a),h,r*cos(a),1.);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 baseInk,glint;
+      uniform float age,gain,theme;
+      varying vec2 st;
+      void main(){
+        float a=6.283185*st.x,v=st.y;
+        float stream=sin(11.*a+2.6*v+6.*age)+.57*cos(23.*a-3.*v-5.*age);
+        float broken=smoothstep(-.46,.48,stream-v*.61);
+        float y=v-.35-.15*stream;
+        if(theme==2.) y+=.15*sin(35.*a+floor(age*12.));
+        if(theme==4.) y+=.19*cos(4.*a-11.*age);
+        float seam=1.-smoothstep(.0,max(.042,fwidth(y)),abs(y));
+        float lip=1.-smoothstep(.0,.065,abs(v-.92));
+        float veil=(1.-v)*broken;
+        float alpha=(.66*veil+.84*seam*(.22+broken)+lip*broken)*
+          smoothstep(.0,.10,age)*(1.-smoothstep(.36,.98,age))*gain;
+        if(alpha<.016) discard;
+        gl_FragColor=vec4(mix(baseInk,glint,.78*max(seam,lip)),min(.9,alpha));
+        #include <colorspace_fragment>
+      }`
+  }), CLS.fx));
+  const mesh = markCombatFx(new THREE.Mesh(crestStrip, material));
+  mesh.name = 'boss-crest-' + ink.id;
+  mesh.position.copy(at);
+  mesh.frustumCulled = false;
+  addVfxProp(mesh, [], .48, p => {
+    uniforms.age.value = p.t / p.life;
+    uniforms.gain.value = state.viewMode === 'hybrid' ? .52 : 1;
+  }).cleanup = () => crests.release(material);
+}
+
+function shock(at: THREE.Vector3, radius: number, ink: ElementInk, inner = 0, primary = true) {
   const mat = makeShockRingMat(ink.edge, ink.glow);
   const ring = markCombatFx(new THREE.Mesh(plane, mat));
   ring.position.copy(at);
   ring.position.y = surfaceY(at.x, at.z) + .15;
+  if (primary && radius > inner + .35) breakingCrest(ring.position, radius, inner, ink);
   ring.rotation.x = -Math.PI / 2;
   addVfxProp(ring, [mat], .48, p => {
     const t = p.t / p.life;
@@ -342,7 +409,7 @@ export function bossZone(at: THREE.Vector3, move: Extract<EnemyAttack['move'], {
       mat.uniforms.uOpacity.value = .8 * (1 - t);
     });
   }
-  shock(at, radius, ink);
+  shock(at, radius, ink, 0, primary);
   if (primary) {
     if (fire || effect === 'blades' || effect === 'thunder') fracture(at, radius, ink);
     else spawnGroundSeal(at, seals[ink.id], ink.edge, { size: radius*2, life: .82, spin: 1.7 });

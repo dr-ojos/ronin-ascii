@@ -195,10 +195,12 @@ export const cellMat = new THREE.ShaderMaterial({
           row = uEdgeRow; idx = ${EDGE_CHARS.length.toFixed(1)};
           glowLvl = sp > 0.45 ? 1.0 : 0.0;
         } else if (peak > 0.08) {
-          vec3 col = pow(aces(fxRaw * 1.45), vec3(1.0 / 2.2));
+          // Compress the brightest channel as a unit. Compressing channels
+          // independently turned stacked gold, cyan and violet strokes white.
+          vec3 col = pow(max(vec3(0.), fxRaw / peak * aces(vec3(peak * 1.45))), vec3(1.0 / 2.2));
           float l = clamp(pow(luma(col) * 1.15, 0.9), 0.0, 0.999);
           vec3 tint = col / max(max(max(col.r, col.g), col.b), 0.04);
-          c = modeCol(mix(tint, vec3(1.0), 0.16 * l) * (0.28 + 0.95 * l), l);
+          c = modeCol(mix(tint, vec3(1.0), 0.055 * l) * (0.28 + 0.92 * l), l);
           row = ${FX_ROW.toFixed(1)};
           idx = clamp(floor(l * uN), 1.0, uN - 1.0);
           glowLvl = l > 0.58 ? 2.0 : l > 0.28 ? 1.0 : 0.0;
@@ -475,7 +477,8 @@ const postMat = new THREE.ShaderMaterial({
       if (uSurf < 0.5) layer(tCellsA, tFontA, uCellA, uGlyphA, uGridA, fc, at, as);
       vec3 actor = mix(at, as, 0.2);
       vec3 col;
-      if (mask(fc) > 0.5) {
+      bool onActor = mask(fc) > 0.5;
+      if (onActor) {
         col = uSurf > 0.5 ? surfaceInk(grade(uActorExp * texture2D(tScene, fc / uRes).rgb)) : max(actor, actorBacking(fc));
       } else {
         col = scenery(fc);
@@ -489,7 +492,12 @@ const postMat = new THREE.ShaderMaterial({
       float fxInk = clamp(max(fxChar.r, max(fxChar.g, fxChar.b)) * 1.4, 0.0, 1.0);
       vec2 guv = fc / (uGrid * uCell);
       vec3 glow = (texture2D(tGlow, guv).rgb * 0.65 + texture2D(tGlowW, guv).rgb * 0.95) * uGlow;
-      col = mix(col, col * 0.48, fxInk * 0.65) + fxChar + glow * (0.14 + 0.32 * fxInk);
+      // Keep the gaps between letters clear on armour. Smoke and the wide
+      // glow otherwise fill in an entire shield during a heavy contact.
+      vec3 light = fxChar + glow * (onActor ? .085 * fxInk : .14 + .32 * fxInk);
+      float peak = max(max(light.r, light.g), light.b);
+      light /= 1. + max(0., peak - .47) * (onActor ? 1.24 : .67);
+      col = col * (1. - fxInk * (onActor ? .23 : .34)) + light * (onActor ? .66 : 1.);
       if (uHit > 0.001) col = mix(col, vec3(1.0, 0.14, 0.08), uHit * 0.25);
       gl_FragColor = vec4(col, 1.0);
     }`

@@ -8,6 +8,7 @@ import { provoke, staggerEnemy } from './enemy-ai';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { dmgMult } from './upgrades';
+import { ribbons } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { releaseFlourish } from './technique-art';
 import { spiritImpact } from './eteru-combat';
@@ -123,7 +124,6 @@ export function trySpecial(slot: Slot = 1) {
   sfx.technique(id, 'gather');
   pending.push({ t: GATHER, fn: () => {
     player.dancing = false;
-    state.casting = id;   // its rank sets the damage (progression.ts)
     cast(id);
   } });
 }
@@ -149,7 +149,7 @@ function cast(id: TechniqueId) {
 /** the onis in reach, nearest first */
 const inReach = (max: number) => enemies
   .map(e => ({ e, d: Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z) }))
-  .filter(t => t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, max);
+  .filter(t => t.e.hp > 0 && t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, max);
 
 /** aviso then thunderbolt on one oni, `t` seconds from now */
 function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; knock: number; star: number; first?: boolean; finale?: boolean }) {
@@ -157,15 +157,20 @@ function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; kn
   flare(e.g.position, TECHNIQUES.rayo.color, { pre: t, life: 0, size: .55, lift: 1.1 * e.scale, follow: true });
   spawnLightningTelegraph(e.g.position, t, TECHNIQUES.rayo.color);
   pending.push({ t, fn: () => {
-    if (!enemies.includes(e)) return;
+    if (!enemies.includes(e) || e.hp <= 0) return;
     const p = e.g.position;
+    ribbons('rayo', p, o.finale ? .93 : .54, (mesh, t) => {
+      const r = (o.finale ? 1.6 : 1) * (1-(1-t)**7);
+      mesh.scale.set(r, .3+1.4*(1-t), r);
+      mesh.rotation.y = 2.7*t;
+    });
     bolt(new THREE.Vector3(p.x, p.y + 1.1 * e.scale, p.z), o.star);
     if (o.finale) {
       // the last bolt is twin-forked: a second trunk lands beside the first
       bolt(new THREE.Vector3(p.x + rnd(-0.6, 0.6), p.y + 0.9 * e.scale, p.z + rnd(-0.6, 0.6)), 0.8);
       state.shake = Math.max(state.shake, 0.8);
     }
-    specialDamage(e, o.damage * dmgMult()); e.flash = 1; provoke(e);
+    specialDamage(e, o.damage * dmgMult(), 'rayo'); e.flash = 1; provoke(e);
     e.knock.set(p.x - player.pos.x, 0, p.z - player.pos.z).normalize().multiplyScalar((e.big ? 5 : 12) * o.knock);
     if (e.state !== 'return') staggerEnemy(e, o.stagger);
     crackle(e, o.finale ? 6 : 4);
@@ -201,11 +206,18 @@ function castLightning() {
     const near = inReach(1)[0];
     if (near) strikeOni(near.e, 0.45, { damage: 4, stagger: 1.6, knock: 1.3, star: 1.7, finale: true });
   } });
-  // more bolts crash around you all through the storm, for show (more if nobody is near)
+  // Ground bolts can also catch enemies entering the storm.
   const ambient = Math.max(3, 8 - targets.length);
   for (let i = 0; i < ambient; i++) pending.push({ t: i === 0 ? 0.08 : rnd(0.1, STORM - 0.5), fn: () => {
     const a = rnd(0, Math.PI * 2), r = rnd(3.5, 12), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r;
     bolt(new THREE.Vector3(x, surfaceY(x, z), z), i === 0 && !targets.length ? 1.05 : Math.random() < 0.4 ? 0.7 : 0);
+    for (const e of enemies) {
+      const p = e.g.position;
+      if (e.hp <= 0 || Math.hypot(p.x-x,p.z-z) > 1.25+.4*e.scale) continue;
+      specialDamage(e, 1.5*dmgMult(), 'rayo');
+      e.flash = 1;
+      provoke(e);
+    }
     flashT = Math.max(flashT, 0.18);
     if (i === 0 && !targets.length) { sfx.thunder(0, true); impactFlash(TECHNIQUES.rayo.color, 0.42); }
     else sfx.technique('rayo', 'strike', panOf(x, z), .46);
@@ -240,7 +252,7 @@ export function resetSpecial() {
   Object.assign(state, {
     special: 0, special2: 0,
     learnedOrbs, rangedElement, rangedCharges: rangedElement ? MAX_RANGED_CHARGES : 0, rangedCharge: 0,
-    jade: v.jade ?? 0, technique, technique2, casting: technique, learnedTechniques: learned
+    jade: v.jade ?? 0, technique, technique2, learnedTechniques: learned
   });
   clearSpecialEffects();
 }

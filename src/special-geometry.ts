@@ -1,0 +1,131 @@
+import * as THREE from 'three';
+import type { TechniqueId } from './techniques';
+
+export type RibbonId = Exclude<TechniqueId, 'viento'|'iai'|'espectros'|'feijian'|'sutras'>;
+type Point = [number, number, number];
+const { sin, cos, PI } = Math, tau = PI * 2;
+const polar = (angle: number, radius: number, height: number): Point =>
+  [sin(angle) * radius, height, cos(angle) * radius];
+const variation = (i: number) => (i * .61803398875) % 1;
+const cache = new Map<RibbonId, THREE.BufferGeometry>();
+
+// One indexed mesh per silhouette. Each stroke has its own cross section,
+// tapered ends and phase. Only the uniforms and object transform animate.
+export function specialGeometry(id: RibbonId) {
+  const cached = cache.get(id);
+  if (cached) return cached;
+  const xyz: number[] = [], uv: number[] = [], indices: number[] = [], phase: number[] = [];
+  let lane = 0;
+  function stroke(steps: number, point: (t: number, edge: number) => Point) {
+    const start = xyz.length / 3, seed = variation(++lane);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const taper = Math.pow(Math.max(0, sin(PI * t)), .68);
+      for (const side of [-1, 0, 1]) {
+        xyz.push(...point(t, side * taper));
+        phase.push(seed);
+        uv.push(t, side);
+      }
+      if (!i) continue;
+      for (let s = 0; s < 2; s++) {
+        const a = start + (i - 1) * 3 + s;
+        indices.push(a, a+1, a+3, a+1, a+4, a+3);
+      }
+    }
+  }
+  function around(n: number, draw: (a: number, v: number, i: number) => void) {
+    for (let i = 0; i < n; i++) draw(i*tau/n, variation(i+1), i);
+  }
+  switch (id) {
+    case 'fuego': // separated tongues with a folded tip, rising from the front
+      around(43, (a,v,i) => stroke(21, (t,s) =>
+        polar(a + .045*sin(8*t+i) * t + s*(.03+.028*v), .97+t*t*.07+.026*s*s, .14+t*(1.7+v*2.6))));
+      break;
+    case 'agua': // crests curling over the breaking wave
+      around(15, (_,v,i) => stroke(30, (t,s) => {
+        const theta = t * 4.35;
+        return polar((i-7)*.134 + .076*t + s*.088, .86-.125*cos(theta)+s*s*.018,
+          .23 + (1.16+v*.58)*(1+sin(theta-1.35)) + s*.19);
+      }));
+      break;
+    case 'campana': // interlocking bronze arches with a suspended clapper
+      around(16, a => {
+        for (const sign of [-1,1]) stroke(18, (t,s) =>
+          polar(a+sign*.21*(1-t), .985+.021*s, .18+sin(t*1.94)*1.55 + .55*t**6 + s*.14));
+        stroke(8, (t,s) => polar(a+s*.029, 1, .74+1.36*t));
+      });
+      break;
+    case 'petalos':
+      around(12, (a,v) => stroke(32, (t,s) =>
+        polar(a + .96*t + s*.19*(1.2-t*.55), .19+.81*t, .16+t*t*(1.5+v*1.6)+.52*s*s+.29*sin(t*8))));
+      break;
+    case 'palma': // two staggered whorls of concave lotus petals
+      around(20, (a,_,i) => stroke(28, (t,s) =>
+        polar(a+s*.28, (.21+.79*sin(t*1.52))*(i%2 ? 1 : .76), .1+t**3*(i%2 ? 2.1 : 3.7)+s*s*.51)));
+      break;
+    case 'rueda':
+      around(6, (a,v) => stroke(52, (t,s) =>
+        polar(a+t*5.4, 1-.8*t+s*.037, .14+t*(1.1+v)+.28*s+.26*sin(6*t+a))));
+      break;
+    case 'tornado':
+      around(8, (a,v) => stroke(56, (t,s) =>
+        polar(a+7*t, (1-.89*t+.043*s)*(1-v*.28), .12+t**4*(3+v*2)+s*.3)));
+      break;
+    case 'cuatroLlamas':
+      around(4, a => {
+        for (const offset of [0,.42]) stroke(42, (t,s) =>
+          polar(a+t*4.5+offset+s*.23, (.48+sin(PI*t))*(1-offset)+s*.18, .05+t*(4.6-offset*2)));
+      });
+      break;
+    case 'flechas': // long flight feathers, short overlapping coverts
+      for (const sign of [-1,1]) for (const row of [0,1]) {
+        for (let i=0; i<11; i++) stroke(24, (t,s) => {
+          const h = i/10, span = (1-row*.39)*(1-h*.5);
+          return [sign*(.16+span*(5.3*t-.38*sin(PI*t))+.08*s),
+            1.18+span*(t*(3.1-5.2*h)+sin(PI*t)*1.31)+s*.26, -.23-span*(t*t*2.2+h*.85*t)+row*.21+.1*s*s];
+        });
+      }
+      break;
+    case 'rayo': // three hooked thunder crests, split into branching discharges
+      around(3, a => {
+        stroke(36, (t,s) => polar(a+2*t, 1.8-.72*t*t+s*.34*t, .18+.13*s+.32*t));
+        for (const side of [-1,1]) stroke(13, (t,s) =>
+          polar(a+side*(.25*t+.14*sin(47*t))+.066*s, 1.47-t*.9+.13*cos(33*t), .12+t*3.6));
+      });
+      break;
+    case 'tajos':
+      around(7, (a,v) => stroke(26, (t,s) => {
+        const x = (t-.5)*(4.2+v*3.8), y = .37*sin(PI*t)+s*.115;
+        return [x*cos(a)-y*sin(a), x*sin(a)+y*cos(a), x*(v-.5)+s*.07];
+      }));
+      break;
+    case 'meteoro':
+      around(21, (a,v) => stroke(24, (t,s) =>
+        polar(a+.15*t+.078*s, t*(.57+v*.45), .12+4*t*(1-t)*(1+v*3.7)+.26*s)));
+      break;
+    case 'hielo': // wind-carved glacial veins with bifurcating branches
+      around(13, (_,v,i) => {
+        const angle = (i-6)*.127+.044*sin(i*8);
+        const vein = (t:number,s:number,branch:number) =>
+          polar(angle+.07*sin(8*t+i)+s*.026+branch, .09+t*(.68+.23*v), 1.38-t+.33*sin(t*10+i)*t+.27*s+t*t*v*1.65);
+        stroke(36, (t,s) => vein(t,s,0));
+        for (const sign of [-1,1]) stroke(12, (t,s) => vein(.57+.34*t,s*.45,sign*t*.094));
+      });
+      break;
+    case 'tierra':
+      for (const sign of [-1,1]) for (const arm of [-1,1]) {
+        stroke(10, (t,s) => [sign*t, .14+.016*s+.04*sin(17*t), arm*(t*.91+.24*sin(t*29))+.125*s]);
+        stroke(10, (t,s) => [sign*(.4+.38*t+.08*cos(29*t)+s*.056), .09+t*2.5, arm*(.48+.26*sin(15*t))]);
+      }
+      break;
+    default: throw new Error('Unknown technique ' + (id satisfies never));
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('phase', new THREE.Float32BufferAttribute(phase, 1));
+  geometry.computeBoundingSphere();
+  cache.set(id, geometry);
+  return geometry;
+}

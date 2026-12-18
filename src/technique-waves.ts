@@ -15,6 +15,7 @@ import { surfaceY } from './structures';
 import { TECHNIQUES, type WaveTechniqueId } from './techniques';
 import type { Enemy } from './types';
 import { dmgMult } from './upgrades';
+import { makeRibbon, paintRibbon } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { flare } from './flare';
 import { impactFlash } from './cinematic';
@@ -195,6 +196,7 @@ interface PetalStormFx {
 }
 
 interface Wave {
+  trim?: ReturnType<typeof makeRibbon>;
   id: WaveTechniqueId;
   origin: THREE.Vector3;
   forward: THREE.Vector3;
@@ -207,7 +209,7 @@ interface Wave {
   time: number;
   hits: Set<Enemy>;
   healed: number;
-  /** the bell's reverberation: fainter rings after the first that strike nobody */
+  /** the bell's reverberation: fainter rings with lighter impacts */
   echo?: boolean;
   rear?: boolean;
   /** which surge this is (0: the first) for the three-surge techniques */
@@ -326,8 +328,8 @@ function drawFireRing(wave: Wave, radius: number, fade: number) {
       + .19*Math.sin(ang*17 - time*12) + .12*Math.cos(ang*25 + time*9);
     for (let row = 0; row < FIRE_WALL_ROWS; row++) {
       const v = row / (FIRE_WALL_ROWS - 1);
-      // Slight belly outward near bottom, swept back near top
-      const lean = Math.sin(v * Math.PI) * 0.26 - v * v * 0.62 * expandK;
+      // The crest rises away from the caster.
+      const lean = Math.sin(v * Math.PI) * 0.23 + v * v * 0.29 * expandK;
       const r = Math.max(0.08, rBase + lean);
       const x = origin.x + ca * r, z = origin.z + sa * r;
       const y = gy + 0.04 + v * outerH * crestBoost;
@@ -761,6 +763,14 @@ function drawPetalStorm(wave: Wave, radius: number, fade: number) {
 }
 
 function drawWave(wave: Wave, radius: number, fade = 1) {
+  if (wave.trim) {
+    const mesh = wave.trim, { origin, forward, time, spin, scale, id } = wave;
+    mesh.position.copy(origin);
+    mesh.scale.set(radius, scale*Math.min(1,radius*.54)*fade, radius);
+    mesh.rotation.y = id === 'agua' ? Math.atan2(forward.x,forward.z)
+      : time*spin*(id === 'petalos' ? 1.94 : id === 'fuego' ? .64 : .25);
+    paintRibbon(mesh, time, fade*scale);
+  }
   if (wave.fire) { drawFireRing(wave, radius, fade); return; }
   if (wave.water) { drawWaterWave(wave, radius, fade); return; }
   if (wave.wind) { drawWindSlash(wave, radius, fade); return; }
@@ -787,6 +797,10 @@ function addWave(id: WaveTechniqueId, o: WaveOpts = {}): Wave {
   group.traverse(child => {
     if (child instanceof THREE.Mesh) preserveInk(child.material, id === 'viento' ? .1 : 0);
   });
+  if (id !== 'viento' && !wave.echo) {
+    wave.trim = makeRibbon(id);
+    group.add(wave.trim);
+  }
   waves.push(wave);
   scene.add(markCombatFx(group));
   return wave;
@@ -912,9 +926,9 @@ export function startTechniqueWave(id: WaveTechniqueId) {
   flare(star, TECHNIQUES[id].color, { size: round ? 1.25 : 1, life: round ? 0.6 : 0.5 });
   impactRing(origin, TECHNIQUES[id].color, round ? WAVES[id].range * 0.95 : 4.5);
   if (id === 'campana') {
-    // a majestic phantom bronze temple bell rings overhead, and two reverberation waves follow
+    // Each echo has its own front and hits a given target once.
     spawnPhantomBell(origin);
-    addWave(id, { delay: 0.22, echo: true }); addWave(id, { delay: 0.46, echo: true }); addWave(id, { delay: 0.74, echo: true });
+    for (const delay of [.22, .46, .74]) addWave(id, { delay, echo: true, power: .2 });
     spawnGroundSeal(origin, bellSealTex, TECHNIQUES.campana.color, { life: 1.9, size: 7.5, spin: 0.5, opacity: 0.75 });
     fragments(id, origin.clone().setY(origin.y + 0.2), 0xffcf6e, 48, 6, 0.18);
     // the stroke shakes dust from the ground and bronze motes hang in the air, trembling with the note
@@ -1023,8 +1037,15 @@ function hitEnemies(wave: Wave, before: number, radius: number) {
     } else if (range < before - pad || range > radius + pad) continue;
     if (id === 'agua' && ahead < range * Math.cos(effect.halfArc) - pad) continue;
     wave.hits.add(enemy);
-    specialDamage(enemy, effect.damage * wave.power * dmgMult()); enemy.flash = 1;
+    specialDamage(enemy, effect.damage * wave.power * dmgMult(), id); enemy.flash = 1;
     provoke(enemy);
+    if (wave.echo) {
+      // Keep the opening blow's longer stun and knockback intact.
+      fragments(id, strike.set(p.x,p.y+enemy.scale,p.z), TECHNIQUES[id].color, 8, 3, .1);
+      hits++;
+      pan += panOf(p.x,p.z);
+      continue;
+    }
     if (enemy.state !== 'return') staggerEnemy(enemy, effect.stagger);
     if (id === 'viento') enemy.knock.copy(forward);
     else enemy.knock.set(dx, 0, dz).normalize();
@@ -1057,11 +1078,13 @@ function hitEnemies(wave: Wave, before: number, radius: number) {
 }
 
 function removeWave(wave: Wave) {
+  wave.trim?.material.dispose();
   if (wave.fire) {
     scene.remove(wave.fire.group);
     wave.fire.outerGeo.dispose();
     wave.fire.innerGeo.dispose();
     wave.fire.groundGeo.dispose();
+    wave.fire.tongues.dispose();
     wave.fire.tongues.geometry.dispose();
     wave.fire.outerMat.dispose();
     wave.fire.innerMat.dispose();
@@ -1073,6 +1096,7 @@ function removeWave(wave: Wave) {
     wave.water.crestGeo.dispose();
     wave.water.innerGeo.dispose();
     wave.water.groundGeo.dispose();
+    wave.water.plumes.dispose();
     wave.water.plumes.geometry.dispose();
     wave.water.crestMat.dispose();
     wave.water.innerMat.dispose();
@@ -1131,7 +1155,7 @@ export function updateTechniqueWaves(dt: number) {
     if (custom) custom.visible = true;
     else wave.mesh.visible = true;
     const radius = Math.min(1, wave.time / time) * range;
-    if (before < range && !wave.echo) hitEnemies(wave, Math.max(0, before), radius);
+    if (before < range) hitEnemies(wave, Math.max(0, before), radius);
     if (wave.time >= time + fadeDur) { removeWave(wave); waves.splice(i, 1); continue; }
     const fade = 1 - Math.max(0, wave.time - time) / fadeDur;
     if (!custom) wave.mesh.material.opacity = (wave.echo ? 0.45 : 0.92) * fade;

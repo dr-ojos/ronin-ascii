@@ -269,8 +269,7 @@ function performCloneHit(c: CloneSlot) {
     const d = Math.hypot(dx, dz);
     if (d > reach + 0.45 * e.scale) continue;
     if (d > 0.4 && (dx * fx + dz * fz) / d < -0.15) continue;
-    state.casting = 'espectros';
-    specialDamage(e, dmg);
+    specialDamage(e, dmg, 'espectros');
     e.flash = 0.85;
     provoke(e);
     if (e.state !== 'return') staggerEnemy(e, e.big ? 0.25 : 0.65);

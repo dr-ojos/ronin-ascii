@@ -172,8 +172,8 @@ export const statRun = () => 1 + 0.004 * prof.stats.agilidad;
 export const statDash = () => (1 - 0.008 * prof.stats.agilidad) * (hasPerk('pies') ? 0.88 : 1);
 /** how fast a technique charges (its own rank: the one in the slot being filled) */
 export const chargeMult = (t: TechniqueId = state.technique) => (1 + 0.02 * prof.stats.espiritu) * (hasPerk('meditacion') ? 1.25 : 1) * rankCharge(rank(t));
-/** technique damage: the rank of the one cast last (state.casting) */
-export const techMult = () => (1 + 0.015 * prof.stats.espiritu) * rankPower(rank(state.casting));
+/** Delayed strikes retain the rank of their originating technique. */
+export const techMult = (id: TechniqueId) => (1 + 0.015 * prof.stats.espiritu) * rankPower(rank(id));
 /** how much of every mon earned actually reaches the purse (points, chests, drops and level-ups alike): lower = mon harder to get */
 export const MON_GAIN = 0.5;
 export const monMult = () => 1 + 0.02 * prof.stats.fortuna;

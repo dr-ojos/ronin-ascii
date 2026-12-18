@@ -53,12 +53,12 @@ export const state = {
   inDungeon: false,
   inKuroCastle: false,
   // An open menu pauses the fight. Two technique slots, each with its own charge (0..1): O (technique, special)
-  // and P (technique2, special2). `casting` is the last one cast: its rank sets the damage (progression.ts).
+  // and P (technique2, special2).
   menu: null as MenuId | null,
   /** the title screen is up: the camera frames the chosen warrior on the right (title.ts, camera.ts) */
   showcase: false, showcaseTurn: 0,
   special: 0, jade: 0, technique: 'tajos' as TechniqueId, learnedTechniques: ['tajos', 'iai'] as TechniqueId[],
-  special2: 0, technique2: 'iai' as TechniqueId, casting: 'tajos' as TechniqueId,
+  special2: 0, technique2: 'iai' as TechniqueId,
   // ranged elemental orb attack (Ñ): bought at elemental temples, 3 charges with slow dedicated recharge
   rangedElement: null as OrbElement | null, learnedOrbs: [] as OrbElement[], rangedCharges: 0, rangedCharge: 0,
   // companion / summon system (R to summon, SHIFT+R to cycle owned companions; 2nd slot unlocks at level 50)

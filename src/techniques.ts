@@ -18,7 +18,7 @@ export const TECHNIQUES = {
     description: 'Cuatro tajos simultáneos. Se reparten si hay 3 o más onis a 14 m y queman a cada alcanzado durante 2,4 s.' },
   // the sōhei's own: the bell he starts with, the sutras taught to monks at the Templo del Viento
   campana: { name: 'Campana del Templo', short: 'Campana', kanji: 'C', color: 0xffcf6e,
-    description: 'Golpeas el suelo con el bastón y suena una campana de bronce: la onda llega a 11 m, empuja y aturde a todos los onis durante 2,4 s.' },
+    description: 'Golpeas el suelo con el bastón y suena una campana de bronce: la onda llega a 11 m, empuja y aturde a todos los onis durante 2,4 s. Tres ecos vuelven a herirlos.' },
   sutras: { name: 'Escudo de Sutras', short: 'Sutras', kanji: 'S', color: 0xfff0b8, cost: 3,
     description: 'Seis sutras de luz giran a tu alrededor durante 12 s. Cada una detiene un golpe y estalla contra los onis que te rodean.' },
   // the swordsmen from across the sea start with their own
@@ -26,9 +26,9 @@ export const TECHNIQUES = {
     description: 'Seis espadas de jade giran dos veces a tu alrededor y cortan a los enemigos cercanos. Luego vuelan por parejas hacia un máximo de seis objetivos a 15 m, los aturden y los empujan.' },
   petalos: { name: 'Tormenta de Pétalos', short: 'Pétalos', kanji: 'TP', color: 0xff8ab8,
     description: 'Tres remolinos de pétalos de 10 m brotan de ti: hieren y aturden a los onis, te curan por cada uno (4 el primero, 2 los siguientes) y te vuelven intocable 1 s.' },
-  // every class's second technique, ready on J from the first run (arts.ts)
+  // Secondary techniques (arts.ts)
   iai: { name: 'Iaijutsu del Relámpago', short: 'Iai', kanji: 'I', color: 0xfff4d6,
-    description: 'Avanzas hasta 12 m, vuelves al inicio y avanzas de nuevo. Al envainar, un relámpago hiere y aturde a los enemigos alcanzados en cualquiera de las tres pasadas.' },
+    description: 'Avanzas hasta 12 m, regresas y vuelves a avanzar. Cada pasada corta a los enemigos en tu camino. Al envainar, un relámpago los golpea y aturde.' },
   rueda: { name: 'Rueda del Dharma', short: 'Dharma', kanji: 'RD', color: 0xffb347,
     description: 'Tu bastón gira durante 3 s y arrastra hacia ti a los onis a 8 m, golpeándolos sin parar. Al final los despide con una onda.' },
   palma: { name: 'Palma del Buda', short: 'Palma', kanji: 'PB', color: 0xffe08a,
