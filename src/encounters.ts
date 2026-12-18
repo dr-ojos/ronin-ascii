@@ -11,6 +11,8 @@
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
 import { provinceAt, inNorth } from './frontier';
+import { scene } from './renderer';
+import { clearLordSites, updateLordSites } from './lord-sites';
 import { realms, retinue, isRegional,lookOf } from './realms';
 import { sanctums, TRAILS, ROADS as innerRoads } from './map';
 import { inValley, GATE_Z, GATE_RADIUS, gatePost, northWidth } from './eclipse-valley';
@@ -342,6 +344,7 @@ export const discovered = new Set<string>();
 export const placeCount = () => PLACES.length + POIS.length;
 
 export function reset() {
+  clearLordSites();
   for (const e of enemies) despawn(e);
   enemies.length = 0; clearEnemyHazards();
   clearLunarChest();
@@ -660,6 +663,7 @@ let scan = SCAN_INTERVAL;
 export const forceHorde = () => tryMassAttack(player.pos.x, player.pos.z);
 
 export function updateEncounters(dt: number) {
+  updateLordSites(scene,camps,enemies,player.pos,state.inDungeon,state.time,surfaceY);
   updateScore(dt);
   updateLoot(dt);
   if (state.inDungeon) {

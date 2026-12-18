@@ -2,6 +2,7 @@
 // wildflowers, fallen petals, mossy rocks, a rippling pond and fireflies — all swaying in one wind field.
 // The trees come from a reusable "kit" so the streamed forest chunks (chunks.ts) grow the same species.
 import * as THREE from 'three';
+import { siteAreas, siteGroundGLSL } from './lord-ground';
 import { indexTreeRaycast } from './forest-ray';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -868,12 +869,13 @@ function buildGrass(scene: THREE.Scene) {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, wind, terrainUniforms, {
-      uMeadow: meadowMap, uMask: { value: grassMask() }, uSurfaceTile: { value: surfaceNoise() },
+      uMeadow: meadowMap, uMask: { value: grassMask() }, uSurfaceTile: { value: surfaceNoise() }, uSiteArea: siteAreas,
       uDetailedSurfaces: detailedSurfaces,
       uSurfaceWeather: surfaceWeather
     });
     sh.vertexShader = WIND_GLSL + `
       uniform vec2 uCenter; uniform vec4 uPush[8]; uniform float uDetailedSurfaces; uniform vec3 uSurfaceWeather;
+      ${siteGroundGLSL}
       ${MEADOW_PALETTE}
       attribute vec4 aGrassOffsets;
       varying vec3 vGrassTint;
@@ -899,6 +901,10 @@ function buildGrass(scene: THREE.Scene) {
         float lengthScale = uDetailedSurfaces > 0.5 ? mix(0.55, 1.18, tall) * field.a : mix(0.34, 1.0, tall);
         float alpineMeadow=1.-smoothstep(31.,61.,length(root-vec2(${place('aerie').x.toFixed(1)},${place('aerie').z.toFixed(1)})));
         lengthScale*=mix(1.,.46+.35*wNoise(root*.43),alpineMeadow);
+        vec2 lair=siteAt(root);
+        float coverSite=lair.x*(lair.y==1.?.71:1.);
+        lengthScale*=mix(1.,.055+.48*smoothstep(.38,.76,wNoise(root*.65)),coverSite);
+        keep*=1.-coverSite*(1.-smoothstep(.18,.58,wNoise(root*.45)));
         // Leave isolated taller blades between short, dry tufts and bare soil.
         float variation = wHash(root * 19.7);
         lengthScale *= 1.0 - verge * (0.90 - 0.36 * variation);
@@ -913,7 +919,7 @@ function buildGrass(scene: THREE.Scene) {
         float widen = uDetailedSurfaces > 0.5
           ? (0.45 + 0.55 * tall + 1.45 * sage)
           : (0.58 * (1.0 - tall) + 1.8 * sage);
-        leaf.xz += aGrassOffsets.zw * mix(1.,.57,alpineMeadow) * widen * (1.0 - 0.74 * verge);
+        leaf.xz += aGrassOffsets.zw * mix(1.,.57,max(coverSite,alpineMeadow)) * widen * (1.0 - 0.74 * verge);
         vec3 local = basis * leaf;
         local.y *= (uDetailedSurfaces > 0.5 ? (0.76 + 0.58 * meadow) : (0.68 + 0.56 * meadow)) * (1.0 + 0.28 * sage);
         vec3 base = vec3(root.x, terrainH(root) - 0.13, root.y);
@@ -953,6 +959,8 @@ function buildGrass(scene: THREE.Scene) {
         }
         vec3 highland=mix(vec3(.075,.082,.021),vec3(.274,.241,.094),stand*.56+tip*.36);
         vGrassTint=mix(vGrassTint,highland*(.37+.78*tip)*(.51+.59*variation),alpineMeadow*.69);
+        vec3 siteBlade=lair.y==2.?vec3(.15,.19,.21):lair.y==0.?vec3(.104,.057,.025):highland;
+        vGrassTint=mix(vGrassTint,siteBlade*(.16+.75*tip)*(.45+.59*variation),lair.x*.89);
         vec4 mvPosition = viewMatrix * wPos;
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wPos;');

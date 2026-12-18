@@ -278,7 +278,7 @@ const coat = (look: OniLook) => weather(new THREE.MeshStandardMaterial({
   side: THREE.DoubleSide, roughness: 0.86, metalness: look.colossal ? 0.1 : 0.03
 }), 'cloth');
 
-function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, cloth: THREE.Material, bright: THREE.Material) {
+function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, cloth: THREE.Material, bright: THREE.Material, fitted: boolean) {
   const { iron, brass, bone, recess } = partsOf(look);
   const g = new THREE.Group(), heavy = look.big && look.weapon === 'bigclub';
   const conical = look.weapon === 'bow' && !look.tengu;
@@ -411,8 +411,9 @@ function carveHead(look: OniLook, mask: THREE.Material, eye: THREE.Material, clo
   // the colossal bosses' crowns and horns (boss-art.ts)
   const kit = bossKit(look);
   if (kit) bossCrown(look, g, kit, taper);
-  // the chunky widened head of the big oni; the titans in plate keep a true skull (the regalia carry their size)
-  if (heavy || (look.colossal && !titanPlated(look))) g.scale.set(1.18, 1.07, 1.15);
+  // The fitted visor shares the sculpt's original coordinates. Widening the
+  // skull before packing it would put the old cheekbones through the visor.
+  if (!fitted && (heavy || (look.colossal && !titanPlated(look)))) g.scale.set(1.18, 1.07, 1.15);
   // the common brute carries its head low and forward, sunk between the shoulders (baked in by packed())
   if (brute(look)) g.position.set(0, -0.03, 0.012);
   return g;
@@ -663,8 +664,8 @@ function packed(group: THREE.Group) {
 }
 
 const costumes = new Map<string, { head: THREE.Group; chest: THREE.Group; belt: THREE.Group; backDrums?: THREE.Group; backCape?: THREE.Group }>();
-export function oniCostume(look: OniLook) {
-  const key = JSON.stringify(look);
+export function oniCostume(look: OniLook, fitted = false) {
+  const key = (fitted ? 'fitted:' : '') + JSON.stringify(look);
   let outfit = costumes.get(key);
   if (!outfit) {
     const kit = bossKit(look);
@@ -685,7 +686,7 @@ export function oniCostume(look: OniLook) {
     const eyeMat = oniEye(look.eye ?? 0xffd040);
     const { chest, belt, backDrums, backCape } = bodyArmor(look, cloth, kit ? kit.armor : bright, kit ? kit.lames : lames, eyeMat);
     outfit = {
-      head: packed(carveHead(look, lacquer, eyeMat, cloth, kit ? kit.metal : bright)),
+      head: packed(carveHead(look, lacquer, eyeMat, cloth, kit ? kit.metal : bright, fitted)),
       chest: packed(chest),
       belt: packed(belt),
       backDrums: backDrums ? packed(backDrums) : undefined,

@@ -26,6 +26,8 @@ import { eclipseAura, isEclipseFoe, type EclipseKind } from './eclipse-foes';
 import { createGolem } from './golems';
 import { golems, isGolem, type GolemKind } from './golem-moves';
 import { createGriffin } from './griffin';
+import { dressLordArt } from './lord-regalia';
+import { fitLordMask } from './lord-fit';
 import { createLycaon, LYCAON_LEVEL } from './lycaon';
 import { createWezaemon } from './wezaemon';
 import { level, foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, onLevelUp } from './progression';
@@ -572,7 +574,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
     return spawnAnimated(createBeast(def.beast), camp, kind, x, z);
   }
   if (def.human && rigGltf) return spawnAnimated(createHunterModel(rigGltf, def.human, { ...def.look, mask: def.maskC }, def.elite?.aura ?? def.boss?.aura ?? (def.clone ? def.look?.eye ?? 0x8fe6ff : 0xff3020), !!def.boss), camp, kind, x, z);
-  if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }, !!def.boss), camp, kind, x, z);
+  if (rigGltf) return spawnAnimated(createOniWarrior(rigGltf, { ...def.look, big: def.heavy }, !!def.boss, !!def.elite), camp, kind, x, z);
   const { g, robeMat, maskMat } = proceduralOni(def);
   const ring = warningDisc(0xff3020);
   ring.position.y = 0.05; g.add(ring);
@@ -588,9 +590,12 @@ export function proceduralOni(def: Extract<KindDef, { robe: number }>) {
   const robeMat = M(def.robe, { roughness: 0.8, emissive: 0x000000 });
   const look = { ...def.look, big: def.heavy, mask: def.maskC };
   const baseMask = oniMask(look.mask), maskMat = baseMask.clone();
-  const { head, chest, belt } = oniCostume(look);
+  const fitted = !!(def.boss || def.elite) && !look.shadowBond;
+  const { head, chest, belt } = oniCostume(look, fitted);
   head.traverse(o => { const part = o as THREE.Mesh; if (part.material === baseMask) part.material = maskMat; });
-  head.position.set(0, 1.665, 0.015);
+  if (fitted) fitLordMask(head, new THREE.Vector3(0, 1.56, .007), .256, .42,
+    look.colossal ? 'titan' : def.human ? 'hunter' : 'warrior');
+  else head.position.set(0, 1.665, 0.015);
   chest.position.y = 1.48;
   belt.position.y = 0.93;
   const robe = new THREE.Mesh(oniGeo.robe, robeMat); robe.position.y = 1.19; robe.scale.z = 0.72;
@@ -654,6 +659,8 @@ export function despawn(en: Enemy, keepFallingBody = false) {
 }
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
+  const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;
+  if (heraldry) dressLordArt(model, kind, heraldry.aura);
   const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);

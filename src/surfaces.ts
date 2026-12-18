@@ -1,5 +1,6 @@
 // Materials and rounded geometry for the direct 3D view.
 import * as THREE from 'three';
+import { siteAreas, siteGroundGLSL, siteRock } from './lord-ground';
 import { northMaps, northUniforms, trailFinish } from './eclipse-materials';
 import { eclipseShade } from './eclipse-shadows';
 import { MEADOW_PALETTE, meadowMap, grassMask, VERGE_GLSL } from './landscape';
@@ -304,6 +305,8 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
       sh.uniforms.uEclipseShade = eclipseShade;
       sh.uniforms.uMeadow = meadowMap;
       sh.uniforms.uMask = { value: grassMask() };
+      sh.uniforms.uSiteArea = siteAreas;
+      sh.uniforms.uSiteRock = siteRock;
     }
     sh.uniforms.uDetailedSurfaces = detailedSurfaces;
     sh.uniforms.uSurfaceTile = { value: surfaceNoise() };
@@ -341,7 +344,7 @@ ${smoothVarying}${finishVarying}
 uniform float uDetailedSurfaces;
 uniform sampler2D uSurfaceTile;
 uniform vec3 uSurfaceWeather;
-${style === 'terrain' ? northUniforms + MEADOW_PALETTE + VERGE_GLSL : ''}
+${style === 'terrain' ? northUniforms + MEADOW_PALETTE + VERGE_GLSL + siteGroundGLSL + 'uniform sampler2D uSiteRock;' : ''}
 uniform vec3 uSunDir;
 ${photos ? 'uniform sampler2D uGroundColor; uniform sampler2D uGroundDetail; uniform float uGroundReady;' : ''}
 
@@ -414,6 +417,15 @@ ${ascii ? ASCII_HELPERS : ''}
       loam *= 0.56 + 0.52 * groundDetail.r + 0.39 * grit;
       diffuseColor.rgb = mix(diffuseColor.rgb, loam, smoothstep(0.08, 0.99, trampled) * 0.90);
       vec2 valley = vSurfacePosition.xz;
+      vec2 lair=siteAt(valley);
+      if(lair.x>0.) {
+        vec2 block=vec2(mod(lair.y,2.),1.-floor(lair.y*.5));
+        vec2 floorUV=abs(fract(valley*.103+.013*tex.rb)-.5);
+        vec3 earth=texture2D(uSiteRock,.5*block+.019+.924*floorUV).rgb;
+        float mud=clamp(lair.x*(.5+.67*stain+.23*grit),0.,1.);
+        diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.61+.42*groundDetail.r),mud);
+        relief=mix(relief,dot(earth,vec3(.62))+.34*grit,mud);
+      }
       // Exposed rock beyond the old basin. Project minerals along the
       // face to avoid stretching the turf texture down a near-vertical wall.
       if (vRock > .05 && dot(valley,valley) > 1755625.) {

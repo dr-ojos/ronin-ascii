@@ -12,6 +12,7 @@ import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previ
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
 import { bossKit, oniCostume, oniEye, oniMask, oniYumi, titanPlated, type OniLook } from './oni-costume';
+import { fitLordMask } from './lord-fit';
 import { titanSkin } from './hero-skin';
 import { bossPalette } from './boss-art';
 import { BladeTrail, wakeHalos } from './boss-fx';
@@ -1675,7 +1676,7 @@ export function oniDrum(lacquer: THREE.Material) {
   return g;
 }
 
-export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): EnemyModel {
+export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite = false): EnemyModel {
   const big = look.big, mMask = oniMask(look.mask), mEye = oniEye(look.eye ?? 0xffd040);
   mMask.userData.asciiSkin = true;   // the carved demon face draws with round letters
   const rig = prepareRig(gltf, look.tint);
@@ -1708,12 +1709,15 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     ? { kind: 'oni', skin: 0x0a0d14, hakama: 0x05060a, trim: look.neonTrim, under: 0x0e131e, wrap: 0x06080e }
     : { kind: 'oni', skin: skinC.getHex(), hakama: legC.getHex(), trim: 0xc09a50, under: 0xd99a2b, wrap: 0x2c2422 });
   if (pal) rig.skinned.material.userData.titanSurface = true;
-  const { head: mask, chest, belt, backDrums, backCape } = oniCostume(look);
+  const { head: mask, chest, belt, backDrums, backCape } = oniCostume(look, boss || elite);
   const headSize = top.y - head.y;
-  // the costume head (mask and helmet) is sized to the skull, not to the whole head bone span
-  // the titans in plate carry a head in proportion to their armoured shoulders (as Igris does), not an oversized mask
-  mask.scale.setScalar(headSize / 0.215 * 0.86 * (titanPlated(look) ? 0.8 : 1));
-  mask.position.set(head.x, head.y + headSize * 0.4, head.z + 0.01);
+  if (boss || elite) {
+    fitLordMask(mask, head, headSize, sw * 2, look.colossal ? 'titan' : 'warrior');
+    mask.name = 'lord-mask'; chest.name = 'lord-chest'; belt.name = 'lord-belt';
+  } else {
+    mask.scale.setScalar(headSize / 0.215 * 0.86 * (titanPlated(look) ? 0.8 : 1));
+    mask.position.set(head.x, head.y + headSize * 0.4, head.z + 0.01);
+  }
   attach('Head', mask);
 
   if (backDrums) chest.add(backDrums);
@@ -2089,17 +2093,21 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
     }
     part.material = material;
   });
-  if (!boss && !look.shadowBond) registerCostume(root, [mask, chest, belt], flashMats);
+  if (!boss && !elite && !look.shadowBond) registerCostume(root, [mask, chest, belt], flashMats);
   // the colossal bosses wear the plate the heroes wear (hero-skin.ts): bound to this skeleton, forged in their
   // palette and veined with their light, which burns brighter with each phase and on every blow
   let plate: ReturnType<typeof titanSkin> = null;
-  if (pal && titanPlated(look)) {
+  if ((pal && titanPlated(look)) || ((boss || elite) && !pal)) {
     root.updateMatrixWorld(true);
-    plate = titanSkin(B, P, {
+    plate = titanSkin(B, P, pal ? {
       armor: pal.armor, edge: lift(pal.metal, pal.edge, 0.35), dark: pal.leather, glow: look.eye ?? 0xff5020,
       lumen: look.crown === 'monarch', width: look.crown === 'monarch' ? 1.17 : 1.1
+    } : {
+      armor: lift(look.tint, look.mask, .16), edge: lift(look.mask, 0xd9c9ad, .43),
+      dark: lift(look.tint, 0x15121a, .7), glow: look.eye ?? 0xedb474, width: look.plated ? 1.13 : 1.02
     });
     if (plate) {
+      rig.skinned.material.userData.bodyPaint.plate = true;
       root.add(plate.group);
       originalGlow.set(plate.material, plate.material.emissive.clone());
     }
@@ -2510,5 +2518,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false): Enemy
       material.emissive.setRGB(glow.r+.24*f,glow.g+.097*f,glow.b+.058*f);
     }
   }
-  return { root, update, setFlash, ring, dispose() { studs?.dispose(); bladeTrail?.dispose(); } };
+  return { root, update, setFlash, ring, dispose() {
+    studs?.dispose(); bladeTrail?.dispose();
+    plate?.material.dispose();
+    plate?.group.traverse(o=>{ if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose(); });
+  } };
 }

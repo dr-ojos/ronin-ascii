@@ -7,6 +7,7 @@ import { createRealSamurai } from './rig';
 import { createWeaponModels } from './weapon-models';
 import { mangaFinish, type BodyPaint } from './manga-art';
 import { oniCostume, type OniLook } from './oni-costume';
+import { fitLordMask } from './lord-fit';
 import { rewear } from './weathering';
 import { finishShidenCloth, shidenArmor, shidenEmber, shidenHead, shidenIce, shidenPalette, shidenSword, shidenVapor, type ShidenVariant } from './shiden-costume';
 import type { EnemyAnimStyle, EnemyModel, WeaponForm } from './types';
@@ -79,10 +80,12 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   const head = P('Head'), top = P('HeadTop_End'), neck = P('Neck'), hips = P('Hips');
   const sw = Math.abs(P('LeftArm').x - P('RightArm').x) / 2, headSize = top.y - head.y;
   const helmet = shiden && shidenHead(shiden.ribbon, aura, variant);
-  const costume = helmet ? undefined : oniCostume({ ...oni, big: true });
+  const costume = helmet ? undefined : oniCostume({ ...oni, big: true }, true);
   const face = helmet ? helmet.group : costume!.head;
-  face.scale.setScalar(headSize / 0.215 * (helmet ? 0.75 : 0.86));
-  face.position.set(head.x, head.y + headSize * 0.4, head.z + 0.01);
+  if (helmet) {
+    face.scale.setScalar(headSize / 0.215 * 0.75);
+    face.position.set(head.x, head.y + headSize * 0.4, head.z + 0.01);
+  } else fitLordMask(face, head, headSize, sw * 2, 'hunter');
   attach('Head', face);
   if (shiden) {
     const { chest, shoulder, belt, guard, tasset } = shidenArmor(aura);
@@ -114,6 +117,9 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     belt.position.set(hips.x, hips.y + 0.032, hips.z);
     attach('Hips', belt);
   } else if (costume) {
+    face.name='lord-mask';
+    costume.chest.name='lord-chest';
+    costume.belt.name='lord-belt';
     if (costume.backCape) costume.chest.add(costume.backCape);
     costume.chest.scale.set(sw / 0.2, 1, Math.max(0.96, sw / 0.2));
     costume.chest.position.set(neck.x, neck.y - 0.04, neck.z);
