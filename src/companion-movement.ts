@@ -29,6 +29,57 @@ export function formationPoint(center: XZ, yaw: number, slot: PackSlot, member: 
   return offset(center, yaw, flank(slot) * (2.95 + 1.9 * radius + row), depth);
 }
 
+// Spread reactions within a pack even if everyone was summoned on the same frame.
+export function createFollow(slot: PackSlot, member: number, face: number, random = Math.random) {
+  const patience = (.18 + member * .618 + slot * .279) % 1;
+  return {
+    slot, patience, random, speed: 0, resting: true, bearing: face, glance: 0,
+    next: .7 + 2.4 * patience, right: 0, depth: 0, aimRight: 0, aimDepth: 0, pace: 1,
+  };
+}
+
+// Pick a nearby destination and keep it for a few seconds. At rest most
+// decisions are just a glance, so feet stay planted between short excursions.
+export function followGround(
+  f: ReturnType<typeof createFollow>, pos: XZ, anchor: XZ, center: XZ, yaw: number,
+  clearance: number, travel: number, walk: number, sprint: number, dt: number,
+) {
+  const { patience, random } = f;
+  const traveling = travel > .5;
+  if ((f.next -= dt) <= 0) {
+    f.next += traveling ? 1.1 + random() * 1.8 : 2 + random() * 3;
+    f.glance = (random() - .5) * 1.65;
+    if (traveling || random() < .38) {
+      f.aimRight = (random() - .5) * 1.6;
+      f.aimDepth = (random() - .5) * 2.2;
+      f.pace = .74 + random() * .56;
+    }
+  }
+  // Blend the change of course so a new offset can't reverse a running actor.
+  const blend = 1 - Math.exp(-3.5 * dt);
+  f.right += (f.aimRight - f.right) * blend;
+  f.depth += (f.aimDepth - f.depth) * blend;
+  const goal = offset(anchor, yaw, f.right, f.depth);
+  // A variation on the inner flank must never lead back inside the hero's space.
+  separateFromHero(goal, center, yaw, f.slot, clearance + .12, Infinity);
+  const distance = Math.hypot(goal.x - pos.x, goal.z - pos.z);
+  if (distance < .12) f.resting = true;
+  else if (distance > .45 + 1.05 * patience) f.resting = false;
+  if (f.resting) {
+    f.speed = 0;
+    return;
+  }
+
+  // Ease into a personal stride, then close large gaps at full speed.
+  const catchUp = Math.min(1, Math.max(0, (distance - 2) / 3));
+  const cruise = traveling ? Math.min(sprint, Math.max(walk, travel * 1.14)) : Math.min(walk, 2.8);
+  const response = (5.8 - 2.6 * patience) * f.pace;
+  const target = Math.min(cruise + (sprint - cruise) * catchUp, distance * response);
+  f.speed += (target - f.speed) * (1 - Math.exp(-(12 - 6 * patience + 10 * catchUp) * dt));
+  const step = Math.min(f.speed * dt, distance * (1 - Math.exp(-9 * dt)));
+  approach(pos, goal, center, yaw, clearance, step);
+}
+
 // Walk around the protected space instead of repeatedly walking into its edge.
 // Choose the shorter tangent, breaking head-on ties on the far side of the hero.
 export function approach(pos: XZ, goal: XZ, center: XZ, yaw: number, clearance: number, step: number) {
@@ -78,11 +129,12 @@ export function stepAside(pos: XZ, center: XZ, yaw: number, slot: PackSlot, radi
 // Continuous oval above one flank. Lead with its tangent so the bird never
 // brakes to a stop at each moving waypoint.
 export const PATROL_RATE = 1.35;
-export function patrolPoint(center: XZ, yaw: number, slot: PackSlot, phase: number) {
+export const patrolRate = (time: number) => PATROL_RATE + .23 * Math.sin(time * 1.17) + .1 * Math.sin(time * .51);
+export function patrolPoint(center: XZ, yaw: number, slot: PackSlot, phase: number, rate = PATROL_RATE) {
   const wide = flank(slot) * 2.2;
   const cos = Math.cos(phase), sin = Math.sin(phase);
   const point = offset(center, yaw, flank(slot) * 5.55 + wide * cos, 3.65 * sin);
-  const tangent = offset({ x: 0, z: 0 }, yaw, -wide * sin * PATROL_RATE, 3.65 * cos * PATROL_RATE);
+  const tangent = offset({ x: 0, z: 0 }, yaw, -wide * sin * rate, 3.65 * cos * rate);
   return { ...point, tangent };
 }
 

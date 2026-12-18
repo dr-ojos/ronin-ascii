@@ -14,7 +14,8 @@ import { SKELETON_TIERS, nextSkeletonTier, skeletonCount, BASE_SKELETONS } from 
 import { camera, scene } from './renderer';
 import { createCompanionModel, type CompanionKind, type CompanionModel } from './companion-models';
 import {
-  approach, followPatrol, formationPoint, guardPoint, PATROL_RATE, patrolPoint, separateFromHero, steerFlight, stepAside, SHADOW_SLOTS, type PackSlot
+  approach, createFollow, followGround, followPatrol, formationPoint, guardPoint, patrolRate,
+  patrolPoint, separateFromHero, steerFlight, stepAside, SHADOW_SLOTS, type PackSlot
 } from './companion-movement';
 import { enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
@@ -175,6 +176,7 @@ interface ActiveCompanion {
   lastHurt: number;
   knock: THREE.Vector3;
   target: Enemy | null;
+  follow: ReturnType<typeof createFollow>;
   orbitAngle: number;
   flight: XZ;
   altitude: number;
@@ -816,6 +818,7 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
     lastHurt: -99,
     knock: new THREE.Vector3(),
     target: null,
+    follow: createFollow(slot, member, player.face),
     orbitAngle: phase,
     flight: { x: 0, z: 0 },
     altitude,
@@ -1146,8 +1149,9 @@ function updateFlyingCompanion(c: ActiveCompanion, dt: number) {
       steerFlight(c.pos, c.flight, nx * radial - nz * 5.7, nz * radial + nx * 5.7, d.speed, dt);
     } else {
       c.state = 'follow';
-      const goal = patrolPoint(player.pos, state.yaw, c.slot, c.orbitAngle);
-      c.orbitAngle += dt * PATROL_RATE;
+      const rate = patrolRate(state.time);
+      const goal = patrolPoint(player.pos, state.yaw, c.slot, c.orbitAngle, rate);
+      c.orbitAngle += dt * rate;
       followPatrol(c.pos, c.flight, goal, heroSpeed, Math.max(d.speed * 1.15, 10.2 * runMult() + 5), dt);
     }
     const heading = Math.atan2(c.flight.x, c.flight.z);
@@ -1180,7 +1184,14 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   const clearance = c.target && !d.ranged ? Math.min(d.reach - .2, 1.15 + 1.55 * d.radius) : 2.35 + 1.5 * d.radius;
   let sprinting = 0;
   const playerRunning = (keys.ShiftLeft || keys.ShiftRight) && player.moving > 0.25;
-  const sprintSpeed = Math.max(d.speed * 1.55, 10.2 * runMult());
+  const run = runMult();
+  const sprintSpeed = Math.max(d.speed * 1.55, 10.2 * run);
+  const follow = c.follow;
+  if (c.target || c.state !== 'follow') {
+    follow.speed = 0;
+    follow.resting = true;
+    follow.bearing = c.face;
+  }
 
   if (c.state === 'windup') {
     c.t -= dt;
@@ -1244,13 +1255,9 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     }
   } else {
     c.state = 'follow';
-    const goal = rallyPoint(c.slot, d, c.member);
-    const dist = Math.hypot(goal.x - c.pos.x, goal.z - c.pos.z);
-    const wantSprint = playerRunning || dist > 4;
-    const speed = (wantSprint ? sprintSpeed : Math.max(d.speed, 6.2 * runMult())) * (1 - .35 * wadeDepth(c.pos.x, c.pos.z));
-    const step = Math.min(dist * (1 - Math.exp(-6 * dt)), speed * dt);
-    approach(c.pos, goal, player.pos, state.yaw, clearance, step);
-    sprinting = wantSprint ? 1 : 0;
+    const terrain = 1 - .35 * wadeDepth(c.pos.x, c.pos.z);
+    followGround(follow, c.pos, rallyPoint(c.slot, d, c.member), player.pos, state.yaw, clearance,
+      Math.hypot(heroSpeed.x, heroSpeed.z), Math.max(d.speed, 6.2 * run) * terrain, Math.max(sprintSpeed, 12 * run) * terrain, dt);
   }
 
   c.pos.addScaledVector(c.knock, dt);
@@ -1274,8 +1281,12 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   const actualSpeed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
   const moving = THREE.MathUtils.smoothstep(actualSpeed, .12, 1.5);
   if (c.state === 'follow') {
-    const heading = moving > .12 ? Math.atan2(dx, dz) : player.face;
-    c.face += angDiff(heading, c.face) * (1 - Math.exp(-(moving > .12 ? 11 : 4) * dt));
+    const walking = moving > .12;
+    if (walking) follow.bearing = Math.atan2(dx, dz);
+    const heading = follow.bearing + (walking ? 0 : follow.glance);
+    const turn = walking ? 13 - 5 * follow.patience : 2.5;
+    c.face += angDiff(heading, c.face) * (1 - Math.exp(-turn * dt));
+    sprinting = THREE.MathUtils.smoothstep(actualSpeed, 6, 9);
   }
 
   const wd = wadeDepth(c.pos.x, c.pos.z);
@@ -1357,6 +1368,7 @@ function updateMember(c: ActiveCompanion, slot: PackSlot, dt: number) {
     const distPlayer = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z);
     if (distPlayer > TELEPORT_DIST) {
       placeMember(c.pos, slot, c.def, c.member, c.orbitAngle);
+      c.follow = createFollow(slot, c.member, player.face);
       c.flight.x = c.flight.z = 0;
       c.pos.y = surfaceY(c.pos.x, c.pos.z) + (c.def.flying ? (c.def.flyHeight ?? 3.4) : 0);
       c.target = null;
