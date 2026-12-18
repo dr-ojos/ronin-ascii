@@ -1,7 +1,7 @@
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
-import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
+import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
 import { JumpAnimation } from './jump-animation';
 import { forgeBlade } from './weapon-forge';
@@ -543,6 +543,18 @@ export function createSamurai(): Avatar {
     }
   }
 
+  function fitFist(a: ReturnType<typeof arm>, weapon: THREE.Object3D, pole: THREE.Vector3, mount: FistMount) {
+    a.wrist.quaternion.identity();
+    solveArm(a, chest.worldToLocal(weapon.getWorldPosition(hand)), pole);
+    weapon.position.copy(body.worldToLocal(a.wrist.localToWorld(hand.set(0, -.045, 0))));
+    a.wrist.getWorldQuaternion(wristRotation);
+    // Local -Y continues the forearm, +Z spans the knuckles.
+    shaft.copy(Y_NEG).applyQuaternion(wristRotation);
+    palm.set(0, 0, 1).applyQuaternion(wristRotation);
+    orientFist(wristRotation, mount, shaft, palm);
+    weapon.quaternion.copy(body.getWorldQuaternion(parentRotation).invert().multiply(wristRotation));
+  }
+
   const rightGrip = new V(), leftGrip = new V();
   const katanaAnimation = new KatanaAnimation();
   const jump = new JumpAnimation();
@@ -676,7 +688,12 @@ export function createSamurai(): Avatar {
     // arms follow the sword
     root.updateMatrixWorld(true);
     const leftWeapon = form === 'dual' ? offhand : katana;
-    if (s.showWeapon) {
+    const mount = fistMount(katana, s);
+    if (mount) {
+      if (s.showWeapon) showGauntlets(katana, offhand, 1);
+      fitFist(armR, katana, POLE_R, mount);
+      fitFist(armL, offhand, POLE_L, mount);
+    } else if (s.showWeapon) {
       body.getWorldQuaternion(bodyFacing);
       const [rightZ, leftZ] = previewGripOffsets[form];
       showHand(armR, katana, rightZ, POLE_R);

@@ -426,6 +426,35 @@ export const previewGripOffsets: Record<WeaponForm, readonly [right: number, lef
   cleaver: [0.07, -0.14]
 };
 
+export type FistMount = 'guantes' | 'aros';
+
+export function fistMount(weapon: THREE.Object3D, input: AvatarInput): FistMount | undefined {
+  if (input.weaponForm !== 'dual') return;
+  const family = weapon.userData.dawnFamily;
+  // The shop poses both ring handles upright for inspection.
+  if (family === 'guantes' || (family === 'aros' && !input.showWeapon)) return family;
+}
+
+const sideAxis = new THREE.Vector3(), fingerAxis = new THREE.Vector3(), fistBasis = new THREE.Matrix4();
+
+// Claws extend along the forearm. A ring's handle runs across the knuckles,
+// with the toothed rim in a plane perpendicular to the forearm.
+export function orientFist(out: THREE.Quaternion, mount: FistMount, forward: THREE.Vector3, across: THREE.Vector3) {
+  sideAxis.crossVectors(across,forward).normalize();
+  fingerAxis.crossVectors(forward,sideAxis);
+  out.setFromRotationMatrix(mount === 'guantes'
+    ? fistBasis.makeBasis(sideAxis,fingerAxis,forward)
+    : fistBasis.makeBasis(forward,sideAxis,fingerAxis));
+}
+
+// Raised, slightly spread fists show the claws in profile without bending either wrist.
+export function showGauntlets(right: THREE.Object3D, left: THREE.Object3D, height: number) {
+  right.position.set(-.405, 1.32 * height, .255);
+  left.position.set(.405, 1.23 * height, .255);
+  right.updateMatrixWorld(true);
+  left.updateMatrixWorld(true);
+}
+
 export function previewPalmAxis(forward: THREE.Vector3, shaft: THREE.Vector3) {
   return forward.addScaledVector(shaft, -forward.dot(shaft)).normalize();
 }

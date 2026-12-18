@@ -225,6 +225,7 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     if (crafted) { crafted.removeFromParent(); disposeDawn(crafted); crafted = undefined; }
     twin?.removeFromParent(); twin = undefined;
     selected = key;
+    sam.katana.userData.dawnFamily = d?.family.id;
     if (!d) return;
     crafted = dawnModel(d);
     crafted.traverse(o => o.layers.enable(ACTOR_LAYER));

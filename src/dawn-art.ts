@@ -180,8 +180,8 @@ export function dawnModel({family:f,core,rune}:Design) {
           stone(base-.092,s*.215,0,.017,m.gem);
         }
         if(slim) {
-          ring(.064,.054*s,.008,.105,.009,m.gilt,Math.PI*1.55,.57);
-          line([[-.154,0],[-.103,s*.093],[.1,s*.118],[.192,0]],.015,.006,m.patina);
+          line([[.138,0],[.123,s*.085],[.058,s*.135],[-.023,s*.136],[-.089,s*.11]],.008,.008,m.gilt);
+          line([[-.18,0],[-.148,s*.078],[-.074,s*.113],[.116,s*.104],[.192,0]],.015,.006,m.patina);
         }
       }
       rose(base+.03,0,d+.031,k);
@@ -318,22 +318,28 @@ export function dawnModel({family:f,core,rune}:Design) {
         stone(...polar(.324,i),.016,.011,m.gem);
       }
       ring(.084,0,.02,.252,.005,m.gilt,1.64,-.82);
-      rose(.102,0,.037,.74);
+      rose(.14,0,.037,.66);
       break;
-    case 'aros':
-      spindle(-.05,.12,.019,m.wrap);
+    case 'aros': {
+      // A continuous bar through the open centre leaves room for a gloved fist.
+      const hub=.052, radius=.205;
+      spindle(hub-radius,hub+radius,.016,m.ebony);
+      spindle(-.084,.084,.019,m.wrap);
       for(const s of [-1,1]) {
-        line([[0,0],[.06,.139*s],[.169,.185*s]],.006,.011,m.gilt);
+        for(const x of [.075,.087]) spindle(s*x-.004,s*x+.004,.024,m.gilt);
+        for(const side of [-1,1])
+          line([[s*.09,0],[s*.113,.024*side],[hub+s*.174,.088*side]],.005,.007,m.gilt);
       }
       for(let i=0;i<14;i++) {
-        const p=(r:number,j:number):[number,number]=>[.187+Math.cos(tau*j/14)*r,Math.sin(tau*j/14)*r];
-        relief([p(.211,i),p(.228,i+1),p(.285,i+1.68),p(.257,i+.5)],m.edge,.009,.003);
-        stone(...p(.211,i),.028,.009,m.gem);
+        const p=(r:number,j:number):[number,number]=>[hub+Math.cos(tau*j/14)*r,Math.sin(tau*j/14)*r];
+        relief([p(radius,i),p(.222,i+1),p(tip-hub,i+1.68),p(.25,i+.5)],m.edge,.009,.003);
+        stone(...p(radius,i),.028,.009,m.gem);
       }
-      ring(.187,0,0,.211,.033,m.steel);
-      for(const r of [.18,.232]) ring(.187,0,.019,r,.007,m.gilt);
-      rose(.029,0,.048,.746);
+      ring(hub,0,0,radius,.027,m.steel);
+      for(const r of [.18,.225]) ring(hub,0,.016,r,.006,m.gilt);
+      rose(hub+radius-.012,0,.031,.68);
       break;
+    }
     case 'cetro':
       shaft(-.26,.83,.026);
       for(const s of [-1,1]){
@@ -385,7 +391,7 @@ export function dawnModel({family:f,core,rune}:Design) {
       leaf([[.123,0,.027],[.202,0,.074],[.264,.041,.051],[.321,0,.049],[.395,-.041,.049],
         [.463,0,.041],[.526,.038,.034],[.597,0,.029],[.649,-.026,.018],[tip,0,.0001]],.013,false);
       for(const s of [-1,1]) line([[.123,0],[.091,.092*s],[.141,.126*s],[.18,.101*s]],.016,.01,m.gilt);
-      rose(.137,0,.033,.842);
+      rose(.158,0,.033,.78);
       break;
     case 'relicario':
       shaft(-.67,.769,.031);
@@ -402,18 +408,26 @@ export function dawnModel({family:f,core,rune}:Design) {
       rose(.861,0,.058,1.3);
       break;
     case 'guantes':
-      for(let i=0;i<4;i++){
-        const x=-.146+.071*i;
-        spindle(x,x+.074,.079,m.steel,.065);
-        spindle(x,x+.012,.082,m.gilt);
-        stone(x+.024,0,.074,.012,m.gem);
-        const y=(i-1.5)*.048;
-        const length=tip-.026*Math.abs(i-1.5);
-        relief([[.015,y-.018],[.133,y-.022],[length,y+.017],[.121,y+.017],[.012,y+.02]],m.edge,.02,.004);
-        stone(.103,y,.021,.031,m.gilt,1.68);
-        stone(.113,y,.038,.015,m.gem);
+      // Flared cuff, overlapping knuckle plates and four separately seated talons.
+      spindle(-.132,-.048,.075,m.steel,.06);
+      spindle(-.133,-.12,.078,m.gilt,.076);
+      spindle(-.074,.055,.065,m.ebony,.068);
+      for(let i=0;i<3;i++){
+        const x=-.076+.041*i;
+        spindle(x,x+.048,.073,m.steel,.063);
+        spindle(x,x+.007,.074,m.gilt);
       }
-      rose(.014,0,.091,.89);
+      for(let i=0;i<4;i++){
+        const y=(i-1.5)*.039, outer=i===0||i===3;
+        const length=outer?tip-.054:tip;
+        const path:Path=[[.031,y-.014],[.11,y-.015],[length-.071,y*1.32-.008],
+          [length,y*1.36+.008],[length-.083,y*1.32+.007],[.107,y+.014],[.03,y+.015]];
+        relief(path,m.edge,.009,.002);
+        relief([[.058,y],[.106,y-.009],[length-.05,y*1.34],[.104,y+.009]],m.steel,.002,.001,.011);
+        stone(.055,y,0,.029,m.gilt,1.4);
+        stone(.061,y,.021,.012,m.gem);
+      }
+      rose(-.019,0,.069,.65);
       break;
   }
   // One draw per finish. Shared materials stay resident, individual geometry is released on preview change.

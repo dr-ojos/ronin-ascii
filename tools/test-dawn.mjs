@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Quaternion, Vector3 } from 'three';
+import { fistMount, orientFist } from '../src/weapon-poses.ts';
 import { CORES, FAMILIES, RUNES, commission, quoteDesign } from '../src/dawn-catalogue.ts';
 import { createResonance } from '../src/dawn-effects.ts';
 
@@ -57,4 +59,30 @@ test('barriers and personal marks respect caps, expiry and run reset',()=>{
   assert.equal(fx.bonus(16,en),1);
   fx.reset();
   assert.equal(fx.bonus(13,en),1);
+});
+
+test('claws follow the forearm and ring blades clear both wrists', () => {
+  const weapon = { userData: {} };
+  for (const family of FAMILIES) {
+    weapon.userData.dawnFamily = family.id;
+    const input = { weaponForm: family.form, showWeapon: true };
+    assert.equal(fistMount(weapon, input), family.id === 'guantes' ? 'guantes' : undefined);
+    input.showWeapon = false;
+    const mount = fistMount(weapon, input);
+    assert.equal(mount, ['guantes','aros'].includes(family.id) ? family.id : undefined);
+    if (!mount) continue;
+    for (const side of [-1, 1]) {
+      const forearm = new Vector3(side*.28, .48, .85).normalize();
+      const knuckles = new Vector3(-side*.28, 1, -.15).normalize();
+      const rotation = new Quaternion();
+      orientFist(rotation, mount, forearm, knuckles);
+      const z = new Vector3(0,0,1).applyQuaternion(rotation);
+      assert.ok(Math.abs(rotation.length() - 1) < 1e-6);
+      if (mount === 'guantes') assert.ok(z.dot(forearm) > .999);
+      else {
+        assert.ok(z.dot(knuckles.projectOnPlane(forearm).normalize()) > .999);
+        assert.ok(new Vector3(1,0,0).applyQuaternion(rotation).dot(forearm) > .999);
+      }
+    }
+  }
 });

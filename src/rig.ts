@@ -9,7 +9,7 @@ import {
   softBlobTex, MAT, laceMat, curvedPanel, openCyl, bladeGeometry, hornGeometry, mesh, grp,
   DASH, ATTACKS, SHOW_WEAPON, sampleScalar, smooth, clamp
 } from './samurai';
-import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
+import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
 import { bossKit, oniCostume, oniEye, oniMask, oniYumi, titanPlated, type OniLook } from './oni-costume';
@@ -764,10 +764,12 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   function glovedHand(prefix: 'Right' | 'Left', neutral: THREE.Quaternion, data: ReturnType<typeof handGripData>) {
     const upper = B[prefix+'Arm'], fore = B[prefix+'ForeArm'], wrist = B[prefix+'Hand'];
     const rest = wrist.quaternion.clone(), axis = wrist.position.clone().normalize();
-    return (prop: THREE.Object3D, offset: number, guide: THREE.Vector3) => {
+    return (prop: THREE.Object3D, offset: number, guide: THREE.Vector3, mount?: FistMount) => {
       rigFromWorld.copy(rig.holder.matrixWorld).invert();
       gripGoal.set(0,0,offset).applyMatrix4(prop.matrixWorld).applyMatrix4(rigFromWorld);
       targetAxis.set(0,0,1).transformDirection(prop.matrixWorld).transformDirection(rigFromWorld);
+      // A wrist-mounted weapon follows the neutral fist, independent of blade roll.
+      if (mount) targetAxis.set(0,0,0);
       pole.copy(guide).transformDirection(body.matrixWorld).transformDirection(rigFromWorld);
       pole.multiplyScalar(.76).addScaledVector(targetAxis,-.56).normalize();
       shoulder.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(rigFromWorld);
@@ -789,11 +791,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       fore.quaternion.multiply(twist);
       for (const {joint,closed} of data.fingers) joint.quaternion.copy(closed);
       fore.updateMatrixWorld(true);
-      // Preserve the animated roll, only correcting for the joint limits.
+      // Move the entire socket so the trails follow the fitted blades.
       rigFromBone.copy(body.matrixWorld).invert().multiply(rig.holder.matrixWorld);
-      targetAxis.transformDirection(rigFromBone);
       crossAxis.transformDirection(rigFromBone);
-      prop.quaternion.premultiply(delta.setFromUnitVectors(targetAxis,crossAxis));
+      if (mount) {
+        orientFist(prop.quaternion, mount, foreDir.transformDirection(rigFromBone), crossAxis);
+      } else {
+        targetAxis.transformDirection(rigFromBone);
+        prop.quaternion.premultiply(delta.setFromUnitVectors(targetAxis,crossAxis));
+      }
       prop.position.copy(body.worldToLocal(wrist.localToWorld(hand.copy(data.palmCenter)))).addScaledVector(crossAxis,-offset);
       prop.updateMatrixWorld(true);
     };
@@ -1349,6 +1355,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const form = s.weaponForm;
     const showingWeapon = s.showWeapon === true;
     const jin = s.jinBlade && !showingWeapon;
+    const mount = fistMount(katana, s);
     const fittedHands = s.style === 'jinwoo' || s.style === 'lumen';
     fistSlant = fittedHands ? .11 : .38;
     rightHandData = fittedHands ? heroR : standardR;
@@ -1374,7 +1381,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (restoreSample) for (const { bone, rotation } of sampled) bone.quaternion.copy(rotation);
     mixer.update(dt);
     if (fittedHands && (!restoreSample || previousForm !== form)) rightRotation.copy(katana.quaternion);
-    restoreSample = fittedHands || root.userData.wearingGuardian === true;
+    restoreSample = fittedHands || !!mount || root.userData.wearingGuardian === true;
     if (restoreSample) for (const { bone, rotation } of sampled) rotation.copy(bone.quaternion);
     const handScale = tailoredOutfit?.armorFit ? ARMORED_HAND_SCALE : fittedHands ? GLOVE_HAND_SCALE : 1;
     B.RightHand.scale.setScalar(handScale);
@@ -1579,7 +1586,11 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 
     body.getWorldQuaternion(bq);
     const leftWeapon = form === 'dual' ? offhand : katana;
-    if (s.fall) {
+    if (mount) {
+      if (showingWeapon) showGauntlets(katana, offhand, ky);
+      fitRight(katana, 0, POLE_R, mount);
+      fitLeft(offhand, 0, POLE_L, mount);
+    } else if (s.fall) {
       gripWeaponHand(B.RightArm, B.RightForeArm, B.RightHand, katana, 0, rightPalm, POLE_R, rightHandData, 1);
       if (form === 'dual') gripWeaponHand(B.LeftArm, B.LeftForeArm, B.LeftHand, offhand, 0, leftPalm, POLE_L, leftHandData, 1);
       else {

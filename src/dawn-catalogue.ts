@@ -24,7 +24,7 @@ export const FAMILIES = [
   family('tridente', 'Tridente', 'Juramento abisal', 'spear', 11, 3870, 4, 1.46, 1.85, 1.17, 1.69),
   family('flamigera', 'Espada flamígera', 'Serpiente real', 'odachi', 15, 5220, 4, 1.92, .98, 1.19, 1.4),
   family('abanicos', 'Abanicos', 'Alas de luto', 'dual', 9, 3310, 3, 1.21, -.39, .75, .513),
-  family('aros', 'Aros dentados', 'Órbitas rotas', 'dual', 17, 5940, 5, 1.52, -.33, .84, .472),
+  family('aros', 'Aros dentados', 'Órbitas rotas', 'dual', 17, 5940, 5, 1.52, -.33, .84, .328),
   family('cetro', 'Cetro', 'Rey del exilio', 'staff', 8, 2930, 3, 1.28, .43, .89, 1.18),
   family('pico', 'Pico de guerra', 'Sepulturero', 'broad', 13, 4610, 4, 1.84, .54, 1.18, 1.14),
   family('alabarda', 'Alabarda', 'Vigilia eterna', 'spear', 19, 7100, 5, 1.79, 1.8, 1.24, 1.662),

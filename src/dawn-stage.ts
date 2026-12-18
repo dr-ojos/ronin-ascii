@@ -24,8 +24,11 @@ export function frameDesign(camera: T.PerspectiveCamera, sam: Avatar, trading: b
     const art = hand.children.find(o => o.userData.dawn);
     if (!art) continue;
     if (!trading) { art.rotation.z = 0; continue; }
-    hand.worldToLocal(eye.copy(shopCameraPos));
-    art.rotation.z = Math.atan2(eye.y,eye.x) + .16;
+    // Only a handle can turn in the palm. The claws are strapped to the wrist.
+    if (sam.katana.userData.dawnFamily !== 'guantes') {
+      hand.worldToLocal(eye.copy(shopCameraPos));
+      art.rotation.z = Math.atan2(eye.y,eye.x) + .16;
+    }
     art.updateMatrixWorld(true);
     projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(art.matrixWorld);
     for (const child of art.children) {
