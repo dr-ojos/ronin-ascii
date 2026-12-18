@@ -1,5 +1,5 @@
 // Ki: inner energy that builds up as you fight (every cut you land, every blow you take) or as you focus it
-// by holding Z while standing still. Once the bar is full, press Z (or let go of it) to unleash it:
+// by holding F while standing still. Once the bar is full, press F (or let go of it) to unleash it:
 // for KI_BURST seconds every attack hits KI_POWER times harder (upgrades.ts dmgMult) and a golden aura burns around you.
 import * as THREE from 'three';
 import { burst, impactRing } from './fx';
@@ -14,7 +14,7 @@ import { KI_POWER } from './upgrades';
 import { keys, player, state } from './state';
 
 export const KI_BURST = 6;            // seconds of power
-const FOCUS_RATE = 1 / 5;             // holding Z fills an empty bar in 5 s
+const FOCUS_RATE = 1 / 5;             // holding F fills an empty bar in 5 s
 const PER_HIT = 0.025;                // each oni you cut
 const PER_HURT = 0.6;                 // ...times the share of your life a blow takes
 const PUSH_R = 6;                     // unleashing throws back every oni this close
@@ -37,19 +37,19 @@ export function addKi(n: number) {
   state.ki = Math.min(1, state.ki + n);
   if (state.ki >= 1 && !toldFull) {
     toldFull = true;
-    showMsg('Ki al máximo · Z para liberarlo', 1.8);
+    showMsg('Ki al máximo · F para liberarlo', 1.8);
     sfx.chime(false);
   }
 }
 export const kiFromHit = (crit: boolean) => addKi(PER_HIT * (crit ? 2 : 1));
 export const kiFromHurt = (dmg: number) => addKi(PER_HURT * dmg / Math.max(1, player.maxHp));
 
-/** Z pressed: unleash a full bar right away; otherwise holding it focuses (updateKi) */
+/** F pressed: unleash a full bar right away; otherwise holding it focuses (updateKi) */
 export function pressKi() {
   if (!state.playing || state.dead || state.menu || state.photo) return;
   if (kiFull()) unleash();
 }
-/** Z let go: a bar you have just focused to the top bursts out */
+/** F let go: a bar you have just focused to the top bursts out */
 export function releaseKi() {
   const was = state.kiCharging;
   state.kiCharging = false;
@@ -78,7 +78,7 @@ function unleash() {
 /** can the ronin focus right now? (still, on the ground, not cutting, dodging or dancing) */
 function canFocus() {
   return state.playing && !state.dead && !state.menu && !state.photo && state.kiT <= 0
-    && player.attackT < 0 && player.dashT <= 0 && !player.dancing && player.jumpY <= 0.02;
+    && player.stunT <= 0 && player.attackT < 0 && player.dashT <= 0 && !player.dancing && player.jumpY <= 0.02;
 }
 
 function buildAura() {
@@ -97,8 +97,8 @@ function buildAura() {
 }
 
 export function updateKi(dt: number) {
-  // focusing: hold Z, stand still and the bar climbs
-  state.kiCharging = !!keys.KeyZ && canFocus();
+  // focusing: hold F, stand still and the bar climbs
+  state.kiCharging = !!keys.KeyF && canFocus();
   if (state.kiCharging && state.ki < 1) addKi(FOCUS_RATE * dt);
   if (state.kiT > 0) state.kiT = Math.max(0, state.kiT - dt);
 

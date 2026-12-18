@@ -1,4 +1,4 @@
-// Healing potions (X): you start each run with a few, chests give more. One sip heals part of your life at once
+// Healing potions (H): you start each run with a few, chests give more. One sip heals part of your life at once
 // and the rest over a moment; a short pause keeps them from being chugged one after another.
 import * as THREE from 'three';
 import { burst, impactRing } from './fx';

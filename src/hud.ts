@@ -52,7 +52,7 @@ const ICON_ARMOR = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><pat
  * Layout, in the manner of action games: the play field stays clear and every piece of information lives in
  * the corner where the eye looks for it.
  *   top left     · vitals: who you are, life, ki, purse
- *   bottom centre · action bar: every key you press in a fight (O P R R2 C X Ñ V) with its cooldown, and XP
+ *   bottom centre · action bar: every key you press in a fight (O P R R2 C H Ñ V) with its cooldown, and XP
  *   top centre   · the boss you are fighting
  *   right        · tracker under the minimap: mission, world event, battle combo
  *   map (N)      · world progress, gear and upgrades: they only matter while you plan, not while you fight
@@ -164,7 +164,7 @@ function mountTHud(): THudRefs {
         `<progress class="th-bar th-hp" data-r="hpBar" max="100" value="100" aria-label="Vida"></progress>` +
         `<span class="th-hp-num" data-r="hpNum"></span>` +
       `</div>` +
-      `<div class="th-ki-row" data-r="kiRow"><kbd>Z</kbd><progress class="th-bar th-ki" data-r="kiBar" max="100" value="0" aria-label="Energía Ki"></progress><span class="th-ki-val" data-r="kiVal"></span></div>` +
+      `<div class="th-ki-row" data-r="kiRow"><kbd>F</kbd><progress class="th-bar th-ki" data-r="kiBar" max="100" value="0" aria-label="Energía Ki"></progress><span class="th-ki-val" data-r="kiVal"></span></div>` +
       `<div class="th-purse">` +
         `<span class="th-coin th-score" title="Puntos">${ICON_SCORE}<b data-r="score">0</b><span class="th-mult" data-r="mult" hidden></span></span>` +
         `<span class="th-coin th-mon" title="Mon">${ICON_MON}<b data-r="mon">0</b></span>` +
@@ -186,7 +186,7 @@ function mountTHud(): THudRefs {
       `<div class="th-skills">` +
         `<div class="th-grp">${skill('slot1', 'O', 'Técnica O')}${skill('slot2', 'P', 'Técnica P')}</div>` +
         `<div class="th-grp">${skill('comp1', 'R', 'Compañero')}${skill('comp2', 'R2', 'Segundo compañero')}${SHADOW_SLOTS.map(slot => skill('shadow' + slot, 'C', 'Sombra', ' th-sk-shadow')).join('')}</div>` +
-        `<div class="th-grp">${skill('potion', 'X', 'Poción')}${skill('orb', 'Ñ', 'Orbe elemental')}${skill('dash', 'V', 'Esquiva')}</div>` +
+        `<div class="th-grp">${skill('potion', 'H', 'Poción')}${skill('orb', 'Ñ', 'Orbe elemental')}${skill('dash', 'V', 'Esquiva')}</div>` +
       `</div>` +
     `</section>` +
     `<section class="th-world" data-r="world" aria-label="Progreso del mundo" hidden>` +
@@ -393,7 +393,7 @@ function updateTHud() {
   r.hpTrail.style.width = `${(hpTrail * 100).toFixed(2)}%`;
   r.vital.dataset.hit = hpTrail - frac > 0.01 ? '1' : '0';
 
-  // Ki: fills while you fight or focus (Z); once unleashed the bar drains over the seconds of power left
+  // Ki: fills while you fight or focus (F); once unleashed the bar drains over the seconds of power left
   const kiOn = state.kiT > 0, kiFull = !kiOn && state.ki >= 1;
   r.kiRow.dataset.state = kiOn ? 'on' : kiFull ? 'full' : state.kiCharging ? 'focus' : '';
   r.kiBar.value = Math.floor((kiOn ? state.kiT / KI_BURST : state.ki) * 100);

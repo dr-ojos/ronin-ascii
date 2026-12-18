@@ -32,8 +32,6 @@ import { startRun } from './progression';
 import { toggleInfo } from './info';
 import { resetTeleport, tryTeleportToShop } from './teleport';
 
-/** camera heading when photo mode was switched on */
-let photoYaw = 0;
 type AttackKey = 'KeyK' | 'KeyL';
 const COMBINED_ATTACK_WINDOW_MS = 70;
 let pendingAttack: { key: AttackKey; timer: number } | undefined;
@@ -94,7 +92,7 @@ addEventListener('keydown', e => {
   // ⌘ (or Ctrl) + a key is a browser shortcut, never a game key.
   if (isMeta(e)) { releaseKeys(); return; }
   if (e.metaKey || e.ctrlKey) return;
-  if (e.code === 'KeyH' && !e.metaKey && !e.ctrlKey && !e.altKey && (!state.menu || state.menu === 'info')) {
+  if (e.code === 'F1' && !e.metaKey && !e.ctrlKey && !e.altKey && (!state.menu || state.menu === 'info')) {
     if (!e.repeat && (state.menu === 'info' || (state.playing && !state.dead))) toggleInfo();
     e.preventDefault();
     return;
@@ -113,7 +111,7 @@ addEventListener('keydown', e => {
   if (e.target === inventoryButton && (e.code === 'Enter' || e.code === 'Space')) return;
   keys[e.code] = true;
   // stunned by a calamity's shockwave (calamity-ward.ts): no blows, dodges, techniques or escapes until it passes
-  if (player.stunT > 0 && state.playing && !state.dead && ['Space', 'KeyV', 'KeyK', 'KeyL', 'KeyJ', 'KeyZ', 'KeyX', 'KeyO', 'KeyP', 'KeyR', 'KeyC', 'KeyB', 'Semicolon'].includes(e.code)) {
+  if (player.stunT > 0 && state.playing && !state.dead && ['Space', 'KeyV', 'KeyK', 'KeyL', 'KeyJ', 'KeyF', 'KeyH', 'KeyO', 'KeyP', 'KeyR', 'KeyC', 'KeyB', 'Semicolon'].includes(e.code)) {
     if (e.code === 'Space') e.preventDefault();
     return;
   }
@@ -122,8 +120,8 @@ addEventListener('keydown', e => {
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
   if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryTeleportToShop();
-  if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
-  if (!e.repeat && e.code === 'KeyZ') pressKi();
+  if (!e.repeat && e.code === 'KeyH') tryDrinkPotion();
+  if (!e.repeat && e.code === 'KeyF') pressKi();
   if (!e.repeat && e.code === 'KeyJ' && canUseAttackKeys()) tryAttack('sweep');
   if (!e.repeat && e.code === 'KeyC' && canUseAttackKeys() && !state.bigMap) shadowKey();
   if (!e.repeat && e.code === 'KeyR' && state.playing && !state.dead && !state.photo) {
@@ -154,10 +152,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG') toggleSurfaceGlyphs();   // letters on the figures' surface <-> screen-grid characters
   if (e.code === 'KeyM') sfx.setMuted(!sfx.muted);
   if (e.code === 'KeyN') state.bigMap = !state.bigMap;
-  if (e.code === 'KeyF') {
-    // photo mode orbits the camera; leaving it puts the camera (and the minimap's north) back where it was
-    if (state.photo) state.yaw = photoYaw; else photoYaw = state.yaw;
-    state.photo = !state.photo; showMsg(state.photo ? 'MODO FOTO · F para volver' : '', state.photo ? 2 : 0.01); }
   const plus = e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd', minus = e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract';
   if (state.bigMap && !state.menu) { if (plus) zoomBigMap(1); if (minus) zoomBigMap(-1); }
   else { if (plus) changeDensity(-1); if (minus) changeDensity(1); }
@@ -165,7 +159,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => {
   keys[e.code] = false;
   if (pendingAttack?.key === e.code) flushAttackKey();
-  if (e.code === 'KeyZ') releaseKi();
+  if (e.code === 'KeyF') releaseKi();
   if (isMeta(e)) releaseKeys();
 });
 // camera is fixed: the mouse no longer rotates the view
