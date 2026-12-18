@@ -57,12 +57,17 @@ La asignación por enemigo y los ajustes de tono están en `src/enemy-voices.ts`
 
 ## Música
 
-La música no usa `manifest.json`: las pistas están en `music/` y se eligen en `MUSIC`, al principio de `src/audio.ts`
-(ahí se cambian el archivo y el volumen de cada una). En el selector de guerreros, al explorar y durante las peleas normales suena
-`explore.mp3` (*Mar de ceniza*), un tema de 4 min 48 s con graves sostenidos, percusión y voces sintetizadas.
-En las hordas y contra el jefe final de una mazmorra entra `combat.mp3`, y en un evento de calamidad, `boss.mp3`.
-Al acabar vuelve poco a poco la de explorar, por donde iba. Lo decide `updateMusic` en `src/battle.ts`. La tecla M silencia
-también la música. Las pistas se reproducen en streaming, sin cargarlas enteras en memoria.
+Las pistas de `music/` se configuran en `MUSIC` al principio de `src/audio.ts`, fuera de `manifest.json`.
+
+| Pista | Cuándo suena | Ganancia |
+|---|---|---:|
+| `explore.mp3` · Mar de ceniza | Selector de guerreros, exploración y peleas normales | 10 % |
+| `combat.mp3` · Tormenta de hierro | Hordas y jefe final de una mazmorra | 18 % |
+| `boss.mp3` · El coloso del vacío | Eventos de calamidad | 18 % |
+
+`updateMusic` en `src/battle.ts` elige la pista. Los temas de combate empiezan desde el principio y el primer golpe fuerte llega tras el fundido de entrada de 1,5 s.
+Al acabar, la música de exploración se reanuda donde se interrumpió. La tecla M silencia también la música.
+Las pistas se reproducen en streaming, sin cargarlas enteras en memoria.
 
 ## Ajustes finos (opcional)
 

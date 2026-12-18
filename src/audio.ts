@@ -57,13 +57,13 @@ type SlotName = keyof typeof SLOTS;
 const SOUND_DIR = new URL(import.meta.env.BASE_URL + 'sounds/', location.href);
 
 // Music: three long looping tracks, kept apart from the sample slots. Credits in sounds/CREDITOS.md.
-// All are normalised to about -15.5 LUFS, so the gains below are the real balance between them.
+// All are normalised to about -16 LUFS, so the gains below are the real balance between them.
 // They stream through <audio> elements to avoid decoding entire tracks up front,
 // routed into the WebAudio graph, so the treble cut, the mute key and the fades all apply.
 const MUSIC = {
-  explore: { file: 'music/explore.mp3?v=ceniza', gain: 0.2 }, // Mar de ceniza
-  combat:  { file: 'music/combat.mp3',  gain: 0.8 },    // Dream Raid I: heavy drums, low brass, tense strings
-  boss:    { file: 'music/boss.mp3',    gain: 0.9 },    // Epic Boss Battle (Juhani Junkala): huge orchestra and drums, loops seamlessly
+  explore: { file: 'music/explore.mp3?v=ceniza',  gain: 0.10 }, // Mar de ceniza
+  combat:  { file: 'music/combat.mp3?v=hierro',   gain: 0.18 }, // Tormenta de hierro
+  boss:    { file: 'music/boss.mp3?v=coloso',     gain: 0.18 }, // El coloso del vacío
 } as const;
 type MusicTrack = keyof typeof MUSIC;
 export type BeastCry = 'alert' | 'attack' | 'death';
