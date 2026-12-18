@@ -45,6 +45,8 @@ export interface Weapon {
   jade?: number; calamity?: boolean;
   /** damage multiplier, extra reach (m), attack duration multiplier (<1 = faster) */
   dmg: number; reach: number; speed: number;
+  /** its own damage ceiling, in place of MAX_WEAPON_DMG (weapon-upgrades.ts) */
+  maxDmg?: number;
   /** blade length multiplier, optional width multiplier, glow and steel colours */
   len: number; width?: number; glow: number; steel: number;
   /** life healed per oni struck, lightning charge per oni struck */

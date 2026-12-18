@@ -37,9 +37,10 @@ export function weaponUpgradeCost(w: Weapon) {
 
 /** damage bonus of a level: +6% per temper up to +15, +8% per awakened level beyond */
 export const dmgBonus = (lv: number) => 0.06 * Math.min(lv, MASTERY_MAX) + 0.08 * Math.max(0, lv - MASTERY_MAX);
-/** no weapon hits harder than this, however far it is tempered, awakened or refined */
-export const MAX_WEAPON_DMG = 15;
-const dmgAt = (w: Weapon, lv: number) => Math.min(MAX_WEAPON_DMG, w.dmg * (1 + dmgBonus(lv)) * modDmg(w));
+/** no weapon hits harder than this, however far it is tempered, awakened or refined, unless it sets its own `maxDmg` */
+export const MAX_WEAPON_DMG = 16;
+const dmgCap = (w: Weapon) => w.maxDmg ?? MAX_WEAPON_DMG;
+const dmgAt = (w: Weapon, lv: number) => Math.min(dmgCap(w), w.dmg * (1 + dmgBonus(lv)) * modDmg(w));
 // Effective combat stats including weapon upgrade level
 export const weaponDmg = (w: Weapon) => dmgAt(w, weaponLevel(w.id));
 // Aim, contact and equipment share the same elemental extension.
@@ -66,8 +67,8 @@ export function weaponNextBonusText(w: Weapon) {
   const lv = weaponLevel(w.id);
   if (lv >= MAX_WEAPON_LEVEL) return 'temple máximo alcanzado';
   const nextLv = lv + 1;
-  const capped = dmgAt(w, nextLv) >= MAX_WEAPON_DMG;
-  const parts = [capped ? `daño ×${MAX_WEAPON_DMG} (tope)` : `daño +${Math.round(dmgBonus(nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(22, nextLv * 1.5))}%`];
+  const capped = dmgAt(w, nextLv) >= dmgCap(w);
+  const parts = [capped ? `daño ×${dmgCap(w)} (tope)` : `daño +${Math.round(dmgBonus(nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(22, nextLv * 1.5))}%`];
   if (w.heal && nextLv % 5 === 0) parts.push(`cura +1`);
   return `al +${nextLv}: ${parts.join(' · ')}`;
 }
