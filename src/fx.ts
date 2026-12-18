@@ -7,6 +7,7 @@ import { rnd } from './utils';
 import { groundY } from './terrain';
 import { makeShockRingMat, softGlowTex } from './vfx-art';
 
+const idleBursts: THREE.PointsMaterial[] = [];
 const bursts: { pts: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; v: THREE.Vector3[]; life: number; max: number; floor: number }[] = [];
 export function burst(pos: THREE.Vector3, color: THREE.ColorRepresentation, n = 60, speed = 7, size = 0.16) {
   const p = new Float32Array(n * 3), v: THREE.Vector3[] = [];
@@ -16,10 +17,14 @@ export function burst(pos: THREE.Vector3, color: THREE.ColorRepresentation, n = 
     v.push(d);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  const pts = new THREE.Points(geo, tagMat(new THREE.PointsMaterial({
-    color, size: size * 1.9, map: softGlowTex, transparent: true, depthWrite: false,
+  const mat = idleBursts.pop() ?? tagMat(new THREE.PointsMaterial({
+    map: softGlowTex, transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, toneMapped: false,
-  }), CLS.fx));
+  }), CLS.fx);
+  mat.color.set(color);
+  mat.size = size * 1.9;
+  mat.opacity = 1;
+  const pts = new THREE.Points(geo, mat);
   scene.add(markCombatFx(pts)); bursts.push({ pts, v, life: 0.9, max: 0.9, floor: groundY(pos.x, pos.z) + 0.05 });
 }
 
@@ -69,6 +74,12 @@ export function updateFx(dt: number) {
       pa.array[k * 3] += b.v[k].x * dt; pa.array[k * 3 + 1] = Math.max(b.floor, pa.array[k * 3 + 1] + b.v[k].y * dt); pa.array[k * 3 + 2] += b.v[k].z * dt;
     }
     pa.needsUpdate = true; b.life -= dt; b.pts.material.opacity = Math.max(0, b.life / b.max);
-    if (b.life <= 0) { scene.remove(b.pts); b.pts.geometry.dispose(); b.pts.material.dispose(); bursts.splice(i, 1); }
+    if (b.life <= 0) {
+      scene.remove(b.pts);
+      b.pts.geometry.dispose();
+      if (idleBursts.length < 8) idleBursts.push(b.pts.material);
+      else b.pts.material.dispose();
+      bursts.splice(i, 1);
+    }
   }
 }

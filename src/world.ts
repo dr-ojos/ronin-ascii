@@ -660,7 +660,7 @@ const updateForgeHouse = buildForgeHouse(scene);
 
 // trees, grass, bushes, flowers, pond, fireflies (nature.js)
 await yieldToMenu();
-export const updateNature = buildNature(scene, { addCollider: c => addCollider(c), isFree, camBlockers, inCompound, onPath });
+export const updateNature = buildNature(scene, { sun: moonLight, addCollider: c => addCollider(c), isFree, camBlockers, inCompound, onPath });
 // the forest around the clearing, grown before the first frame
 await yieldToMenu();
 updateChunks(player.pos.x, player.pos.z, 99);

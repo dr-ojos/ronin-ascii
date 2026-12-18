@@ -11,7 +11,7 @@ import { quality } from './quality';
 
 const graded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 const smoothed = graded.clone();
-const occlusion = graded.clone();
+const occlusion = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, format: THREE.RedFormat });
 const output = new OutputPass();
 const atmosphere = {
   glow: { value: null as THREE.Texture | null },
@@ -95,9 +95,19 @@ portrait.material.fragmentShader = portrait.material.fragmentShader
     gl_FragColor.rgb = rgb * (1.-.62*smoothstep(.16,.95,length(vignette)));
   `);
 const smaa = new SMAAPass(1, 1);
+// SMAA stores only the two binary edge flags. Keep the interpolated
+// weights at half precision, as in the original pass.
+smaa.edgesRT.texture.format = THREE.RGFormat;
 // Reconstruct normals from the existing depth buffer. This follows animated foliage,
 // alpha-tested leaves and skinned characters without another geometry pass.
 const gtao = new GTAOPass(scene, camera, 1, 1);
+// Occlusion is a scalar. Keep the same half-float samples and denoise
+// weights, replicate the channel where the stock RGB shaders read it.
+gtao.gtaoRenderTarget.texture.format = THREE.RedFormat;
+gtao.gtaoRenderTarget.depthBuffer = gtao.pdRenderTarget.depthBuffer = false;
+gtao.pdMaterial.fragmentShader = gtao.pdMaterial.fragmentShader
+  .replaceAll('sampleTexel.rgb', 'sampleTexel.rrr').replaceAll('texel.rgb', 'texel.rrr');
+gtao.blendMaterial.fragmentShader = gtao.blendMaterial.fragmentShader.replace('texel.rgb', 'texel.rrr');
 gtao.output = GTAOPass.OUTPUT.Denoise;
 gtao.updateGtaoMaterial({ radius: 0.65, thickness: 0.35, distanceFallOff: 1, samples: 8 });
 gtao.updatePdMaterial({ radius: 3, samples: 8 });

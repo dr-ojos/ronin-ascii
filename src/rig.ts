@@ -55,14 +55,16 @@ function parentInverse(bone: THREE.Object3D) {
   bone.parent!.matrixWorld.decompose(bonePos, _q2, boneScale);
   _q2.invert();
 }
-function rotateBoneTo(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, space?: THREE.Object3D) {
+function rotateBoneTo(bone: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, space?: THREE.Object3D, current = false) {
   if (space) {
     _parentFromSpace.copy(bone.parent!.matrixWorld).invert().multiply(space.matrixWorld);
     _qd.setFromUnitVectors(from.transformDirection(_parentFromSpace), to.transformDirection(_parentFromSpace));
     bone.quaternion.premultiply(_qd);
   } else {
     _qd.setFromUnitVectors(from.normalize(), to.normalize());
-    bone.getWorldQuaternion(_q1).premultiply(_qd);
+    if (current) bone.matrixWorld.decompose(bonePos, _q1, boneScale);
+    else bone.getWorldQuaternion(_q1);
+    _q1.premultiply(_qd);
     parentInverse(bone);
     bone.quaternion.copy(_q2.multiply(_q1));
   }
@@ -112,11 +114,18 @@ function ik2(up: THREE.Object3D, lo: THREE.Object3D, end: THREE.Object3D, target
   }
   axis.normalize();
   const u = goalIK.copy(dir).applyAxisAngle(axis, Math.acos(cosA));
-  rotateBoneTo(up, cur, priorIK.copy(cur).lerp(u, weight), space);
-  ikPoints(end, lo, spaceFromWorld);
+  rotateBoneTo(up, cur, priorIK.copy(cur).lerp(u, weight), space, true);
+  // ikPoints has already updated all ancestors. Moving the upper joint
+  // changes only the lower joint and end effector in a direct chain.
+  if (!space && lo.parent === up && end.parent === lo) {
+    lo.updateWorldMatrix(false, false);
+    end.updateWorldMatrix(false, false);
+    bIK.setFromMatrixPosition(lo.matrixWorld);
+    cIK.setFromMatrixPosition(end.matrixWorld);
+  } else ikPoints(end, lo, spaceFromWorld);
   const reach = goalIK.copy(a).addScaledVector(dir, d);
   const curF = currentIK.copy(c).sub(b).normalize();
-  rotateBoneTo(lo, curF, priorIK.copy(curF).lerp(reach.sub(b).normalize(), weight), space);
+  rotateBoneTo(lo, curF, priorIK.copy(curF).lerp(reach.sub(b).normalize(), weight), space, true);
 }
 function boneMap(model: THREE.Object3D) {
   const b: Record<string, THREE.Object3D> = {};
@@ -1733,7 +1742,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
   const resources = actorResources();
   // SkeletonUtils.clone gives each fighter its own bone texture.
   resources.add(rig.skinned.skeleton);
-  let studs: THREE.InstancedMesh | undefined;
+  let studs: THREE.InstancedMesh | undefined, clubParts: THREE.Group | undefined;
   const weaponAxis = new V(0, 0, 1);
   const gripRight = (obj: THREE.Object3D, left: THREE.Vector3 | null, axis: THREE.Vector3) => {
     resources.equipment(obj, clubGeometry);
@@ -1863,7 +1872,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
 
   if (look.weapon === 'club' || look.weapon === 'bigclub') {
     // kanabo (studded iron club) in the right hand
-    const club = new THREE.Group();
+    const club = clubParts = new THREE.Group();
     clubGeometry ??= new THREE.CylinderGeometry(0.06, 0.03, 0.95, 10);
     mesh(clubGeometry, kit ? kit.armor : oniMats.club, club, 0, 0.42, 0);
     // Same local coordinates for the weathering shader, one draw for all
@@ -2145,7 +2154,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
     }
     part.material = material;
   });
-  if (!boss && !elite && !look.shadowBond) registerCostume(root, [mask, chest, belt], flashMats);
+  if (!boss && !elite && !look.shadowBond) registerCostume(root, clubParts ? [mask, chest, belt, clubParts] : [mask, chest, belt], flashMats);
   // the colossal bosses wear the plate the heroes wear (hero-skin.ts): bound to this skeleton, forged in their
   // palette and veined with their light, which burns brighter with each phase and on every blow
   let plate: ReturnType<typeof titanSkin> = null;

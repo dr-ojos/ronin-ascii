@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tagMat, CLS, asciiGrid, FLOWER_GLYPHS } from './materials';
 import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise, surfaceWeather } from './surfaces';
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
+import { branchVisibility, canopyVisibility } from './canopy-visibility';
 import { GRASS_TILE, grassVisibility } from './grass-visibility';
 import { heights, HN, HCELL, TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
 import { groundAt, seeded, treeBlocked, place } from './map';
@@ -18,6 +19,7 @@ import { EzRng, growSkeleton, sakuraOptions, cedarOptions, type EzOptions } from
 
 /** what world.ts hands to the landscape builder */
 export interface NatureCtx {
+  sun: THREE.DirectionalLight;
   addCollider(c: Collider): void;
   isFree(x: number, z: number, gap: number): boolean;
   camBlockers: THREE.Object3D[];
@@ -784,7 +786,28 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
     if (Math.sin(x * 0.21) * Math.sin(z * 0.17 + 1.3) < 0.15) continue;
     kit.wildflower(x, z);
   }
-  for (const { mesh, blocker } of kit.build()) { scene.add(mesh); if (blocker) camBlockers.push(mesh); }
+  const canopies: ReturnType<typeof canopyVisibility>[] = [];
+  for (const { mesh, blocker } of kit.build()) {
+    scene.add(mesh);
+    if (blocker) camBlockers.push(mesh);
+    if (mesh instanceof THREE.InstancedMesh && mesh.count >= 1024 && mesh.instanceColor && mesh.castShadow) {
+      canopies.push(canopyVisibility(mesh));
+    } else if (!(mesh instanceof THREE.InstancedMesh) && blocker && (mesh.geometry.index?.count ?? 0) > 24000) {
+      canopies.push(branchVisibility(mesh));
+    }
+  }
+  // This grove is fixed in world coordinates. Use the current light and
+  // camera matrices after the scene update, before Three uploads instances.
+  const view = new THREE.Frustum(), vp = new THREE.Matrix4();
+  const before = scene.onBeforeRender;
+  scene.onBeforeRender = function (...args) {
+    before.apply(this, args);
+    const camera = args[2];
+    if (!camera.layers.isEnabled(0)) return;
+    view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    ctx.sun.shadow.updateMatrices(ctx.sun);
+    for (const select of canopies) select(view, ctx.sun.shadow.getFrustum());
+  };
 
   // ---------------- dense infinite grass
   buildGrass(scene);

@@ -1,3 +1,4 @@
+import { strikeMaterials } from './strike-materials';
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { addVfxProp, NOISE_GLSL, spawnMiniArc } from './vfx-art';
@@ -14,13 +15,15 @@ import { styles } from './melee-fx';
 import type { Strike } from './combat-moves';
 import type { ElementInk } from './melee-elements';
 
+const cutMaterials = strikeMaterials(4), fireMaterials = strikeMaterials(3), wakeMaterials = strikeMaterials(3);
 const PLANE = new THREE.PlaneGeometry();
 
 // Short-lived patches of fire left in the path of the cut. Anchor each patch
 // to its own terrain sample and let the rising tips move independently.
 function groundFire(at: THREE.Vector3, yaw: number, arc: number, reach: number, heavy: boolean, compact: boolean, upright: boolean) {
-  const mat = tagMat(new THREE.ShaderMaterial({
-    uniforms: { age: { value: 0 }, opacity: { value: 0 } },
+  const uniforms = { age: { value: 0 }, opacity: { value: 0 } };
+  const mat = fireMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
+    uniforms,
     transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: /* glsl */`
       uniform float age;
@@ -55,7 +58,7 @@ function groundFire(at: THREE.Vector3, yaw: number, arc: number, reach: number, 
         gl_FragColor = vec4(col,a*opacity);
         #include <colorspace_fragment>
       }`
-  }), CLS.fx);
+  }), CLS.fx));
   const count = compact ? 9 : heavy ? 28 : 16;
   const flames = markCombatFx(new THREE.InstancedMesh(PLANE,mat,count));
   flames.name = 'elemental-brasas';
@@ -69,10 +72,10 @@ function groundFire(at: THREE.Vector3, yaw: number, arc: number, reach: number, 
     m.makeScale(h*rnd(1.18,1.82),upright ? h*1.7 : h,1).setPosition(x,surfaceY(x,z)+.04,z);
     flames.setMatrixAt(i,m);
   }
-  addVfxProp(flames,[mat],heavy ? 1.32 : .88,p => {
+  addVfxProp(flames,[],heavy ? 1.32 : .88,p => {
     mat.uniforms.age.value = p.t/p.life;
     mat.uniforms.opacity.value = state.viewMode === 'hybrid' ? .44 : .9;
-  });
+  }).cleanup = () => fireMaterials.release(mat);
 }
 
 // Directional cuts trail back to the hand. Full turns lift the same texture
@@ -99,7 +102,7 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
     power: { value: heavy ? 1.18 : last && !index ? 1 : .76 },
     style: { value: styles[ink.id] }, glow: { value: new THREE.Color(ink.glow) }, edge: { value: new THREE.Color(ink.edge) }
   };
-  const mat = tagMat(new THREE.ShaderMaterial({
+  const mat = cutMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
     vertexShader: /* glsl */`
       uniform float arc, reach, age, tilt, height, power, style;
@@ -235,7 +238,7 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
         gl_FragColor = vec4(col,min(1.,alpha)*opacity);
         #include <colorspace_fragment>
       }`
-  }), CLS.fx);
+  }), CLS.fx));
   const mesh = markCombatFx(new THREE.Mesh(cutStrip,mat));
   mesh.name = 'elemental-cut-' + ink.id;
   mesh.frustumCulled = false; // the GPU bends the unit strip out to the full weapon range
@@ -247,7 +250,7 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
   let emitted = 0;
   const count = compact ? 6 : heavy ? 20 : 11;
   const point = new THREE.Vector3(), drift = new THREE.Vector3();
-  addVfxProp(mesh,[mat],life,p => {
+  addVfxProp(mesh,[],life,p => {
     const age = uniforms.age.value = p.t/p.life;
     uniforms.opacity.value = state.viewMode === 'hybrid' ? .41 : 1;
     const head = Math.min(1,.52+age*2.65);
@@ -284,7 +287,10 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
         spray('vapor',point,edge,1,1,.17,{color2:glow,life:.6,gravity:1,drift});
       }
     }
-  }).cleanup = () => removeLights(mesh);
+  }).cleanup = () => {
+    removeLights(mesh);
+    cutMaterials.release(mat);
+  };
 }
 
 let iceGeometry: THREE.BufferGeometry | undefined, iceMaterial: THREE.ShaderMaterial | undefined;
@@ -335,8 +341,9 @@ function leaveWake(at: THREE.Vector3, yaw: number, arc: number, reach: number, i
   }
   // A low ripple expands out of the splash. A gust instead twists upward.
   const wind = ink.id === 'viento';
-  const mat = tagMat(new THREE.ShaderMaterial({
-    uniforms: { age:{value:0}, wind:{value:wind}, upright:{value:upright}, arc:{value:arc}, reach:{value:reach}, hue:{value:new THREE.Color(ink.edge)} },
+  const uniforms = { age:{value:0}, wind:{value:wind}, upright:{value:upright}, arc:{value:arc}, reach:{value:reach}, hue:{value:new THREE.Color(ink.edge)} };
+  const mat = wakeMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
+    uniforms,
     transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true, blending:THREE.AdditiveBlending,
     vertexShader: /* glsl */`
       uniform float age, arc, reach;
@@ -369,11 +376,12 @@ function leaveWake(at: THREE.Vector3, yaw: number, arc: number, reach: number, i
         float broken = .56+.44*sin(16.*st.x+st.y*9.-age*8.);
         gl_FragColor = vec4(hue,(.21+line)*taper*broken*sin(age*3.14159));
       }`
-  }),CLS.fx);
+  }), CLS.fx));
   const wake = markCombatFx(new THREE.Mesh(cutStrip,mat));
   wake.name = 'elemental-' + ink.id;
   wake.position.set(at.x,surfaceY(at.x,at.z),at.z);
   wake.rotation.y = yaw;
   wake.frustumCulled = false;
-  addVfxProp(wake,[mat],heavy ? .76 : .55,p => { mat.uniforms.age.value = p.t/p.life; });
+  addVfxProp(wake,[],heavy ? .76 : .55,p => { mat.uniforms.age.value = p.t/p.life; })
+    .cleanup = () => wakeMaterials.release(mat);
 }

@@ -1,3 +1,4 @@
+import { strikeMaterials } from './strike-materials';
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { cutElement, type ElementInk, type MeleeElement } from './melee-elements';
@@ -159,6 +160,7 @@ export function elementalImpact(contact: THREE.Vector3, heavy: boolean, ink: Ele
 // One mantle per living enemy. Subsequent hits refresh it in place, including
 // when a different element takes over during a combo.
 const shell = new THREE.CylinderGeometry(.46,.48,1.68,32,7,true);
+const residueMaterials = strikeMaterials(24);
 const marks = new WeakMap<Enemy, (element: MeleeElement, duration: number) => void>();
 const plungeDuration = 2.1;
 export function markEnemy(en: Enemy, slam: boolean) {
@@ -169,7 +171,7 @@ export function markEnemy(en: Enemy, slam: boolean) {
     hue:{ value:new THREE.Color() }, edge:{ value:new THREE.Color() },
     time:{ value:0 }, strength:{ value:1 }, style:{ value:0 }
   };
-  const mat = tagMat(new THREE.ShaderMaterial({
+  const mat = residueMaterials.take(u, () => tagMat(new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true,
     blending:THREE.AdditiveBlending, uniforms:u,
     vertexShader: /* glsl */`
@@ -227,14 +229,14 @@ export function markEnemy(en: Enemy, slam: boolean) {
         float mask=smoothstep(.0,.24,y)*(1.-smoothstep(.67,1.,y));
         gl_FragColor=vec4(hue*a+edge*hot,strength*mask);
       }`
-  }), CLS.fx);
+  }), CLS.fx));
   const mesh = markCombatFx(new THREE.Mesh(shell,mat));
   mesh.name = 'elemental-residue';
   const scale = Math.min(2.3,en.scale);
   mesh.scale.setScalar(scale);
   const point = new THREE.Vector3(), away = new THREE.Vector3();
   let element = cutElement, pulse = 0;
-  const effect = addVfxProp(mesh,[mat],duration,(p,dt) => {
+  const effect = addVfxProp(mesh,[],duration,(p,dt) => {
     if (!en.g.parent || en.hp <= 0) { mesh.visible=false; p.t=p.life; return; }
     mesh.position.copy(en.g.position);
     mesh.position.y += (element.id === 'fuego' ? 1.12 : .96)*scale;
@@ -264,7 +266,7 @@ export function markEnemy(en: Enemy, slam: boolean) {
     u.style.value=styles[e.id];
   };
   marks.set(en,apply);
-  effect.cleanup = () => { marks.delete(en); };
+  effect.cleanup = () => { marks.delete(en); residueMaterials.release(mat); };
   apply(cutElement,duration);
 }
 
