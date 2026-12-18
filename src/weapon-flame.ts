@@ -102,6 +102,11 @@ export class WeaponFlame {
     anchor.add(pts);
   }
 
+  dispose() {
+    this.points.geometry.dispose();
+    this.points.material.dispose();
+  }
+
   /** intensity 0..1: how hard it burns now */
   update(dt: number, intensity: number) {
     this.time += dt;

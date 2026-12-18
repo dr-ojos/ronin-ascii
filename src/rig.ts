@@ -1,3 +1,4 @@
+import { actorResources } from './run-resources';
 import { registerCostume } from './crowd';
 // Realistic characters: a motion-captured human skeleton (Idle / Walk / Run) wearing
 // procedural samurai armour bolted onto its bones, with two-handed katana IK on top of the mocap.
@@ -1663,6 +1664,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
 }
 
 // ------------------------------------------------------------ oni warrior
+let clubGeometry: THREE.CylinderGeometry | undefined;
 let studGeometry: THREE.ConeGeometry | undefined;
 const oniMats = {
   fang: weather(new THREE.MeshStandardMaterial({ color: 0xece2cc, roughness: 0.5 }), 'bone', { scale: 50 }),
@@ -1728,9 +1730,13 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
   const rPalmShift = palmOf('Right').sub(rHand);
   /** the point of the weapon (its own space) the left hand takes for two-handed blows, and the weapon's long axis */
   let weaponObj: THREE.Object3D | null = null, leftGrip: THREE.Vector3 | null = null;
+  const resources = actorResources();
+  // SkeletonUtils.clone gives each fighter its own bone texture.
+  resources.add(rig.skinned.skeleton);
   let studs: THREE.InstancedMesh | undefined;
   const weaponAxis = new V(0, 0, 1);
   const gripRight = (obj: THREE.Object3D, left: THREE.Vector3 | null, axis: THREE.Vector3) => {
+    resources.equipment(obj, clubGeometry);
     obj.position.add(rPalmShift);
     attach('RightHand', obj);
     weaponObj = obj; leftGrip = left; weaponAxis.copy(axis);
@@ -1858,7 +1864,8 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
   if (look.weapon === 'club' || look.weapon === 'bigclub') {
     // kanabo (studded iron club) in the right hand
     const club = new THREE.Group();
-    mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.95, 10), kit ? kit.armor : oniMats.club, club, 0, 0.42, 0);
+    clubGeometry ??= new THREE.CylinderGeometry(0.06, 0.03, 0.95, 10);
+    mesh(clubGeometry, kit ? kit.armor : oniMats.club, club, 0, 0.42, 0);
     // Same local coordinates for the weathering shader, one draw for all
     // 48 studs in the colour, shadow and silhouette passes.
     studGeometry ??= new THREE.ConeGeometry(0.011, 0.03, 5);
@@ -2023,6 +2030,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
   } else if (look.weapon === 'drum') {
     const drum = oniDrum(mMask);
     drum.position.set(hips.x, hips.y + 0.12, hips.z + 0.34);
+    resources.equipment(drum);
     attach('Spine', drum);
     const stick = new THREE.Group();
     mesh(new THREE.CylinderGeometry(0.027, 0.019, 0.63, 9), bowMats.wood, stick, 0, 0, 0.20).rotation.x = Math.PI / 2;
@@ -2039,6 +2047,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
     mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 8), oniMats.rope, quiver);
     for (let i = 0; i < 5; i++) mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.3, 3), bowMats.string, quiver, Math.cos(i) * 0.03, 0.4, Math.sin(i) * 0.03);
     quiver.rotation.z = 0.5 * side; quiver.position.set(neck.x, neck.y - 0.25, neck.z - 0.15);
+    resources.equipment(quiver);
     attach('Spine2', quiver);
   }
   if (look.shield) {
@@ -2062,6 +2071,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
       mesh(new THREE.SphereGeometry(0.085, 12, 8), oniMats.gold, shield, 0, 0, 0.046).scale.z = 0.6;
     }
     shield.position.set(forearm.x, forearm.y, forearm.z + 0.16);
+    resources.equipment(shield);
     attach('LeftForeArm', shield);
   }
 
@@ -2117,6 +2127,8 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
   }
 
   ring.castShadow = false;
+  resources.add(ring.material);
+  for (const cloth of capeCloths) resources.add(cloth.mesh.geometry);
 
   const flashMats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   const originalGlow = new Map<THREE.MeshStandardMaterial, THREE.Color>();
@@ -2129,6 +2141,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
       if(look.plated) material.userData.titanSurface = true;
       originalGlow.set(material,material.emissive.clone());
       flashMats.set(part.material, material);
+      resources.add(material);
     }
     part.material = material;
   });
@@ -2558,7 +2571,9 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
     }
   }
   return { root, update, setFlash, ring, dispose() {
+    resources.release();
     studs?.dispose(); bladeTrail?.dispose();
+    weaponFlame?.dispose(); maneFlame?.dispose();
     plate?.material.dispose();
     plate?.group.traverse(o=>{ if(o instanceof THREE.SkinnedMesh)o.skeleton.dispose(); });
   } };

@@ -274,11 +274,12 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       m.emissiveIntensity = Math.max(i, f * 0.9);
     }
   }
-  const dispose = shiden ? () => {
+  const dispose = () => {
+    skinned?.skeleton.dispose();
     for (const geo of costumeGeometries) geo.dispose();
-    for (const material of copies.values()) material.dispose();
+    for (const material of new Set(copies.values())) material.dispose();
     ring.geometry.dispose();
     ring.material.dispose();
-  } : undefined;
+  };
   return { root, ring, update, setFlash, dispose };
 }

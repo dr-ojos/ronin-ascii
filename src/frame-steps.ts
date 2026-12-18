@@ -11,3 +11,18 @@ export function advanceFrame(elapsed: number, active: boolean, step: (seconds: n
   for (let i = 0; i < count; i++) total += step(seconds, realSeconds);
   return total;
 }
+
+// A new run, a restored page and a tab returning to the foreground all
+// start a new interval. Never bill the pause to real-time gameplay timers.
+export function frameTiming() {
+  let wasActive = false, suspended = true;
+  return {
+    suspend() { suspended = true; },
+    next(elapsed: number, active: boolean) {
+      const resume = suspended || (active && !wasActive);
+      suspended = false;
+      wasActive = active;
+      return resume ? Math.min(elapsed, 1 / 60) : elapsed;
+    }
+  };
+}

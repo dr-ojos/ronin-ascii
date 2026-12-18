@@ -15,7 +15,7 @@ import { clearInspection, frameDesign } from './dawn-stage';
 import { displayedWeapon } from './weapons';
 import { updateRain, updateWorld, updateSky, setSunsetLighting } from './world';
 import { updateMinimap, saveMinimap, loadMinimap, FOG_CELLS } from './minimap';
-import { updateCamera, updateLightDir } from './camera';
+import { DEFEAT_CAMERA_DURATION, updateCamera, updateLightDir } from './camera';
 import { overlay, updateHud } from './hud';
 import { updatePickupTags } from './loot';
 import { updateInventoryButton } from './inventory';
@@ -23,7 +23,7 @@ import { updateInfoButton, toggleInfo } from './info';
 import { updateTeleport } from './teleport';
 import { syncQuality } from './apply-quality';
 import { update } from './game';
-import { advanceFrame } from './frame-steps';
+import { advanceFrame, frameTiming } from './frame-steps';
 import { cineTimeScale, updateCinematic } from './cinematic';
 import { state, player } from './state';
 import { setDetailedSurfaces } from './surfaces';
@@ -48,8 +48,16 @@ setSunsetLighting(true);
 setDetailedSurfaces(true);
 const clock = new THREE.Clock();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
-let resumed = false;
-document.addEventListener('visibilitychange', () => { resumed = true; });
+const timing = frameTiming();
+const defeat = document.querySelector<HTMLDialogElement>('#defeat');
+let defeatDrawn = false;
+function invalidateFrame() {
+  timing.suspend();
+  defeatDrawn = false;
+}
+document.addEventListener('visibilitychange', invalidateFrame);
+addEventListener('pageshow', invalidateFrame);
+renderer.domElement.addEventListener('webglcontextrestored', invalidateFrame);
 
 function simulate(dt: number, elapsed: number) {
   // a technique's cinematic slows time (cinematic.ts), on its own clock
@@ -65,12 +73,16 @@ const drawCrowd = createCrowd();
 
 function frame() {
   requestAnimationFrame(frame);
+  // Keep the final full-quality image under the defeat dialog. Its buttons
+  // and CSS animation remain live, without redrawing the entire battle.
+  if (document.hidden || (defeatDrawn && state.dead && defeat?.open)) return;
+  defeatDrawn = state.dead && !!defeat?.open && state.deathTime >= DEFEAT_CAMERA_DURATION;
   let elapsed = clock.getDelta();
   // The opaque cover and account form have no visible 3D scene.
   if (state.showcase && !state.menu && overlay.dataset.step !== 'pick' && overlay.style.display !== 'none') return;
+  const active = state.playing && !state.dead && !state.menu && !state.photo;
+  elapsed = timing.next(elapsed, active);
   if (import.meta.env.DEV) elapsed = devHooks.dt(elapsed);
-  const active = state.playing && !state.dead && !state.menu && !state.photo && !resumed;
-  resumed = false;
   // Only simulate extra steps. The avatar, camera and GPU see the final pose once.
   const dt = advanceFrame(elapsed, active, simulate);
   const weapon = displayedWeapon();
@@ -117,6 +129,7 @@ function frame() {
 }
 
 addEventListener('resize', () => {
+  invalidateFrame();
   renderer.setSize(innerWidth, innerHeight);
   resizeAscii();   // Mixto must also fit after a resize in 3D.
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();

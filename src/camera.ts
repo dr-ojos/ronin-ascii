@@ -32,6 +32,7 @@ export function snapCamera() {
   resetHitFeel();
 }
 // Start at the actual gameplay lens, including any boss framing or manual zoom.
+export const DEFEAT_CAMERA_DURATION = 1.65;
 let deathShot: { distance: number; pitch: number; yaw: number; target: THREE.Vector3 } | undefined;
 function orbitFallen() {
   if (!deathShot) {
@@ -39,7 +40,7 @@ function orbitFallen() {
     deathShot = { distance: v.length(), pitch: Math.atan2(v.y, Math.hypot(v.x, v.z)),
       yaw: Math.atan2(v.x, v.z), target: camTarget.clone() };
   }
-  const t = state.deathTime, mix = THREE.MathUtils.smootherstep(t, 0, 1.65);
+  const t = state.deathTime, mix = THREE.MathUtils.smootherstep(t, 0, DEFEAT_CAMERA_DURATION);
   const distance = THREE.MathUtils.lerp(deathShot.distance, 6.1, mix);
   const yaw = deathShot.yaw + .23 * t;
   const sx = Math.sin(yaw), sz = Math.cos(yaw);
