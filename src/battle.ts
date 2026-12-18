@@ -283,7 +283,7 @@ function themeOf(e: Enemy): MusicMode | null {
   if (e.camp.finalBoss || wavesOf(e.camp)) return 'combat';
   return null;
 }
-/** picks the music: a fight theme for hordes, calamities and final dungeon bosses, the deep ambient theme otherwise */
+/** Hordes, calamities and final dungeon bosses interrupt the exploration theme. */
 export function updateMusic(dt: number) {
   if (!state.playing || state.dead) { musicHold = 0; fightTheme = null; sfx.setMusic('explore'); return; }
   if (state.menu) return;   // paused: keep whatever is playing

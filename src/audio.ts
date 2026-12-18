@@ -5,7 +5,7 @@ import type { EnemyKind } from './types';
 // Cinematic combat audio with WebAudio:
 // master bus with compressor + long hall reverb, layered katana swings, steel rings, body impacts,
 // taiko drums, oni roars, temple bells for loot, arrows, rain that only plays while it is raining,
-// and music: a deep cinematic ambient bed while exploring, crossfading to a fight theme for the final dungeon bosses
+// and music: a dark desert soundscape, crossfading to a fight theme for hordes and final dungeon bosses
 // and to a boss theme for the calamity events (setMusic; battle.ts decides which).
 //
 // Recorded samples: every sound first looks for files listed in sounds/manifest.json (see sounds/LEEME.md).
@@ -58,10 +58,10 @@ const SOUND_DIR = new URL(import.meta.env.BASE_URL + 'sounds/', location.href);
 
 // Music: three long looping tracks, kept apart from the sample slots. Credits in sounds/CREDITOS.md.
 // All are normalised to about -15.5 LUFS, so the gains below are the real balance between them.
-// They stream through <audio> elements (decoding 30 minutes of music up front would take ~600 MB of memory)
+// They stream through <audio> elements to avoid decoding entire tracks up front,
 // routed into the WebAudio graph, so the treble cut, the mute key and the fades all apply.
 const MUSIC = {
-  explore: { file: 'music/explore.mp3', gain: 0.4 },    // Isolation: 24 min of deep, slow cinematic drone (desert-like)
+  explore: { file: 'music/explore.mp3?v=ceniza', gain: 0.2 }, // Mar de ceniza
   combat:  { file: 'music/combat.mp3',  gain: 0.8 },    // Dream Raid I: heavy drums, low brass, tense strings
   boss:    { file: 'music/boss.mp3',    gain: 0.9 },    // Epic Boss Battle (Juhani Junkala): huge orchestra and drums, loops seamlessly
 } as const;
