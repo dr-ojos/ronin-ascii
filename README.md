@@ -44,8 +44,8 @@ Con el servidor de desarrollo activo, abre el [bestiario de las guaridas](http:/
 
 ## Controles
 
-WASD moverse · SHIFT correr · ESPACIO saltar · clic / K combo · L golpe fuerte · clic derecho / V esquivar · E o tajo abrir cofre · E hablar con Masa o un maestro · I abrir el inventario · Q cambiar de arma · P usar técnica cargada · O cambiar de técnica · H beber poción · F concentrar / liberar Ki · N mapa del mundo ·
-C paleta · T alternar entre 3D y Mixto · G letras del ronin (sobre su superficie o en rejilla) · F1 ajustes y ayuda · M sonido · + / - densidad de caracteres.
+WASD moverse · SHIFT correr · ESPACIO saltar · clic / K combo · L golpe fuerte · clic derecho / V esquivar · E o tajo abrir cofre · E hablar con Masa o un maestro · I abrir el inventario · Q cambiar de arma · P usar técnica cargada · O cambiar de técnica · X beber poción · Z concentrar / liberar Ki · N mapa del mundo ·
+C paleta · T alternar entre 3D y Mixto · G letras del ronin (sobre su superficie o en rejilla) · F modo foto · M sonido · + / - densidad de caracteres.
 
 Pulsa **I** o haz clic en **Inventario** para equipar armas, armaduras y técnicas que hayas conseguido en la partida. También puedes consultar las mejoras pasivas de los cofres. El combate se pausa mientras el inventario está abierto. Pulsa **I** o **Esc** para volver.
 
@@ -53,8 +53,8 @@ Pulsa **I** o haz clic en **Inventario** para equipar armas, armaduras y técnic
 
 ## Pociones y Ki
 
-- **Pociones de curación (H):** empiezas cada partida con 3 (máximo 5). Cada una cura el 40 % de tu vida máxima: parte al instante y el resto en un segundo y medio. Los cofres dan más (1 los de jefe o guardián y los escondidos, 2 los tesoros de jefe y a veces 1 los de guarida).
-- **Ki (F):** la barra azul bajo la vida se llena al golpear onis (el doble con un crítico) y al recibir golpes. También puedes **mantener F** quieto para concentrarlo (5 s de vacío a lleno). Con la barra llena, pulsa F (o suéltala si la estabas concentrando) para **liberar el Ki**: una onda empuja a los onis cercanos y durante **6 segundos todo tu daño se multiplica por 2**, con un aura dorada.
+- **Pociones de curación (X):** empiezas cada partida con 3 (máximo 5). Cada una cura el 40 % de tu vida máxima: parte al instante y el resto en un segundo y medio. Los cofres dan más (1 los de jefe o guardián y los escondidos, 2 los tesoros de jefe y a veces 1 los de guarida).
+- **Ki (Z):** la barra azul bajo la vida se llena al golpear onis (el doble con un crítico) y al recibir golpes. También puedes **mantener Z** quieto para concentrarlo (5 s de vacío a lleno). Con la barra llena, pulsa Z (o suéltala si la estabas concentrando) para **liberar el Ki**: una onda empuja a los onis cercanos y durante **6 segundos todo tu daño se multiplica por 2**, con un aura dorada.
 
 ## Golpes de cada arma
 

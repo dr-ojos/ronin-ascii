@@ -72,7 +72,7 @@ export const state = {
   // Each shadow fades on its own fifth fall. Boss victories wake them in order.
   shadowFallsById: {} as Record<string, number>,
   fadedShadows: [] as CompanionId[],
-  // healing potions (H, potion.ts) and Ki (F, ki.ts): ki 0..1 fills in combat or by focusing; kiT = seconds of power ×2 left
+  // healing potions (X, potion.ts) and Ki (Z, ki.ts): ki 0..1 fills in combat or by focusing; kiT = seconds of power ×2 left
   potions: 3, ki: 0, kiT: 0, kiCharging: false,
   // feel
   shake: 0, hitStop: 0, time: 0,

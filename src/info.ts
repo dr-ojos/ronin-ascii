@@ -1,4 +1,4 @@
-// The (i) screen: the graphics quality, then every move and key in one list. Opened with the (i) button in a run, with F1, or from the
+// The (i) screen: the graphics quality, then every move and key in one list. Opened with the (i) button in a run, with H, or from the
 // title screen (title.ts). It is a menu, so the fight pauses while it is open (game.ts).
 import { closeMenu, openMenu, type MenuRow } from './menu';
 import { BATTALION } from './jin-gear';
@@ -28,8 +28,8 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Orbe a 30° hacia abajo con explosión al impactar', 'Ñ en el aire'],
     ['Orbe con impulso de doble salto', 'ESPACIO → Ñ rápido'],
     ['Cambiar orbe (fuego/rayo/agua/viento)', '⇧Ñ'],
-    ['Beber poción de curación', 'H'],
-    ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'F'],
+    ['Beber poción de curación', 'X'],
+    ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
     ['Invocar o llamar a tu(s) compañero(s) (2 en nv. 50)', 'R'],
     ['Cambiar de compañero', '⇧R'],
     ['Alzar la primera sombra o llamar a todas las listas', 'C'],
@@ -46,9 +46,10 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Inventario', 'I'],
     [`Cambiar elemento de golpes y compañeros · ${ELEMENT_PRICE}`, 'I → Elementos'],
     ['Nivel y atributos', 'U'],
-    ['Ajustes y esta ayuda', 'F1']
+    ['Ajustes y esta ayuda', 'H / (i)']
   ]],
   ['VISTA Y SONIDO', [
+    ['Modo foto', 'F'],
     ['Cambiar vista (3D / Mixto)', 'T'],
     ['Letras del guerrero', 'G'],
     ['Densidad de letras', '+ / −'],
@@ -105,7 +106,7 @@ export function toggleInfo(back?: () => void) {
   openMenu({
     id: 'info', title: '— AJUSTES Y TECLAS —',
     sub: () => 'el juego queda en pausa mientras lees',
-    rows, foot: '↑ ↓ mover · ← → cambiar · ESC / F1 cerrar',
+    rows, foot: '↑ ↓ mover · ← → cambiar · ESC / H cerrar',
     onClose() { infoButton.setAttribute('aria-expanded', 'false'); back?.(); }
   }, 1);
 }
@@ -114,7 +115,7 @@ export function toggleInfo(back?: () => void) {
 export const infoButton = document.createElement('button');
 infoButton.type = 'button'; infoButton.id = 'info-btn'; infoButton.hidden = true;
 infoButton.setAttribute('aria-label', 'Ajustes y teclas');
-infoButton.setAttribute('aria-keyshortcuts', 'F1');
+infoButton.setAttribute('aria-keyshortcuts', 'H');
 infoButton.setAttribute('aria-haspopup', 'dialog');
 infoButton.setAttribute('aria-expanded', 'false');
 infoButton.innerHTML = '<span aria-hidden="true">i</span>';

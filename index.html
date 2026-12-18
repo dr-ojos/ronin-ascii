@@ -853,13 +853,13 @@
     #level-btn{left:144px}
   }
   #prompt{bottom:max(16%,120px)}
-  /* the key reminder steps aside once play has started: F1 brings the full list back */
+  /* the key reminder steps aside once play has started: H and (i) bring the full list back */
   #hint{max-width:calc(50% - 250px);white-space:normal;line-height:1.4}
   body:not([data-title]) #hint{animation:hintOut .8s ease 20s forwards}
   @keyframes hintOut{to{opacity:0;visibility:hidden}}
   @media(max-width:960px){#hint{display:none}}
   /* the menu buttons stack in the bottom-right corner; the key reminder and the (i) button are gone
-     (F1 still opens the list, and so does the title screen) */
+     (H still opens the list, and so does the title screen) */
   #hint,#info-btn{display:none!important}
   #combat-tools,#inventory-btn,#level-btn{left:auto!important;right:16px;--mb:44px}
   #level-btn{bottom:12px!important}
@@ -882,7 +882,7 @@
 <div id="menu"></div>
 <div id="combat-tools"></div>
 <button type="button" id="inventory-btn" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog" aria-keyshortcuts="I" hidden><kbd aria-hidden="true">I</kbd> Inventario</button>
-<div id="hint">F1 movimientos y teclas · I inventario · U nivel · B tienda · N mapa</div>
+<div id="hint">H / (i) movimientos y teclas · I inventario · U nivel · B tienda · N mapa</div>
 <dialog id="defeat" aria-labelledby="defeat-title">
   <header>
     <h2 id="defeat-title">Has caído</h2>

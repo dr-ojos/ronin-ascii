@@ -79,7 +79,7 @@ export function updateCamera(dt: number, bladeLength: number) {
   // the look menu (custom.ts) and the title screen frame the samurai close up, like the photo mode
   const portrait = state.showcase && !state.menu && innerWidth > 820;
   const dress = state.menu === 'custom' || (state.showcase && !state.menu);
-  // photo mode close up (wheel): the camera comes down to eye level and frames the face
+  // photo mode close up (F + wheel): the camera comes down to eye level and frames the face
   const close = state.photo ? THREE.MathUtils.clamp((5 - state.photoDist) / 3, 0, 1) : 0;
   camTarget.lerp(tmp.set(player.pos.x, player.pos.y + (portrait ? 1.04 : state.photo || dress ? 1.3 + 0.3 * close : 1.5), player.pos.z), Math.min(1, dt * 10));
   const cine = state.photo || dress ? null : cineCam();
