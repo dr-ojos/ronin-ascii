@@ -12,6 +12,7 @@ import { dashRing, impactRing } from './fx';
 import { spray } from './particles';
 import { flare } from './flare';
 import { dashStrokes, impactStroke } from './combat-strokes';
+import { spiritCut } from './eteru-combat';
 import { spectralTrail } from './spectral-trail';
 import { spectralCut, spectralMoves, spectralPose, type SpectralCut } from './spectral-motion';
 import { CLS, markCombatFx, tagMat } from './materials';
@@ -247,6 +248,11 @@ function performCloneHit(c: CloneSlot) {
   const dmg = HIT_DAMAGE * dmgMult() * (0.7 + 0.3 * weaponDmg(weapon()));
   const accent = spectralMoves[c.cut].combo >= 2;
   const slope = spectralMoves[c.cut].slope;
+  const tip = c.pos.clone().setY(c.pos.y+1.05);
+  spiritCut(tip,c.face,{id:'rayo',glow:c.tint,edge:0xbfffff},{
+    radius:reach,span:slope<0 ? -1.69 : 1.69,tilt:THREE.MathUtils.clamp(slope,-.85,.85),
+    thrust:c.cut==='drop',echo:true,compact:true
+  });
   if (c.cut === 'drop') {
     const landing = a.copy(c.pos).addScaledVector(drift.set(fx, 0, fz), 1.24);
     landing.y = surfaceY(landing.x, landing.z) + .09;

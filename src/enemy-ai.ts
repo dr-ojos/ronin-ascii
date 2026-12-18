@@ -24,6 +24,7 @@ import { shardVolley, silkWeb } from './arachnid-fx';
 import { enemyDeathBurst, spray } from './particles';
 import { bossDeathBurst } from './boss-death-fx';
 import { dashStrokes, lairStrokes } from './combat-strokes';
+import { spiritCut, spiritImpact } from './eteru-combat';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat, reviveFadedShadow } from './companions';
 import { burst, dashGhost, impactRing } from './fx';
@@ -134,6 +135,16 @@ function updateWebs(dt: number) {
   }
 }
 
+const iron: ElementInk = { id:'fuego', glow:0xff742d, edge:0xffedba };
+const steel: ElementInk = { id:'hielo', glow:0x73cef8, edge:0xf2ffff };
+
+// Keep missed swings visible, but flash at the victim only on real contact.
+function contactFlash(yaw: number, ink: ElementInk, scale = .74) {
+  const at = player.pos.clone();
+  at.y += 1.08;
+  spiritImpact(at,yaw,ink,scale);
+}
+
 const projectiles: { owner?: Enemy; m: THREE.Mesh; crystalLane?: THREE.Vector3; v: THREE.Vector3; life: number; dmg: number; waveWidth?: number; shiden?: ShidenElement; ink?: ElementInk }[] = [];
 function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
   const from = new THREE.Vector3(en.g.position.x, en.g.position.y + 1.4 * en.scale, en.g.position.z);
@@ -213,7 +224,7 @@ function updateProjectiles(dt: number) {
     if (!gone && hits) {
       gone = true;
       if (player.invuln > 0) burst(p.clone(), 0xffffff, 10, 3, 0.08);   // dodged through it
-      else hurtPlayer(a.dmg);
+      else if (hurtPlayer(a.dmg)) spiritImpact(p,Math.atan2(a.v.x,a.v.z),a.ink ?? steel,a.waveWidth ? .95 : .6);
     }
     if (gone) { scene.remove(a.m); projectiles.splice(i, 1); }
   }
@@ -338,7 +349,11 @@ export function blink(en: Enemy, flank = false) {
 /** a ground slam: hurts you anywhere inside the radius */
 function slam(en: Enemy, r: number) {
   const g = en.g;
-  burst(new THREE.Vector3(g.position.x, g.position.y + 0.2, g.position.z), 0xb8a890, 90, 9, 0.18);
+  const at = g.position.clone().setY(g.position.y+.2);
+  const ink = bossInk(en.kind,en.phase) ?? iron;
+  spiritCut(at,g.rotation.y,ink,{span:Math.PI,radius:r,tilt:0});
+  spiritImpact(at,g.rotation.y,ink,1.55);
+  burst(at, 0xb8a890, 38, 9, 0.18);
   state.shake = Math.max(state.shake, 0.45); sfx.taiko(0.7);
   if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < r) hurtPlayer(en.dmg);
   for (const comp of getActiveCompanionTargets()) {
@@ -470,8 +485,21 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
   } else if (move.shape === 'arc') {
     const dx = player.pos.x - origin.x, dz = player.pos.z - origin.z;
     const distance = Math.hypot(dx, dz);
+    const palette: ElementInk = ink ?? {id:spider || scorpion ? 'hielo' : 'fuego',glow:move.color,edge:0xffefcf};
+    // Boss attacks already draw their own sectors, including the safe gaps.
+    if (!ink && !move.spokes) {
+      const full = move.angle === Math.PI;
+      const sign = en.swings%2 ? 1 : -1;
+      const at = origin.clone();
+      at.y += full ? .18 : Math.min(1.4,.94*en.scale);
+      spiritCut(at,yaw,palette,{span:sign*move.angle, radius:move.radius, inner:move.innerRadius,
+        tilt:sign*Math.min(.72,.48*en.scale), thrust:move.angle<.48, compact:en.scale<1});
+    }
     if (inArc(move, yaw, dx, dz)) {
-      if (hurtPlayer(dmg) && move.pull) pullPlayer(dx, dz, distance, move.pull);
+      if (hurtPlayer(dmg)) {
+        contactFlash(yaw,palette,move.power>1.25 ? 1.1 : .74);
+        if (move.pull) pullPlayer(dx, dz, distance, move.pull);
+      }
     }
     for (const comp of getActiveCompanionTargets()) {
       if (comp.flying && comp.altitude >= 2.3) continue;
@@ -504,7 +532,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
         const v = new THREE.Vector3(Math.sin(a), .11, Math.cos(a)).multiplyScalar(move.radius * 2.85);
         spray('streak', tip, tint, 2, .6, .13, {life: .27, drift: v, gravity: 3, color2: 0xfff4dd});
       }
-    } else if (!ink) burst(edge, move.color, 80, 8, 0.16);
+    } else if (!ink) burst(edge, move.color, 26, 8, 0.16);
     state.shake = Math.max(state.shake, move.angle === Math.PI ? 0.6 : 0.3);
     const p = panOf(origin.x, origin.z);
     if (isLegion(en.kind) && !ink) sfx.swing({power:en.kind==='lanceroFosa'?.94:.67,pan:p});
@@ -515,7 +543,12 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
     else sfx.taiko(0.7);
   } else {
     const centers = zones.map(({ x, z }) => new THREE.Vector3(x, surfaceY(x, z) + 0.12, z));
+    const zoneInk: ElementInk = ink ?? {
+      id:move.effect==='thunder' ? 'rayo' : move.effect==='wind' ? 'viento' : move.effect==='web' ? 'hielo' : 'fuego',
+      glow:move.color,edge:0xfff3dc
+    };
     for (const p of centers) {
+      spiritImpact(p,yaw,zoneInk,Math.min(centers.length>2 ? .76 : 1.4,move.radius*.56));
       if (hordeSpirit(en.kind)) {
         spray('petal', p, move.color, 18, 3.8, .18, { lift: 1, flutter: 2, gravity: 3, life: .92, color2: isHordeBoss(en.kind) ? HORDE_LORDS[en.kind].accent : 0xbb78ff });
         if (!ink) impactRing(p, move.color, move.radius);
@@ -594,7 +627,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     const front = edge ? Math.min(length, distance + edge + .45) : length*progress;
     if (!attack.hit && length > 0 && forward >= prev - 0.2 && forward <= front && Math.abs(dx * fz - dz * fx) < move.width) {
       attack.hit = true;
-      hurtPlayer(moveDamage(en, attack));
+      if (hurtPlayer(moveDamage(en, attack))) contactFlash(yaw,ink ?? iron,1.05);
     }
     if (length > 0) {
       for (const comp of getActiveCompanionTargets()) {
@@ -867,7 +900,17 @@ export function updateEnemies(dt: number) {
         else {
           if (slamming) slam(en, 2.9 * en.scale);
           else {
-            if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < reach * 1.35) hurtPlayer(en.dmg);
+            const thrust = en.kind==='ashigaru' || en.kind==='kensei';
+            const palette = bossInk(en.kind,en.phase) ?? (thrust ? steel : iron);
+            const yaw = Math.atan2(tmp.x,tmp.z);
+            const at = g.position.clone();
+            at.y += .98*en.scale;
+            const sign = en.swings%2 ? 1 : -1;
+            spiritCut(at,yaw,palette,{radius:reach*1.35,span:sign*(thrust ? .31 : 1.21),
+              tilt:sign*.63,thrust,compact:!def.boss});
+            if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < reach * 1.35 && hurtPlayer(en.dmg)) {
+              contactFlash(yaw,palette);
+            }
             for (const comp of getActiveCompanionTargets()) {
               if ((!comp.flying || comp.altitude < 2.3) && Math.hypot(comp.pos.x - g.position.x, comp.pos.z - g.position.z) < reach * 1.35 + comp.radius) {
                 hurtCompanion(comp.slot, en.dmg, g.position);

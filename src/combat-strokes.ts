@@ -61,6 +61,17 @@ export function impactStroke(at: THREE.Vector3, yaw: number, slope: number, tint
   }
 }
 
+// Splinters fly along the moving edge and fall behind as the blade accelerates.
+export function bladeSplinters(at: THREE.Vector3, drift: THREE.Vector3, tint: number) {
+  for (let i=0; i<2; i++) {
+    axis.copy(drift);
+    axis.x += rnd(-2,2);
+    axis.y += rnd(-4,3);
+    axis.z += rnd(-2,2);
+    stroke(at,tint,rnd(.09,.48),rnd(.012,.026),rnd(.23,.48),rnd(.7,2.4),5.2,.47);
+  }
+}
+
 export function dashStrokes(pos: THREE.Vector3, yaw: number, strength: number, tint=0x61dfff) {
   const x = Math.sin(yaw), z = Math.cos(yaw);
   for (let i = 0; i < 5; i++) {

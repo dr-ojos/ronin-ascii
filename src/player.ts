@@ -37,6 +37,8 @@ import { reactToOniHit } from './enemy-reactions';
 import { cameraKick, cameraPunch, hitShake } from './hit-feel';
 import { spawnJinCircularTrail } from './vfx-art';
 import { spawnElementalCut } from './elemental-cut';
+import { jinRift } from './jin-rift';
+import { spiritImpact } from './eteru-combat';
 import { spray } from './particles';
 import { flare } from './flare';
 import { kuroOpeningCombat } from './kuro-castle';
@@ -363,7 +365,7 @@ export function updatePlayer(dt: number) {
       wake(player.pos);
       for (; rushGap < distance; rushGap += .46) {
         tmp.lerpVectors(rushOrigin,player.pos,rushGap/distance);
-        dashGhost(tmp,player.face,.78,cutElement.glow);
+        dashGhost(tmp,player.face,.78,state.cls === 'jinwoo' ? 0x35eaff : cutElement.glow);
       }
       rushGap -= distance;
     } else player.rushing = false;
@@ -412,10 +414,16 @@ export function updatePlayer(dt: number) {
         if (previous >= strike.at || p < strike.at) continue;
         const reach = move.reach + weaponReach(w);
         const compactEffects = kuroOpeningCombat();
-        strikeWith(w, strike, reach, player.combo >= 2, i === move.strikes.length - 1);
-        if (player.melee) {
+        const jinHeavy = player.melee && state.cls === 'jinwoo' && player.attackKind === 'heavy';
+        const riftHand = jinHeavy ? (i%2 ? -1 : 1) : 0;
+        const last = i === move.strikes.length - 1;
+        strikeWith(w, strike, reach, player.combo >= 2, last, riftHand);
+        if (riftHand) {
+          jinRift(player.pos, player.face + (strike.offset ?? 0), reach, strike, cutElement,
+            riftHand, last, compactEffects);
+        } else if (player.melee) {
           spawnElementalCut(player.pos, player.face, reach, strike, cutElement, {
-            combo: player.combo, index: i, last: i === move.strikes.length - 1, compact: compactEffects, combined, sweep
+            combo: player.combo, index: i, last, compact: compactEffects, combined, sweep
           });
         }
         if (combined) {
@@ -446,7 +454,10 @@ export function updatePlayer(dt: number) {
             });
           }
         }
-        if (strike.quake && !combined) quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
+        if (strike.quake && !combined) {
+          if (jinHeavy) sfx.taiko(.8);
+          else quake(player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 0.9), compactEffects);
+        }
         if (i === move.strikes.length - 1) player.hitDone = true;
       }
     }
@@ -481,7 +492,7 @@ function legendBonus(w: Weapon, en: Enemy, distance: number, strike: Strike) {
   }
 }
 
-function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, last: boolean) {
+function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, last: boolean, riftHand: -1 | 0 | 1) {
   if (depth > 0.1) ripple(player.pos.x + Math.sin(player.face) * 1.2, player.pos.z + Math.cos(player.face) * 1.2, heavy ? 1.3 : 0.9);
   const heading = player.face + (strike.offset ?? 0);
   let hits = 0, hitPan = 0, crits = 0;
@@ -547,13 +558,21 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
     } else if ((en.state === 'windup' || en.state === 'charge') && !en.big) staggerEnemy(en, 0.5);
     const contact = en.g.position.clone().addScaledVector(tmp, -(shieldRadius(en) || Math.min(.36 * en.scale, d * .4)));
     contact.y += Math.min(1.25 * en.scale, 1.65);
-    const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8 : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
+    const slope = player.attackKind === 'sweep' ? 0.05 : strike.quake ? 3.8
+      : riftHand ? .68*riftHand : player.combo >= 2 ? 0.13 : player.combo === 1 ? 0.91 : -0.78;
     if (!blocked && en.hp > 0) markEnemy(en, player.attackKind === 'combined');
-    if (!blocked && hits <= 2) elementalImpact(contact, heavy);
+    // Four overlapping flares and ice clusters obscure the alternating hands.
+    // Save the full burst for the last beat of Jin's flurry.
+    if (riftHand && !last && !blocked) {
+      impactStroke(contact, heading, slope, cutElement.glow, .72, false, crit);
+      continue;
+    }
     if (!blocked && hits <= 2) {
+      elementalImpact(contact, heavy);
+      spiritImpact(contact,heading,cutElement,crit ? 1.38 : heavy && last ? 1.08 : .74);
       flare(contact, cutElement.edge, { size: heavy && last ? .59 : .36, life: .19 });
       const side = (player.combo === 1 ? -1 : 1) * 4;
-      spray('streak', contact, cutElement.glow, heavy && last ? 32 : 18, 10, .044, {
+      spray('streak', contact, cutElement.glow, heavy && last ? 14 : 8, 10, .044, {
         drift: tmp.set(Math.cos(heading)*side, 1.1, -Math.sin(heading)*side),
         color2: cutElement.edge, gravity: 14, drag: .966, life: .59
       });

@@ -1,0 +1,26 @@
+Eteru-ThreeJS-VFX
+Author: SunneV
+Three.js visual effects editor and rendering modules
+
+The original Eteru-ThreeJS-VFX software is licensed under the Apache License,
+Version 2.0. See LICENSE for the complete text.
+
+The editor includes the following third-party components.
+
+Three.js and OrbitControls, MIT License
+Copyright © 2010-2025 three.js authors
+
+Bree Serif, SIL Open Font License 1.1
+Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Bree" and "Bree Serif"
+
+Nunito, SIL Open Font License 1.1
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+
+The source distribution includes the component licenses in vendor/.
+The standalone editor embeds them with these notices.
+THIRD_PARTY.md describes the distribution and the scope of the review.
+
+Ronin ASCII uses a modified subset of the Spirit rendering code.
+Source: https://github.com/SunneV/Eteru-ThreeJS-VFX/tree/main/src/packs/spirit
+The combat geometry, timing and shaders were adapted for Ronin ASCII.
+The Eteru editor, its fonts and its copy of Three.js are not included.

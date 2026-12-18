@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { CLS, tagMat } from './materials';
 import { spray, type ParticleKind } from './particles';
 import { TECHNIQUES, type TechniqueId } from './techniques';
+import { castThreads, type CastPattern } from './eteru-magic';
+import { spiritImpact } from './eteru-combat';
+import type { ElementInk } from './melee-elements';
 
 type Finish = { kind: ParticleKind; tint: number; gravity: number; life: number; spin?: number };
 const steel = { kind: 'streak', tint: 0xbddaff, gravity: 15, life: .52 } as const;
@@ -18,11 +21,36 @@ const finish: Record<TechniqueId, Finish> = {
   espectros: { kind: 'glow', tint: 0x3652eb, gravity: -2, life: 1.14 }
 };
 
+// Shape the instant of release. The individual techniques own their lasting
+// effects, hit times, directions and range.
+const releases: Record<TechniqueId, [CastPattern,ElementInk['id'],number]> = {
+  tajos:['cross','hielo',2.15], iai:['cross','rayo',2.56], feijian:['bloom','viento',2.5],
+  rueda:['spiral','fuego',2.18], sutras:['bloom','hielo',1.84], campana:['blast','agua',2.94],
+  palma:['spire','fuego',1.85], viento:['cross','viento',2.17], tornado:['spiral','viento',2.68],
+  petalos:['bloom','viento',3.06], flechas:['spire','hielo',2.6], hielo:['cross','hielo',2.35],
+  fuego:['plume','fuego',2.36], cuatroLlamas:['bloom','fuego',2.66], meteoro:['plume','fuego',2.98],
+  tierra:['blast','fuego',2.53], agua:['blast','agua',2.28], rayo:['spire','rayo',3.13],
+  espectros:['spiral','rayo',2.37]
+};
+
+function techniqueInk(id: TechniqueId): ElementInk {
+  return {id:releases[id][1],glow:finish[id].tint,edge:TECHNIQUES[id].color};
+}
+
+export function releaseFlourish(id: TechniqueId, at: THREE.Vector3, yaw: number) {
+  const [pattern,,size]=releases[id];
+  castThreads(at,yaw,techniqueInk(id),pattern,size);
+}
+
 // A fast core that follows the blow and lighter particles that linger in its wake.
 // Use the shared sprite pools even for very short hits (arrows, repeated cuts and burn ticks).
 export function fragments(id: TechniqueId, at: THREE.Vector3, color: THREE.ColorRepresentation,
   count: number, speed: number, size: number, drift?: THREE.Vector3) {
   const { kind, tint, gravity, life, spin } = finish[id];
+  // Skip charging motes, periodic damage and small trail emissions.
+  if (count>=20 && speed>=4 && color!==0xffffff) {
+    spiritImpact(at,drift ? Math.atan2(drift.x,drift.z) : 0,techniqueInk(id),Math.min(1.5,.5+count*.011));
+  }
   const sharp = kind === 'streak';
   spray(kind, at, color, Math.ceil(count * .54), speed * (sharp ? 1.4 : .85), size * (sharp ? .14 : .74),
     { gravity, life, spin, color2: tint, drag: sharp ? .972 : .946, flutter: spin ? 1.6 : .3, drift });

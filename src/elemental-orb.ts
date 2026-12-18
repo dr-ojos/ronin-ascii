@@ -14,6 +14,8 @@ import { bossHit, damageTaken } from './boss-mechanics';
 import { burst, impactRing } from './fx';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
+import { spiritImpact } from './eteru-combat';
+import { castThreads, orbThreads } from './eteru-magic';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { blastFront, blastSpray, comet, wakeSpray, gatherSpray } from './orb-art';
 import { corona, cyclone } from './orb-currents';
@@ -177,12 +179,16 @@ function buildSeal(color: number, coreColor: number, r = 1.25) {
 // ------------------------------------------------------------ bespoke 3D elemental orb art
 interface OrbVisual {
   root: THREE.Group;
+  threads: ReturnType<typeof orbThreads>;
   mats: THREE.Material[];
   animate: (dt: number) => void;
 }
 
 function buildOrbVisual(el: OrbElement): OrbVisual {
   const root = new THREE.Group();
+  const info=ORB_INFO[el];
+  const threads=orbThreads({id:el,glow:info.color,edge:info.core});
+  root.add(threads.mesh);
   let clock = 0;
   if (el === 'viento') {
     const vortex = cyclone();
@@ -191,7 +197,7 @@ function buildOrbVisual(el: OrbElement): OrbVisual {
     pivot.add(vortex.group);
     vortex.group.scale.set(1.28,2.85,1.28);
     vortex.group.position.y = -1.23;
-    return {root, mats:vortex.mats, animate(dt) {
+    return {root, threads, mats:[...vortex.mats,threads.mesh.material], animate(dt) {
       clock += dt;
       // Keep the throat upright while charging, then bank into the dive.
       pivot.rotation.x = -root.rotation.x * .74;
@@ -204,7 +210,7 @@ function buildOrbVisual(el: OrbElement): OrbVisual {
   const core = new THREE.Mesh(BODY, skin);
   const flow = corona(el);
   root.add(core,flow);
-  return {root, mats:[skin,flow.material], animate(dt) {
+  return {root, threads, mats:[skin,flow.material,threads.mesh.material], animate(dt) {
     clock += dt;
     flow.material.uniforms.clock.value = clock;
     const pulse = el === 'rayo' ? .46+.055*Math.sin(clock*55) : .66+.042*Math.sin(clock*17);
@@ -377,6 +383,10 @@ function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
   const pan = panOf(at.x, at.z);
 
   sfx.orbHit(orb.el, pan);
+  const ink = {id:orb.el,glow:info.color,edge:info.core};
+  const yaw = Math.atan2(orb.dir.x,orb.dir.z);
+  spiritImpact(at,yaw,ink,1.7);
+  castThreads(groundAt,yaw,ink,'blast',orb.landing ? BLAST_RADIUS : info.radius);
   flashLight(at, info.color, 90, 0.42);
   flare(at, info.color, { size: 1.05, life: 0.5 });
   state.shake = Math.max(state.shake, orb.el === 'viento' ? 0.25 : 0.45);
@@ -632,6 +642,7 @@ export function updateElementalOrbs(dt: number) {
     c.visual.root.scale.setScalar(.16 + (c.drop ? 1.14 : .94)*ease);
     c.visual.root.rotation.set(c.drop ? ORB_PITCH : 0,player.face,0,'YXZ');
     c.visual.animate(dt * (.8+.55*k));
+    c.visual.threads.update(c.t,k);
     gatherSpray(c.visual.root.position, c.el, ORB_INFO[c.el], k, dt);
 
     if (c.drop) {
@@ -672,6 +683,7 @@ export function updateElementalOrbs(dt: number) {
     o.trail.material.uniforms.time.value = o.t;
 
     o.visual.root.position.copy(o.pos);
+    o.visual.threads.update(o.t,1,o.traveled/o.visual.root.scale.z);
     o.visual.animate(flightDt);
 
     // cinematic flight trail
@@ -698,6 +710,7 @@ export function updateElementalOrbs(dt: number) {
         const hitPos = new THREE.Vector3(e.g.position.x, e.g.position.y + 1.2 * e.scale, e.g.position.z);
         dealOrbDamage(e, info.dmg, o.dir, 11, 0.75, info.color);
         const yaw = Math.atan2(o.dir.x,o.dir.z);
+        spiritImpact(hitPos,yaw,{id:'viento',glow:info.color,edge:info.core},.89);
         spawnCrescent(hitPos,info.color,2.4,yaw,.55,.29);
         spawnCrescent(hitPos,info.core,1.84,yaw,-.65,.21);
         blastSpray(hitPos,'viento',info,false);

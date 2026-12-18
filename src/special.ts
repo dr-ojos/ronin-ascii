@@ -9,6 +9,8 @@ import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { dmgMult } from './upgrades';
 import { specialDamage } from './special-damage';
+import { releaseFlourish } from './technique-art';
+import { spiritImpact } from './eteru-combat';
 import { player, state } from './state';
 import { clearBladeDance, startBladeDance, updateBladeDance } from './blade-dance';
 import { clearFourFlames, startFourFlames, updateFourFlames } from './four-flames';
@@ -72,6 +74,7 @@ export function bolt(to: THREE.Vector3, star = 0) {
     skyPortal: star >= 1,
   });
   if (star) {
+    spiritImpact(to,0,{id:'rayo',glow:0x5387ff,edge:0xeaffff},Math.min(1.45,star));
     flare(to, TECHNIQUES.rayo.color, { size: .62 * star, life: .32 });
     spray('streak', to, 0xeaffff, Math.round(18 * star), 9, .018,
       { gravity: 16, life: .58, drag: .97, color2: 0x60aaff });
@@ -126,6 +129,7 @@ export function trySpecial(slot: Slot = 1) {
 }
 
 function cast(id: TechniqueId) {
+  releaseFlourish(id,player.pos,player.face);
   if (id === 'tajos') { startBladeDance(); return; }
   if (isArt(id)) { startArt(id); return; }
   Object.assign(player, { combo: id === 'viento' || id === 'sutras' ? 0 : id === 'agua' ? 1 : 2, attackT: 0, attackDur: id === 'campana' ? 0.62 : 0.55,

@@ -8,7 +8,8 @@ import { chargeStorm, stormRelease } from './wezaemon-storm';
 import { legion, type LegionKind } from './legion';
 import { KINDS } from './enemies';
 import { markCombatFx } from './materials';
-import { bladeFilm, colorFilm, bladeFlecks, elementalImpact } from './melee-fx';
+import { spiritCut, spiritImpact } from './eteru-combat';
+import { bladeFlecks, elementalImpact } from './melee-fx';
 import type { ElementInk } from './melee-elements';
 import { impactScar } from './impact-art';
 import { dashStrokes, impactStroke } from './combat-strokes';
@@ -63,39 +64,10 @@ const plane = new THREE.PlaneGeometry(2, 2);
 const pillar = new THREE.CylinderGeometry(.48, 1, 1, 24, 1, true).translate(0, .5, 0);
 const dir = new THREE.Vector3(), point = new THREE.Vector3();
 
-// One curved strip with guard-to-tip and age coordinates like a player trail.
-// A diagonal cut folds up at the tip. A full sweep carries a travelling ripple.
-function sweep(at: THREE.Vector3, yaw: number, radius: number, span: number, ink: ElementInk, sign: number, echo: boolean) {
-  const steps = Math.ceil(span * 22), pos = [], uv = [], strength = [], indices = [];
-  const full = span === Math.PI;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, a = (t * 2 - 1) * span * sign;
-    const lift = full ? .26 * Math.sin(3 * a) : (t - .5) * Math.min(1.6, radius * .44);
-    const taper = full ? 1 : Math.sin(Math.PI * t) ** .45;
-    for (const r of [.54, 1.09]) {
-      pos.push(Math.sin(a)*r*radius, lift*r, Math.cos(a)*r*radius);
-      uv.push((1-t) * .77, r > 1 ? 1 : 0);
-      strength.push(taper, taper, taper);
-    }
-    const j = 2*i;
-    if (i) indices.push(j-2, j-1, j, j-1, j+1, j);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setIndex(indices);
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('aTrailUv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(strength, 3));
-  const mat = bladeFilm(), mesh = markCombatFx(new THREE.Mesh(geo, mat));
-  mesh.position.copy(at);
-  mesh.rotation.y = yaw;
-  mesh.name = 'boss-elemental-cut';
-  addVfxProp(mesh, [mat], echo ? .32 : .43, p => {
-    const t = p.t / p.life, opened = Math.min(1, t * 3.8);
-    geo.setDrawRange(0, Math.ceil(steps * opened) * 6);
-    colorFilm(mat, ink, p.t);
-    mat.uniforms.gain.value *= (echo ? .74 : 1.35) * (1 - t*t);
-    mesh.scale.setScalar(.88 + .12 * opened);
-  }, [geo]);
+// Reuse the same procedural edge as the player, in the boss's own palette.
+function sweep(at: THREE.Vector3, yaw: number, radius: number, span: number, ink: ElementInk,
+  sign: number, echo: boolean, inner = 0) {
+  spiritCut(at,yaw,ink,{radius,span:sign*span,inner,echo,tilt:sign*Math.min(.98,radius*.23)});
 }
 
 function shock(at: THREE.Vector3, radius: number, ink: ElementInk, inner = 0) {
@@ -240,7 +212,7 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
       spawnGroundSeal(origin, seals[ink.id], ink.glow, { size: innerRadius * 1.8, life: .63, spin: 2 });
       const sign = move.turn ? -1 : 1;
       for (const axis of spokeYaws(yaw, move.spokes)) {
-        sweep(chest, axis, radius, angle, ink, sign, false);
+        sweep(chest, axis, radius, angle, ink, sign, false, innerRadius);
         dir.set(Math.sin(axis), 0, Math.cos(axis));
         const end = origin.clone().addScaledVector(dir, radius * .84);
         end.y = surfaceY(end.x, end.z) + .21;
@@ -253,7 +225,7 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
     const weapon = KINDS[en.kind].look?.weapon;
     const blunt = en.kind === 'mordrath' || en.kind === 'dargoth' || en.kind === 'lycaon' || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
     const sign = en.swings % 2 ? 1 : -1;
-    if (!blunt) sweep(chest, yaw, radius, angle, ink, sign, !!(KINDS[en.kind].human?.shiden));
+    if (!blunt) sweep(chest, yaw, radius, angle, ink, sign, !!(KINDS[en.kind].human?.shiden),innerRadius);
     if (full) shock(origin, radius, ink, innerRadius);
     const hit = origin.clone().addScaledVector(dir.set(Math.sin(yaw), 0, Math.cos(yaw)), full ? 0 : radius * .71);
     hit.y = surfaceY(hit.x, hit.z) + .14;
@@ -263,7 +235,10 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
       if (!blunt) hit.y += height * .68;
       impactStroke(hit, yaw, sign * .47, ink.edge, heavy ? 1.46 : 1, false, false);
     }
-    if (!innerRadius) elementalImpact(hit, heavy, ink);
+    if (!innerRadius) {
+      elementalImpact(hit, heavy, ink);
+      if (blunt || full) spiritImpact(hit,yaw,ink,Math.min(1.95,radius*.37));
+    }
     // the heaviest blows hang for an instant where they land
     if (move.power >= 1.3) {
       state.hitStop = Math.max(state.hitStop, .045);

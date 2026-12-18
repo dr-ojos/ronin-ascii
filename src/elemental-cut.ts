@@ -1,4 +1,5 @@
 import { strikeMaterials } from './strike-materials';
+import { spiritCut } from './eteru-combat';
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { addVfxProp, NOISE_GLSL, spawnMiniArc } from './vfx-art';
@@ -244,6 +245,14 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
   mesh.frustumCulled = false; // the GPU bends the unit strip out to the full weapon range
   mesh.position.copy(origin);
   mesh.rotation.y = yaw + (strike.offset ?? 0);
+  // A thin travelling edge over the existing elemental wake. Leave the grip
+  // and the centre of a circular attack clear.
+  const edge = origin.clone();
+  edge.y += uniforms.height.value;
+  spiritCut(edge,mesh.rotation.y,ink,{
+    span:uniforms.arc.value, radius:reach, tilt:-uniforms.tilt.value,
+    thrust:!upright && strike.arc<.6, echo:true, compact
+  });
   if (last) leaveWake(origin,mesh.rotation.y,strike.arc,reach,ink,heavy,compact,upright);
   const light = addLight({ x:origin.x, y:origin.y+1.35, z:origin.z, owner:mesh,
     color:ink.glow, distance:reach*1.5, decay:1.45, intensity:0 });
