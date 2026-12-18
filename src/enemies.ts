@@ -25,6 +25,7 @@ import { createEclipseFoe } from './eclipse-model';
 import { eclipseAura, isEclipseFoe, type EclipseKind } from './eclipse-foes';
 import { createGolem } from './golems';
 import { golems, isGolem, type GolemKind } from './golem-moves';
+import { createGriffin } from './griffin';
 import { createLycaon, LYCAON_LEVEL } from './lycaon';
 import { createWezaemon } from './wezaemon';
 import { level, foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, onLevelUp } from './progression';
@@ -52,7 +53,7 @@ type KindDef = {
   /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
   clone?: boolean;
 } & (
-  | { creature: LairKind | HordeKind | GolemKind | EclipseKind | RealmKind; beast?: never; look?: never }
+  | { creature: 'grifo' | LairKind | HordeKind | GolemKind | EclipseKind | RealmKind; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
@@ -305,6 +306,12 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   taikoDemonio: { name: 'Oni del Tambor Carmesí', scale: 1.68, hp: 30, speed: [2.8, 3.1], dmg: 24, reach: 3.7, windup: 0.78, heavy: true, points: 1200, glyph: 'G',
                   look: { tint: 0x3b1520, mask: 0xd9a036, eye: 0xff5a36, weapon: 'drum', crest: 'halo', plated: true, spikes: true }, robe: 0x5c1a24, maskC: 0xd9a036,
                   moves: ['rally', 'shockwave', 'slam'], boss: { aura: 0xffb840, enraged: ['rally', 'quake', 'storm', 'shockwave'] } },
+  grifo: {
+    creature: 'grifo', name: 'Aural, grifo de las cumbres', scale: 2.82, hp: 51, speed: [4.6, 5], dmg: 19, tempo: .89,
+    reach: 3.15, windup: .88, heavy: true, points: 2400, glyph: 'G',
+    moves: ['grifoPicado', 'grifoGarra', 'grifoVendaval', 'grifoGarra'],
+    boss: { aura: 0xffbb51, enraged: ['grifoRayo', 'grifoPicado', 'grifoGarra', 'grifoVendaval', 'grifoPicado'] }
+  },
   lycaon: {
     name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: 2.73, hp: 56, speed: [5.3, 5.6], dmg: 27, tempo: .84,
     reach: 2.45, windup: .78, heavy: true, points: 2700, glyph: 'L',
@@ -545,6 +552,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
+    if (k === 'grifo') return spawnAnimated(createGriffin(), camp, kind, x, z);
     if (isRegional(k)) return spawnAnimated(regionalModel(k),camp,kind,x,z);
     if (isEclipseFoe(k)) return spawnAnimated(createEclipseFoe(k), camp, kind, x, z);
     if (isGolem(k)) return spawnAnimated(createGolem(k), camp, kind, x, z);

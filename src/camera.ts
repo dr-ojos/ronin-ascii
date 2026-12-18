@@ -23,11 +23,11 @@ const shopRight = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const camRay = new THREE.Raycaster();
 const gameFov = camera.fov;
-let forgeWeight = 0;
+let forgeWeight = 0, griffinWeight = 0;
 /** snap the camera target immediately to the player (used after teleports so the camera never whips across the map) */
 export function snapCamera() {
   camTarget.set(player.pos.x, player.pos.y + 1.5, player.pos.z);
-  forgeWeight = 0;
+  forgeWeight = griffinWeight = 0;
   resetHitFeel();
 }
 export function updateCamera(dt: number, bladeLength: number) {
@@ -78,28 +78,37 @@ export function updateCamera(dt: number, bladeLength: number) {
   // Keep the crown and floor markers together at normal play distance.
   // Never change the user's zoom, yaw or the framing of a cinematic.
   const forgeView = !dress && !state.photo && !state.indoors && !state.inDungeon && !fw && cine?.dist === 1;
-  const giant = forgeView && enemies.find(e => e.kind==='mordrath' && e.hp>0 && e.state!=='return');
-  let wide = 0;
+  const giant = forgeView && enemies.find(e => (e.kind==='mordrath'||e.kind==='grifo') && e.hp>0 && e.state!=='return');
+  let wide = 0, front = 0;
   if (giant) {
     const at=giant.g.position;
     const d=Math.hypot(at.x-player.pos.x,at.z-player.pos.z);
     const ahead=(player.pos.x-at.x)*Math.sin(state.yaw)+(player.pos.z-at.z)*Math.cos(state.yaw);
-    wide=(1-THREE.MathUtils.smoothstep(d,12,22))*THREE.MathUtils.smoothstep(state.camDistUser,8,16)
-      * THREE.MathUtils.smoothstep(ahead,-4,3);
+    if(giant.kind==='grifo'){
+      // Keep the player in view when the dive crosses the camera axis.
+      wide=(1-THREE.MathUtils.smoothstep(d,24,35))*THREE.MathUtils.smoothstep(state.camDistUser,8,16);
+      front=wide*THREE.MathUtils.smoothstep(ahead,0,8);
+    }else{
+      wide=(1-THREE.MathUtils.smoothstep(d,12,22))*THREE.MathUtils.smoothstep(state.camDistUser,8,16)
+        * THREE.MathUtils.smoothstep(ahead,-4,3);
+    }
   }
+  // Follow the wing line at the default angle and yield to manual orbit.
+  griffinWeight=forgeView ? THREE.MathUtils.damp(griffinWeight,front,5,dt) : 0;
   forgeWeight=forgeView ? THREE.MathUtils.damp(forgeWeight,wide,5,dt) : 0;
   if(forgeWeight<.001)forgeWeight=0;
+  const smooth = THREE.MathUtils.smoothstep;
+  const arc=griffinWeight*(1-smooth(Math.abs(state.pitch-.92),.02,.32));
   // inside Masa's shop the camera comes in closer (its roof is hidden, shop.ts)
-  const camDist = (state.photo ? state.photoDist : portrait ? 3.48 : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw + .18 * forgeWeight);
+  const camDist = (state.photo ? state.photoDist : portrait ? 3.48 : dress ? 4.4 : state.indoors ? Math.min(state.camDistUser, 11) : state.inDungeon ? Math.min(state.camDistUser, 19) : state.camDistUser) * (cine?.dist ?? 1) * (1 + 0.15 * fw + .18 * forgeWeight - .32 * arc);
   // Let the upper tracery enter the frame as the player approaches the pass.
   // Release the view before going under it and keep free orbit and zoom intact.
-  const smooth = THREE.MathUtils.smoothstep;
   const approach = !state.inDungeon && !dress && !state.menu && !state.photo && cine?.dist === 1 && !forgeWeight
     ? (1-smooth(Math.abs(camTarget.x),6,17)) * smooth(Math.cos(state.yaw),.77,.98)
       * smooth(-camTarget.z,1190,1220) * (1-smooth(-camTarget.z,1237,1249))
       * smooth(state.camDistUser,10,19) * (1-smooth(Math.abs(state.pitch-.92),.04,.31))
     : 0;
-  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(state.pitch, .32, approach), .40, courtyard);
+  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(state.pitch, .32, approach), .40, courtyard)-.63*arc;
   const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : portrait ? 0.082 : dress ? 0.32 : pitch + (cine?.pitch ?? 0);
   const pt = THREE.MathUtils.lerp(basePt, 0.22, fw), cp = Math.cos(pt);
   camera.position.set(
@@ -134,7 +143,9 @@ export function updateCamera(dt: number, bladeLength: number) {
     camera.lookAt(lookTarget);
   } else {
     lookTarget.copy(camTarget);
-    lookTarget.y += forgeWeight * 2.92;
+    lookTarget.y += forgeWeight * 2.92 - griffinWeight * 1.69;
+    lookTarget.x -= Math.sin(state.yaw)*griffinWeight*3;
+    lookTarget.z -= Math.cos(state.yaw)*griffinWeight*3;
     lookTarget.z -= courtyard * 11.5;
     lookTarget.y += courtyard * 0.65;
     camera.lookAt(lookTarget);

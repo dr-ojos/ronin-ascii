@@ -12,7 +12,7 @@ import { addLight } from './lights';
 import { campfire } from './campfire';
 import { tent } from './tents';
 import { banner, bannerMat } from './banner';
-import { groundY } from './terrain';
+import { groundY, landmarkY } from './terrain';
 import { nearAscent, WORLD_R, PLACES, ROADS, TRAILS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
 import { MT, G, add, box, post, pyr, stoneLantern, site, solidBox, disc } from './structures';
 import { ruinPillar, carvedStone } from './ruin-pillar';
@@ -51,8 +51,8 @@ function spotOk(x: number, z: number, r: number, gap: number, roadGap = 6, front
   if (inLake(x, z, r + 6) || lineDist(x, z, RIVER) < r + 8) return false;
   if (ROADS.some(rd => lineDist(x, z, rd) < r + roadGap)) return false;
   if (PLACES.some(p => p.flat > 0 && Math.hypot(x - p.x, z - p.z) < p.r + r + 12)) return false;
-  const h = groundY(x, z);
-  if (Math.abs(groundY(x + r, z) - h) > r * 0.35 || Math.abs(groundY(x, z + r) - h) > r * 0.35) return false;
+  const h = landmarkY(x, z);
+  if (Math.abs(landmarkY(x + r, z) - h) > r * 0.35 || Math.abs(landmarkY(x, z + r) - h) > r * 0.35) return false;
   if (!isFree(x, z, r)) return false;
   return taken.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > tr + r + gap);
 }
@@ -309,11 +309,11 @@ function scatterRemains() {
       const x = near ? 76 + random() * 65 : Math.cos(a) * d;
       const z = near ? 5 - (x - 70) * .81 + (random() < .5 ? -1 : 1) * (24 + random() * 28) : Math.sin(a) * d;
       if (!spotOk(x,z,r,near ? 5 : 18) || sites.some(([a,b]) => Math.hypot(a-x,b-z) < (temple ? 220 : 82))) continue;
-      const y = groundY(x,z);
+      const y = landmarkY(x,z);
       let flat = true;
       for (let k = 0; k < 8; k++) {
         const angle = k * Math.PI / 4;
-        if (Math.abs(groundY(x + r * .8 * Math.cos(angle), z + r * .8 * Math.sin(angle)) - y) > (near ? .48 : .34)) flat = false;
+        if (Math.abs(landmarkY(x + r * .8 * Math.cos(angle), z + r * .8 * Math.sin(angle)) - y) > (near ? .48 : .34)) flat = false;
       }
       if (!flat) continue;
       const yaw = near ? Math.atan2(70 - x, 5 - z) : random() * Math.PI * 2;

@@ -61,8 +61,8 @@ export function affixesOf(en: Enemy): Affix[] {
     : colossal
       ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
-  // The wolf hunts alone. His veil replaces blink and should never restore health.
-  const pool = en.kind === 'lycaon' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador') : ALL.slice();
+  // Solo predators have their own mobility and phase breaks.
+  const pool = en.kind === 'lycaon' || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador') : ALL.slice();
   // The guardian duels alone. No summons, frost or reflected damage interrupt his chains.
   const out: Affix[] = isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);

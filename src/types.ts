@@ -75,7 +75,7 @@ export type EnemyKind = import('./realms').RealmKind | import('./eclipse-foes').
   | 'verdugo' | 'raiju' | 'lobo' | 'loboAlfa' | 'oso' | 'jabali' | 'arana' | 'escorpion' | 'espectro'
   | 'jefe' | 'kuro' | 'tenguMayor' | 'raijinMayor' | 'guardianViento' | 'guardianFuego' | 'guardianAgua' | 'guardianRayo' | 'shuten' | 'enma' | 'senorBosque' | 'yukiOnna'
   | 'kagutsuchi' | 'daimyoHueso' | 'taikoDemonio'
-  | 'lycaon' | 'wezaemon' | 'wezaemonOscuro' | 'gashadokuro' | 'susanooTempestad' | 'amaterasuCeniza'
+  | 'grifo' | 'lycaon' | 'wezaemon' | 'wezaemonOscuro' | 'gashadokuro' | 'susanooTempestad' | 'amaterasuCeniza'
   | 'tsukuyomiHielo' | 'orochiVeneno' | 'bishamontenOro' | 'kuroganeVacio' | 'monarcaAbismo'
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'

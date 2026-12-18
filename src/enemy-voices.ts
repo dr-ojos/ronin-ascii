@@ -23,7 +23,7 @@ const voices: Partial<Record<EnemyKind, [Family, number]>> = {
   bruto: ['oni', .76], coloso: ['titan', 1.08], verdugo: ['oni', .81],
   goblin: ['goblin', 1], chamanGoblin: ['goblin', .84],
   desollado: ['feral', 1.08], acechador: ['feral', 1.16], brasero: ['feral', 1.23],
-  lycaon: ['feral', .64], raiju: ['feral', .93], ulkra: ['feral', .74], verdugoInfernal: ['feral', .83],
+  grifo: ['feral', .79], lycaon: ['feral', .64], raiju: ['feral', .93], ulkra: ['feral', .74], verdugoInfernal: ['feral', .83],
   kabuto: ['chitin', 1], arana: ['chitin', 1.16], escorpion: ['chitin', 1.06],
   morveth: ['chitin', .67], nayra: ['chitin', .78], karvax: ['chitin', .62], selyth: ['chitin', .74],
   mordrath: ['titan', .55], dargoth: ['titan', .71], ossyra: ['spirit', .65], golemBrasa: ['titan', 1.12], golemAnima: ['spirit', .94],

@@ -51,6 +51,7 @@ import { refreshEventPower, isWezaemon } from './event-balance';
 import { gainWeaponXp, weaponDmg } from './weapon-upgrades';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { player, state } from './state';
+import { repelPlayer } from './player';
 import { angDiff, rnd } from './utils';
 import { beginOniFall, clearOniFalls, oniHitPose, updateOniFalls } from './enemy-reactions';
 import { shakeEnemy, unshakeEnemy } from './hit-feel';
@@ -555,7 +556,12 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
 function advanceCharge(en: Enemy, attack: EnemyAttack) {
   const { move, origin, yaw, length } = attack, p = en.g.position;
   if (move.shape !== 'charge') return;
-  const fx = Math.sin(yaw), fz = Math.cos(yaw), distance = length * (1 - Math.max(en.t, 0) / (move.duration ?? CHARGE_T));
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const progress = 1 - Math.max(en.t, 0) / (move.duration ?? CHARGE_T);
+  // Land behind the talon tips. Keep the warning, damage and companions
+  // on the same swept lane even when the target starts under the beak.
+  const talons = en.kind === 'grifo' ? Math.min(length, en.scale * 1.32) : 0;
+  const distance = (length-talons)*progress;
   const prev = (p.x - origin.x) * fx + (p.z - origin.z) * fz;
   const x = origin.x + distance * fx, z = origin.z + distance * fz;
   const blocked = chargeBlocked(en, x, z);
@@ -585,7 +591,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     // A ward pushes its victims ahead of the charging body. Count contact
     // at its leading edge, once per target and only inside the marked lane.
     const edge = shieldRadius(en);
-    const front = edge ? Math.min(length, distance + edge + .45) : distance;
+    const front = edge ? Math.min(length, distance + edge + .45) : length*progress;
     if (!attack.hit && length > 0 && forward >= prev - 0.2 && forward <= front && Math.abs(dx * fz - dz * fx) < move.width) {
       attack.hit = true;
       hurtPlayer(moveDamage(en, attack));
@@ -595,17 +601,21 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
         if (comp.flying && comp.altitude >= 2.2) continue;
         const cdx = comp.pos.x - origin.x, cdz = comp.pos.z - origin.z;
         const cFwd = cdx * fx + cdz * fz;
-        const contact = edge ? Math.min(length, distance + edge + comp.radius) : distance;
+        const contact = edge ? Math.min(length, distance + edge + comp.radius) : front;
         if (attack.wardHits?.has(comp.slot)) continue;
         if (cFwd >= prev - 0.2 && cFwd <= contact && Math.abs(cdx * fz - cdz * fx) < move.width + comp.radius) {
-          if (edge) (attack.wardHits ??= new Set()).add(comp.slot);
+          if (edge || talons) (attack.wardHits ??= new Set()).add(comp.slot);
           hurtCompanion(comp.slot, moveDamage(en, attack), origin);
         }
       }
     }
   }
   if (blocked || en.t <= 0) {
-    if (isLegion(en.kind) && !KINDS[en.kind].boss) {
+    if (en.kind === 'grifo') {
+      impactRing(p, move.color, 2.8);
+      spray('smoke', p, 0xb7a682, 25, 4.6, .43, { life:.76, gravity:1, lift:1.4, grow:1.2 });
+      sfx.hit({heavy:true,pan:panOf(p.x,p.z)});
+    } else if (isLegion(en.kind) && !KINDS[en.kind].boss) {
       legionImpact(p,en.kind,move.width*1.28,yaw);
       sfx.hit({heavy:false,pan:panOf(p.x,p.z)});
     } else if (move.motion === 'vault' || move.motion === 'flank') {
@@ -731,7 +741,7 @@ export function updateEnemies(dt: number) {
         sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
         onEnrage(en);
         phaseBreak(en);
-        showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !` + (en.kind === 'lycaon' ? '\nLa luna se tiñe de sangre' : '\nllama a sus refuerzos'), 2);
+        showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !` + (en.kind === 'grifo' ? '\nSe desata la tormenta' : en.kind === 'lycaon' ? '\nLa luna se tiñe de sangre' : '\nllama a sus refuerzos'), 2);
       }
     } else if (def.elite?.enraged && !en.enraged && en.state !== 'idle' && en.state !== 'return' && !leaving && en.hp <= en.maxHp * 0.5) {
       // a wandering sub-boss loses its temper at half health: deadlier cycle, faster, hits harder
@@ -890,6 +900,9 @@ export function updateEnemies(dt: number) {
       if (dd > 1e-4) { g.position.x += dx / dd * (m - dd) * 0.5; g.position.z += dz / dd * (m - dd) * 0.5; }
     }
     collide(g.position, 0.5 * en.scale);
+    if (en.kind === 'grifo' && player.dashT <= 0 && !state.dead) {
+      repelPlayer(g.position, .76 * en.scale);
+    }
     const wd = wadeDepth(g.position.x, g.position.z), gy = surfaceY(g.position.x, g.position.z) - wd * WADE_SINK;
     g.position.y = gy;
     let w = waders.get(en); if (!w) waders.set(en, w = wader());

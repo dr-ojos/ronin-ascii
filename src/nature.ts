@@ -10,7 +10,7 @@ import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, s
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
 import { GRASS_TILE, grassVisibility } from './grass-visibility';
 import { heights, HN, HCELL, TERRAIN_GLSL, terrainUniforms, groundY } from './terrain';
-import { groundAt, seeded, treeBlocked } from './map';
+import { groundAt, seeded, treeBlocked, place } from './map';
 import type { Collider, XZ } from './types';
 import { waterMaterial } from './water';
 import { EzRng, growSkeleton, sakuraOptions, cedarOptions, type EzOptions } from './ez-tree';
@@ -804,6 +804,7 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
   for (let i = 0; i < FF; i++) { ffSeed.set([rnd(-24, 24), rnd(0.4, 2.4), rnd(-24, 24)], i * 3); }
   const ffGeo = new THREE.BufferGeometry(); ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
   const ffMat = tagMat(new THREE.PointsMaterial({ color: 0xd8ff7a, size: 0.12, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.light);
+  const nest = place('aerie');
   const fireflies = new THREE.Points(ffGeo, ffMat); fireflies.frustumCulled = false; scene.add(fireflies);
 
   return function update(t: number, center: XZ) {
@@ -831,7 +832,8 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
       }
       if (PF) pfGeo.attributes.position.needsUpdate = true;
     }
-    ffMat.opacity = 0.55 + 0.45 * Math.sin(t * 2.3);
+    const glade=THREE.MathUtils.smoothstep(Math.hypot(center.x-nest.x,center.z-nest.z),39,74);
+    ffMat.opacity = glade*(0.55 + 0.45 * Math.sin(t * 2.3));
   };
 }
 
@@ -895,6 +897,8 @@ function buildGrass(scene: THREE.Scene) {
           ? smoothstep(0.18, 0.40, 0.80 * wNoise(tuft * 0.083 + vec2(4.8, -8.1)) + 0.20 * meadow)
           : meadowHeight(tuft, meadow);
         float lengthScale = uDetailedSurfaces > 0.5 ? mix(0.55, 1.18, tall) * field.a : mix(0.34, 1.0, tall);
+        float alpineMeadow=1.-smoothstep(31.,61.,length(root-vec2(${place('aerie').x.toFixed(1)},${place('aerie').z.toFixed(1)})));
+        lengthScale*=mix(1.,.46+.35*wNoise(root*.43),alpineMeadow);
         // Leave isolated taller blades between short, dry tufts and bare soil.
         float variation = wHash(root * 19.7);
         lengthScale *= 1.0 - verge * (0.90 - 0.36 * variation);
@@ -909,7 +913,7 @@ function buildGrass(scene: THREE.Scene) {
         float widen = uDetailedSurfaces > 0.5
           ? (0.45 + 0.55 * tall + 1.45 * sage)
           : (0.58 * (1.0 - tall) + 1.8 * sage);
-        leaf.xz += aGrassOffsets.zw * widen * (1.0 - 0.74 * verge);
+        leaf.xz += aGrassOffsets.zw * mix(1.,.57,alpineMeadow) * widen * (1.0 - 0.74 * verge);
         vec3 local = basis * leaf;
         local.y *= (uDetailedSurfaces > 0.5 ? (0.76 + 0.58 * meadow) : (0.68 + 0.56 * meadow)) * (1.0 + 0.28 * sage);
         vec3 base = vec3(root.x, terrainH(root) - 0.13, root.y);
@@ -947,6 +951,8 @@ function buildGrass(scene: THREE.Scene) {
           coolLeaf += vec3(.045,.027,.009) * sage * tip * tip;
           vGrassTint = mix(vGrassTint,coolLeaf,dry);
         }
+        vec3 highland=mix(vec3(.075,.082,.021),vec3(.274,.241,.094),stand*.56+tip*.36);
+        vGrassTint=mix(vGrassTint,highland*(.37+.78*tip)*(.51+.59*variation),alpineMeadow*.69);
         vec4 mvPosition = viewMatrix * wPos;
         gl_Position = projectionMatrix * mvPosition;`)
       .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wPos;');

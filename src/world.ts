@@ -16,6 +16,7 @@ import { addLanternBody, buildStructures, updateStructures, blockers, floors, MT
 import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceWeather, surfaceMaterial } from './surfaces';
 import {TOP,DEPTH,provinceAt,provinces} from "./frontier";
 import {prepareSanctums,updateSanctums} from './realm-art';
+import { aerie, streamAerie } from './aerie';
 import { updateChunks, chunkBlockers } from './chunks';
 import { buildMasks, place, SIZE } from './map';
 import { buildWaysides, dressGate } from './waysides';
@@ -233,7 +234,9 @@ let dungeonAtmos: 'kuro' | typeof dungeonElev.style | null = null;
 let kuroLightWeight = 0;
 let templeWeight = 0, eclipse = 0, valleySide = 0;
 const uplandMist=[0x9ac4de,0xecaa61,0xd5853b,0x529eac,0xbd5c3e,0x83b897,0x97555b,0x7453a0].map(c=>new THREE.Color(c));
-let province=-1,highAir=0;
+let province=-1,highAir=0, nestAir=0;
+const alpineHaze=new THREE.Color(0xaeb8af), alpineFill=new THREE.Color(0xb6c1c0);
+const alpineBounce=new THREE.Color(0x74654d),alpineSun=new THREE.Color(0xfff0d8);
 const cryptMist = new THREE.Color(0x244347), cinderMist = new THREE.Color(0x632f27);
 const storm = { fog: new THREE.Color(0x524956), sun: new THREE.Color(0xffcda9), sky: new THREE.Color(0x323449), fill: new THREE.Color(0x9aafd0) };
 const twilight = {
@@ -326,6 +329,19 @@ function applyAtmosphere(r: number) {
   if (scene.fog instanceof THREE.FogExp2) {
     scene.fog.color.copy(a.fog).lerp(b.fog, r);
     scene.fog.density = lerp(a.fogD, b.fogD, r);
+  }
+  if(nestAir>0){
+    if(scene.fog instanceof THREE.FogExp2){
+      scene.fog.color.lerp(alpineHaze,nestAir*(.73-.53*r));
+      scene.fog.density=lerp(scene.fog.density,.0086+.01*r,nestAir);
+    }
+    hemiLight.color.lerp(alpineFill,nestAir*.67);
+    hemiLight.groundColor.lerp(alpineBounce,.47*nestAir);
+    hemiLight.intensity*=1+.55*nestAir;
+    moonLight.color.lerp(alpineSun,.64*nestAir);
+    moonLight.intensity*=1-.21*nestAir;
+    rimLight.intensity*=1+.37*nestAir;
+    keyLight.intensity*=1+.7*nestAir;
   }
   if(province>=0 && highAir>0){
     const haze=uplandMist[province],w=highAir*(1-.7*r);
@@ -668,16 +684,23 @@ export function updateWorld() {
     for(let i=0;i<provinces.length;i++)if(i!==region)next=Math.min(next,dist(i));
     air=THREE.MathUtils.smoothstep(next-d,0,250)*THREE.MathUtils.smoothstep(-player.pos.z,1740,2460);
   }
-  if (region!==province || air!==highAir || side !== valleySide || eclipse !== valley || wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {
+  const heightMist=wantAtmos?0:1-THREE.MathUtils.smoothstep(Math.hypot(player.pos.x-aerie.x,player.pos.z-aerie.z),38,103);
+  if (heightMist!==nestAir || region!==province || air!==highAir || side !== valleySide || eclipse !== valley || wantAtmos !== dungeonAtmos || nextKuroWeight !== kuroLightWeight || dusk !== templeWeight) {
     if (dungeonAtmos && !wantAtmos) scene.environment = sunsetMode ? sunsetEnv : nightEnv;
     kuroLightWeight = nextKuroWeight;
-    province=region; highAir=air;
+    province=region; highAir=air; nestAir=heightMist;
     valleySide = side;
     eclipse = valley;
     templeWeight = dusk;
     applyAtmosphere(state.rainAmt);
   }
   if (!state.inDungeon) {
+    if(nestAir>0){
+      // Bring the bounced light onto the face when the rim is backlit.
+      rimLight.position.set(player.pos.x-8*Math.sin(state.yaw)+nestAir*10,player.pos.y+5,player.pos.z-8*Math.cos(state.yaw)+nestAir*16);
+      rimLight.target.position.copy(player.pos);
+    }
+    streamAerie(scene,player.pos.x,player.pos.z);
     updateChunks(player.pos.x, player.pos.z, 1);
     updateStructures(player.pos.x, player.pos.z);
     updateSanctums(player.pos.x,player.pos.z,state.time);

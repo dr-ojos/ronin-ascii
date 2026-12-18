@@ -19,7 +19,10 @@ export function grassVisibility(grass: THREE.InstancedMesh, heights: Float32Arra
   const cells = lists.map(a => new Float32Array(a));
   const visible = new Uint8Array(cells.length), last = new Uint8Array(cells.length).fill(2);
   const frustum = new THREE.Frustum(), vp = new THREE.Matrix4(), box = new THREE.Box3();
-  const grid = (x: number) => THREE.MathUtils.clamp(Math.floor(x / spacing + (width - 1) / 2), 0, width - 2);
+  // The north extension adds rows before the original square. The south
+  // edge is still +HALF, so the world origin is no longer the middle row.
+  const rows = heights.length / width;
+  const grid = (x: number, count = width) => THREE.MathUtils.clamp(Math.floor(x / spacing + count - 1 - (width - 1) / 2), 0, count - 2);
   matrix.setUsage(THREE.DynamicDrawUsage);
   return (camera: THREE.Camera, center: THREE.Vector2, pushes: THREE.Vector4[]) => {
     if (!grass.visible) return;
@@ -28,7 +31,7 @@ export function grassVisibility(grass: THREE.InstancedMesh, heights: Float32Arra
     visible.fill(0);
     for (let j = z0; j <= z0 + SIDE; ++j) {
       const z = j * CELL - HALF, row = wrap(j) * SIDE;
-      const za = grid(z - .5), zb = grid(z + CELL + .5) + 1;
+      const za = grid(z - .5, rows), zb = grid(z + CELL + .5, rows) + 1;
       for (let i = x0; i <= x0 + SIDE; ++i) {
         const x = i * CELL - HALF, slot = row + wrap(i);
         if (visible[slot]) continue;

@@ -287,6 +287,8 @@ function buildCamps() {
   camps.push(makeCamp(gatePost.x, gatePost.z, ['wezaemonOscuro'], 2, {
     eclipseGuard: true, leash: 18, name: 'Guardián del Paso del Eclipse'
   }));
+  const nest = place('aerie');
+  camps.push(makeCamp(nest.x, nest.z, ['grifo'], 9, { name: nest.name, leash: 33 }));
   const wardens: [number, number, EnemyKind[]][] = [
     [-85, -1333, ['velaria', 'polillaSepulcral', 'polillaSepulcral', 'polillaSepulcral']],
     [85, -1333, ['ormun', 'canPira', 'canPira', 'canPira']],
@@ -322,6 +324,11 @@ function activate(c: Camp) {
       return point;
     }, (x, z) => isFree(x, z, 1) && !inLake(x, z, 2));
     spawnEnemy(c, kind, p.x, p.z);
+    if (kind === 'grifo') {
+      const guard=enemies[enemies.length-1];
+      guard.g.rotation.y=.32;
+      guard.t=8;
+    }
   }
 }
 function deactivate(c: Camp) {
@@ -346,6 +353,11 @@ export function reset() {
   resetChests(); resetUpgrades();
   Object.assign(player, { hp: baseHp(), maxHp: baseHp(), attackT: -1, combo: 0, dashT: 0, dashCd: 0, invuln: 1, snareT: 0, stunT: 0, jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false });
   player.pos.set(0, 0, 4); state.yaw = 0; state.dead = false; state.lastHurt = -99; state.chests = 0;
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('grifo')) {
+    const {x,z}=place('aerie');
+    player.pos.set(x,surfaceY(x,z+24),z+24);
+    player.face=Math.PI;
+  }
   resetSpecial();
   resetKi(); resetPotions();
   resetCompanions();
@@ -714,7 +726,7 @@ export function updateEncounters(dt: number) {
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'lycaon') && c.active)) {
+    if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || c.boss === 'lycaon') && c.active)) {
       const { x, z } = player.pos;
       if (!state.indoors && player.moving >= .5 && state.time >= lycaonReadyAt
         && Math.hypot(x,z) >= WORLD_R * LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {

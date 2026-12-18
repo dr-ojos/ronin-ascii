@@ -73,6 +73,7 @@ export const PLACES: Place[] = [
   { id: 'abadia', name: 'ABADÍA DE LA CENIZA', x: 0, z: -1347, r: 56, flat: 0, blend: 0, glyph: '♜' },
   { id: 'osario', name: 'NECRÓPOLIS DEL VELO', x: -84, z: -1331, r: 44, flat: 0, blend: 0, glyph: '†' },
   { id: 'hoguera', name: 'PATIO DE LAS PIRAS', x: 84, z: -1331, r: 44, flat: 0, blend: 0, glyph: '♨' },
+  { id: 'aerie', name: 'NIDO DE LAS CUMBRES', x: 650, z: -650, r: 67, flat: 0, blend: 0, glyph: 'G' },
   ...TEMPLES,
   ...southernRegions.concat(provinces).map(([id,name,x,z,r])=>({id,name,x,z,r,flat:0,blend:0,glyph:'◇'}))
 ];
@@ -625,10 +626,13 @@ export function buildMasks() {
   // Spare alpha channel: a graduated verge. Keep the walkable road mask intact.
   g.globalCompositeOperation = 'source-over';
   g.fillStyle = '#000'; g.fillRect(-HALF, -TOP, SIZE, DEPTH);
+  const nest=place('aerie');
+  const scramble:P2[]=Array.from({length:54},(_,i)=>[nest.x+2*Math.sin((i-12)*.4),nest.z+(i-12)*2]);
   // Draw the widest band first across every shape, so junctions blend together.
   for (const [reach, shade] of [[2.6, '#333'], [1.65, '#888'], [0.76, '#ddd'], [0.2, '#fff']] as const) {
     g.strokeStyle = g.fillStyle = shade;
     for (const r of ALL_ROADS) drawLine(g, r.pts, r.width + 2 * reach);
+    drawLine(g, scramble, 2.1 + 1.75 * reach);
     drawLine(g, trail, 5.8 + 2 * reach); drawLine(g, fork, 4.5 + 2 * reach);
     for (const [x, z, w, d, yaw] of courts) {
       g.save(); g.translate(x, z); g.rotate(-yaw);
@@ -651,7 +655,7 @@ export function buildMasks() {
   for (const r of ALL_ROADS) drawLine(t, r.pts, r.width + 7);
   drawLine(t, fork, 11); drawLine(t, trail, 15); t.fillRect(-34, -1390, 68, 205);
   drawLine(t, RIVER.pts, RIVER.width + 8); for (const l of LAKES) drawLake(t, l, 6);
-  for (const p of PLACES) if (p.flat > 0 && p.id !== 'claro') { t.beginPath(); t.arc(p.x, p.z, p.r, 0, Math.PI * 2); t.fill(); }
+  for (const p of PLACES) if ((p.flat > 0 || p.id === 'aerie') && p.id !== 'claro') { t.beginPath(); t.arc(p.x, p.z, p.r, 0, Math.PI * 2); t.fill(); }
   for (const [x, z, w, d, ry] of FOOTPRINTS.rects) { t.save(); t.translate(x, z); t.rotate(-ry); t.fillRect(-w / 2 - 3, -d / 2 - 3, w + 6, d + 6); t.restore(); }
   FOOTPRINTS.discs.forEach(([x, z], i) => { t.beginPath(); t.arc(x, z, FOOTPRINTS.discR[i] + 3, 0, Math.PI * 2); t.fill(); });
   for (const [x, z, r] of FOOTPRINTS.clearings) { t.beginPath(); t.arc(x, z, r, 0, Math.PI * 2); t.fill(); }

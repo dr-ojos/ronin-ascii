@@ -1,5 +1,6 @@
 // The heroes' blade film, fracture maps and techniques in each boss's colours.
 // Nothing here chooses targets, applies damage or changes the player's cut.
+import { shedQuill } from './griffin-art';
 import { spokeYaws } from './dungeon-bosses';
 import { isWezaemon } from './event-balance';
 import * as THREE from 'three';
@@ -35,11 +36,14 @@ const styles: Partial<Record<EnemyKind, ElementInk['id']>> = {
   wezaemon: 'rayo', wezaemonOscuro: 'rayo', susanooTempestad: 'rayo', kuroganeVacio: 'rayo', senorCripta: 'rayo', bishamontenOro: 'rayo'
 };
 const inks = new Map<EnemyKind, ElementInk>();
+const galeInk: ElementInk = { id: 'viento', glow: 0xf4bc63, edge: 0xfff8de };
+const tempestInk: ElementInk = { id: 'rayo', glow: 0xb887ff, edge: 0xf0ebff };
 const frostInk: ElementInk = { id: 'hielo', glow: 0x6bdfff, edge: 0xf1fcff };
 const bloodInk: ElementInk = { id: 'hielo', glow: 0xff2046, edge: 0xffdadd };
 const judgmentInk: ElementInk = { id: 'rayo', glow: 0xff492b, edge: 0xffe3d9 };
 import {isRegional,lookOf} from './realms';
 export function bossInk(kind: EnemyKind, phase = 1) {
+  if (kind === 'grifo') return phase > 1 ? tempestInk : galeInk;
   if (kind === 'lycaon') return phase > 1 ? bloodInk : frostInk;
   if (kind === 'wezaemon' && phase === 3) return judgmentInk;
   const known = inks.get(kind);
@@ -178,8 +182,37 @@ function frozenTrack(en: Enemy, attack: EnemyAttack, width: number, ink: Element
   },[geo]);
 }
 
+// Release in world space. The updraft lingers behind the diving griffin.
+function scatterQuills(at: THREE.Vector3, yaw: number, gust: boolean) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors:true, side:THREE.DoubleSide, roughness:.85 });
+  const geo = shedQuill(), count = gust ? 42 : 15;
+  const quills = markCombatFx(new THREE.InstancedMesh(geo,mat,count));
+  const bone = new THREE.Object3D();
+  quills.position.copy(at);
+  quills.rotation.y = yaw;
+  quills.frustumCulled = false;
+  quills.count = 0;
+  addVfxProp(quills,[mat],1.62,p=>{
+    const t = p.t/p.life, drift = 1-(1-t)**3;
+    quills.count = count;
+    for (let i=0; i<count; i++) {
+      const a=i*2.4, s=Math.sin(a), v=Math.cos(a*3), turn=a+8*t;
+      const side=s*(gust ? 4.2 : 1.3);
+      bone.position.set(side*(1+.72*drift)+.42*Math.sin(turn),
+        Math.max(.11, 2.8+.98*v+t*(2.2+s)-5.94*t*t+.21*Math.cos(turn)),
+        (gust?6.3:3.1)*drift+1.71*Math.cos(a)+.23*Math.cos(turn));
+      bone.rotation.set(a+6*t,turn,1.8*Math.sin(turn));
+      bone.scale.setScalar((.32+.14*v)*(1-THREE.MathUtils.smoothstep(t,.64,1)));
+      bone.updateMatrix();
+      quills.setMatrixAt(i,bone.matrix);
+    }
+    quills.instanceMatrix.needsUpdate=true;
+  },[geo]);
+}
+
 export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const { origin, yaw, move } = attack;
+  if (en.kind === 'grifo') scatterQuills(origin,yaw,move.shape !== 'arc');
   if (isWezaemon(en.kind)) stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined, en.kind === 'wezaemonOscuro');
   const height = Math.min(1.85, en.scale * .94);
   const chest = origin.clone().setY(origin.y + height);

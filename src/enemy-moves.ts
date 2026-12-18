@@ -50,6 +50,10 @@ const MOVES = {
   ...eclipseMoves,
   ...golemMoves,
   ...lycaonMoves,
+  grifoPicado: { title: 'Picado de la cumbre', shape: 'charge', range: 14, length: 14, width: 1.82, duration: .63, windup: 1.32, minWindup: .83, recovery: 1.16, power: 1.16, color: 0xffcd72 },
+  grifoGarra: { title: 'Zarpazo', shape: 'arc', range: 4.7, radius: 5.3, angle: 1.23, windup: .89, minWindup: .55, recovery: .95, power: 1.04, color: 0xffb54b },
+  grifoVendaval: { title: 'Vendaval de plumas', shape: 'wave', range: 15, length: 18, width: .62, fan: 5, spread: .41, windup: 1.31, minWindup: .84, recovery: 1.33, power: .93, color: 0xacdcff },
+  grifoRayo: { title: 'Tormenta de altura', shape: 'zones', layout: 'cross', effect: 'thunder', range: 16, radius: 2.3, windup: 1.48, minWindup: .92, recovery: 1.09, power: 1.12, color: 0xc7a0ff },
   ...wezaemonMoves,
   ...shidenTechniques,
   ...roninTechniques,
@@ -215,7 +219,11 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
   const origin = en.g.position.clone();
   const blocked = (dx: number, dz: number) => chargeBlocked(en, origin.x + dx, origin.z + dz);
   let lanes: EnemyAttack['lanes'] = [];
-  if (move === lycaonMoves.lycaonAmbush || (en.kind === 'wezaemonOscuro' && move.shape === 'charge')) {
+  if (en.kind === 'grifo' && move.shape === 'charge') {
+    // The end of the telegraph marks claw contact, not the hips.
+    const length = Math.min(move.length, Math.hypot(target.x-origin.x,target.z-origin.z)+.5);
+    lanes = attackLanes({ ...move, length }, yaw, blocked);
+  } else if (move === lycaonMoves.lycaonAmbush || (en.kind === 'wezaemonOscuro' && move.shape === 'charge')) {
     // Stop just beyond the locked target, in reach of the follow-up even at close range.
     const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
     const length = Math.min(move.length, Math.max(4, distance + 2.5));

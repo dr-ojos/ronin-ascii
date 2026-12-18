@@ -14,6 +14,7 @@ export const HN = SIZE / 6.25 + 1;                       // vertices per side
 export const HCELL = SIZE / (HN - 1);        // 6.25 m
 const sm = THREE.MathUtils.smoothstep;
 
+const nest = place('aerie');
 const inari = place('inari'), castle = place('castillo'), ruins = place('ruinas');
 function rawHeight(x: number, z: number) {
   let h = (fbm(x * 0.0035, z * 0.0035, 4) - 0.5) * 20;
@@ -69,6 +70,9 @@ for(const s of sanctums){
 const summits=sanctums.map(s=>place(realms[s.i].ids[0]).level!);
 export const lakeLevel = LAKES.map(() => place('lago').level!);
 
+// Preserve the original slope checks for seeded landmark placement. A
+// single changed roll would move unrelated camps and renumber saved chests.
+const beforeAerie=new Map<number,number>();
 function height(x: number, z: number, nearby: typeof PLACES) {
   let h = rawHeight(x, z);
   for (const p of nearby) {
@@ -82,6 +86,14 @@ function height(x: number, z: number, nearby: typeof PLACES) {
     if(i>0)h=THREE.MathUtils.lerp(lakeLevel[i]+.45,h,sm(d,R+3,R+36));
     if (d < R + 8) h = Math.min(h, lakeLevel[i] - 3 * (1 - sm(d, R - 10, R + 2)) + 0.2);
   });
+  // Keep the same ground under the fighters, grass, debris and camera.
+  if(Math.abs(x-nest.x)<105 && Math.abs(z-nest.z)<105){
+    beforeAerie.set((z+TOP)/HCELL*HN+(x+HALF)/HCELL, Math.fround(h));
+    const u=x-nest.x,v=z-nest.z,d=Math.hypot(u,v);
+    const ridge=sm(d,28,64)*(1-sm(v,3,58));
+    const noise=fbm(u*.067,v*.067,4);
+    h=THREE.MathUtils.lerp(23+1.25*noise+ridge*(6+noise*19),h,sm(d,49,105));
+  }
   if(z< -2280)for(const s of sanctums){
     if(Math.abs(s.x-x)>354||Math.abs(s.z-z)>354)continue;
     const [u,v]=localPoint(s,x,z);
@@ -110,10 +122,21 @@ for (let j = 0; j < ROWS; j++) {
 
 /** ground height at any point (bilinear on the grid, identical to the shader's terrainH) */
 export function groundY(x: number, z: number) {
+  return sampleGround(x,z,false);
+}
+export function landmarkY(x:number,z:number){
+  return sampleGround(x,z,Math.abs(x-nest.x)<112 && Math.abs(z-nest.z)<112);
+}
+function sampleGround(x:number,z:number,layout:boolean) {
   const gx = (x + HALF) / HCELL, gz = (z + TOP) / HCELL;
   const i = Math.max(0, Math.min(HN - 2, Math.floor(gx))), j = Math.max(0, Math.min(ROWS - 2, Math.floor(gz)));
   const fx = Math.max(0, Math.min(1, gx - i)), fz = Math.max(0, Math.min(1, gz - j));
-  const a = heights[j * HN + i], b = heights[j * HN + i + 1], c = heights[(j + 1) * HN + i], d = heights[(j + 1) * HN + i + 1];
+  const k=j*HN+i;
+  let a=heights[k], b=heights[k+1], c=heights[k+HN], d=heights[k+HN+1];
+  if(layout){
+    a=beforeAerie.get(k)??a; b=beforeAerie.get(k+1)??b;
+    c=beforeAerie.get(k+HN)??c; d=beforeAerie.get(k+HN+1)??d;
+  }
   const y = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
   return z < -1090 && Math.abs(x) < 100 ? y + cutRoad(trackDistance(x, GATE_Z-z)) : y;
 }
