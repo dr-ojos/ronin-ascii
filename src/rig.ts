@@ -1272,10 +1272,22 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
           sL.copy(p[j]).applyMatrix4(sInv);
           const zMax = -0.03 - 0.1 * clamp(-sL.y / 0.35, 0, 1);
           if (sL.y < 0.6 && sL.y > -1.4 && sL.z > zMax) {
-            sL.z = zMax; p[j].copy(sL).applyMatrix4(mw);
+            // Correct both Verlet samples so a spinning torso can't launch the scarf.
+            sL.z = zMax;
+            sD.copy(sL).applyMatrix4(mw).sub(p[j]);
+            p[j].add(sD); q[j].add(sD);
             q[j].lerp(p[j], 0.3);                              // friction against the body
           }
+          const ceiling = p[0].y + .12 * k;
+          if (p[j].y > ceiling) p[j].y = q[j].y = ceiling;
           if (p[j].y < root.position.y + 0.03) { p[j].y = root.position.y + 0.03; q[j].lerp(p[j], 0.5); }   // drags on the ground
+          // Collisions run after the solver. Limit residual stretch from knot to tip.
+          sD.subVectors(p[j], p[j - 1]);
+          const span = sD.length();
+          if (span > l) {
+            sD.multiplyScalar(l / span - 1);
+            p[j].add(sD); q[j].add(sD);
+          }
         }
       }
       // write the rope into the ribbon: two vertices per particle, the ribbon twisting as it flaps

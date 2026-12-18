@@ -8,7 +8,7 @@ import { impactStroke, signatureImpact } from './combat-strokes';
 import { beginElementalCut, cutElement } from './melee-elements';
 import { elementalImpact, markEnemy, plungeImpact } from './melee-fx';
 import { rushTrail, sweepFlourish } from './weapon-flourish';
-import { sparkBurst, cueBladeFlash } from './katana-fx';
+import { sparkBurst } from './katana-fx';
 import { enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { shidenReads } from './shiden-boss';
@@ -417,12 +417,8 @@ export function updatePlayer(dt: number) {
         if (w.jinBlade && player.attackKind === 'light' && player.combo === 2 && i === move.strikes.length-1) {
           cameraKick(Math.sin(player.face), Math.cos(player.face), .8);
         }
-        if (!combined && player.melee) {
-          // Jin's moving blade trails replace the stationary tip flashes.
-          // His own blades also have a dedicated expanding sweep below.
-          if (sweep && strike.arc === Math.PI) {
-            if (!w.jinBlade) sweepFlourish(player.pos.clone(), player.face, reach, attackForm(w.id, w.form), w.fx.glow, compactEffects, i > 0);
-          } else if (state.cls !== 'jinwoo') cueBladeFlash(i);
+        if (sweep && player.melee && !w.jinBlade && strike.arc === Math.PI) {
+          sweepFlourish(player.pos.clone(), player.face, reach, attackForm(w.id, w.form), w.fx.glow, compactEffects, i > 0);
         }
         if (sweep && i === 0 && w.jinBlade) {
           spawnJinCircularTrail(player.pos.clone(), player.face, reach, compactEffects ? 0.68 : 1);

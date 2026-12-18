@@ -21,7 +21,7 @@ import { elementalStreams } from './companion-aura';
 import { setHeroDye } from './hero-skin';
 import { sam } from './avatar';
 import { ACTOR_LAYER } from './ascii';
-import { CLS, tagMat, tagTree } from './materials';
+import { CLS, markCombatFx, tagMat, tagTree } from './materials';
 import { updateHair } from './warrior-hair';
 import { eyelid, warriorFace } from './hero-portrait';
 import { applyLook, opt, look } from './look';
@@ -1027,8 +1027,9 @@ const jinStreams = [0, 1].map(i => {
   const fx = elementalStreams(i ? .52 : .43, i ? 1.07 : 1.32, false, i * 2.3, jinPalette);
   fx.mesh.position.y = i ? .68 : -.04;
   fx.mesh.visible = false;
-  fx.mesh.layers.enable(ACTOR_LAYER);
-  root.add(fx.mesh);
+  // The aura shader turns strip coordinates into flames or sparks. A body
+  // mask would render the raw strips as rectangles around Jin instead.
+  root.add(markCombatFx(fx.mesh));
   return fx;
 });
 const guardianSuits: Partial<Record<'wetzermon' | 'wetzermonOscuro', ReturnType<typeof createWetzermonSuit>>> = {};

@@ -20,7 +20,6 @@ import { shopStageActive } from './shop-stage';
 import { kuroOpeningCombat } from './kuro-castle';
 import { bladeFilm, colorFilm, bladeFlecks } from './melee-fx';
 import { cutElement, type MeleeElement } from './melee-elements';
-import { edgeFlourish } from './weapon-flourish';
 import { attackForm, attackMove } from './combat-moves';
 import { attackPose, cutWindow } from './attack-timing';
 import { forgeUniforms } from './weapon-forge';
@@ -907,8 +906,8 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
   const sLife = (element ? (light ? .235 : .31) : STREAK_LIFE) * (0.8 + 0.2 * trailK) * (compact ? 0.82 : 1);
   const vapourBrightness = (compact ? .56 : 1) * (element && light ? .44 : 1);
   const tracing = emit && fight > 0.5 && swing > 0.12 && dist < 6;
-  // Let each of Jin's trails dissipate quickly once that hand finishes its cut.
-  const ageStep = element && state.cls === 'jinwoo' && !tracing ? dt * 3 : dt;
+  // Each hand sheds the last of its elemental trail as soon as its cut ends.
+  const ageStep = element && !tracing ? dt * 3 : dt;
   for (const s of keys) s.age += ageStep;
   while (keys.length && keys[keys.length - 1].age > vLife) keys.pop();
   if (tracing) {
@@ -1007,10 +1006,6 @@ export function sparkBurst(p: THREE.Vector3, n: number, speed = 6) {
     spawnSpark(p, spTmp.x, spTmp.y + 1.2, spTmp.z, rnd(0.25, 0.55));
   }
 }
-// Collision runs before the rig update. Read the two world-space tips only
-// after this frame's poses have been applied, even during hit-stop.
-let flashIndex = -1;
-export function cueBladeFlash(index: number) { flashIndex = index; }
 let rotatingWeapon: Weapon | undefined;
 let rightSeal: THREE.Object3D | undefined, leftSeal: THREE.Object3D | undefined;
 /** The selector skips world particles but still illuminates the equipped engravings. */
@@ -1101,15 +1096,6 @@ export function updateSparks(dt: number, emit: boolean) {
   }
   const leftSwing = dual && !staged && !changed ? Math.min(1, leftTip.distanceTo(leftPrevTip) / (12 * dt)) : 0;
   updateTrail(leftTrail, dt, emit && dual && !changed, leftSwing * leftCut, leftBase, leftTip, leftPrevBase, leftPrevTip, compactTrail);
-  if (flashIndex >= 0 && emit && cutting && player.melee && !changed) {
-    const strong = player.combo >= 2 && flashIndex === move.strikes.length-1;
-    const both = dual && player.combo >= 2;
-    if (!dual || both || flashIndex%2 === player.combo%2)
-      edgeFlourish(bladeBase,bladeTip,prevTip,form,w.fx.glow,strong,compactTrail);
-    if (dual && (both || flashIndex%2 !== player.combo%2))
-      edgeFlourish(leftBase,leftTip,leftPrevTip,form,w.fx.glow,strong,compactTrail);
-  }
-  flashIndex = -1;
   prevTip.copy(bladeTip); prevBase.copy(bladeBase);
   leftPrevBase.copy(leftBase); leftPrevTip.copy(leftTip);
   // running (and not fighting) the blade is carried low and behind: its glow would read as a white
