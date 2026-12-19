@@ -13,7 +13,7 @@ import { surfaceMaterial } from './surfaces';
 import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { groundY } from './terrain';
-import { place, seeded, FOOTPRINTS, pavedRect, type Line } from './map';
+import { place, seeded, FOOTPRINTS, pavedRect, pavedDisc, lineDist, roadVillages, type Line } from './map';
 import { MT, G, add, box, post, pyr, hangingLantern, stoneLantern, miniShrine, torii, solidBox, disc, site, ribbon, toWorld, villageDoors, villagePorches, villageWell, type Obj } from './structures';
 import { marketCanvas, porchShade, shopCurtain } from './awning-art';
 import { campfire } from './campfire';
@@ -455,6 +455,71 @@ function buildRuins() {
     campfire(f,x,y,z,.96);
   }
   site(baked, cx, cz, 170);
+}
+
+/** Built after the seeded wilderness so adding a home cannot move a saved chest. */
+export function buildRoadVillage(town: typeof roadVillages[number]) {
+  const {x, z, roads} = town, y = groundY(x,z);
+  const seed = Math.abs(31*x + z);
+  R = seeded(seed);
+  const square = new THREE.Group(), buildings = new THREE.Group();
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 48), MT.pavers);
+  plaza.rotation.x = -Math.PI/2;
+  plaza.position.set(x,y+.06,z);
+  square.add(plaza);
+  pavedDisc(x,z,15,15.5);
+  villageWell(square,x,y,z);
+  addCollider({x,z,r:1.3});
+  addLight({x,y:y+3,z,color:0xff9040,intensity:8,distance:22,decay:1.3,flicker:.4});
+
+  // The gate posts straddle each road. Keep a clear lane to the well between stalls.
+  for (const road of roads) {
+    const [gx,gz] = road.pts[24], [u,v] = road.pts[25];
+    const yaw = Math.atan2(u-gx,v-gz);
+    townGate(buildings,gx,y,gz,yaw,gx,gz);
+    for (const side of [-1,1]) {
+      const [lx,lz] = toWorld(gx,gz,yaw,side*3.6,-17);
+      stoneLantern(buildings,lx,y,lz,lx,lz,.82);
+    }
+  }
+  const nearRoad = (u:number,v:number,pad:number) => roads.some(r => lineDist(u,v,r) < pad);
+  const offset = R()*TAU;
+  let stalls = 0;
+  for (let i=0; i<12 && stalls<5; i++) {
+    const a = offset + (i*5%12)*TAU/12;
+    const u = x + Math.sin(a)*10.8, v = z + Math.cos(a)*10.8;
+    if (nearRoad(u,v,4.6)) continue;
+    marketStall(buildings,u,y+.06,v,a+Math.PI,u,v,(seed+stalls)%7,true);
+    stalls++;
+  }
+
+  // Vary the mix of tile and thatch and keep the two approaches open for raids.
+  const homes: [number,number][] = [];
+  for (let i=0; i<160 && homes.length<10+seed%4; i++) {
+    const a = offset+i*2.4, r = rnd(22,39);
+    const u = x + Math.sin(a)*r, v = z + Math.cos(a)*r;
+    if (nearRoad(u,v,9) || homes.some(([hx,hz])=>Math.hypot(hx-u,hz-v)<13)) continue;
+    homes.push([u,v]);
+    const yaw = a+Math.PI, w = rnd(6.4,8.4), d = rnd(5.2,6.3), lit = R()<.7;
+    if (homes.length%3===1) machiya(buildings,u,y,v,yaw,w,d,lit,u,v,[]);
+    else {
+      // Cottage doors face local -Z, opposite to the two-storey shops.
+      cottage(buildings,u,y,v,yaw+Math.PI,w,d,lit,u,v);
+      villageDoors.push(toWorld(u,v,yaw,0,d/2+1.5));
+    }
+    // Start at the actual doorstep, including the off-centre doors of the shops.
+    const [dx,dz] = villageDoors.at(-1)!;
+    const heading = Math.atan2(x-dx,z-dz), length = Math.hypot(x-dx,z-dz)-13;
+    const [mx,mz] = toWorld(dx,dz,heading,0,length/2-1);
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(1.9,length), MT.lane);
+    path.rotation.set(-Math.PI/2,heading,0,'YXZ');
+    path.position.set(mx,y+.025+homes.length*.0006,mz);
+    buildings.add(path);
+    pavedRect([mx,mz,1.9,length,heading]);
+  }
+  square.add(bake(buildings));
+  square.name = town.id;
+  site(square,x,z,town.r);
 }
 
 /** build the town and the ruins (after buildStructures, before buildLandmarks and buildMasks) */

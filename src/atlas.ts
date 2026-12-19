@@ -1,7 +1,7 @@
 // Static ink under the fog of war. Only geography is charted ahead of time.
 // Roads, destinations and encounters are overlaid by minimap as they are found.
 import { COAST, HALF, SIZE, VALLEY, valleyShore, TOP, DEPTH, alpine, inland, coastDistance, divideWeight } from './frontier';
-import { PASS, approaches, TRAILS, LAKES, RIVER, lakeRadius, seeded, vnoise, fbm } from './map';
+import { PASS, approaches, TRAILS, villageRoads, LAKES, RIVER, lakeRadius, seeded, vnoise, fbm } from './map';
 import { groundY } from './terrain';
 
 type Context = CanvasRenderingContext2D;
@@ -132,7 +132,7 @@ function createChart(land:Path2D) {
   ink(ctx);
   if(land===north){
     ctx.beginPath();
-    for(const {pts} of TRAILS.concat(approaches)){
+    for(const {pts} of TRAILS.concat(approaches,villageRoads)){
       ctx.moveTo(...pts[0]);for(const p of pts)ctx.lineTo(...p);
     }
     ctx.strokeStyle='#120b09cc';ctx.lineWidth=13;ctx.stroke();

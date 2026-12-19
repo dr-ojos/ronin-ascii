@@ -2,7 +2,7 @@
 // they never become targets, mission enemies or obstacles for the player.
 import { scene } from './renderer';
 import { MARKETS, REFUGE } from './market-villages';
-import { marketRings, place } from './map';
+import { marketRings, place, roadVillages } from './map';
 import { player, state } from './state';
 import { enemies } from './enemies';
 import { camps, villageRaidPending } from './encounters';
@@ -24,7 +24,7 @@ type Resident = ReturnType<typeof villagerArt> & Local & {
 };
 const residents: Resident[] = [];
 const groups = new Map<ReturnType<typeof place>, Resident[]>();
-const towns = [place('aldea'), place('pueblo'), ...MARKETS.map(m=>place(m.id))];
+const towns = [place('aldea'), place('pueblo'), ...MARKETS.map(m=>place(m.id)), ...roadVillages];
 const doors = new Set<number>();
 const key = (x: number, z: number) => x * 8192 + z;
 const distance = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -36,6 +36,7 @@ function populate() {
     doors.add(key(Math.round(x + 4.3 * Math.sin(yaw)), Math.round(z + 4.3 * Math.cos(yaw))));
   }
   for (const town of towns) {
+    if (groups.has(town) || distance(player.pos,town) >= town.r + 72) continue;
     const locals: Resident[] = [];
     groups.set(town, locals);
     const add = (role: Local['role'], style: number, x: number, z: number, yaw: number, route?: Route, lane = '') => {
@@ -343,7 +344,7 @@ export function updateVillagers(dt: number) {
     for (const v of residents) v.root.visible = false;
     return;
   }
-  if (!residents.length) populate();
+  if (towns.some(t => !groups.has(t) && distance(player.pos,t) < t.r + 72)) populate();
   const threats: XZ[] = [];
   if (player.attackT >= 0 || player.dancing || state.time - state.lastHurt < 0.6 || state.rangedCharges < lastCharges) threats.push(player.pos);
   lastCharges = state.rangedCharges;

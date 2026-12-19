@@ -322,6 +322,31 @@ export const TRAVEL_GATES = MAP_DESTINATIONS.filter(d => d.id !== 'sanctuary');
 // and outside them at the front. They meet the existing south road at the flags.
 const court = (x: number, z: number): P2 => [KURO.site.x + x, KURO.site.z + z];
 const stoneRoad = (width: number, points: P2[]): Line => ({ width, pts: smoothLine(points, 1) });
+
+// Two forks off the same trail make a through route via the village square.
+// Use actual trail samples for the junctions, leaving patrol paths unchanged.
+function roadsideVillage(id: string, name: string, x: number, z: number, trail: number, first: number, last: number) {
+  const roads = [first, last].map((index, side) => {
+    const junction = TRAILS[trail].pts[index];
+    const angle = Math.atan2(junction[0] - x, junction[1] - z);
+    const point = (r: number, offset = 0): P2 => [
+      x + Math.sin(angle)*r + Math.cos(angle)*offset,
+      z + Math.cos(angle)*r - Math.sin(angle)*offset
+    ];
+    const length = Math.hypot(junction[0]-x, junction[1]-z);
+    return stoneRoad(3.6, [point(12), point(43), point(length*.55, side ? 9 : -9), point(length*.82, side ? -4 : 4), junction]);
+  });
+  return { id, name, x, z, r: 48, flat: 50, blend: 34, glyph: '⌂', roads };
+}
+export const roadVillages = [
+  roadsideVillage('avellano', 'ALDEA DEL AVELLANO', -1722, 697, 0, 394, 520),
+  roadsideVillage('valverde', 'ALDEA DE VALVERDE', -1579, -169, 1, 186, 294),
+  roadsideVillage('escarcha', 'ALDEA DE LA ESCARCHA', -981, -1273, 2, 186, 276),
+  roadsideVillage('ascuas-altas', 'ALDEA DE ASCUAS ALTAS', 1359, -729, 9, 30, 156),
+  roadsideVillage('solana', 'ALDEA DE LA SOLANA', 1133, 589, 5, 90, 234),
+  roadsideVillage('sauceda', 'ALDEA DE LA SAUCEDA', -72, 1322, 8, 228, 372)
+];
+export const villageRoads = roadVillages.flatMap(v => v.roads);
 const fork: P2 = [77, -751], ridge: P2 = [44, -854], junction: P2 = [22, -1060];
 const passStart = -147;
 export const PASS=[
@@ -364,7 +389,7 @@ lanes.push(stoneRoad(3, [forkApproach,[20,-2616],[49,-2630],[93,-2621],[122,-263
 lanes.push(stoneRoad(2.7, [[-13,-10],[-17,-4],[-15,5]]),
   stoneRoad(3.25, [[SOUTH.x,SOUTH.z+4],[538,2018],[545,2020]]),
   stoneRoad(3.35, [[555,1994],[556,1994],[557.4,1994]]));
-export const ALL_ROADS=ROADS.concat(TRAILS,approaches,KURO_ROADS,lanes);
+export const ALL_ROADS=ROADS.concat(TRAILS,approaches,KURO_ROADS,lanes,villageRoads);
 
 // Reuse the southern trails up to each junction. Splitting the original lines
 // would change patrol routes, lantern spacing and seeded landmark placement.
@@ -487,6 +512,7 @@ const flats = layoutFlats.concat(TEMPLES);
 for (const {kind:id,name,x,z} of northernSites) {
   PLACES.push({id,name:name.toUpperCase(),x,z,r:29,flat:31,blend:17,glyph:'♛'});
 }
+PLACES.push(...roadVillages);
 /** 0..1: how rocky the land is here (the three rocky regions, plus scattered stony patches everywhere) */
 export function rockZone(x: number, z: number, clearings = flats) {
   let v = 0;

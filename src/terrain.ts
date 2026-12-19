@@ -7,7 +7,7 @@ import { menuSlice } from './loading';
 import { alpine, inland, coastDistance, TOP,DEPTH, provinceAt } from './frontier';
 import { localPoint,mountain } from './highland';
 import { realms } from './realms';
-import { sanctums,HALF, SIZE, PLACES, originalClearings, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
+import { sanctums,HALF, SIZE, PLACES, roadVillages, originalClearings, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
 import { cutRoad, GATE_Z, northHeight, trackDistance } from './eclipse-valley';
 import { surfaceMaterial } from './surfaces';
 
@@ -75,12 +75,16 @@ export const lakeLevel = LAKES.map(() => place('lago').level!);
 // Preserve the original slope checks for seeded landmark placement. A
 // single changed roll would move unrelated camps and renumber saved chests.
 const beforeGrading=new Map<number,number>();
+const villageSites = new Set(roadVillages.map(p => p.id));
 function height(x: number, z: number, nearby: typeof PLACES) {
   let h = rawHeight(x, z);
   for (const p of nearby) {
     if (Math.abs(x - p.x) >= p.flat + p.blend) continue;
     const d = Math.hypot(x - p.x, z - p.z);
-    if (d < p.flat + p.blend) h = THREE.MathUtils.lerp(p.level!, h, sm(d, p.flat, p.flat + p.blend));
+    if (d < p.flat + p.blend) {
+      if (villageSites.has(p.id)) beforeGrading.set((z+TOP)/HCELL*HN+(x+HALF)/HCELL, Math.fround(h));
+      h = THREE.MathUtils.lerp(p.level!, h, sm(d, p.flat, p.flat + p.blend));
+    }
   }
   LAKES.forEach((l, i) => {   // basin under the water
     if(Math.abs(x-l.x)>l.R*1.2+38||Math.abs(z-l.z)>l.R*1.2+38)return;
@@ -133,7 +137,7 @@ export function groundY(x: number, z: number) {
   return sampleGround(x,z,false);
 }
 export function landmarkY(x:number,z:number){
-  return sampleGround(x,z,(Math.abs(x-nest.x)<112 && Math.abs(z-nest.z)<112) || Math.abs(z-SOUTH.z+12)<85);
+  return sampleGround(x,z,true);
 }
 function sampleGround(x:number,z:number,layout:boolean) {
   const gx = (x + HALF) / HCELL, gz = (z + TOP) / HCELL;

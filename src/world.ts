@@ -20,12 +20,12 @@ import {TOP,DEPTH,provinceAt,provinces} from "./frontier";
 import {prepareSanctums,updateSanctums} from './realm-art';
 import { aerie, streamAerie } from './aerie';
 import { updateChunks, chunkBlockers } from './chunks';
-import { buildMasks, place, SIZE } from './map';
+import { buildMasks, place, roadVillages, SIZE } from './map';
 import { buildWaysides, dressGate, buildTravelGates } from './waysides';
 import { eclipseWeight } from './eclipse-valley';
 import { updateEclipse } from './eclipse-art';
 import { buildLandmarks } from './landmarks';
-import { buildSettlements } from './settlements';
+import { buildRoadVillage, buildSettlements } from './settlements';
 import { buildRoadsideHouses } from './roadside-houses';
 import { buildCanyons } from './canyons';
 import { buildMesas } from './mesas';
@@ -465,6 +465,10 @@ await yieldToMenu();
 await buildLandmarks();   // oni camps and corners of the wilds
 buildTempleLanterns();
 await buildRoadsideHouses();
+for (const town of roadVillages) {
+  await yieldToMenu();
+  buildRoadVillage(town);
+}
 prepareSanctums();
 await yieldToMenu();
 scene.add(court);

@@ -2,7 +2,7 @@
 // ownership of Kiri and Asagiri until the last occupation squad is gone.
 import { clearLane } from './companion-path';
 import { isTownLiberated } from './liberation';
-import { place, type P2 } from './map';
+import { place, roadVillages, type P2 } from './map';
 import { MARKETS, REFUGE } from './market-villages';
 import { obstacleTop } from './physics';
 import { player, state } from './state';
@@ -15,6 +15,7 @@ export const RAID_JOIN = 40;
 export function raidTargets() {
   const sites: { id: string; x: number; z: number }[] =
     MARKETS.filter(m => m !== REFUGE || (state.eclipseOpen && state.refugeFound));
+  sites.push(...roadVillages);
   for (const id of ['aldea', 'pueblo'] as const) if (isTownLiberated(id)) sites.push(place(id));
   // The torii and wells stand off centre. Leave room for the defender to land.
   return sites.map(({id,x,z}) => ({ id, x, z: z + 4, name: place(id).name }));

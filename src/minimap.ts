@@ -1,4 +1,4 @@
-import { KURO, stoneSections, sanctums } from './map';
+import { KURO, stoneSections, sanctums, villageRoads } from './map';
 import { realms } from './realms';
 import { provinces, inNorth, southernRegions, TOP, DEPTH } from './frontier';
 // The world drawn in characters: a minimap in the corner (follows the player) and a full map (N).
@@ -239,7 +239,9 @@ const refugeKnown = () => state.eclipseOpen && state.refugeFound;
 const placeKnown = (p: Place) => p.id === REFUGE.id ? refugeKnown() : p.id === 'eclipse' && state.eclipseOpen
   || (!inValley(p.x,p.z) || state.eclipseOpen) && (discovered.has(p.id) || fogAt(p.x, p.z) >= 128);
 // Cull short stretches before projecting them on the rotating minimap.
-const highway = Array.from(stoneSections).flatMap(([road, {start, end}]) => {
+const highlightedRoads = new Map(stoneSections);
+for (const road of villageRoads) highlightedRoads.set(road,{start:0,end:road.pts.length-1});
+const highway = Array.from(highlightedRoads).flatMap(([road, {start, end}]) => {
   const spans = [];
   for (let i = start; i < end; i += 48) {
     const pts = road.pts.slice(i, Math.min(i+48,end)+1);
@@ -754,6 +756,10 @@ function renderBig(V: BigView) {
       continue;
     }
     if (V.zoom===1) {
+      if (p.glyph === '⌂' && been && !V.second) {
+        ctx.font = 'bold '+fs+'px Georgia,serif';
+        mapLabel(p.name.replace(/^ALDEA (DE LA |DEL |DE )/, ''),px,py+15);
+      }
       // Names on the outer capes sit just beyond the island, away from
       // the regional labels. Unexplored temples stay under the fog of war.
       if (temple && been && !V.second) {

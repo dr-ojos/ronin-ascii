@@ -18,7 +18,7 @@ import { banner, bannerMat } from './banner';
 import { groundY, lakeLevel } from './terrain';
 import { roadPuddles } from './road-puddles';
 import { buildDrift, riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
-import { KURO, stoneSections, vnoise, ALL_ROADS, ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
+import { KURO, stoneSections, villageRoads, vnoise, ALL_ROADS, ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
 import { reclaimYard } from './kuro-yard';
 import { keepWindows, courtPiers, gatehouse, keepFacade, kuroMasonry, kuroWall, rampart } from './kuro-exterior';
@@ -296,7 +296,8 @@ function buildRoads() {
     puddles.add(road);
     // A slight separation prevents two road surfaces flickering at a fork.
     const stone = stoneSections.get(road);
-    const columns = stone ? 6 : 3;
+    const rural = villageRoads.includes(road);
+    const columns = stone || rural ? 6 : 3;
     const mesh = ribbon(road, road.width, MT.road, 0.038 + (i % 11) * 0.0014, (x, z) => {
       const v = 0.5 + Math.sin(x * 1.7 + z * 0.9) * 0.08 + Math.sin(x * 0.37 - z * 1.3) * 0.08;
       return c.setRGB(0.3 * v, 0.29 * v, 0.31 * v);
@@ -304,6 +305,7 @@ function buildRoads() {
     const paving = new Float32Array(mesh.geometry.attributes.position.count);
     for (const [j, [x, z]] of road.pts.entries()) {
       let strength = road === TORII_PATH || TEMPLE_PATHS.includes(road) ? 1 : road.width > 3 ? 0.39 : 0;
+      if (rural) strength = (.68 + .32*vnoise(x*.14,z*.14)) * (1-THREE.MathUtils.smoothstep(j,22,96));
       // The old highway from the shrine and the new stretch share slate courses.
       // Eroded stretches expose the ruts and dirt between islands of paving.
       if (stone && j >= stone.start && j <= stone.end) {
