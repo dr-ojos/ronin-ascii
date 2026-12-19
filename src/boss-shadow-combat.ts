@@ -11,6 +11,7 @@ import type { ElementInk } from './melee-elements';
 import { panOf, sfx } from './sfx';
 import { clearCut, drawThrough, freeLane, roninDistance } from './shadow-ronin';
 import type { ArtBody, ArtHit } from './shadow-shiden';
+import { SHADOW_BLADE, shidenShadowInk } from './shadow-shiden-palette';
 import type { Palette } from './shiden-fx';
 import { surfaceY } from './structures';
 import type { Enemy, EnemyKind, EnemyAnimStyle } from './types';
@@ -31,7 +32,7 @@ const reach = (move: Move) => move.shape === 'charge' ? Math.min(9, move.range)
   : move.shape === 'arc' ? move.radius : Math.min(12, move.range);
 
 function inkOf(kind: EnemyKind, id: EnemyMove): ElementInk {
-  if (kind === 'yamauba' || kind === 'shidenCarmesi') {
+  if (kind === 'yamauba') {
     if (id === 'crescent') return { id: 'hielo', glow: 0x63daff, edge: 0xf0ffff };
     if (id === 'fire') return { id: 'fuego', glow: 0xff4812, edge: 0xffd780 };
     if (id === 'storm' || id === 'thunder') return { id: 'rayo', glow: 0xba74ff, edge: 0xeffcff };
@@ -40,14 +41,17 @@ function inkOf(kind: EnemyKind, id: EnemyMove): ElementInk {
 }
 
 function step(kind: EnemyKind, sequence: ShadowSequence, index: number): ShadowStep {
-  const id = sequence.moves[index], source = moveDef(id), ink = inkOf(kind, id);
+  const id = sequence.moves[index], source = moveDef(id);
+  const shadowInk = shidenShadowInk(kind, id);
+  const ink = shadowInk ?? inkOf(kind, id);
   // Smaller summoned bodies finish their charge closer to their prey. Keep the
   // hollow inside the shock front proportional, without mutating the boss move.
-  const move = source.shape === 'arc' && source.innerRadius ? { ...source, innerRadius: 1.1 } : source;
+  const sized = source.shape === 'arc' && source.innerRadius ? { ...source, innerRadius: 1.1 } : source;
+  const move = shadowInk ? { ...sized, color: ink.glow } : sized;
   const style = move.shape === 'charge' ? 'charge' : move.shape !== 'arc' || move.heal ? 'cast'
     : move.motion === 'crush' || id === 'crush' || id === 'slam' || id === 'quake' || id === 'cataclysm'
       ? 'overhead' : move.angle >= Math.PI ? 'spin' : 'sweep';
-  const tone: Palette = { core: ink.edge, mid: kind === 'ironMaldito' ? 0xff5012 : 0x00efff, edge: ink.glow, spark: 'plasma' };
+  const tone: Palette = shadowInk ? SHADOW_BLADE : { core: ink.edge, mid: kind === 'ironMaldito' ? 0xff5012 : 0x00efff, edge: ink.glow, spark: 'plasma' };
   return { sequence, index, move, style, ink, tone };
 }
 

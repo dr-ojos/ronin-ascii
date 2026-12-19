@@ -2,6 +2,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseArt, isShidenShadow, SHADOW_ARTS, PASO_RANGE, CHAIN } from '../src/shadow-shiden-arts.ts';
+import { shadowSchools } from '../src/boss-shadow-arts.ts';
+import { SHADOW_BLADE, SHADOW_FINISHER, shidenShadowInk } from '../src/shadow-shiden-palette.ts';
+import { SHADOW_CYAN } from '../src/shadow-bonds.ts';
+
+test('both Shiden shadows keep cyan through their sword arts and every linked move', () => {
+  const cyan = c => (c >> 16) < ((c >> 8) & 255) && (c >> 16) < (c & 255);
+  for (const tone of [SHADOW_BLADE, SHADOW_FINISHER]) {
+    assert.ok([tone.core, tone.mid, tone.edge, tone.accent].every(cyan));
+  }
+  for (const kind of ['shidenNeon', 'shidenCarmesi']) {
+    for (const part of ['basic', 'duel', 'group', 'finisher']) {
+      for (const move of shadowSchools[kind][part].moves) {
+        const ink = shidenShadowInk(kind, move);
+        assert.equal(ink.glow, SHADOW_CYAN);
+        assert.ok(cyan(ink.edge));
+        assert.equal(ink.id, kind === 'shidenNeon' ? 'rayo' : move === 'crescent' ? 'hielo' : 'fuego');
+        if (ink.id === 'fuego') assert.ok(cyan(ink.smoke));
+      }
+    }
+  }
+  assert.equal(shidenShadowInk('yamauba', 'fire'), undefined);
+  assert.equal(shidenShadowInk('roninMaldito', 'shadowCut'), undefined);
+});
 
 const base = { dist: 2, reach: 3, near: 1, cluster: 1, ready: false, chain: 0 };
 

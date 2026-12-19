@@ -8,7 +8,7 @@ export const elements = [
 ] as const;
 export type MeleeElement = typeof elements[number];
 /** The same elemental shaders can take a boss's own colours without changing the player's selection. */
-export type ElementInk = { id: MeleeElement['id']; glow: number; edge: number };
+export type ElementInk = { id: MeleeElement['id']; glow: number; edge: number; smoke?: number };
 
 export function elementById(id: unknown) {
   return elements.find(e => e.id === id);

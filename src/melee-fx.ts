@@ -151,7 +151,7 @@ export function elementalImpact(contact: THREE.Vector3, heavy: boolean, ink: Ele
     spray('streak',contact,edge,18,4,.033,{ color2:glow, lift:1.15, gravity:17, life:.58 });
   } else if (id === 'fuego') {
     spray('ember',contact,glow,22,5,.055,{ color2:edge, lift:.82, gravity:-2, life:.65 });
-    spray('smoke',contact,0x702211,4,1.5,.28,{ grow:2, gravity:-4, life:.44 });
+    spray('smoke',contact,ink.smoke ?? 0x702211,4,1.5,.28,{ grow:2, gravity:-4, life:.44 });
   } else {
     spray('vapor',contact,edge,12,4,.086,{ color2:glow, flutter:2.4, gravity:-2, life:.44 });
   }

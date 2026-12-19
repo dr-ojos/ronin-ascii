@@ -10,6 +10,7 @@
 //  - contra: struck between its attacks, it draws straight back.
 import { shadowSchools, type ShadowSequence } from './boss-shadow-arts';
 import { guarding, linkSequence, openSequence, releaseSequence, type ShadowStep } from './boss-shadow-combat';
+import { SHADOW_BLADE, SHADOW_FINISHER } from './shadow-shiden-palette';
 import { announce } from './announce';
 import * as THREE from 'three';
 import { canTargetEnemy, enemies } from './enemies';
@@ -70,15 +71,8 @@ function stateOf(c: ArtBody) {
   return s;
 }
 
-// The shadow keeps the cyan of its pact; the crimson form's shadow still throws embers off its edge.
-// Constant objects: the crescent material is cached per palette (shiden-fx.ts).
-const NEON: Palette = { core: 0xeaffff, mid: 0x00efff, edge: 0x0a5cff, spark: 'plasma' };
-const CRIMSON: Palette = { ...NEON, accent: 0xff5a1e, accentSpark: 'plasma' };
-/** the finishers burn hotter, toward violet */
-const STORM: Palette = { core: 0xffffff, mid: 0x5cf4ff, edge: 0x7a2cff, spark: 'plasma', accent: 0xb8ffff, accentSpark: 'plasma' };
-const STORM_CRIMSON: Palette = { ...STORM, accent: 0xff7a24, accentSpark: 'plasma' };
 const toneOf = (c: ArtBody, hot = false) => c.def.shadow === 'roninMaldito' ? CURSED
-  : c.def.shadow === 'shidenCarmesi' ? (hot ? STORM_CRIMSON : CRIMSON) : (hot ? STORM : NEON);
+  : hot ? SHADOW_FINISHER : SHADOW_BLADE;
 
 export function currentArt(c: ArtBody) {
   const s = states.get(c);

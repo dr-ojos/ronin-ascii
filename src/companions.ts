@@ -30,6 +30,8 @@ import { bladeFlecks, elementalImpact } from './melee-fx';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { addStagger, damageTaken } from './boss-mechanics';
 import { burst, dashGhost, impactRing } from './fx';
+import { spray } from './particles';
+import { SHADOW_BLADE } from './shadow-shiden-palette';
 import { shidenSlash } from './shiden-fx';
 import { activeBlow, advanceBlow, beginTechnique, prepareBlow, releaseBlow, type CompanionTraining } from './companion-combat';
 import { shadowSchools } from './boss-shadow-arts';
@@ -977,6 +979,12 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
   return best;
 }
 
+function shadowSparks(at: THREE.Vector3, kind?: EnemyKind) {
+  // Katana sparks inherit the player's weapon colours.
+  if (isShidenShadow(kind)) spray('filament', at, SHADOW_BLADE.mid, 6, 4.5, .06, { color2: SHADOW_BLADE.core, life: .4, lift: 1.2 });
+  else sparkBurst(at, 6, 4.5);
+}
+
 /** Apply one technique hit through the companion damage and kill-credit rules. */
 function artHit(c: ActiveCompanion): ArtHit {
   const d = c.def, base = d.dmg * (d.packDmg ?? 1) * dmgMult() * (0.65 + 0.35 * weaponDmg(weapon()));
@@ -993,7 +1001,7 @@ function artHit(c: ActiveCompanion): ArtHit {
     if (dist > 0.05 && o.knock) e.knock.set(dx / dist, 0, dz / dist).multiplyScalar(o.knock * (e.big ? 0.35 : 1));
     const hitPos = new THREE.Vector3(e.g.position.x, e.g.position.y + 1.1 * e.scale, e.g.position.z);
     burst(hitPos, d.color, 18, 5.2, 0.13);
-    if (d.shadow || jinGuard(d.id)) sparkBurst(hitPos, 6, 4.5);
+    if (d.shadow || jinGuard(d.id)) shadowSparks(hitPos, d.shadow);
     else bladeFlecks(hitPos, new THREE.Vector3(Math.sin(c.face), .22, Math.cos(c.face)), selectedElement);
     return true;
   };
@@ -1024,7 +1032,8 @@ function dealCompanionAttack(c: ActiveCompanion) {
   if (d.ranged && (center === c.pos || center.distanceTo(c.pos) > d.reach + 2)) return;
   if (d.shadow || jinGuard(d.id)) {
     if (d.tauntRadius || d.ranged) impactRing(center, d.color, aoe);
-    else shidenSlash('neon', c.pos, c.face, hitRange, aoe ? Math.PI : 1.6, d.scale, false);
+    else shidenSlash('neon', c.pos, c.face, hitRange, aoe ? Math.PI : 1.6, d.scale, false,
+      { tone: isShidenShadow(d.shadow) ? SHADOW_BLADE : undefined });
     if (d.ranged) {
       const at = center.clone();
       at.y += 1;
@@ -1100,7 +1109,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
     }
     const hitPos = new THREE.Vector3(e.g.position.x, e.g.position.y + 1.1 * e.scale, e.g.position.z);
     burst(hitPos, d.color, 18, 5.2, 0.13);
-    if (d.shadow) sparkBurst(hitPos, 6, 4.5);
+    if (d.shadow) shadowSparks(hitPos, d.shadow);
     else if (!hits && !d.packSize) elementalImpact(hitPos, isSeismicFinisher, selectedElement);
     else bladeFlecks(hitPos, new THREE.Vector3(fx, .22, fz), selectedElement);
     hits++;
