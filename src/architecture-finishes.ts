@@ -100,6 +100,35 @@ export const PAVERS = /* glsl */`
   relief = 0.61 * exposed + 0.25 * mineral;
 `;
 
+// Coarse setts laid in uneven courses. The outer stones give way to turf and
+// compacted soil in patches, including where the paths meet the square.
+export const VILLAGE_PAVING = /* glsl */`
+  vec2 yard = vSurfacePosition.xz;
+  vec3 soil = texture2D(uSurfaceTile, yard*.049 + vec2(.24,.75)).rgb;
+  vec2 fault = texture2D(uSurfaceTile, yard*.215).rg;
+  vec2 warped = yard + (fault-.5)*.13 + (tex.rg-.5)*.052;
+  float row = floor(warped.y/.52);
+  vec2 slab = vec2(warped.x*(1.06+.52*cellVariation(vec2(row,2.)))+row*.41, warped.y/.52);
+  float id = cellVariation(floor(slab));
+  float erosion = .55*soil.r + .27*fault.r + .18*stain;
+  float chip = smoothstep(.54,.82,.6*tex.g+.4*fault.g);
+  float gap = stoneJoint(slab,.09+.18*id) + chip*.135 + (grit-.5)*.06;
+  float bevel = max(.017,fwidth(gap)*.55);
+  float face = 1.-smoothstep(-.075,bevel,gap);
+  float rim = 1.-smoothstep(.3,3.3,vVillageEdge);
+  float missing = smoothstep(.63,.76,erosion*.71 + id*.29 + .17*rim);
+  float crack = (1.-smoothstep(.008,.044,abs(fault.r-.47+.055*grit)))*smoothstep(.32,.79,id);
+  float lichen = smoothstep(.51,.69,.53*soil.r+.32*tex.r+.15*grit+.13*(1.-face)+.08*rim);
+  vec3 rock = mix(vec3(.082,.084,.097),vec3(.29,.225,.154),id)*(.57+.72*mineral+.25*grain);
+  rock *= (1.-.63*crack)*(1.-.44*chip)*(.70+.53*soil.g);
+  vec3 fill = mix(vec3(.044,.03,.022),vec3(.142,.091,.042),soil.g)*(.57+.68*grit);
+  vec3 patina = mix(vec3(.025,.051,.017),vec3(.105,.129,.042),grain);
+  float proud = face*(1.-missing);
+  diffuseColor.rgb = mix(mix(fill,rock,proud),patina,lichen*(.91-.38*proud));
+  relief = .62*proud+.27*mineral+.16*id-.28*crack-.24*chip+.18*lichen;
+  if (vVillageEdge < .12+.74*soil.r+.41*id+.43*chip+.73*missing+.28*(1.-face)) discard;
+`;
+
 export const TILES = /* glsl */`
   vec3 plane = surfacePlane(vViewPosition, worldNormal);
   #ifdef SWEPT_EAVES

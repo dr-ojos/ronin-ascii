@@ -34,7 +34,7 @@ export function raidApproaches(center: { x: number; z: number }, count: number) 
   const spots: P2[] = [];
   const terrain = { top: obstacleTop, ground: surfaceY };
   const angle = Math.random() * Math.PI * 2;
-  for (const r of [17, 14, 20, 11, 23]) {
+  for (const r of [21, 26, 17, 14, 30, 11, 23.5]) {
     for (let i = 0; i < 40; i++) {
       const a = angle + i * Math.PI * 2 * 13 / 40;
       const x = center.x + Math.sin(a) * r, z = center.z + Math.cos(a) * r;

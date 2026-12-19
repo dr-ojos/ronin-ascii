@@ -31,9 +31,17 @@ export function calamityPowerAt(lv: number) {
 
 export function eventPower(role: Role, lv: number, blade: number) {
   const n = lv - 1;
+  // Both village commanders and roaming horde lords harden after level 60.
+  // Keep this in the rescalable power so a mid-fight level-up applies it once.
+  const horde = role === 'horde';
+  const veteran = horde && lv > 60;
+  const ramp = veteran ? Math.min(1, (lv - 61) / 44) : 0;
   const base = role === 'calamity' ? calamityPowerAt(lv)
     : role === 'northern' ? { hp: 1.45 + .004 * Math.min(n, 150), dmg: 1.09 + .0006 * n }
-    : role === 'horde' ? { hp: 1.1 + .008 * n, dmg: 1 + .001 * n }
+    : horde ? {
+      hp: (1.1 + .008 * n) * (veteran ? 1.5 + .2 * ramp : 1.25),
+      dmg: (1 + .001 * n) * (veteran ? 1.2 + .05 * ramp : 1.1)
+    }
     : role === 'lycaon' ? { hp: 2.5 + .027 * n, dmg: 1.42 + .002 * n }
     : { hp: 1.35 + .012 * n, dmg: 1 + .0006 * n };
   // A stronger blade still shortens the duel. Keep incoming damage and
@@ -45,8 +53,8 @@ export function eventPower(role: Role, lv: number, blade: number) {
     role, lv, blade, duel,
     hp: base.hp * (1 + .085 * edge),
     dmg: base.dmg * (1 + Math.min(.12, .007 * edge)),
-    speed: (duel ? 1.15 : 1.12) + .1 * pace,
-    tempo: (duel ? .8 : .88) - .08 * pace,
+    speed: (duel ? 1.15 : veteran ? 1.22 : horde ? 1.17 : 1.12) + .1 * pace,
+    tempo: (duel ? .8 : veteran ? .79 : horde ? .84 : .88) - .08 * pace,
   };
 }
 

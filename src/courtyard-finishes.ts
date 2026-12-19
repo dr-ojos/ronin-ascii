@@ -34,6 +34,13 @@ function roof(kind: 'shrine' | 'forge' | 'village') {
     slate *= (.54+.74*mineral+.47*salt+.26*grain);
     slate = mix(slate,vec3(.072,.078,.031)*(.42+grit),moss*.87);
     slate *= mix(.86,(.18+.82*side)*(.22+.78*overlap+.58*lip+.34*roll)*(1.-.71*crack),focus);
+    ${village ? `
+    vec2 patina = texture2D(uSurfaceTile,run*vec2(.063,.041)).rg;
+    float chipped = smoothstep(.68,.82,erosion.g*.4+id*.6)*smoothstep(.44,.93,tile.y);
+    float colony = smoothstep(.5,.70,.57*patina.r+.23*wash.x+.2*stain+.13*(1.-side));
+    slate = mix(slate*(.61+.63*patina.g),vec3(.046,.067,.025)*(.48+grain),colony*.82);
+    slate *= 1.-.78*chipped*focus;
+    moss = max(moss,colony);` : ''}
     float upper = smoothstep(.4,.72,${village ? 'plane' : 'worldNormal'}.y);
     diffuseColor.rgb = mix(diffuseColor.rgb*clayTint*.55,slate,upper);
     relief = .18*mineral + upper*focus*(.23*side+.28*overlap+.18*tile.y+.47*roll-.24*crack+.12*id);
@@ -65,6 +72,13 @@ function timber(across: boolean, kind: 'oak' | 'painted' | 'planks' | 'village' 
     'oak = mix(oak,vec3(.15,.091,.057)*(.24+.89*fibre),scar*.5);'}
     diffuseColor.rgb = oak*(1.-.57*grime)*(1.-.66*gouge);
     relief = .47*fibre+.17*split-.20*scar-.38*gouge;
+    ${rotated ? `
+    vec2 bleach = texture2D(uSurfaceTile,uv*vec2(.47,.054)).rg;
+    float grey = smoothstep(.47,.7,bleach.r*.6+.21*fibre+.19*bleach.g);
+    float checkLine = (1.-smoothstep(.003,.045,abs(split-.46)))*smoothstep(.45,.61,bleach.r);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.19,.155,.119)*(.45+.6*fibre),grey*.75);
+    diffuseColor.rgb *= 1.-.71*checkLine;
+    relief -= .35*checkLine;` : ''}
     ${planks ? `
     float u = fract(uv.x/.306);
     float bevel = smoothstep(.01,.061,min(u,1.-u));
@@ -94,10 +108,13 @@ const rushes = /* glsl */`
   float ledge = smoothstep(.015,.27,lip);
   float tips = smoothstep(.71,.98,lip);
   float wash = texture2D(uSurfaceTile, run*vec2(.18,.096)).r;
-  float moss = smoothstep(.50,.68,.43*wash+.32*tex.r+.17*reed.g+.08*grain);
+  float damp = texture2D(uSurfaceTile,run*vec2(.054,.046)).r;
+  float moss = smoothstep(.50,.68,.35*damp+.25*wash+.24*tex.r+.16*reed.g+.095*(1.-ledge));
   vec3 straw = diffuseColor.rgb * (.30+1.39*pile+.32*grit);
   straw = mix(straw,vec3(.049,.055,.021)*(.37+pile+.5*grit),.86*moss);
   straw *= mix(.83,(.28+.72*ledge+.30*tips)*(.67+.33*tuft)*(.69+.62*id),focus);
+  straw *= (.56+.8*wash+.23*tips)*(1.-.38*damp);
+  straw += vec3(.105,.081,.041)*tips*pile*(1.-moss);
   diffuseColor.rgb = mix(diffuseColor.rgb*.32,straw,smoothstep(.15,.45,plane.y));
   relief = .36*pile+.16*grit+focus*(.29*ledge+.24*lip+.13*tuft+.14*id);
   roughnessFactor = .98-.12*moss;
@@ -107,16 +124,23 @@ const rushes = /* glsl */`
 const limewash = /* glsl */`
   vec2 wall = roofProjection(vSurfacePosition, worldNormal);
   float runoff = texture2D(uSurfaceTile,wall*vec2(.37,.081)).r;
-  float aged = .35*runoff+.34*tex.r+.22*tex.g+.09*grain;
-  float loss = smoothstep(.582,.626,aged);
+  vec2 drip = texture2D(uSurfaceTile,wall*vec2(.93,.047)).rg;
+  float skirting = 1.-smoothstep(.02,.36,vRenderUV.y+.15*(grain-.5));
+  float corner = 1.-smoothstep(.0,.12,min(vRenderUV.x,1.-vRenderUV.x));
+  float aged = .32*runoff+.31*tex.r+.18*tex.g+.19*drip.r+.105*skirting+.06*corner;
+  float loss = smoothstep(.57,.602,aged);
   vec2 cell = wall/vec2(.51,.215) + (tex.rg-.5)*.108;
   cell.x += .5*mod(floor(cell.y),2.);
   float brick = cellVariation(floor(cell));
   float face = 1.-smoothstep(-.04,.016,stoneJoint(cell,.105));
   vec3 core = mix(vec3(.027,.019,.016),vec3(.15,.076,.046)*(.38+brick),face);
   vec3 lime = diffuseColor.rgb*(.54+.61*mineral+.37*grain)*(1.-.67*smoothstep(.43,.60,aged));
-  diffuseColor.rgb = mix(lime,core*(.45+grit),loss)*(1.-.33*fissure);
-  relief = .33*mineral+.19*grain-.23*fissure-loss*(.82-.38*face);
+  float leak = smoothstep(.52,.72,drip.r*.71+runoff*.29)*(.4+.6*vRenderUV.y);
+  float spall = 1.-smoothstep(.005,.025,abs(aged-.57));
+  lime *= (1.-.48*leak)*(1.+.42*spall);
+  diffuseColor.rgb = mix(lime,core*(.45+grit),loss)*(1.-.46*fissure);
+  diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.043,.053,.019)*(.38+grain),skirting*stain*.82);
+  relief = .33*mineral+.19*grain-.23*fissure-loss*(.82-.38*face)+.2*spall;
 `;
 
 const alloy = /* glsl */`
@@ -133,9 +157,9 @@ const slate = { scale: .72, stretch: 1, bump: .031, height: 'mineral', color: ''
 export const courtyardFinishes = {
   forgeSlate: { ...slate, shader: roof('forge') },
   shrineTile: { ...slate, shader: roof('shrine') },
-  villageSlate: { ...slate, shader: roof('village') },
-  rushes: { ...slate, shader: rushes, roughness: .96, bump: .042 },
-  limewash: { ...slate, shader: limewash, bump: .024 },
+  villageSlate: { ...slate, shader: roof('village'), bump: .047 },
+  rushes: { ...slate, shader: rushes, roughness: .96, bump: .057 },
+  limewash: { ...slate, shader: limewash, bump: .043 },
   oldOak: { ...oak, shader: timber(false) },
   crossbeam: { ...oak, shader: timber(true) },
   villageBoards: { ...oak, shader: timber(false, 'village') },

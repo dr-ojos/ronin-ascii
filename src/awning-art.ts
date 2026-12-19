@@ -56,11 +56,11 @@ export function marketCanvas(g: Obj, dye: number, tension: number) {
   // when adjacent pieces have different lengths and rolled corners.
   for (let j = 0; j < count; j++) {
     const length = .32 + .105 * random(), curl = random() - .5;
-    const torn = random() < .28 ? .12 : .012, notch = .25 + random() * .5;
+    const torn = random() < .52 ? .16 : .038, notch = .25 + random() * .5;
     panel(g, 12, 3, [x + 512 * j / count + 2, y + 384, 512 / count - 4, 59], (u, v) => {
       const a = (j + .5) / count - .5, edge = (2 * u - 1) ** 2;
       const scallop = dye % 3 === 0 ? .10 * edge : dye % 3 === 1 ? .05 * Math.abs(2 * u - 1) : 0;
-      const wear = torn * Math.max(0, 1 - Math.abs(u - notch) * 9) + .012 * sin(29 * u + j);
+      const wear = torn * Math.max(0, 1 - Math.abs(u - notch) * 9) + .025 * sin(29 * u + j);
       return [a * 3.24 + (u - .5) * (3.24 / count - .012 - v * .022),
         2.475 - length * v + v ** 3 * (scallop + wear + curl * .1 * (u - .5)),
         1.466 + .038 * v * sin(9 * u + j) + .06 * v * v * (edge + curl)];

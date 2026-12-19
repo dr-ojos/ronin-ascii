@@ -6,6 +6,7 @@ import { CLS, M, tagMat } from './materials';
 import { addCollider } from './physics';
 import { place, seeded, pavedRect, pavedDisc, TRAVEL_GATES, FOOTPRINTS } from './map';
 import { bake } from './building-parts';
+import { laneBed } from './village-art';
 import { groundY } from './terrain';
 import { addLight } from './lights';
 import { MT, G, add, hangingLantern, post, site } from './structures';
@@ -149,7 +150,7 @@ export function buildWaysides() {
     FOOTPRINTS.clearings.push([m.x,m.z-11,37]);
   }
   stoneRing(g, 0, 0.058, 9, 3.79, 0.32);
-  const bed = new THREE.Mesh(new THREE.PlaneGeometry(3.12, 21.4), MT.lane);
+  const bed = new THREE.Mesh(laneBed(3.12, 21.4), MT.lane);
   bed.rotation.x = -Math.PI / 2; bed.position.set(0, 0.009, -4.4); g.add(bed);
   const landing = new THREE.Group(), step = court.clone();
   const {x,y,z}=START_POINT;

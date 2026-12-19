@@ -115,7 +115,7 @@ function forgeWaves(extra:number):HordeMember[][] {
   const wave=(n:number,casters:number)=>Array.from({length:n},(_,i):HordeMember=>
     Math.floor((i+1)*casters/n)>Math.floor(i*casters/n)?'golemAnima':'golemBrasa');
   const add=Math.floor(extra/2);
-  return [wave(15+add,3),wave(17+add,5),wave(18+add,6),['mordrath',...wave(4,1)]];
+  return [wave(17+add,3),wave(18+add,5),wave(19+add,4),wave(20+add,6),['mordrath',...wave(4,1)]];
 }
 
 export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
@@ -124,15 +124,16 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   const own: HordeMember = HORDE_LORDS[boss].own;
   const swarm = (n: number): HordeMember[] => Array(n).fill(brood ?? 'desollado');
   const stone = tier >= .35;
-  // Move most of the brood into the first three waves so the lord's
+  // Move most of the brood into the first four waves so the lord's
   // attacks stay visible. Only demon hosts mix castes and siege golems.
   const waves: HordeMember[][] = boss==='mordrath' ? forgeWaves(extra) : brood ? [
-    swarm(15+extra), swarm(17+extra), swarm(18+extra),
+    swarm(17+extra), swarm(18+extra), swarm(19+extra), swarm(Math.min(HORDE_CAP-3,20+extra)),
     [boss, ...swarm(brood === 'escorpion' ? SCORPION_ESCORT_CAP - 3 : 6+Math.floor(extra/2))]
   ] : [
-    [...swarm(8+extra), 'brasero', 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
-    [stone ? 'golemBrasa' : 'arieteBasalto', 'acolitoVelo', ...swarm(7+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
+    [...swarm(10+extra), 'brasero', 'brasero', 'brasero', 'heraldo', 'tejedorGrieta', own, own],
+    [stone ? 'golemBrasa' : 'arieteBasalto', 'acolitoVelo', ...swarm(8+extra), 'tejedorGrieta', 'brasero', 'brasero', 'brasero', 'arieteBasalto', 'heraldo',
       ...(extra >= 3 ? ['tejedorGrieta', 'arieteBasalto'] as const : [])],
+    [...swarm(12+extra), 'lanceroFosa', 'lanceroFosa', 'segadorAscua', 'arpiaHumo', 'heraldo', 'lamiaLuto', own],
     ['verdugoInfernal', ...swarm(6+extra), 'arieteBasalto', 'arieteBasalto', stone ? 'golemAnima' : 'acolitoVelo', 'tejedorGrieta', 'heraldo', 'brasero', 'brasero', 'brasero',
       ...(extra >= 3 ? ['verdugoInfernal' as const] : []), ...(own === 'arieteBasalto' ? [own] : [])],
     [boss, ...swarm(5+Math.floor(extra/2)), own, 'verdugoInfernal', 'verdugoInfernal', 'brasero', 'brasero', 'heraldo']
@@ -146,6 +147,7 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
     const ranks:HordeMember[][]=[
       [vanguard,'lanceroFosa',...(royal||bronze?[vanguard,guard]:[])],
       ['segadorAscua','arpiaHumo','lanceroFosa',vanguard],
+      [guard,vanguard,guard,'lanceroFosa','segadorAscua'],
       ['lamiaLuto','lanceroFosa','segadorAscua','arpiaHumo',guard],
       [vanguard,guard,royal?'lamiaLuto':'lanceroFosa']
     ];
@@ -158,8 +160,8 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
   if (boss === 'iron') {
     // The first wave scouts for Iron. His spears follow before the full escort.
     waves[1].push('lanceroSombra');
-    waves[2].push('guardiaSombra', 'lanceroSombra');
-    waves[3] = [boss, 'guardiaSombra', 'lanceroSombra', 'guardiaSombra', 'lanceroSombra',
+    waves[3].push('guardiaSombra', 'lanceroSombra');
+    waves[4] = [boss, 'guardiaSombra', 'lanceroSombra', 'guardiaSombra', 'lanceroSombra',
       'guardiaSombra', 'lanceroSombra', 'heraldo', 'verdugoInfernal'];
   }
   return {boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0};
@@ -239,9 +241,12 @@ export function planVillageHorde(rank: number, roll: number) {
   const [boss, second] = pairs[Math.floor(roll * pairs.length)];
   const line = (n: number): HordeMember[] => Array(n + rank).fill('desollado');
   const waves: HordeMember[][] = [
-    [...line(7), 'segadorAscua', 'segadorAscua', 'lanceroFosa', HORDE_LORDS[boss].own, 'brasero'],
-    [...line(6), 'arieteBasalto', 'arieteBasalto', 'heraldo', 'arpiaHumo', 'arpiaHumo', HORDE_LORDS[second].own, 'verdugoInfernal'],
-    [boss, second, 'segadorAscua', 'lanceroFosa', 'desollado', 'desollado']
+    [...line(11), 'segadorAscua', 'segadorAscua', 'lanceroFosa', HORDE_LORDS[boss].own, 'brasero'],
+    [...line(10), 'lanceroFosa', 'lanceroFosa', 'arpiaHumo', 'arpiaHumo', 'lamiaLuto', 'segadorAscua', HORDE_LORDS[second].own],
+    [...line(10), 'arieteBasalto', 'arieteBasalto', 'heraldo', 'segadorAscua', 'lanceroFosa', 'brasero', 'brasero', 'verdugoInfernal'],
+    [...line(9), 'heraldo', 'tejedorGrieta', 'arpiaHumo', 'arpiaHumo', 'lamiaLuto', 'arieteBasalto',
+      'verdugoInfernal', 'verdugoInfernal', HORDE_LORDS[boss].own, HORDE_LORDS[second].own],
+    [boss, second, 'segadorAscua', 'lanceroFosa', 'lanceroFosa', 'desollado', 'desollado', 'desollado']
   ];
   const horde: Horde = { boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0 };
   return { horde, second };

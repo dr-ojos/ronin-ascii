@@ -70,7 +70,7 @@
   const sites = [...raidTargets(), ...['aldea','pueblo'].map(id=>({...place(id),z:place(id).z+4}))];
   check(sites.length === 5+roadVillages.length, 'Northern refuge');
   for (const site of sites) for (let i=0;i<5;i++) {
-    check(raidApproaches(site,21).length === 21, 'Blocked approaches at '+site.id);
+    check(raidApproaches(site,27).length === 27, 'Blocked approaches at '+site.id);
   }
   for (const site of sites) {
     const chest = dropVillageChest(site.x, site.z);
@@ -105,7 +105,9 @@
     for (const e of foes) e.hp=0;
     updateEnemies(.01);
   };
-  for (let i=0;i<2;i++) {
+  check(c.massAttack.waves.length===5 && c.size>=78, 'Small village defense');
+  for (let i=0;i<4;i++) {
+    check(actors().length===c.massAttack.waves[i].length, 'Missing attackers in wave '+(i+1));
     sizes.push(actors().length);
     check(!actors().some(e=>isBoss(e.kind)), 'Premature boss');
     clear(actors());
@@ -176,7 +178,9 @@
   check(status().response===1, 'Should still allow late arrivals');
   tick(1);
   check(!camp() && !status() && !prizes().length && state.score===0, 'Unanswered attack');
-  tick(301); tick(30);
+  tick(119);
+  check(!status(), 'Too early for a repeat raid');
+  tick(82); tick(30);
   await open();
   aid.click(); tick(.1);
   check(actors().length && status()?.fighting,'Late arrival');

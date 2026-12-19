@@ -7,12 +7,12 @@ import { minionMoves, EMBER_DEATH, BANNER } from '../src/horde-minions.ts';
 import { MeshStandardMaterial } from 'three';
 import { Sculpt } from '../src/horde-skin.ts';
 
-test('Hordes reserve one boss for the last of four waves and keep the field under the cap', () => {
+test('Hordes reserve one boss for the last of five waves and keep the field under the cap', () => {
   for (const boss of HORDE_BOSSES) for (let rank=0;rank<=3;rank++) for (const tier of [.12,.42,.76,1]) {
     const h = planHorde(tier,rank,boss);
-    assert.equal(h.waves.length,4);
+    assert.equal(h.waves.length,5);
     assert.equal(h.reserves,h.waves.flat().length);
-    assert.ok(h.reserves >= 55);
+    assert.ok(h.reserves >= 79);
     const last = h.waves.length-1;
     assert.equal(h.waves[last][0],boss);
     assert.deepEqual(h.waves.flat().filter(k => HORDE_BOSSES.includes(k)),[boss]);
@@ -192,7 +192,7 @@ test('Each later lord escorts with its own caste and calls it from the second ph
     const h=planHorde(.6,1,b);
     while (h.reserves) nextWave(h,h.reserves,60);
     assert.equal(bossCall(h,0,2,60).at(-1),HORDE_LORDS[b].own);
-    assert.ok(h.waves[3].includes(HORDE_LORDS[b].own));
+    assert.ok(h.waves.at(-1).includes(HORDE_LORDS[b].own));
   }
 });
 
@@ -227,8 +227,8 @@ test('Iron arrives with six guards and shares one reserve across phases, calls a
   for (let i=0; i<1000; i++) assert.notEqual(pickHordeBoss(1, 'iron', i/1000), 'iron');
   const h = planHorde(.65, 2, 'iron');
   const escort = k => k === 'guardiaSombra' || k === 'lanceroSombra';
-  assert.deepEqual(h.waves.map(w => w.filter(escort).length), [2, 1, 2, 6]);
-  assert.equal(h.waves[3].filter(k => k === 'lanceroSombra').length, 3);
+  assert.deepEqual(h.waves.map(w => w.filter(escort).length), [2, 1, 1, 2, 6]);
+  assert.equal(h.waves.at(-1).filter(k => k === 'lanceroSombra').length, 3);
   assert.deepEqual(legionCall(h,0,3), []);
   while(h.reserves) nextWave(h,h.reserves,30);
   assert.equal(legionCall(h,9,4).length, 1);
@@ -241,11 +241,11 @@ test('Iron arrives with six guards and shares one reserve across phases, calls a
   assert.deepEqual(legionCall(h,0,1), []);
 });
 
-test('Village defenses send two different bosses together after both vanguards', () => {
+test('Village defenses send two different bosses together after four growing waves', () => {
   for (let rank=0;rank<=3;rank++) for (let i=0;i<60;i++) {
     const {horde:h,second} = planVillageHorde(rank,i/60);
     assert.notEqual(h.boss,second);
-    assert.equal(h.waves.length,3);
+    assert.deepEqual(h.waves.map(w=>w.length), [16+rank,17+rank,18+rank,19+rank,8]);
     assert.deepEqual(h.waves.flat().filter(k=>HORDE_BOSSES.includes(k)),[h.boss,second]);
     assert.deepEqual(h.waves.at(-1).slice(0,2),[h.boss,second]);
     assert.equal(h.reserves,h.waves.flat().length);

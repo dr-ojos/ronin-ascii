@@ -7,13 +7,13 @@
 // town costs a couple of dozen draw calls.
 import * as THREE from 'three';
 import { bake } from './building-parts';
-import { ruralHouse, townhouse, village } from './village-art';
+import { laneBed, ruralHouse, townhouse, village, villagePlaza } from './village-art';
 import { M, CLS, tagMat } from './materials';
 import { surfaceMaterial } from './surfaces';
 import { addCollider, addRoof } from './physics';
 import { addLight } from './lights';
 import { groundY } from './terrain';
-import { place, seeded, FOOTPRINTS, pavedRect, pavedDisc, lineDist, roadVillages, type Line } from './map';
+import { place, seeded, FOOTPRINTS, pavedRect, lineDist, roadVillages, type Line } from './map';
 import { MT, G, add, box, post, pyr, hangingLantern, stoneLantern, miniShrine, torii, solidBox, disc, site, ribbon, toWorld, villageDoors, villagePorches, villageWell, type Obj } from './structures';
 import { marketCanvas, porchShade, shopCurtain } from './awning-art';
 import { campfire } from './campfire';
@@ -216,16 +216,16 @@ function buildTown() {
   const ly = (x: number, z: number) => groundY(cx + x, cz + z) - L;
   const HALF_ST = 106, ST = 8, BACK = 44;
   // Packed earth on the streets and worn paving around the well.
-  const street = (x: number, z: number, w: number, d: number, paved = false) => {
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(w, d), paved ? MT.pavers : MT.lane);
+  const street = (x: number, z: number, w: number, d: number) => {
+    const s = new THREE.Mesh(laneBed(w,d), MT.lane);
     s.rotation.x = -Math.PI / 2;
-    s.position.set(x, ly(x, z) + (paved ? 0.065 : 0.04), z);
+    s.position.set(x, ly(x, z) + .04, z);
     g.add(s);
     pavedRect([cx + x, cz + z, w, d, 0]);
   };
   street(0, 0, HALF_ST * 2, ST); street(0, 0, ST, HALF_ST * 2);
   for (const s of [-1, 1]) street(0, s * BACK, HALF_ST * 1.7, 5);
-  street(0, 0, 32, 32, true);                                                     // plaza
+  villagePlaza(g,cx,L,cz,true);
   // Reserve the street posts before placing fabric above the doors.
   const streetLamps: StreetLamp[] = [];
   for (const axis of ['x', 'z'] as const) for (let t = -HALF_ST + 12; t < HALF_ST - 6; t += 18) {
@@ -463,11 +463,7 @@ export function buildRoadVillage(town: typeof roadVillages[number]) {
   const seed = Math.abs(31*x + z);
   R = seeded(seed);
   const square = new THREE.Group(), buildings = new THREE.Group();
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 48), MT.pavers);
-  plaza.rotation.x = -Math.PI/2;
-  plaza.position.set(x,y+.06,z);
-  square.add(plaza);
-  pavedDisc(x,z,15,15.5);
+  villagePlaza(square,x,y,z);
   villageWell(square,x,y,z);
   addCollider({x,z,r:1.3});
   addLight({x,y:y+3,z,color:0xff9040,intensity:8,distance:22,decay:1.3,flicker:.4});
@@ -511,7 +507,7 @@ export function buildRoadVillage(town: typeof roadVillages[number]) {
     const [dx,dz] = villageDoors.at(-1)!;
     const heading = Math.atan2(x-dx,z-dz), length = Math.hypot(x-dx,z-dz)-13;
     const [mx,mz] = toWorld(dx,dz,heading,0,length/2-1);
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(1.9,length), MT.lane);
+    const path = new THREE.Mesh(laneBed(2.55,length+.8), MT.lane);
     path.rotation.set(-Math.PI/2,heading,0,'YXZ');
     path.position.set(mx,y+.025+homes.length*.0006,mz);
     buildings.add(path);

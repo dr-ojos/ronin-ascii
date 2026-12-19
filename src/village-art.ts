@@ -4,6 +4,45 @@ import { G, add, box, post, type Obj } from './building-parts';
 import { finish, firelight, stoneUV, wallStone } from './courtyard-art';
 import { bronzeTrim } from './dungeon-finishes';
 import { CLS, M, tagMat } from './materials';
+import { pavedDisc, pavedRect, seeded } from './map';
+import { surfaceMaterial } from './surfaces';
+
+const cobbles = tagMat(surfaceMaterial(M(0x867967,{roughness:.92}),'villagePaving'), CLS.ground);
+
+// Distances to the sides and ends survive the settlement's geometry merge.
+export function laneBed(w: number, d: number) {
+  const geo = new THREE.PlaneGeometry(w,d,2,2);
+  const {position,uv} = geo.attributes;
+  for (let i=0;i<position.count;i++) {
+    uv.setXY(i,w/2-Math.abs(position.getX(i)),d/2-Math.abs(position.getY(i)));
+  }
+  return geo;
+}
+
+// The first UV component carries metres to the ragged outer course, even
+// after the town is baked. Keep the centre flat and the well accessible.
+export function villagePlaza(parent: Obj, x: number, y: number, z: number, square = false) {
+  const segments = 192, geo = new THREE.CircleGeometry(1,segments);
+  const {position,uv} = geo.attributes;
+  const rand = seeded(Math.abs(x*13+z*7)), phase = rand()*Math.PI*2;
+  uv.setX(0,square ? 16 : 15);
+  for (let i=0;i<segments;i++) {
+    const a = i*Math.PI*2/segments, u = Math.cos(a), v = Math.sin(a);
+    const radius = square ? 16/Math.max(Math.abs(u),Math.abs(v)) : 15;
+    const r = radius + .9 + .81*Math.sin(5*a+phase) + .46*Math.sin(11*a-phase) + .65*rand();
+    position.setXY(i+1,u*r,v*r);
+    uv.setX(i+1,0);
+  }
+  position.setXY(segments+1,position.getX(1),position.getY(1));
+  uv.setX(segments+1,0);
+  const mesh = new THREE.Mesh(geo,cobbles);
+  mesh.rotation.x = -Math.PI/2;
+  mesh.position.set(x-parent.position.x,y+.065-parent.position.y,z-parent.position.z);
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  if (square) pavedRect([x,z,31,31,0]);
+  else pavedDisc(x,z,14.7,14.8);
+}
 
 // A pair of pointed lights and a small roundel over the diamond leading.
 function casement() {
@@ -38,6 +77,7 @@ const slate = finish(0x424855,'villageSlate'), straw = finish(0x725232,'rushes')
 const weathered = finish(0x534432,'rushes'), cedar = finish(0x895336,'villageBoards');
 const trim = bronzeTrim();
 const oak = finish(0x583625,'oldOak'), beam = finish(0x533322,'crossbeam');
+const splitReeds = finish(0x856740,'rushes'), chippedTiles = finish(0x474c54,'villageSlate');
 export const village = { glass, oak, beam, cedar, stone, slate, iron, ash };
 
 function masonry(g: Obj, w: number, h: number, d: number, y: number) {
@@ -90,6 +130,35 @@ function framing(g: Obj, w: number, d: number, base: number, top: number) {
   }
 }
 
+// Short, overlapping ends hang below the roofline. Each side has its own
+// missing tufts or broken slates. Only the silhouette changes, never footing.
+function eaves(g: Obj, w: number, d: number, y: number, tiled: boolean) {
+  const rand = seeded(Math.round(w*1031+d*727)), runs = tiled ? 2 : 4;
+  const vertices: number[] = [];
+  for (let side=0;side<runs;side++) {
+    const cross = side>=2, sign = side%2 ? -1 : 1;
+    const span = cross ? d : w, edge = (cross ? w : d)/2;
+    const n = Math.ceil(span/(tiled ? .48 : .29));
+    const point = (u:number,v:number,h:number) => cross ? [sign*v,y+h,-sign*u] : [sign*u,y+h,sign*v];
+    for (let j=0;j<n;j++) {
+      if (rand() < (tiled ? .12 : .055)) continue;
+      const left = (j/n-.5)*span, right = left+span/n-.012;
+      const over = tiled ? .07+rand()*.15 : .1+rand()*.24;
+      const drop = tiled ? .06+rand()*.09 : .12+rand()*.24;
+      const a = point(left,edge-.2,.16), b = point(right,edge-.2,.16);
+      const c = point(right-.02,edge+over,-drop);
+      const f = point(left+.018,edge+over*(.45+.6*rand()),-drop*(.52+.74*rand()));
+      vertices.push(...a,...f,...c,...a,...c,...b);
+      const lower = point(left+.03,edge-.035,-drop-.07);
+      vertices.push(...f,...lower,...c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geo.computeVertexNormals();
+  g.add(new THREE.Mesh(geo,tiled ? chippedTiles : splitReeds));
+}
+
 // Hipped roof with a raised ridge and a slight outward sweep at the eaves.
 const thatchedHip = (() => {
   const rings = [
@@ -117,6 +186,7 @@ const thatchedHip = (() => {
 function reedRoof(g: Obj, w: number, d: number, kiri: boolean) {
   const y = kiri ? 2.75 : 2.55, h = kiri ? 3.1 : 3, top = y+h;
   add(g,kiri ? thatchedHip : G.pyr,d > 8.05 ? weathered : straw,0,y,0,w,h,d);
+  eaves(g,w,d,y,false);
   for (const s of [-1,1]) {
     box(g,w,.21,.21,beam,0,y-.165,s*(d/2-.1));
     box(g,.21,.21,d,beam,s*(w/2-.1),y-.165,0);
@@ -193,6 +263,7 @@ export function townhouse(g: Obj, w: number, d: number, door: number, lit: boole
   }
   const span = w+1.1, depth = d+.4;
   add(storey,prism,slate,0,5.45,0,depth,1.9,span,Math.PI/2);
+  eaves(storey,span,depth,5.45,true);
   box(storey,span,.24,.38,iron,0,7.22,0);
   for (const s of [-1,1]) {
     box(storey,span,.2,.17,beam,0,5.32,s*(depth/2-.07));

@@ -453,7 +453,7 @@ export function reset() {
   resetWorldEvents();
   raid = undefined;
   lastVillage = undefined;
-  raidTimer = rnd(60, 100);
+  raidTimer = rnd(45, 75);
   resetDungeon();
   discovered.clear(); discovered.add(SOUTH.id);
   if (state.eclipseOpen && state.refugeFound) discovered.add(REFUGE.id);
@@ -487,8 +487,8 @@ function tryAmbush() {
 
 // ------------------------------------------------------------ mass attacks
 // Seconds of movement in the wilds, outside combat.
-const HORDE_FIRST = [12, 19] as const;
-const HORDE_EVERY = [34, 52] as const;
+const HORDE_FIRST = [10, 15] as const;
+const HORDE_EVERY = [25, 38] as const;
 const HORDE_RETRY = [1.5, 3] as const;
 let massAttackT: number = HORDE_FIRST[1], lastHorde: HordeBoss | undefined;
 function releaseWave(c: Camp, dt: number) {
@@ -500,7 +500,7 @@ function releaseWave(c: Camp, dt: number) {
   const final = h.released === h.waves.length;
   if (c.villageRaid) {
     sfx.waveStart(final);
-    const line = final ? raidBossNames(c) : h.released === 1 ? '¡La horda ha llegado!' : '¡Llegan refuerzos!';
+    const line = final ? raidBossNames(c) : ['¡La horda ha llegado!', '¡Atacan los flancos!', '¡Llegan los arietes!', '¡Avanza la guardia de los jefes!'][h.released - 1];
     showMsg(`DEFENSA · ${c.name}\n${line} · Oleada ${h.released}/${h.waves.length}`, 2.2);
     return;
   }
@@ -515,7 +515,8 @@ function releaseWave(c: Camp, dt: number) {
     : own === 'escorpion' ? ['¡Te rodean los escorpiones!', '¡Más escorpiones salen de la tierra!', '¡Los aguijones cierran el cerco!']
     : ['¡Te rodean los desollados!', '¡Llegan los arietes y los acólitos!', '¡La vanguardia de élite cierra el cerco!'];
   sfx.waveStart(final);
-  showMsg(`${name} · ${h.released}/${h.waves.length}\n${final ? KINDS[c.boss!].name : lines[h.released - 1] ?? lines[2]}`, 2.35);
+  const line = final ? KINDS[c.boss!].name : h.released === 3 ? '¡Llegan refuerzos por los flancos!' : lines[Math.min(h.released - 1, 2)];
+  showMsg(`${name} · ${h.released}/${h.waves.length}\n${line}`, 2.35);
 }
 
 /** The boss howls for another pack while it lives (hordes.ts bossCall). */
@@ -593,7 +594,7 @@ function tryMassAttack(px: number, pz: number) {
   for (let i = 0; i < count; i++) {
     const flank = angle + (i % 3) * Math.PI * 2 / 3;
     for (let attempt = 0; attempt < 18; attempt++) {
-      const a = flank + rnd(-.84, .84) + (attempt > 8 ? rnd(-Math.PI, Math.PI) : 0), distance = rnd(15, 25);
+      const a = flank + rnd(-.98, .98) + (attempt > 8 ? rnd(-Math.PI, Math.PI) : 0), distance = rnd(16, 29);
       const x = px + Math.sin(a) * distance, z = pz + Math.cos(a) * distance;
       const outside = valley ? !inValley(x,z) || Math.abs(x)>northWidth(GATE_Z-z)-3 : inland(x,z)<6;
       if (outside || inLake(x, z, 3) || lineDist(x, z, RIVER) < RIVER.width / 2 + 3) continue;
@@ -675,7 +676,7 @@ function endRaid(message?: string) {
   const c = raid!.camp;
   if (camps.includes(c)) deactivate(c);
   raid = undefined;
-  raidTimer = rnd(180, 300);
+  raidTimer = rnd(120, 200);
   if (message) showMsg(`${c.name}\n${message}`, 2.4);
 }
 

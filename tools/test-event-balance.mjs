@@ -34,6 +34,28 @@ for (const role of ['calamity', 'horde', 'northern', 'wezaemon', 'lycaon']) {
   });
 }
 
+test('Both village bosses gain the higher horde bonus at 61, never their escort', () => {
+  const camp = { boss: 'vorag', villageRaid: { second: 'noctiluma' }, massAttack: {} };
+  assert.equal(eventRole('desollado',camp), undefined);
+  for (const kind of [camp.boss,camp.villageRaid.second]) {
+    const role = eventRole(kind,camp);
+    assert.equal(role,'horde');
+    for (const [lv,hp,dmg] of [[1,1.25,1.1],[60,1.25,1.1],[61,1.5,1.2],[105,1.7,1.25],[150,1.7,1.25]]) {
+      const power = eventPower(role,lv,1);
+      assert.ok(Math.abs(power.hp / (1.1+.008*(lv-1)) - hp) < 1e-9);
+      assert.ok(Math.abs(power.dmg / (1+.001*(lv-1)) - dmg) < 1e-9);
+    }
+    const old = eventPower(role,60,7);
+    const en = {kind, eventPower:old, state:'chase', hp:400, maxHp:1000, dmg:100, speed:5, tempo:.8};
+    refreshEventPower(en,61,7);
+    assert.ok(en.maxHp >= 1200 && en.dmg >= 109 && en.tempo < .8 && en.speed > 5);
+    assert.ok(Math.abs(en.hp/en.maxHp - .4) < 1e-9);
+    const once = structuredClone(en);
+    refreshEventPower(en,61,7);
+    assert.deepEqual(en,once);
+  }
+});
+
 test('both level 105 duels stand up to a damage ×13 blade', () => {
   for (const role of ['wezaemon', 'lycaon']) {
     const power = eventPower(role, 105, 13);

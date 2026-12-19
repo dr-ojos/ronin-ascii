@@ -9,7 +9,7 @@ import { KEEP_PAVING, CRYPT_PAVING, OBSIDIAN, BASALT_POOLS, WALL_SEEPAGE } from 
 import { KURO_HALL, KURO_PATH, KURO_YARD } from './kuro-surfaces';
 import { courtyardFinishes } from './courtyard-finishes';
 import { seeded } from './map';
-import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
+import { DIRT, FINISH_HELPERS, MASONRY, PAVERS, VILLAGE_PAVING, PLASTER, SIDING, THATCH, TILES, ASCII_HELPERS, ASCII_TILES, ASCII_THATCH, ASCII_SIDING, ASCII_PLASTER, ASCII_MASONRY, ASCII_WOOD, ASCII_MOTTLE } from './architecture-finishes';
 
 export const detailedSurfaces = { value: 0 };
 export const surfaceWeather = { value: new THREE.Vector3() }; // rain, retained moisture, time
@@ -256,6 +256,7 @@ const finishes = {
   track: { scale: 0.75, stretch: 1, bump: 0.030, height: 'grit', color: '', roughness: 0.96, shader: TRACK },
   lane: { scale: 0.65, stretch: 1, bump: 0.024, height: 'grit', color: '', roughness: 0.95, shader: DIRT },
   pavers: { scale: 0.62, stretch: 1, bump: 0.027, height: 'mineral', color: '', roughness: 0.76, sunGlow: 0.26, shader: PAVERS },
+  villagePaving: { scale: .78, stretch: 1, bump: .062, height: 'mineral', color: '', roughness: .92, shader: VILLAGE_PAVING },
   flagstone: { scale: 0.55, stretch: 1, bump: 0.009, height: 'mineral', color: '', roughness: 0.74, sunGlow: 0.18, shader: flagstone },
   keepPaving: { scale: .37, stretch: 1, bump: .043, height: 'mineral', color: '', roughness: .76, shader: KEEP_PAVING },
   cryptPaving: { scale: .35, stretch: 1, bump: .041, height: 'mineral', color: '', roughness: .66, shader: CRYPT_PAVING },
@@ -289,7 +290,7 @@ const asciiFinishes: Partial<Record<keyof typeof finishes, string>> = {
 
 export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof typeof finishes, smooth?: 'mesh' | 'rounded') {
   const finish: FinishSpec = finishes[style], compile = mat.onBeforeCompile, cacheKey = mat.customProgramCacheKey();
-  const stone = ['ruinStone','stone','flagstone','pavers','kuroPath','kuroYard','wornPaving','masonry','boulder','gravel','lane'].includes(style);
+  const stone = ['ruinStone','stone','flagstone','pavers','villagePaving','kuroPath','kuroYard','wornPaving','masonry','boulder','gravel','lane'].includes(style);
   const exposed = stone || style in courtyardFinishes || ['boards','wood','tiles','sweptTiles','terrain'].includes(style);
   const photos = style === 'pavers' || style === 'kuroYard' ? groundTextures('stone')
     : style === 'terrain' || style === 'track' || style === 'lane' ? groundTextures('forest') : undefined;
@@ -297,6 +298,9 @@ export function surfaceMaterial(mat: THREE.MeshStandardMaterial, style: keyof ty
   const sunGlow = finish.sunGlow ?? 0;
   const finishMetal = finish.metalness ?? 0;
   const finishVarying = style === 'sweptTiles' ? 'varying vec2 vRoofPanelPosition;\n'
+    : style === 'villagePaving' ? 'varying float vVillageEdge;\n'
+    : style === 'lane' ? 'varying vec2 vLaneDistance;\n'
+    : style === 'limewash' ? 'varying vec2 vRenderUV;\n'
     : style === 'bark' ? 'varying float vBarkHeight;\n'
     : style === 'leafBlade' ? 'varying vec2 vBambooUv;\n'
     : style === 'wornPaving' || style === 'kuroPath' ? 'varying float vPavingCentre;\n' : '';
@@ -333,6 +337,9 @@ ${style === 'bark' ? 'attribute float aBarkHeight;\n' : ''}` + sh.vertexShader
         ${style === 'sweptTiles' ? 'vRoofPanelPosition = position.xz;' : ''}
         ${style === 'bark' ? 'vBarkHeight = aBarkHeight;' : ''}
         ${style === 'leafBlade' ? 'vBambooUv = uv;' : ''}
+        ${style === 'villagePaving' ? 'vVillageEdge = uv.x;' : ''}
+        ${style === 'lane' ? 'vLaneDistance = uv;' : ''}
+        ${style === 'limewash' ? 'vRenderUV = uv;' : ''}
         ${style === 'wornPaving' || style === 'kuroPath' ? 'vPavingCentre = modelMatrix[3].x;' : ''}
         vSurfacePosition = vec3(0.0);
         if (uDetailedSurfaces > 0.5 || ${ascii ? 'true' : 'false'}) {
@@ -411,6 +418,14 @@ ${ascii ? ASCII_HELPERS : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, groundColor, photoWeight);
       relief = mix(relief, groundDetail.r, photoWeight);
       roughnessFactor = mix(roughnessFactor, groundDetail.g, photoWeight);` : ''}
+      ${style === 'lane' ? `
+        float margin = min(vLaneDistance.x,vLaneDistance.y);
+        float edge = margin - (.07 + .49*weather.r + .18*grit + .21*(stones.r-.5));
+        if (edge < 0.) discard;
+        float worn = smoothstep(.0,.56,edge);
+        vec3 verge = mix(vec3(.04,.027,.014),vec3(.057,.076,.025),moss+.33*stain);
+        diffuseColor.rgb = mix(verge*(.62+.73*grit),diffuseColor.rgb*(.77+.22*stain),worn);
+        relief += .28*gravel-.24*damp;` : ''}
       ${style === 'terrain' ? `vec4 cover = groundCover(vSurfacePosition.xz);
       float meadowCover = (1.-smoothstep(.1,.75,vRock)) * (1.-max(cover.r,max(cover.g,cover.b)));
       vec3 shade = meadowShade(vSurfacePosition.xz,uSurfaceTile);
@@ -498,7 +513,10 @@ ${ascii ? ASCII_HELPERS : ''}
         relief += .12*ring;
         ` : ''}
       }` : ''}
-      if (dot(vViewPosition, vViewPosition) < 1600.0) normal = surfaceRelief(normal, relief * ${finish.bump.toFixed(3)}, -vViewPosition);
+      ${style === 'villagePaving' || style === 'lane' ? `
+      float detailFade = 1.-smoothstep(29.,56.,length(vViewPosition));
+      normal = normalize(mix(normal, surfaceRelief(normal,relief*${finish.bump.toFixed(3)},-vViewPosition),detailFade));` :
+      `if (dot(vViewPosition, vViewPosition) < 1600.0) normal = surfaceRelief(normal, relief * ${finish.bump.toFixed(3)}, -vViewPosition);`}
     }${ascii ? ` else {
       vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
       ${ascii}

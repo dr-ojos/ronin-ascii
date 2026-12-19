@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, add, bake, box, post, pyr, type Obj } from './building-parts';
 export { G, add, box, post, pyr, type Obj } from './building-parts';
-import { ruralHouse, village } from './village-art';
+import { ruralHouse, village, villagePlaza } from './village-art';
 import { scene } from './renderer';
 import { M, CLS, tagMat, shadowTree } from './materials';
 import { POND, POND_SHORE_GLSL, pondDepth, wind } from './nature';
@@ -549,8 +549,7 @@ export function villageWell(g: Obj, x: number, y: number, z: number) {
 function buildVillage() {
   const pl = place('aldea'), y = pl.level!, g = new THREE.Group();
   // paved plaza with a central well and strings of lanterns
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(15, 40), MT.pavers); plaza.rotation.x = -Math.PI / 2; plaza.position.set(pl.x, y + 0.06, pl.z); plaza.receiveShadow = true; g.add(plaza);
-  pavedDisc(pl.x, pl.z, 15, 15.5);
+  villagePlaza(g,pl.x,y,pl.z);
   villageWell(g, pl.x, y, pl.z);
   addCollider({ x: pl.x, z: pl.z, r: 1.3 });
   addLight({ x: pl.x, y: y + 3, z: pl.z, color: 0xff9040, intensity: 8, distance: 22, decay: 1.3, flicker: 0.4 });
