@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSeal } from './temple-seal';
 import { addLight } from './lights';
 import { pavedRect, TEMPLES, type TemplePlace } from './map';
 import { player } from './state';
@@ -10,7 +11,7 @@ import { templeFinishes, templePaving } from './temple-finishes';
 
 const courtZ = 8;
 
-export const templeMasters: { temple: TemplePlace; figure: THREE.Group; rig: TempleMonkRig; x: number; z: number }[] = [];
+export const templeMasters: { temple: TemplePlace; seal: ReturnType<typeof createSeal>; figure: THREE.Group; rig: TempleMonkRig; x: number; z: number }[] = [];
 
 const overhead: { object: THREE.Group; bounds: THREE.Box3[]; above?: number; inverse?: THREE.Matrix4 }[] = [];
 const localRay = new THREE.Ray();
@@ -108,7 +109,10 @@ export function buildTemples() {
     const rig = createTempleMonk(temple);
     const figure = rig.root;
     figure.position.set(0, .056, courtZ); g.add(figure);
-    templeMasters.push({ temple, figure, rig, x: cx, z: cz });
+    const seal = createSeal(temple,cx,cz);
+    seal.mesh.position.set(0,1.76,courtZ);
+    g.add(seal.mesh);
+    templeMasters.push({ temple, seal, figure, rig, x: cx, z: cz });
     addCollider({ x: cx, z: cz, r: 0.38 });
     addLight({ x: cx, y: y + 2.8, z: cz, color: f.color, intensity: 6, distance: 12, decay: 1.45 });
     site(g, x, z, temple.r);

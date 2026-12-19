@@ -193,6 +193,8 @@ export function onKill(en: Enemy) {
 }
 /** a boss reached its second phase: it calls reinforcements around it */
 export function onEnrage(boss: Enemy) {
+  // The two temple hordes precede the duel. Phase changes chain weapon attacks.
+  if (boss.camp.trial) return;
   if (boss.kind === 'saurel') {
     boss.swings = 0;
     const alive = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;

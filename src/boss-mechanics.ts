@@ -64,13 +64,13 @@ export function affixesOf(en: Enemy): Affix[] {
       ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   // Solo predators have their own mobility and phase breaks.
-  const pool = isNorthernBoss(en.kind) || isLycaon(en.kind) || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
+  const pool = en.camp.trial || isNorthernBoss(en.kind) || isLycaon(en.kind) || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
     : en.eclipseMaster ? ALL.filter(a => a !== 'invocador') : ALL.slice();
   // Fixed traits keep solo duels free of summons, lingering frost and reflected damage.
   const out: Affix[] = en.kind === 'xiakeMaldito' ? ['furioso', 'acorazado', 'errante']
     : isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
   // Iron always wears armour. Count it as one of his rolled traits, never twice.
-  if (isIron(en.kind)) out.push(...pool.splice(pool.indexOf('acorazado'), 1));
+  if (isIron(en.kind) || en.camp.trial) out.push(...pool.splice(pool.indexOf('acorazado'), 1));
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   en.affixes = out;
   en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isIron(en.kind) ? 1.45 : isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;

@@ -24,12 +24,14 @@ function wornMetal() {
   return paintMap(c,true);
 }
 
-export function forgeIron(cursed: boolean) {
+export function forgeIron(cursed: boolean, neon?: number) {
   const clock = {value:0}, charge = {value:0};
   const black = blueSteel(cursed ? 0x271820 : 0x192036, false);
   const steel = blueSteel(cursed ? 0x593438 : 0x394165, false);
   const bevel = blueSteel(cursed ? 0xcf8454 : 0x7596bd, true);
-  const plateGlow = cursed ? 0x2c0603 : 0x040d28, edgeGlow = cursed ? 0x6b1604 : 0x0b2455;
+  const hue = new T.Color(neon);
+  const plateGlow = neon ? hue.clone().multiplyScalar(.019).getHex() : cursed ? 0x2c0603 : 0x040d28;
+  const edgeGlow = neon ? hue.clone().multiplyScalar(.14).getHex() : cursed ? 0x6b1604 : 0x0b2455;
   black.emissive.setHex(plateGlow);
   steel.emissive.setHex(plateGlow);
   bevel.emissive.setHex(edgeGlow);
@@ -42,21 +44,30 @@ export function forgeIron(cursed: boolean) {
   const trim = new T.MeshBasicMaterial({color:cursed ? 0xff5b16 : 0x3cefff, toneMapped:false});
   const white = new T.MeshBasicMaterial({color:cursed ? 0xffe5a1 : 0xd2ffff, toneMapped:false});
   const deep = new T.MeshStandardMaterial({color:cursed ? 0x801706 : 0x10557c, emissive:cursed ? 0xbf1e03 : 0x00859e, metalness:.48});
+  if (neon) {
+    trim.color.copy(hue);
+    white.color.copy(hue).lerp(new T.Color(0xffffff),.73);
+    deep.color.copy(hue).multiplyScalar(.11);
+    deep.emissive.copy(hue).multiplyScalar(.36);
+    bevel.color.lerp(hue,.18);
+  }
   const light = new T.ShaderMaterial({
-    defines: cursed ? { CURSED: 1 } : {}, uniforms:{clock,charge}, side:T.DoubleSide,
+    defines: neon ? { TEMPLE: 1 } : cursed ? { CURSED: 1 } : {}, uniforms:{clock,charge,hue:{value:hue}}, side:T.DoubleSide,
     vertexShader:`
       varying vec2 p;
       void main(){p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
     `,
     fragmentShader:`
       ${NOISE_GLSL}
-      varying vec2 p; uniform float clock,charge;
+      varying vec2 p; uniform float clock,charge; uniform vec3 hue;
       void main(){
         vec2 q=vec2(p.x*8.,p.y*4.-clock*1.4);
         float n=vnoise(q+vec2(vnoise(q*1.6),0.));
         float streak=pow(max(0.,1.-abs(n-.52)*8.),3.);
         float f=.52*n+.24*vnoise(q*2.8)+.17*streak;
-        #ifdef CURSED
+        #ifdef TEMPLE
+        vec3 col=hue*(.32+1.1*f+.34*charge)+vec3(.46)*pow(max(0.,f+.18*charge),4.);
+        #elif defined(CURSED)
         // Hot veins slide through the same inset on the axe, ribs and shield.
         vec3 col=mix(vec3(.68,.006,.001),vec3(1.,.27,.006),smoothstep(.09,.75,f));
         col+=vec3(.29,.23,.06)*pow(max(0.,f+charge*.38),3.);
@@ -126,14 +137,17 @@ export function forgeIron(cursed: boolean) {
     shell(head,black,[[-.151,.062,.075],[-.079,.132,.129],[.046,.141,.14],[.118,.099,.104],[.16,.012,.041],[.161,0,0]]);
     // A single low brow casts a hard shadow over the V-shaped opening.
     // The paired cheek guards extend past the chin, separate from the vent.
+    // The temple visors replace the face below the brow.
     const mask=socket(head,0,0,.136);
     mask.name='iron-mask';
-    plate(mask,joint,[[0,.092],[.098,.049],[.087,-.067],[.059,-.151],[0,-.164],
+    if (!neon) plate(mask,joint,[[0,.092],[.098,.049],[.087,-.067],[.059,-.151],[0,-.164],
       [-.059,-.151],[-.087,-.067],[-.098,.049]],-.016,.029,.004);
     for(const s of [-1,1]){
       const h=mirror(head,s);
-      horn(h,[[.078,.079,0],[.187,.102,-.024],[.256,.171,-.034],[.269,.23,-.024],[.26,.275,-.009],[.326,.359,.039]],.044);
-      seam(h,steel,[[.111,.061,.039],[.19,.096,.014],[.26,.17,-.006],[.276,.229,-.004],[.268,.274,.005]],.004);
+      if (!neon) {
+        horn(h,[[.078,.079,0],[.187,.102,-.024],[.256,.171,-.034],[.269,.23,-.024],[.26,.275,-.009],[.326,.359,.039]],.044);
+        seam(h,steel,[[.111,.061,.039],[.19,.096,.014],[.26,.17,-.006],[.276,.229,-.004],[.268,.274,.005]],.004);
+      }
       shell(socket(h,.104,.074,0),steel,[[-.033,.038,.042],[.011,.054,.059],[.04,.031,.037]],12);
       // Recessed temples and three overlapping flanges, turned away from the face.
       const side=socket(h,.072,0,.129);
@@ -142,6 +156,7 @@ export function forgeIron(cursed: boolean) {
       plate(side,black,[[.02,.005],[.105,-.022],[.157,-.107],[.103,-.093],[.075,-.179],[.009,-.127]],-.027,.039,.005);
       plate(side,black,[[0,.015],[.047,-.009],[.091,-.101],[.046,-.081],[.013,-.168],[-.014,-.095]],.014,.013,.004);
       seam(side,bevel,[[.009,.012,.032],[.048,-.023,.033],[.081,-.088,.033]],.002);
+      if (neon) continue;
       const cheek=mirror(mask,s);
       cheek.rotation.y=.16;
       // Two sloping planes meet along the central ridge of the black brow.
@@ -158,6 +173,7 @@ export function forgeIron(cursed: boolean) {
       plate(cheek,steel,[[.042,-.081],[.065,-.07],[.054,-.126],[.031,-.159],[.011,-.137],[.028,-.116]],.023,.012,.003);
       plate(cheek,trim,[[.039,-.084],[.056,-.078],[.045,-.113],[.035,-.124]],.037,.006,.001);
     }
+    if (neon) return;
     plate(mask,black,[[0,.165],[.079,.108],[.091,.026],[.064,.005],[0,-.041],[-.064,.005],[-.091,.026],[-.079,.108]],-.027,.058,.006);
     plate(mask,black,[[0,.163],[.029,.078],[0,-.037],[-.029,.078]],.035,.007,.002);
     // Short horizontal breathing slot. No bright edging across the jaw hinge.
@@ -189,7 +205,7 @@ export function forgeIron(cursed: boolean) {
         const w=.174+.041*i;
         rib.rotation.y=.27;
         plate(rib,deep,[[0,-.019],[w*.81,.073],[w,.16],[w*.57,.142],[0,.075]],.014,.012);
-        plate(rib,light,[[0,0],[w*.78,.085],[w,.175],[w*.73,.157],[w*.58,.126],[0,.079]],.032,.009);
+        plate(rib,neon ? steel : light,[[0,0],[w*.78,.085],[w,.175],[w*.73,.157],[w*.58,.126],[0,.079]],.032,.009);
         seam(rib,trim,[[0,.011,.046],[w*.48,.064,.046],[w*.78,.095,.046]],.004);
       }
       const back=socket(half,0,.45,-.2);
@@ -270,7 +286,7 @@ export function forgeIron(cursed: boolean) {
       plate(side,steel,[[0,.442],[.324,.816],[.4,.36],[.34,-.119],[.186,-.505],[0,-.804]],.068,.018);
       plate(side,black,[[0,.366],[.314,.715],[.387,.338],[.325,-.115],[.184,-.468],[0,-.798]],.09,.014);
       const inset=socket(side,0,0,.155);inset.rotation.y=.146;
-      plate(inset,light,[[0,.151],[.096,.305],[.253,.502],[.294,.621],[.337,.319],[.285,-.078],[.164,-.434],[0,-.72]],0,.012);
+      plate(inset,neon ? steel : light,[[0,.151],[.096,.305],[.253,.502],[.294,.621],[.337,.319],[.285,-.078],[.164,-.434],[0,-.72]],0,.012);
       rim(side);
       seam(side,black,[[.065,.05,-.109],[.25,.076,-.151],[.275,-.2,-.14],[.088,-.25,-.105]],.025);
     }
@@ -343,5 +359,5 @@ export function forgeIron(cursed: boolean) {
     for(const m of [black,steel,bevel,joint,trim,white,deep,light,rimMetal,rubbed]) m.dispose();
   }
   return {mesh, shell,plate,seam,horn,mirror,helmet,cuirass,pauldron,shield,axe,dispose,
-    black,steel,bevel,joint,trim,deep,clock,charge,plateGlow,edgeGlow};
+    black,steel,bevel,joint,trim,deep,light,rubbed,rimMetal,clock,charge,plateGlow,edgeGlow};
 }

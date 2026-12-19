@@ -27,7 +27,7 @@ export interface TemplePlace extends Place {
   /** a technique this master only teaches to the sōhei (classes.ts) */
   monkLesson?: JadeTechniqueId;
   /** a temple whose technique is won, not bought: this guardian waits in its courtyard */
-  guardian?: EnemyKind;
+  guardian: EnemyKind;
 }
 export const TEMPLE_GLYPH = '◆';
 export const TEMPLES: TemplePlace[] = [

@@ -5,7 +5,7 @@
 //  - hordes: flanking packs, siege beasts and finally their three-phase boss.
 //  - hunters: a wandering sub-boss (Rōnin Maldito, Hannya, Yama-uba, Shiden, Gōriki...)
 //    appears on its own close to you, with a column of light and a roar, and comes straight for you.
-//  - temple guardians: a boss in the courtyard of the Templo del Rayo; beat it to earn the lightning.
+//  - elemental temples: two waves at the gate, then the guardian in the courtyard.
 //  - guardians: a sub-boss (kensei, tengu, oni del trueno) standing by many of the hidden chests,
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
@@ -38,6 +38,9 @@ import { LYCAON_OUTSKIRTS, lycaonKind, lycaonSite } from './lycaon-roaming';
 import { veiled } from './lycaon-veil';
 import { advanceVisit, duelKind, planVisit } from './wezaemon-visit';
 import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
+import { setSeal } from './temple-seal';
+import { prepareTempleKnight } from './temple-knight';
+import { templeArms, templeRoster, templeWaves } from './temple-trials';
 import { collide, isFree, removeColliders } from './physics';
 import { WORLD_R, inland, PLACES, TEMPLES, TEMPLE_PATHS, TORII_PATH, RIVER, place, inLake, lineDist, type P2 } from './map';
 import * as THREE from 'three';
@@ -114,7 +117,7 @@ function prepareRoster(c: Camp) {
   // A squad that has taken casualties keeps its survivors and stats until it is cleared.
   if (previous && c.roster.length !== c.size) return;
   c.threat = threat;
-  if (c.northernWave || c.massAttack || previous?.rank === threat.rank || threat.rank === 0) return;
+  if (c.trial || c.northernWave || c.massAttack || previous?.rank === threat.rank || threat.rank === 0) return;
 
   c.roster = c.kinds.slice();
   if (c.wildlife) {
@@ -298,18 +301,13 @@ function buildCamps() {
     c.chest = makeChest(x, z, ry, 'guardian', tier, true);
     camps.push(c);
   }
-  // each elemental temple has its guardian and thematic guard squad waiting in the courtyard, between master and torii
-  const TEMPLE_GUARDS: Partial<Record<EnemyKind, EnemyKind[]>> = {
-    guardianViento: ['sombra', 'sombra', 'duelista', 'hechicero', 'escudero'],
-    guardianFuego: ['coloso', 'piromante', 'tambor', 'guadanero', 'escudero'],
-    guardianAgua: ['espectro', 'espectro', 'hechicero', 'duelista', 'escudero'],
-    yukiOnna: ['espectro', 'espectro', 'sombra', 'hechicero', 'escudero'],
-    guardianRayo: ['raiju', 'coloso', 'duelista', 'hechicero', 'escudero']
-  };
-  for (const t of TEMPLES) if (t.guardian) {
-    const [x, z] = toWorld(t.x, t.z, t.facing, 0, 14);
-    const squad: EnemyKind[] = [t.guardian, ...(TEMPLE_GUARDS[t.guardian] ?? ['espectro', 'duelista', 'hechicero', 'escudero'])];
-    camps.push(makeCamp(x, z, squad, 10, { name: t.name, technique: t.technique, templeGuard: true }));
+  for (const place of TEMPLES) {
+    const [x,z] = toWorld(place.x,place.z,place.facing,0,17);
+    const waves = templeWaves(place), kinds = waves.flat();
+    camps.push(makeCamp(x,z,kinds,10,{
+      name: place.name, technique: place.technique, templeGuard: true, leash: 38,
+      trial: { place, wave: 0, reserves: kinds.length - waves[0].length }
+    }));
   }
   for (const { x, z, r, wildlife } of WILDLIFE_SPOTS) {
     let kinds: EnemyKind[];
@@ -365,7 +363,25 @@ function activate(c: Camp) {
   }
   const placed: { x: number; z: number }[] = [];
   const orientation = c.wildlife ? Math.random() * Math.PI * 2 : 0;
-  for (const [index, kind] of c.roster.entries()) {
+  if (c.trial) prepareTempleKnight(templeArms[c.trial.place.technique]);
+  for (const [index, kind] of templeRoster(c).entries()) {
+    if (c.trial) {
+      const {place, wave} = c.trial;
+      // Three staggered ranks between the lamps, clear of the master's seal.
+      const row = Math.floor(index/3), side = index%3-1;
+      const [x,z] = toWorld(place.x,place.z,place.facing,
+        kind === c.boss ? 0 : 2.45*side + (row%2 ? .48 : 0), kind === c.boss ? 14 : 20-row*2.55);
+      spawnEnemy(c,kind,x,z);
+      const guard = enemies[enemies.length-1];
+      guard.g.rotation.y = place.facing;
+      guard.t = 2;
+      if (wave && Math.hypot(player.pos.x-c.x,player.pos.z-c.z) < c.leash) {
+        guard.state = 'chase';
+        guard.t = .85 + index*.09;
+        burst(guard.g.position, KINDS[c.boss!].boss!.aura, kind === c.boss ? 64 : 12, 3, .13);
+      }
+      continue;
+    }
     // a free spot around the camp's centre (a guardian: right beside its chest)
     const guard = isElite(kind) && c.chest, ox = guard ? c.chest!.x : c.x, oz = guard ? c.chest!.z : c.z;
     const p = spreadSpawn(placed, k => {
@@ -393,6 +409,11 @@ function deactivate(c: Camp) {
 function restoreOccupation(c: Camp) {
   c.roster = c.kinds.slice();
   c.threat = undefined;
+  if (c.trial) {
+    setSeal(c.trial.place,true);
+    c.trial.wave = 0;
+    c.trial.reserves = c.size - templeWaves(c.trial.place)[0].length;
+  }
   c.clearedAt = -1;
   if (c.northernWave) c.northernWave = 1;
 }

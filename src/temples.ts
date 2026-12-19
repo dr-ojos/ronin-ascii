@@ -1,3 +1,4 @@
+import { sealed } from './temple-seal';
 import { showMsg } from './hud';
 import { closeMenu, menuStatus, openMenu } from './menu';
 import { sfx } from './sfx';
@@ -17,15 +18,18 @@ let monkClock = 0;
 
 export function updateTemples(dt: number) {
   monkClock += dt;
-  for (const { temple, figure, rig, x, z } of templeMasters) {
+  for (const { temple, seal, figure, rig, x, z } of templeMasters) {
     const dx = player.pos.x - x, dz = player.pos.z - z, distance = Math.hypot(dx, dz);
     if (distance > 32) continue;
+    seal.clock.value = monkClock;
     const heading = distance < 6.5 ? Math.atan2(dx, dz) - temple.facing : 0;
     const turnDiff = angDiff(heading, figure.rotation.y);
     figure.rotation.y += turnDiff * Math.min(1, dt * 5.5);
     const nearFactor = Math.max(0, 1 - distance / 6.5);
     animateTempleMonk(rig, monkClock, distance < 10 ? angDiff(Math.atan2(dx, dz) - temple.facing, figure.rotation.y) : 0, nearFactor);
-    if (distance < TALK_RANGE) state.prompt = `[ E ] aprender técnicas con ${temple.master}`;
+    if (sealed(temple)) {
+      if (distance < 6.2) state.prompt = 'Paso sellado · derrota a los defensores';
+    } else if (distance < TALK_RANGE) state.prompt = `[ E ] aprender técnicas con ${temple.master}`;
   }
 }
 
@@ -89,6 +93,10 @@ export function tryTalkTemple() {
   const nearby = templeMasters.find(({ x, z }) => Math.hypot(player.pos.x - x, player.pos.z - z) < TALK_RANGE);
   if (!nearby) return false;
   const { temple } = nearby;
+  if (sealed(temple)) {
+    showMsg('Paso sellado · derrota a los defensores', 1.5);
+    return true;
+  }
   showMsg('', 0.01);
   openMenu({
     id: 'temple', title: temple.name,
@@ -101,9 +109,7 @@ export function tryTalkTemple() {
       ...(temple.orb ? [orbRow(temple.orb)] : []),
       {
         label: 'Despedirse',
-        note: temple.guardian
-          ? (temple.technique === 'rayo' ? 'El rayo se gana en combate; el resto se aprende con sellos de jade.' : 'Vence al guardián del patio para ganar su técnica principal, o aprende con sellos de jade.')
-          : 'Los sellos de jade se encuentran en cofres del mundo.',
+        note: 'El templo está libre. Encontrarás sellos de jade en los cofres del mundo.',
         act: closeMenu,
     }],
   });

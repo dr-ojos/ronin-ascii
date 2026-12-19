@@ -12,7 +12,7 @@ const iron=0x484959;
 
 // The cheek, brow, nose and lower jaw are separate lobes on a continuous
 // convex shell. Keep the engraving and pupils registered to the same UVs.
-function face(type:Visor, aura:number) {
+export function face(type:Visor, aura:number) {
   const {map,offset,ready}=swatch(type);
   const skull=type==='skull', helm=type==='knight';
   const eyes=skull||type==='dragon'?.657:helm?.582:type==='lion'?.57: .686;

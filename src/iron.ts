@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { dressTempleKnight } from './temple-knight';
+import { forgeTempleWeapon } from './temple-weapons';
+import type { TempleArm } from './temple-trials';
 import { ironCut, ironStep, ironStride } from './iron-motion';
 import { forgeIron, socket } from './iron-forge';
 import type { EnemyModel, EnemyKind } from './types';
@@ -36,13 +39,14 @@ function limb(parent:T.Group, length:number, plateLength=length) {
 export type IronKind = 'iron' | 'ironMaldito';
 export const isIron = (kind: EnemyKind): kind is IronKind => kind === 'iron' || kind === 'ironMaldito';
 
-export function createIron(kind: IronKind = 'iron'):EnemyModel {
+export function createIron(kind: IronKind = 'iron', armament?: TempleArm):EnemyModel {
   const cursed = kind === 'ironMaldito';
   const root=new T.Group(), hips=socket(root), chest=socket(hips), head=socket(chest,0,.771,.018);
   root.name=cursed ? 'Iron Maldito' : 'Iron';
   root.userData.solidHunter=true;
-  const ring=warningDisc(cursed ? 0xff4812 : 0x28eaff);ring.position.y=.05;root.add(ring);
-  const art=forgeIron(cursed);
+  const neon=armament?.neon;
+  const ring=warningDisc(neon ?? (cursed ? 0xff4812 : 0x28eaff));ring.position.y=.05;root.add(ring);
+  const art=forgeIron(cursed,neon);
   const {shell,plate,seam,black,steel,bevel,deep,joint,trim,mesh}=art;
   // The helmet fits the new neck independently of the crown of fire.
   head.scale.set(.78,.815,.79);
@@ -59,8 +63,8 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
   seam(apron,steel,[[-.07,-.007,.022],[-.063,-.209,.022],[0,-.415,.022]],.005);
 
   const fire=mesh(head,new T.PlaneGeometry(.9,.98),new T.ShaderMaterial({
-    defines: cursed ? { CURSED: 1 } : {},
-    uniforms:{time:art.clock,power:art.charge},depthWrite:false,transparent:true,side:T.DoubleSide,
+    defines: neon ? { TEMPLE: 1 } : cursed ? { CURSED: 1 } : {},
+    uniforms:{time:art.clock,power:art.charge,hue:{value:new T.Color(neon)}},depthWrite:false,transparent:true,side:T.DoubleSide,
     vertexShader:`
       varying vec2 p;
       void main(){
@@ -72,7 +76,7 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
       }`,
     fragmentShader:`
       ${NOISE_GLSL}
-      uniform float time,power;
+      uniform float time,power; uniform vec3 hue;
       varying vec2 p;
       void main(){
         vec2 uv=p-vec2(.5,.37);
@@ -84,7 +88,9 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
         edge-=.11*smoothstep(.64,.97,p.y);
         float a=(1.-smoothstep(edge-.066,edge+.01,d))*(1.-smoothstep(.7,.97,p.y));
         a*=smoothstep(.015,.18,p.y)*smoothstep(.0,.06,min(p.x,1.-p.x));
-        #ifdef CURSED
+        #ifdef TEMPLE
+        vec3 rgb=hue*(.48+.72*smoothstep(0.,.15,edge-d))+vec3(.58)*smoothstep(.09,.26,edge-d);
+        #elif defined(CURSED)
         vec3 rgb=mix(vec3(.84,.004,.007),vec3(1.,.20,.005),smoothstep(0.,.13,edge-d));
         rgb+=vec3(.03,.36,.08)*smoothstep(.09,.24,edge-d);
         #else
@@ -97,7 +103,9 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
   fire.name='iron-soul-fire';fire.removeFromParent(); // Attach after registering the armour for shadows.
   fire.frustumCulled=false;
   const axe=new T.Group(), shield=new T.Group();
-  art.axe(axe); art.shield(shield);
+  const animateChain=armament && forgeTempleWeapon(art,axe,armament.weapon);
+  if (!armament) art.axe(axe);
+  art.shield(shield);
   // Compress only the depth of the layered rim. Keep the back against the fist.
   shield.scale.set(.875,1.035,.34);
   shield.position.y=-.064;
@@ -150,12 +158,15 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
     return {s,arm,leg,armStart,elbowPole,anchor:new V(),pinned:false,legStart:new V(),foot:new V(),hand:new V(),kneePole:new V(.29*s,0,1)};
   });
 
+  const regalia=armament && dressTempleKnight(art,armament,head,chest,hips,shield,limbs.map(l=>l.arm.upper));
+
   // Measure travel after collisions. AI speed alone includes blocked charges and
   // smoothing after a stop, and misses lateral footwork around the target.
   const previous=new V(), contact=new V(), up=new V(0,1,0);
   const torso=new T.Quaternion(), counterTurn=new T.Quaternion();
   let sampled=false, cycle=0, stride=2, run=0, lateral=0, forward=1;
   let elapsed=0, stagger=0, guard=false, rush=false, sweep=false, vault=false;
+  let thrust=false;
   let lift=0, chop=0, arc=0, brace=0, bash=0, drive=0, follow=0, stance=0;
   function update(dt:number,o:Parameters<EnemyModel['update']>[1]) {
     if (dt>0 && !fire.parent) head.add(fire);
@@ -182,9 +193,10 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
     const wind=o.state==='windup', hit=o.state==='strike', p=clamp(o.progress??0,0,1);
     if(wind) {
       rush=o.style==='charge'||o.move?.shape==='charge';
+      thrust=armament?.weapon==='spear' && (rush || (o.move?.shape==='arc' && (o.move.angle??1)<.7));
       vault=rush && o.motion==='vault';
-      guard=rush||!!o.move?.parry;
-      sweep=!guard && (o.move?.shape==='wave' || ((o.move?.angle??0)>1.8 && !o.move?.innerRadius && o.motion!=='crush'));
+      guard=(rush&&!thrust)||!!o.move?.parry;
+      sweep=!guard && (o.move?.shape==='wave' || ((o.move?.angle??0)>1.8 && (!!armament || !o.move?.innerRadius) && o.motion!=='crush'));
     }
     const jump=vault && hit ? 4*p*(1-p) : 0;
     const load=wind?smoothstep(p,0,.62):0;
@@ -249,7 +261,15 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
           .083+.018*breath+(.17+.08*sprint)*run+.82*lift+.27*chop+.28*stance+.28*arc-.16*chop*follow,
           .268+.28*swingArm-.38*lift+.35*chop-.1*stance+.39*arc-.32*block);
         const cutting=clamp(readyAxe+attack,0,1);
-        const cut=ironCut(sweep,attack/Math.max(cutting,.001),follow);
+        const releaseT=attack/Math.max(cutting,.001);
+        const cut=ironCut(sweep,releaseT,follow);
+        if (thrust) {
+          hand.x+=.16*lift;
+          hand.y-=.63*lift+.19*chop;
+          hand.z+=.18*chop;
+          cut.pitch=1.42+.18*releaseT+.08*follow;
+          cut.yaw=.34-.29*releaseT;
+        }
         // Cancel the trunk rotation in the grip, leaving the shoulders free
         // to drive the blow without turning the flat of the axe into it.
         torso.multiplyQuaternions(hips.quaternion,chest.quaternion).invert();
@@ -260,7 +280,8 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
         arm.tip.rotateY(.18*(1-cutting)+cut.roll*cutting);
         arm.tip.quaternion.premultiply(counterTurn);
         // Slide down the wrapped grip to clear the trailing end past the ribs.
-        axe.position.y=.44*cutting;
+        axe.position.y=armament ? (thrust ? .35 : .17)*cutting : .44*cutting;
+        animateChain?.(elapsed,cutting,releaseT,follow);
       }else{
         const blocking=(o.fighting ? .13 : 0)*(1-weight);
         hand.set(.685-blocking-.31*block+.044*attack,.039+.016*breath+.206*block+.135*run-.077*lift,
@@ -269,6 +290,7 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
       }
       arm.solve(armStart,hand,elbowPole);
     }
+    regalia?.update(dt,run,root.position.y);
   }
   update(0,{state:'idle',moving:0,speed:0});
   return {root,ring,shield,update,
@@ -277,7 +299,7 @@ export function createIron(kind: IronKind = 'iron'):EnemyModel {
         mat.emissive.setHex(mat===bevel ? art.edgeGlow : art.plateGlow).lerp(white,v);
       }
     },
-    dispose(){ art.dispose(); fire.material.dispose(); ring.material.dispose(); }
+    dispose(){ regalia?.dispose(); art.dispose(); fire.material.dispose(); ring.material.dispose(); }
   };
 }
 const white = new T.Color(0xfff0df);

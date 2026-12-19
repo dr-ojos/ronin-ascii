@@ -10,6 +10,9 @@ import type { Lord } from './dungeon-metal';
 import { dungeonFight } from './dungeon-bosses';
 import { state } from './state';
 import { createBossGuard } from './boss-guard';
+import { dressSurfaces } from './lord-materials';
+import { styles } from './lord-styles';
+import { templeArms } from './temple-trials';
 import { createIron, isIron } from './iron';
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
@@ -298,19 +301,19 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   guardianViento: { name: 'Fūjin, guardián del viento', scale: 1.72, hp: 54, speed: [4.2, 4.6], dmg: 35, reach: 4.0, windup: 0.54, heavy: true, points: 2200, glyph: 'W',
                     look: { tint: 0x163832, mask: 0x9cf2d4, eye: 0x81ffcc, weapon: 'sword', crest: 'feathers', plated: true, cape: true }, robe: 0x204f46, maskC: 0x81ffcc,
                     moves: ['bladeRush', 'gust', 'shadowCut', 'whirlwind'],
-                    boss: { aura: 0x81ffcc, enraged: ['gust', 'whirlwind', 'bladeRush', 'eclipseSlash', 'shadowCut'], phase3: ['cataclysm', 'bladeRush', 'gust', 'eclipseSlash', 'whirlwind'] } },
+                    boss: { aura: templeArms.viento.neon, enraged: ['gust', 'whirlwind', 'bladeRush', 'eclipseSlash', 'shadowCut'], phase3: ['cataclysm', 'bladeRush', 'gust', 'eclipseSlash', 'whirlwind'] } },
   guardianFuego: { name: 'Homura, guardián de las brasas', scale: 1.80, hp: 60, speed: [3.7, 4.0], dmg: 40, reach: 4.2, windup: 0.58, heavy: true, points: 2400, glyph: 'F',
                    look: { tint: 0x3b120e, mask: 0xff8a3d, eye: 0xffd166, weapon: 'scythe', crest: 'flames', plated: true, spikes: true, cape: true }, robe: 0x5c1c14, maskC: 0xff993f,
                    moves: ['fire', 'hook', 'quake', 'eclipseSlash'],
-                   boss: { aura: 0xff7a30, enraged: ['fire', 'whirlwind', 'quake', 'eclipseSlash', 'cataclysm'], phase3: ['cataclysm', 'fire', 'eclipseSlash', 'quake', 'whirlwind'] } },
+                   boss: { aura: templeArms.fuego.neon, enraged: ['fire', 'whirlwind', 'quake', 'eclipseSlash', 'cataclysm'], phase3: ['cataclysm', 'fire', 'eclipseSlash', 'quake', 'whirlwind'] } },
   guardianAgua: { name: 'Suijin, guardián de la marea', scale: 1.76, hp: 56, speed: [3.9, 4.3], dmg: 37, reach: 4.1, windup: 0.56, heavy: true, points: 2300, glyph: 'A',
                   look: { tint: 0x132642, mask: 0x9fd8ff, eye: 0x76c5ff, weapon: 'spear', crest: 'crescent', plated: true, thirdEye: true, cape: true }, robe: 0x1c3a63, maskC: 0x8fd2ff,
                   moves: ['crescent', 'bladeRush', 'riposte', 'shockwave'],
-                  boss: { aura: 0x76c5ff, enraged: ['crescent', 'shockwave', 'bladeRush', 'curse', 'eclipseSlash'], phase3: ['cataclysm', 'crescent', 'shockwave', 'bladeRush', 'eclipseSlash'] } },
+                  boss: { aura: templeArms.agua.neon, enraged: ['crescent', 'shockwave', 'bladeRush', 'curse', 'eclipseSlash'], phase3: ['cataclysm', 'crescent', 'shockwave', 'bladeRush', 'eclipseSlash'] } },
   guardianRayo: { name: 'Ikazuchi, guardián del rayo', scale: 1.78, hp: 58, speed: [4.0, 4.4], dmg: 39, reach: 4.1, windup: 0.55, heavy: true, points: 2400, glyph: 'Z',
                   look: { tint: 0x1a2250, mask: 0xd7e3ff, eye: 0x9fdcff, weapon: 'sword', crest: 'halo', plated: true, spikes: true, cape: true }, robe: 0x24306e, maskC: 0xc4d6ff,
                   moves: ['bladeRush', 'thunder', 'storm', 'eclipseSlash'],
-                  boss: { aura: 0x9fbbff, enraged: ['storm', 'whirlwind', 'bladeRush', 'thunder', 'eclipseSlash'], phase3: ['cataclysm', 'storm', 'bladeRush', 'eclipseSlash', 'thunder'] } },
+                  boss: { aura: templeArms.rayo.neon, enraged: ['storm', 'whirlwind', 'bladeRush', 'thunder', 'eclipseSlash'], phase3: ['cataclysm', 'storm', 'bladeRush', 'eclipseSlash', 'thunder'] } },
   // --- the great bosses of the wilds (encounters.ts WILD_BOSSES): each with its own look and attack cycle ---
   // the oni king: a mountain of red muscle with great ox horns and a spiked iron club; shakes the earth
   shuten: { name: 'Shuten, rey de los oni', scale: 1.8, hp: 34, speed: [2.6, 2.8], dmg: 30, reach: 3.7, windup: 0.8, heavy: true, points: 1300, glyph: 'H',
@@ -621,6 +624,11 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 }
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
+  if (camp.trial && kind === camp.boss) {
+    const model = createIron('iron', templeArms[camp.trial.place.technique]);
+    model.root.name = def.name;
+    return spawnAnimated(model, camp, kind, x, z);
+  }
   if (isIron(kind)) return spawnAnimated(createIron(kind), camp, kind, x, z);
   if (isLycaon(kind)) return spawnAnimated(createLycaon(), camp, kind, x, z);
   if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
@@ -739,9 +747,13 @@ function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number
   }
   const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;
   // Iron has a complete animated mask and cuirass, with his own engraved finish.
-  if (heraldry && kind !== 'xiakeMaldito' && !isIron(kind) && !isNorthernBoss(kind)) dressLordArt(model, kind, heraldry.aura);
+  if (heraldry && !camp.trial && kind !== 'xiakeMaldito' && !isIron(kind) && !isNorthernBoss(kind)) dressLordArt(model, kind, heraldry.aura);
+  if (camp.trial && kind !== camp.boss) {
+    const style = styles[camp.trial.place.guardian];
+    if (style) dressSurfaces(model, style, 1);
+  }
   if (kind === 'lycaonSupremo') cutawayBody(model.root);
-  const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || isLycaon(kind) ? 1 : rnd(0.97, 1.03));
+  const { root: g, ring } = model, k = (camp.trial && kind === camp.boss ? ironFrame.scale : KINDS[kind].scale) * (isWezaemon(kind) || isLycaon(kind) ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);
   enemies.push({ g, model, ring, scale: k, move: 0, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });

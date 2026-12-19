@@ -1,4 +1,6 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
+import { advanceTrial, templeFights } from './temple-trials';
+import { setSeal } from './temple-seal';
 import { dungeonFights, dungeonFight, dungeonPhase, inArc, phaseNumbers } from './dungeon-bosses';
 import { isNorthernBoss, northernHealth } from './northern-bosses';
 import { announce } from './announce';
@@ -92,7 +94,9 @@ export function alertCamp(camp: Camp) {
   const caller = leader ?? alert;
   sfx.foe(caller.kind, 'alert', panOf(caller.g.position.x, caller.g.position.z), !!leader);
   const traits = leader ? affixLabel(leader) : '';
-  if (camp.boss && !camp.dungeonHorde?.reserves && camp.roster.includes(camp.boss)) { sfx.waveStart(true); if (!camp.worldEvent) showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
+  if (camp.trial?.reserves) {
+    showMsg(`${camp.name} · Horda ${camp.trial.wave + 1}/2`, 1.8);
+  } else if (camp.boss && !camp.dungeonHorde?.reserves && camp.roster.includes(camp.boss)) { sfx.waveStart(true); if (!camp.worldEvent) showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
   else if (camp.elite && camp.roster.includes(camp.elite)) {
     const role = camp.dungeonRoom ? 'subjefe de la mazmorra' : camp.hunter ? 'subjefe errante' : camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre';
     sfx.waveStart(true);
@@ -799,7 +803,8 @@ export function updateEnemies(dt: number) {
     // Also catch delayed damage from techniques that don't call provoke directly.
     if (peacefulErrant(en) && en.hp < en.maxHp - .0001) provoke(en);
     const neutral = peacefulErrant(en), vendetta = en.errant === 'vendetta';
-    const ranged = !!def.ranged;
+    const trial = camp.trial && en.kind === camp.boss ? templeFights[camp.trial.place.technique] : undefined;
+    const ranged = !!def.ranged && !trial;
     const goal = neutral || vendetta ? player.pos : chooseTargetPos(en, ranged);
     tmp.subVectors(goal, g.position); tmp.y = 0;
     const d = tmp.length(), reach = ranged ? en.reach : en.reach * en.scale + 0.3;
@@ -830,7 +835,7 @@ export function updateEnemies(dt: number) {
           announce({ kind: 'foe', eyebrow: `Fase ${phaseNumbers[phase - 1]}`,
             title: phase === 4 ? 'Último aliento' : def.name.split(',')[0], color: aura, hold: 1 });
         }
-      } else if (def.boss.phase3) {
+      } else if (trial || def.boss.phase3) {
         // 3-phase colossal boss: Phase II at 66% HP, Phase III at 33% HP (each summons a bigger common-enemy wave)
         if (curPhase < 2 && en.hp <= en.maxHp * 0.66) {
           en.phase = 2; en.enraged = true;
@@ -872,7 +877,7 @@ export function updateEnemies(dt: number) {
     }
     // Open the new phase with its signature attack, even if a previous
     // wind-up still has to land. Counters and follow-ups never consume a turn.
-    if (en.phase && en.phase !== curPhase && (isNorthernBoss(en.kind) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
+    if (en.phase && en.phase !== curPhase && (trial || isNorthernBoss(en.kind) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
       en.swings = 0;
       if (en.attack) en.attack.skipTurn = true;
     }
@@ -933,7 +938,7 @@ export function updateEnemies(dt: number) {
       if (left > 0.3) { g.position.addScaledVector(step.multiplyScalar(1 / left), Math.min(left, speed * dt)); heading = Math.atan2(step.x, step.z); }
     } else if (en.state === 'chase') {
       const phase3 = def.boss?.phase3 ?? def.elite?.phase3;
-      const cycle = fight ? fight[(en.phase ?? 1) - 1]
+      const cycle = trial ? trial[(en.phase ?? 1)-1] : fight ? fight[(en.phase ?? 1) - 1]
         : en.phase === 3 && phase3 ? phase3 : en.enraged ? def.boss?.enraged ?? def.elite?.enraged : def.moves;
       if (en.kind === 'sombra' && d > 5 && d < 12 && en.cd <= 0) blink(en, true);
       else if (cycle) {
@@ -1202,6 +1207,11 @@ function kill(en: Enemy, i: number, gy: number) {
   const relicName = def.boss || en.kind === 'shidenNeon' ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
   const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);
+  if (advanceTrial(camp)) {
+    sfx.waveStart(true);
+    showMsg(camp.trial!.reserves ? `${camp.name} · Horda 2/2` : KINDS[camp.boss!].name.toUpperCase(), 2);
+    return;
+  }
   if (camp.roster.length === 0) campCleared(camp, en.kind, relicName, eventVictory, openedNorth);
   else if (def.boss && !eventVictory) {
     const escort = camp.chest?.state === 'sealed'
@@ -1259,9 +1269,15 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
   if (camp.chest) unseal(camp.chest);
   if (onDungeonCampCleared(camp)) return;
   const townStatus = onTownCampCleared(camp);
+  if (camp.trial) setSeal(camp.trial.place,false);
   if (camp.technique && earnTechnique(camp.technique)) {
+    saveVault();
     sfx.chime(true); skyFlash(0.6);
-    showMsg(`${title}\n— HAS GANADO ${TECHNIQUES[camp.technique].name.toUpperCase()} —${drop}\nequipada · P para usarla · O para cambiar`, 3.8);
+    showMsg(`${title}\n— HAS GANADO ${TECHNIQUES[camp.technique].name.toUpperCase()} —${drop}\nPaso abierto · O para usarla`, 3.8);
+    return;
+  }
+  if (camp.trial) {
+    showMsg(`${title}\nPaso abierto · habla con ${camp.trial.place.master}${drop}`, 2.6);
     return;
   }
   if (townStatus.liberated) return;

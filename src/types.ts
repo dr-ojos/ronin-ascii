@@ -228,6 +228,7 @@ export interface Camp {
   chest?: Chest;
   /** a temple guardian: beating it teaches this technique, and it does not come back this run */
   technique?: TechniqueId;
+  trial?: { place: import('./map').TemplePlace; wave: number; reserves: number };
   /** guards a temple or sacred shrine: tougher stats, extra affixes and stronger reinforcements */
   templeGuard?: boolean;
   /** town liberation mission this occupation camp belongs to (liberation.ts) */

@@ -264,12 +264,12 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
       spray('streak',point,ink.edge,36,6,.17,{drift,life:.45,gravity:6,color2:ink.glow});
     }
   }
-  weaponStrike(en, attack, ink);
+  weaponStrike(en, attack, ink, false, !!en.camp.trial && move.motion === 'crush');
 }
 
 // Recruited shadows use the same weapon geometry without the enemy AI, camera or hit stop.
 export function weaponStrike(en: Pick<Enemy, 'kind' | 'scale' | 'swings'>,
-  { origin, yaw, move }: Pick<EnemyAttack, 'origin' | 'yaw' | 'move'>, ink: ElementInk, ally = false) {
+  { origin, yaw, move }: Pick<EnemyAttack, 'origin' | 'yaw' | 'move'>, ink: ElementInk, ally = false, crushing = false) {
   const height = Math.min(1.85, en.scale * .94);
   const chest = origin.clone().setY(origin.y + height);
   if (move.shape === 'charge') {
@@ -297,7 +297,7 @@ export function weaponStrike(en: Pick<Enemy, 'kind' | 'scale' | 'swings'>,
     }
     const full = angle === Math.PI, heavy = full || move.power > 1.25;
     const weapon = KINDS[en.kind].look?.weapon;
-    const blunt = en.kind === 'mordrath' || en.kind === 'dargoth' || isLycaon(en.kind) || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
+    const blunt = crushing || en.kind === 'mordrath' || en.kind === 'dargoth' || isLycaon(en.kind) || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
     const sign = en.swings % 2 ? 1 : -1;
     if (!blunt) sweep(chest, yaw, radius, angle, ink, sign, !!(KINDS[en.kind].human?.shiden),innerRadius);
     if (full) shock(origin, radius, ink, innerRadius);
@@ -374,7 +374,8 @@ export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   }
   if (move.shape === 'arc' && move.heal) return;
   const weapon = def.look?.weapon;
-  const bladed = weapon === 'sword' || weapon === 'scythe' || weapon === 'spear' || !!def.human;
+  const bladed = en.camp.trial ? en.camp.technique === 'viento' || en.camp.technique === 'hielo'
+    : weapon === 'sword' || weapon === 'scythe' || weapon === 'spear' || !!def.human;
   const heavy = move.shape === 'arc' && (!!move.spokes || move.angle >= Math.PI * 0.95 || move.power >= 1.15);
   const sc = Math.min(en.scale, 2.6);
   shidenWindupFx(toneOf(ink), {
