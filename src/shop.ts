@@ -14,7 +14,8 @@ import { bronzeTrim } from './dungeon-finishes';
 import { sparkBurst } from './katana-fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
-import { openMenu, menuStatus, type MenuRow } from './menu';
+import { closeMenu, openMenu, menuStatus, type MenuRow } from './menu';
+import { canReturnFromShop, tryShopTravel } from './teleport';
 import { openCustom } from './custom';
 import { dressUp } from './outfit';
 import { createSmith } from './smith';
@@ -591,6 +592,10 @@ export function openShop(at = 1, workshop = false) {
     id: 'shop', title: workshop ? 'Fragua del Alba' : `Tienda de ${SMITH_NAME}`,
     sub: () => `<span>Nivel ${level()}</span>${partsStock()}<b>${mon(state.mon)}</b>`,
     rows: shopRows, get foot() { return threatLabel(); },
+    pinnedAction: !workshop && canReturnFromShop() ? {
+      label: 'Volver', key: 'B',
+      act() { closeMenu(); tryShopTravel(); }
+    } : undefined,
     hints: [['← →', 'Categoría'], ['↑ ↓', 'Vista previa'], ['E / Enter', 'Confirmar']],
     onClose() { inForge = false; setWorkshopStage(false); restoreGear(); }
   }, at);

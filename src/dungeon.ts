@@ -470,7 +470,7 @@ function pickNextVariant(spot: PortalSpot): ActiveVariant {
 }
 
 export function spawnOverworldPortal(announce = true) {
-  if (state.inDungeon) return;
+  if (state.inDungeon || visitingMasa) return;
   const next = findPortalSpot(activeVariant.spot === initialSpot ? undefined : activeVariant.spot);
   if (!next) {
     portalRespawnT = 3;
@@ -830,6 +830,8 @@ const run: DungeonRun = {
   returnPos: new THREE.Vector3(22 - 3.6, 0, -8 + 2.6)
 };
 
+let visitingMasa: typeof enemies | undefined;
+
 function clearDungeonEntities() {
   for (let i = enemies.length - 1; i >= 0; i--) {
     if (enemies[i].camp.dungeonRoom) {
@@ -837,7 +839,10 @@ function clearDungeonEntities() {
       enemies.splice(i, 1);
     }
   }
-  clearEnemyHazards();
+  if (visitingMasa) {
+    for (const enemy of visitingMasa) despawn(enemy);
+    visitingMasa = undefined;
+  } else clearEnemyHazards();
   for (const c of run.chests) removeChest(c);
   run.chests.length = 0;
   run.camps.length = 0;
@@ -1136,12 +1141,55 @@ export function onDungeonCampCleared(camp: Camp): boolean {
 }
 
 // ------------------------------------------------------------ enter / exit transitions
+function leaveOverworld() {
+  for (const enemy of enemies) {
+    enemy.camp.active = false;
+    despawn(enemy);
+  }
+  enemies.length = 0;
+  clearEnemyHazards();
+}
+
+// Keep the same rooms, chests and live enemies while the player visits the shop.
+// Removing them from the simulation prevents off-screen combat and camp resets.
+export function pauseDungeonForShop() {
+  if (!state.inDungeon) return;
+  visitingMasa = enemies.splice(0);
+  for (const enemy of visitingMasa) scene.remove(enemy.g);
+  clearEnemyHazards();
+  if (dungeonGroup) dungeonGroup.visible = false;
+  nearPortal = null;
+  state.inDungeon = state.inKuroCastle = false;
+}
+
+export function resumeDungeonFromShop() {
+  if (!visitingMasa) return false;
+  leaveOverworld();
+  state.inDungeon = true;
+  state.inKuroCastle = inKuroCastle;
+  if (dungeonGroup) dungeonGroup.visible = true;
+  enemies.push(...visitingMasa);
+  for (const enemy of visitingMasa) scene.add(enemy.g);
+  visitingMasa = undefined;
+  nearPortal = null;
+  return true;
+}
+
+export function abandonShopDungeon() {
+  if (!visitingMasa) return;
+  clearDungeonEntities();
+  disposeDungeonGeometry();
+  if (!inKuroCastle) portalRespawnT = rnd(55, 95);
+  inKuroCastle = false;
+}
+
 function startInteriorSession(isKuro: boolean) {
   if (state.inDungeon || !state.playing || state.dead || state.menu) return;
   if (!isKuro) {
     if (!overworldPortal) return;
     destroyOverworldPortal();
   }
+  abandonShopDungeon();
   nearPortal = null;
   inKuroCastle = isKuro;
   state.inKuroCastle = isKuro;
@@ -1157,13 +1205,7 @@ function startInteriorSession(isKuro: boolean) {
     run.returnPos.set(x, groundY(x, z), z);
   }
 
-  for (let i = enemies.length - 1; i >= 0; i--) {
-    enemies[i].camp.active = false;
-    despawn(enemies[i]);
-    enemies.splice(i, 1);
-  }
-  clearEnemyHazards();
-
+  leaveOverworld();
   state.inDungeon = true;
   state.indoors = false;
   if (dungeonGroup) dungeonGroup.visible = true;
@@ -1267,7 +1309,7 @@ export function exitDungeon(silent = false, targetPos?: THREE.Vector3) {
 }
 
 export function resetDungeon() {
-  if (state.inDungeon) {
+  if (state.inDungeon || visitingMasa) {
     clearDungeonEntities();
     state.inDungeon = false;
   }
@@ -1294,7 +1336,7 @@ export function updateDungeon(dt: number, elapsed = dt) {
       destroyOverworldPortal();
       portalRespawnT = rnd(30, 60);
     } else overworldPortal.update(state.time);
-  } else if (!state.inDungeon && (portalRespawnT -= elapsed) <= 0) {
+  } else if (!state.inDungeon && !visitingMasa && (portalRespawnT -= elapsed) <= 0) {
     spawnOverworldPortal();
   }
   if (state.inDungeon) {

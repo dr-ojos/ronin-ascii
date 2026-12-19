@@ -31,14 +31,14 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Beber poción de curación', 'X'],
     ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
     ['Invocar o llamar a tu(s) compañero(s) (2 en nv. 50)', 'R'],
-    ['Cambiar de compañero', '⇧R'],
+    ['Cambiar de compañero en reposo', '⇧R'],
     ['Alzar la primera sombra o llamar a todas las listas', 'C'],
     [`Sombras de jefes · +1 cupo en Nv. ${SHADOW_LEVELS.join(' / ')}`, 'I → Sombras'],
     [`Solo Jin · Batallón de ${BATTALION.size} guerreros sombra desde nv. ${BATTALION.minLevel}`, 'Masa → R']
   ]],
   ['MUNDO', [
     ['Hablar · abrir cofres', 'E'],
-    ['Teletransporte a la tienda de Masa', 'B'],
+    ['Ir a la tienda de Masa o volver al punto de partida', 'B'],
     ['Mapa grande', 'N'],
     ['Zoom del mapa', '+ / −']
   ]],
@@ -67,7 +67,7 @@ const TIPS = [
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
   'Cada mejora en la forja cuesta más mon. Puedes refinar el daño, la velocidad y el alcance del arma.',
   'Los jefes de evento se adaptan a tu nivel y al daño del arma. Esquiva la Ruptura cuando aparezca el círculo.',
-  'Pulsa B para teletransportarte a las afueras de la tienda de Masa.',
+  'Pulsa B para ir a Masa. En la tienda o sus alrededores, pulsa B otra vez para volver al punto de partida.',
   'Cada baja da experiencia: sube hasta el nivel 150, cada nivel cuesta más que el anterior.'
 ];
 

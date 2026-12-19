@@ -253,7 +253,7 @@ function inventoryRows(): MenuRow[] {
     rows.push({
       label: 'Compañeros', kanji: 'C', head: true,
       sub: dual
-        ? '2 ranuras activas (Nv. 50+) · R invocar · ⇧R alternar'
+        ? '2 ranuras activas (Nv. 50+) · R invocar · ⇧R alternar en reposo'
         : `1 ranura activa (2 en Nv. ${DUAL_COMPANION_LEVEL}) · R invocar`
     });
     for (const id of bought) {
@@ -272,7 +272,7 @@ function inventoryRows(): MenuRow[] {
         desc: cap(c.desc),
         stats: companionStatBars(c),
         chips: chipsOf(c),
-        note: 'Pulsa R para invocar y ⇧R para cambiar el primer compañero.',
+        note: 'R invoca incluso al correr. Para cambiar el primer compañero, detente y pulsa ⇧R.',
         act() {
           if (slot && !dual) return menuStatus(`${c.name} ya está equipado en R.`);
           const to = dual ? (slot === 1 ? 2 : 1) : 1;

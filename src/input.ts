@@ -30,7 +30,7 @@ import { resetMinimap, zoomBigMap } from './minimap';
 import { toggleLevelMenu } from './level-menu';
 import { startRun } from './progression';
 import { toggleInfo } from './info';
-import { resetTeleport, tryTeleportToShop } from './teleport';
+import { resetTeleport, tryShopTravel } from './teleport';
 
 /** camera heading when photo mode was switched on */
 let photoYaw = 0;
@@ -121,13 +121,16 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyV') tryDash();
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
-  if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryTeleportToShop();
+  if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryShopTravel();
   if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
   if (!e.repeat && e.code === 'KeyZ') pressKi();
   if (!e.repeat && e.code === 'KeyJ' && canUseAttackKeys()) tryAttack('sweep');
   if (!e.repeat && e.code === 'KeyC' && canUseAttackKeys() && !state.bigMap) shadowKey();
   if (!e.repeat && e.code === 'KeyR' && state.playing && !state.dead && !state.photo) {
-    if (e.shiftKey) cycleCompanion();
+    // Shift is also sprint. Check held directions before the first movement frame,
+    // and actual motion while the player is coming to a stop.
+    const moving = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || player.moving > 0.25 || player.dashT > 0;
+    if (e.shiftKey && !moving) cycleCompanion();
     else trySummonCompanion();
   }
   // Ñ launches the elemental ranged orb (3 charges); SHIFT+Ñ cycles Fuego / Rayo / Agua / Viento

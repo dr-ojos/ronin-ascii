@@ -39,6 +39,12 @@ body[data-menu="shop"] :is(#hud,#minimap,#zone,#hint,#prompt,#msg,#levelup,#leve
   color:var(--gold); border-color:var(--gold); background:linear-gradient(transparent,#ffca661c);
 }
 .shop-purse{white-space:nowrap; color:var(--muted)}
+.shop-exits{display:flex; align-items:center; gap:12px}
+#menu[data-menu="shop"] .mpin-btn{
+  display:flex; flex-direction:row-reverse; align-items:center; gap:7px; width:auto; padding:7px 10px;
+  color:#99efc8; background:#10211c; border:1px solid #3c6b5c; font-size:13px;
+}
+#menu[data-menu="shop"] .mpin-btn:hover{border-color:#99efc8}
 .shop-purse b{border-left:1px solid #ffffff36; padding-left:14px; font-weight:650; font-size:16px; color:var(--gold)}
 #menu[data-menu="shop"] .mclose{padding:8px 4px; white-space:nowrap; font-size:13px}
 #menu[data-menu="shop"] .mclose kbd{margin-right:4px}

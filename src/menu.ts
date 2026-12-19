@@ -71,7 +71,7 @@ export interface MenuDef {
   sub?(): string;
   rows(): MenuRow[];
   foot: string;
-  /** optional action pinned below the scrollable rows so it stays always visible */
+  /** optional action that stays visible while scrolling */
   pinnedAction?: { label: string; key?: string; act(): void };
   /** key hints drawn as [key, what it does] (inventory) */
   hints?: [string, string][];
@@ -325,7 +325,7 @@ function renderCatalogue(def: MenuDef, revealSelection: boolean) {
       `<header class="shop-head"><div class="shop-brand"><span aria-hidden="true">T</span><h2 id="shop-title">${esc(def.title)}</h2></div>` +
         `<nav class="inv-tabs" role="tablist" aria-label="Categorías de la tienda">${tabs}</nav>` +
         `<div class="shop-purse">${def.sub?.() ?? ''}</div>` +
-        `<button type="button" class="mclose" data-f="close" aria-label="Salir de la tienda"><kbd>Esc</kbd> Salir</button></header>` +
+        `<div class="shop-exits">${pin}<button type="button" class="mclose" data-f="close" aria-label="Salir de la tienda"><kbd>Esc</kbd> Salir</button></div></header>` +
       `<div class="shop-body"><section class="shop-catalog">` +
         `<div class="shop-count">${r.choices ? sec.items.length * r.choices[0].values.length + ' armas · ' + esc(r.choices[0].values[r.choices[0].selected]) : 'Catálogo'} <span>${sec.items.indexOf(sel) + 1} / ${sec.items.length}</span></div>` +
         `<div class="mrows inv-list" id="inv-list" role="tabpanel" aria-labelledby="inv-tab-${t}">${items}</div></section>` +
@@ -435,7 +435,7 @@ export function menuKey(e: KeyboardEvent) {
     } else if (c === 'KeyR') {
       if (!e.repeat) altAct();
       e.preventDefault();
-    } else if (c === 'KeyU' && cur.pinnedAction) {
+    } else if (cur.pinnedAction?.key && c === 'Key' + cur.pinnedAction.key) {
       if (!e.repeat) cur.pinnedAction.act();
       e.preventDefault();
     } else if (e.repeat && (c === 'Enter' || c === 'Space')) e.preventDefault();
