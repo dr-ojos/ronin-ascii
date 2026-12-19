@@ -3,7 +3,8 @@ import { add, bake, box, post } from './building-parts';
 import { finish, stoneUV } from './courtyard-art';
 import { addLight } from './lights';
 import { menuSlice } from './loading';
-import { FOOTPRINTS, pavedRect, seeded } from './map';
+import { villageRemains } from './lost-villages';
+import { FOOTPRINTS, lostVillages, pavedRect, seeded } from './map';
 import { addRoof } from './physics';
 import { hamlets, marketHomes, type RoadsideLot } from './roadside-layout';
 import { MARKETS } from './market-villages';
@@ -180,13 +181,20 @@ export async function buildRoadsideHouses() {
     }
     site(bake(group),m.x-9.5,m.z-23,6);
   }
-  for (const lots of [...hamlets,...marketHomes]) {
-    const group = new T.Group();
+  function buildRow(group: T.Group, lots: RoadsideLot[], name: string) {
     for (const lot of lots) buildLot(group,lot);
     const houses = bake(group);
-    houses.name = marketHomes.includes(lots) ? 'market-homes' : 'roadside-hamlet';
+    houses.name = name;
     const { center, radius } = new T.Box3().setFromObject(houses).getBoundingSphere(new T.Sphere());
     site(houses,center.x,center.z,radius);
+  }
+  for (const lots of [...hamlets,...marketHomes]) {
+    buildRow(new T.Group(),lots,marketHomes.includes(lots) ? 'market-homes' : 'roadside-hamlet');
+    const wait = pause(); if (wait) await wait;
+  }
+  for (const [i,place] of lostVillages.entries()) {
+    const group = new T.Group();
+    buildRow(group,villageRemains(group,i),place.id);
     const wait = pause(); if (wait) await wait;
   }
 }

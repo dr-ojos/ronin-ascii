@@ -1,5 +1,4 @@
-// The courtyards are two kilometres apart. Register permanent physics and
-// lights at both sites, but stream just one copy of the detailed art.
+// Each court has permanent physics and lights. They share one copy of the detailed art.
 import { Group } from 'three';
 import { MARKETS, nearestMarket } from './market-villages';
 import { addLight, type LightAnchor } from './lights';

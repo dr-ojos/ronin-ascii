@@ -46,7 +46,7 @@ import { resetCompanions } from './companions';
 import { isTownLiberated, registerTownCamp, resetLiberation, type TownId } from './liberation';
 import { activeWorldEvent, compassDir, resetWorldEvents } from './world-events';
 import { resetDungeon } from './dungeon';
-import { marketDistance, SOUTH, START_POINT } from './market-villages';
+import { encounterTier, marketDistance, REFUGE, SOUTH, START_POINT } from './market-villages';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { Camp, EnemyKind } from './types';
@@ -125,7 +125,7 @@ function prepareRoster(c: Camp) {
   }
 }
 function makeCamp(x: number, z: number, kinds: EnemyKind[], r: number, extra: Partial<Camp> = {}): Camp {
-  const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
+  const tier = encounterTier(x, z, WORLD_R);
   return { x, z, r, leash: r + 18, size: kinds.length, boss: kinds.find(isBoss), elite: kinds.find(isElite), tier, kinds, roster: kinds.slice(), active: false, clearedAt: -1, ...extra };
 }
 /** which sub-boss guards a chest (the thunder oni only far from the shrine) */
@@ -243,7 +243,7 @@ function buildCamps() {
     const len = routeLen(route);
     for (let k = 0; k < (len > 260 ? 2 : 1); k++) {
       const t0 = Math.random() * len * 2, [x, z] = routeAt(route, len, t0);
-      const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
+      const tier = encounterTier(x, z, WORLD_R);
       const boss = tier > 0.3 && Math.random() < BOSS_PATROLS;
       const index=provinceAt(x,z);
       const c = makeCamp(x, z, index<0?patrolRoster(5 + Math.floor(Math.random() * 2), Math.max(0.3, tier), boss):retinue(index,5), 9, { route, routeT: t0 });
@@ -252,7 +252,7 @@ function buildCamps() {
   }
   // hidden chests: half of those out in the wilds have a guardian (with an escort, far out)
   for (const [x, z, ry] of HIDDEN_CHESTS) {
-    const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
+    const tier = encounterTier(x, z, WORLD_R);
     if (marketDistance(x, z) < GUARD_MIN || Math.random() > 0.5) { makeChest(x, z, ry, 'oculto', tier, false); continue; }
     const escort = tier > 0.7 ? 3 : tier > 0.45 ? 2 : 1;
     const index=provinceAt(x,z);
@@ -378,6 +378,7 @@ export function reset() {
   resetWorldEvents();
   resetDungeon();
   discovered.clear(); discovered.add(SOUTH.id);
+  if (state.eclipseOpen && state.refugeFound) discovered.add(REFUGE.id);
   wezaemonT = rnd(36, 78);
   ambushT = rnd(20, 35);
   massAttackT = rnd(24, 38); lastHorde = undefined;
@@ -394,7 +395,7 @@ function tryAmbush() {
   // a little ahead of where you are heading, off to one side
   const a = player.face + rnd(-0.7, 0.7), dist = rnd(26, 34), x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
   if (inland(x, z) < 20 || inLake(x, z, 4) || lineDist(x, z, RIVER) < 8) return false;
-  const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
+  const tier = encounterTier(x, z, WORLD_R);
   const boss = tier > 0.35 && Math.random() < BOSS_AMBUSH;
   const index=provinceAt(x,z);
   const c = makeCamp(x,z,index<0?roster(4+Math.floor(Math.random()*(1+tier*2)),tier,boss):retinue(index,6),9,{temp:true});
@@ -485,7 +486,7 @@ function tryMassAttack(px: number, pz: number) {
   const nearbyPlaces = PLACES.filter(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 30);
   if (nearbyPlaces.some(p => Math.hypot(p.x - px, p.z - pz) < p.r + 15)) return false;
 
-  const tier = Math.min(1, marketDistance(px, pz) / WORLD_R);
+  const tier = encounterTier(px, pz, WORLD_R);
   const valley=state.eclipseOpen && inValley(px,pz);
   if(valley && northWidth(GATE_Z-pz)-Math.abs(px)<28)return false;
   const boss = valley ? valleyLord(lastHorde, Math.random()) : pickHordeBoss(tier, lastHorde, Math.random());
@@ -644,7 +645,7 @@ function tryHunter() {
     // to one side or behind you: you hear it before you see it
     const a = player.face + Math.PI * rnd(0.45, 1.55), dist = rnd(17, 23), x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
     if (inland(x, z) < 20 || inLake(x, z, 3) || lineDist(x, z, RIVER) < 6 || !isFree(x, z, 1.4)) continue;
-    const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
+    const tier = encounterTier(x, z, WORLD_R);
     const pool = HUNTERS.filter(([kind, t]) => tier >= t && kind !== lastHunter).map(([kind]) => kind);
     const kind = pool[Math.floor(Math.random() * pool.length)] ?? HUNTERS[0][0];
     lastHunter = kind;
@@ -742,7 +743,7 @@ export function updateEncounters(dt: number) {
     if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || c.boss === 'lycaon') && c.active)) {
       const { x, z } = player.pos;
       if (!state.indoors && player.moving >= .5 && state.time >= lycaonReadyAt
-        && marketDistance(x,z) >= WORLD_R * LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {
+        && marketDistance(x,z) > SAFE_R + 72 && encounterTier(x,z,WORLD_R) >= LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {
         lycaonT = rnd(12, 30);
         if (tryLycaon(x,z)) return;
       }

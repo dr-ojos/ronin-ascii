@@ -1,4 +1,4 @@
-import { SOUTH, START_POINT, MARKETS } from './market-villages';
+import { REFUGE, SOUTH, START_POINT, MARKETS } from './market-villages';
 import {ascent,localPoint,START,RUN,type Ridge} from './highland';
 // The open world's layout: size, named places, roads, lakes, the river and its bridges, forest
 // biomes, and the rasterised masks (no grass on roads / water / plazas, no trees near them).
@@ -41,6 +41,14 @@ export const TEMPLES: TemplePlace[] = [
   { id: 'templo-hielo', name: 'TEMPLO DEL HIELO', x: -1116, z: -1940, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
     technique: 'hielo', master: 'Fuyuki', facing: 0, guardian: 'yukiOnna' },
 ];
+// Main streets follow the local tangent of each northern trail.
+export const lostVillages = [
+  { id: 'ceniza', name: 'RUINAS DE CENIZA', x: -64, z: -2160, yaw: .29 },
+  { id: 'umbria', name: 'VILLA UMBRÍA', x: -1280, z: -3162, yaw: -1.17 },
+  { id: 'salobre', name: 'RUINAS DE SALOBRE', x: 1300, z: -4286, yaw: 1.16 },
+  { id: 'bruma', name: 'ALDEA DE LA BRUMA', x: 446, z: -5357, yaw: -.4 }
+].map(p => ({ ...p, r: 34, flat: 31, blend: 33, glyph: 'R' }));
+
 export const PLACES: Place[] = [
   { id: 'claro', name: 'EL CLARO DEL SANTUARIO', x: 0, z: -8, r: 50, flat: 62, blend: 55, level: 0, glyph: 'H' },
   { id: 'aldea', name: 'ALDEA DE KIRI', x: 240, z: -130, r: 60, flat: 62, blend: 60, glyph: 'A' },
@@ -79,6 +87,8 @@ export const PLACES: Place[] = [
   { id: 'aerie', name: 'NIDO DE LAS CUMBRES', x: 650, z: -650, r: 67, flat: 0, blend: 0, glyph: 'G' },
   ...TEMPLES,
   { id: SOUTH.id, name: 'ALDEA DEL ALBA', x: SOUTH.x, z: SOUTH.z-11, r: 50, flat: 0, blend: 0, glyph: 'H' },
+  ...lostVillages,
+  { id: REFUGE.id, name: 'REFUGIO DE SAMA', x: REFUGE.x, z: REFUGE.z-11, level: REFUGE.y, r: 44, flat: 49, blend: 34, glyph: '⚒' },
   ...southernRegions.concat(provinces).map(([id,name,x,z,r])=>({id,name,x,z,r,flat:0,blend:0,glyph:'◇'}))
 ];
 export const place = (id: string) => PLACES.find(p => p.id === id)!;
@@ -346,6 +356,10 @@ export const marketRings = MARKETS.map(m => stoneRoad(2.45, [
 const lanes = marketRings.concat(MARKETS.map(m => stoneRoad(2.5, [
   [m.x+11.5,m.z-17.5],[m.x+18,m.z-17.5],[m.x+21,m.z-17]
 ])));
+// A spur off the valley trail brings travellers to the front of the workshops.
+const forkApproach = northTrails[2].pts.find(([,z]) => z <= -2615)!;
+lanes.push(stoneRoad(3, [forkApproach,[20,-2616],[49,-2630],[93,-2621],[122,-2630],
+  [REFUGE.x,REFUGE.z+10],[REFUGE.x,REFUGE.z+4]]));
 lanes.push(stoneRoad(2.7, [[-13,-10],[-17,-4],[-15,5]]),
   stoneRoad(3.25, [[SOUTH.x,SOUTH.z+4],[538,2018],[545,2020]]),
   stoneRoad(3.35, [[555,1994],[556,1994],[557.4,1994]]));
@@ -357,7 +371,8 @@ export const stoneSections = new Map<Line, { start: number; end: number }>();
 function pave(road: Line, start = 0, end = road.pts.length - 1) {
   stoneSections.set(road, { start, end });
 }
-for (const road of KURO_ROADS.concat(lanes)) pave(road);
+// Beyond the pass even the market lanes use the northern dirt surface.
+for (const road of KURO_ROADS.concat(lanes)) if (road.pts[0][1] >= GATE_Z) pave(road);
 pave(ROADS[2]); // shrine junction to the south gate
 pave(ROADS[3],0,ROADS[3].pts.findIndex(([x])=>x<=-15));
 pave(ROADS[1], 0, ROADS[1].pts.findIndex(([x]) => x >= 70));

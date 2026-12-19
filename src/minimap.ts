@@ -21,7 +21,8 @@ import { activeWorldEvent } from './world-events';
 import { activeDungeonPortal, dungeonMapData, dungeonZoneName } from './dungeon';
 import { POIS } from './landmarks';
 import { chests } from './loot';
-import { MARKETS, SOUTH } from './market-villages';
+import { saveVault } from './vault';
+import { MARKETS, REFUGE, SOUTH } from './market-villages';
 import { smithPos, eiraPos } from './shop-stage';
 import type { Camp, Wildlife } from './types';
 import { addPoints, POINTS } from './score';
@@ -231,7 +232,9 @@ function cellGlyph(g: Grid, i: number, j: number): [number, number] | null {
 
 // ------------------------------------------------------------ markers on top (upright, crisp)
 type Proj = (x: number, z: number) => [number, number];
-const placeKnown = (p: Place) => p.id === 'eclipse' && state.eclipseOpen
+// Fog can lift more than 100 m ahead of the player. The refuge requires entry.
+const refugeKnown = () => state.eclipseOpen && state.refugeFound;
+const placeKnown = (p: Place) => p.id === REFUGE.id ? refugeKnown() : p.id === 'eclipse' && state.eclipseOpen
   || (!inValley(p.x,p.z) || state.eclipseOpen) && (discovered.has(p.id) || fogAt(p.x, p.z) >= 128);
 // Cull short stretches before projecting them on the rotating minimap.
 const highway = Array.from(stoneSections).flatMap(([road, {start, end}]) => {
@@ -347,7 +350,10 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
     text('$', c.x, c.z);
   }
   for (const m of MARKETS) {
+    if (m === REFUGE && !refugeKnown()) continue;
     const sx=m.x+smithPos.x, sz=m.z+smithPos.z, fx=m.x+eiraPos.x, fz=m.z+eiraPos.z;
+    // At atlas scale the crossed hammers stand for both counters.
+    if (m === REFUGE && isBig && Math.abs(proj(sx,sz)[1]-proj(m.x,m.z-11)[1]) < fs) continue;
     if (near(sx,sz,400) && fogAt(sx,sz)>=128) { ctx.fillStyle='#8fb4ff'; text('†',sx,sz); }
     if (near(fx,fz,400) && fogAt(fx,fz)>=128) {
       const [x,z]=proj(fx,fz), [u,v]=proj(sx,sz);
@@ -687,7 +693,7 @@ function renderBig(V: BigView) {
   ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   for (const p of PLACES) {
     if ((!V.second && inNorth(p.x,p.z)) || !placeKnown(p)) continue;
-    if(V.second && V.zoom===1 && (inNorth(p.x,p.z)||p.id==='eclipse'))continue;
+    if(V.second && V.zoom===1 && p.id !== REFUGE.id && (inNorth(p.x,p.z)||p.id==='eclipse'))continue;
     if(V.zoom===1 && southernRegions.concat(provinces).some(([id])=>p.id===id))continue;
     const [px, py] = proj(p.x, p.z), temple = p.glyph === TEMPLE_GLYPH, been = discovered.has(p.id) || (p.id === 'eclipse' && state.eclipseOpen);
     if (px < -200 || py < -20 || px > S + 200 || py > S + 20) continue;
@@ -698,6 +704,12 @@ function renderBig(V: BigView) {
     ctx.globalAlpha = been ? 1 : 0.6;
     ctx.strokeText(p.glyph, px, py); ctx.fillText(p.glyph, px, py);
     ctx.globalAlpha=1;
+    if (V.zoom===1 && p.id === REFUGE.id) {
+      ctx.font = 'bold '+fs+'px Georgia,serif';
+      ctx.textAlign = 'left';
+      ctx.strokeText('Sama · Forja',px+fs,py); ctx.fillText('Sama · Forja',px+fs,py);
+      continue;
+    }
     if (V.zoom===1) {
       // Names on the outer capes sit just beyond the island, away from
       // the regional labels. Unexplored temples stay under the fog of war.
@@ -711,7 +723,7 @@ function renderBig(V: BigView) {
       }
       continue;
     }
-    const label = been ? p.name.toLowerCase() + (townFree ? ' ✓' : '') : '?';
+    const label = p.id === REFUGE.id ? 'Refugio de Sama · Forja' : been ? p.name.toLowerCase() + (townFree ? ' ✓' : '') : '?';
     ctx.font = `bold ${fs}px ${FONT}`;
     const width = ctx.measureText(label).width+fs*1.3;
     const left = px+width>S || (px>=width && ((temple && p.x<100) || p.id==='osario'));
@@ -852,8 +864,13 @@ export function updateMinimap(dt: number) {
     const isTown = !!here && (here.id === 'aldea' || here.id === 'pueblo');
     const townFree = isTown && isTownLiberated(here!.id as TownId);
     if (here && state.playing && !state.dead && !discovered.has(here.id)) {
+      if (here.id === REFUGE.id && state.eclipseOpen) {
+        state.refugeFound = true;
+        cacheFogV = -1;
+        saveVault();
+      }
       discovered.add(here.id); addPoints(POINTS.place, 'lugar descubierto');
-      const note = here.id === 'eclipse' && !state.eclipseOpen ? '\nDerrota a Wetzermon Oscuro junto a la reja para abrir el paso' : isTown && !townFree ? '\nmisión: libera el pueblo de los oni' : '';
+      const note = here.id === REFUGE.id ? '\nTienda y forja · Viaje con B desbloqueado' : here.id === 'eclipse' && !state.eclipseOpen ? '\nDerrota a Wetzermon Oscuro junto a la reja para abrir el paso' : isTown && !townFree ? '\nmisión: libera el pueblo de los oni' : '';
       showMsg(`— ${here.name} —\n+${POINTS.place} lugar descubierto${note}`, 3.0);
     } else if (here && placeT <= 0 && state.playing) {
       if (!(isTown && !townFree && !isTownMissionStarted(here.id as TownId))) {

@@ -1,5 +1,5 @@
 // Details at walking height. All coordinates are in the same space as the roads.
-import { SOUTH, START_POINT } from './market-villages';
+import { REFUGE, SOUTH, START_POINT } from './market-villages';
 import * as THREE from 'three';
 import { finish } from './courtyard-art';
 import { CLS, M, tagMat } from './materials';
@@ -143,9 +143,11 @@ export function buildWaysides() {
   // The entry path and the shrine court already have exact limits in grassKeep.
   pavedRect([0, -4.4, 3.12, 21.4, 0], false);
   pavedRect([0, -23, 24, 16, 0], false);
-  pavedRect([SOUTH.x, SOUTH.z-4.4, 3.12, 21.4, 0]);
-  pavedRect([SOUTH.x+3, SOUTH.z-23, 30.5, 16.6, 0]);
-  FOOTPRINTS.clearings.push([SOUTH.x,SOUTH.z-11,37]);
+  for (const m of [SOUTH, REFUGE]) {
+    pavedRect([m.x, m.z-4.4, 3.12, 21.4, 0]);
+    pavedRect([m.x+3, m.z-23, 30.5, 16.6, 0]);
+    FOOTPRINTS.clearings.push([m.x,m.z-11,37]);
+  }
   stoneRing(g, 0, 0.058, 9, 3.79, 0.32);
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(3.12, 21.4), MT.lane);
   bed.rotation.x = -Math.PI / 2; bed.position.set(0, 0.009, -4.4); g.add(bed);
@@ -156,8 +158,10 @@ export function buildWaysides() {
   stoneRing(landing,x,y+.06,z,3.78,.34);
   pavedDisc(x,z,3.85,4.05);
   site(landing,x,z,4,false);
-  const southBed = bed.clone();
-  southBed.position.set(SOUTH.x,SOUTH.y+.009,SOUTH.z-4.4);
-  site(southBed,SOUTH.x,SOUTH.z-4.4,14,false);
+  for (const m of [SOUTH, REFUGE]) {
+    const lane = bed.clone();
+    lane.position.set(m.x,m.y+.009,m.z-4.4);
+    site(lane,m.x,m.z-4.4,14,false);
+  }
   site(g, 0, -2, 17, false);
 }

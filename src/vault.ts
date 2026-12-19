@@ -25,6 +25,7 @@ export interface Vault {
   capes?: string[]; cape?: string; soldiers?: number;
   skeletonCount?: number;
   eclipseOpen?: boolean;
+  refugeFound?: boolean;
   defeatedBosses?: string[];
   companions?: CompanionId[]; companion?: CompanionId; companion2?: CompanionId;
   shadowFallsById?: Record<string, number>;
@@ -73,6 +74,7 @@ export function parseVault(raw: string | null): Vault {
       skeletonCount: skeletonCount(v.skeletonCount),
       // Only the saved pass unlock counts. Roaming duels share the same relics.
       eclipseOpen: v.eclipseOpen === true,
+      refugeFound: v.refugeFound === true,
       defeatedBosses: strings(v.defeatedBosses),
       companions: strings(v.companions) as CompanionId[], companion: str(v.companion) as CompanionId | undefined,
       companion2: str(v.companion2) as CompanionId | undefined,
@@ -155,6 +157,7 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
     soldiers: Math.max(soldierCount(a.soldiers), soldierCount(b.soldiers)),
     skeletonCount: Math.max(skeletonCount(a.skeletonCount), skeletonCount(b.skeletonCount)),
     eclipseOpen: !!(a.eclipseOpen || b.eclipseOpen),
+    refugeFound: !!(a.refugeFound || b.refugeFound),
     defeatedBosses,
     companions: mergeCompanions(a, b), companion: b.companion ?? a.companion,
     ...shadowSnapshot(a, b),
@@ -175,7 +178,7 @@ export function saveVault() {
   if (!ready) return;
   const sig = [
     state.cls, state.owned, state.newWeapons, state.ownedArmor, state.learnedTechniques, state.learnedOrbs,
-    state.cape, state.ownedCapes, state.soldiers, state.skeletonCount, state.eclipseOpen, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', JSON.stringify(state.shadowFallsById), state.fadedShadows,
+    state.cape, state.ownedCapes, state.soldiers, state.skeletonCount, state.eclipseOpen, state.refugeFound, state.defeatedBosses, state.ownedCompanions, state.companion ?? '', state.companion2 ?? '', JSON.stringify(state.shadowFallsById), state.fadedShadows,
     state.weapon, state.armor, state.technique, state.technique2, state.rangedElement ?? '',
     state.jade, state.mon, equippedElementId ?? '',
     state.learnedRunes, JSON.stringify(state.activeRunes),
@@ -191,6 +194,7 @@ export function saveVault() {
     ...(state.cls === 'jinwoo' ? { cape: state.cape, capes: state.ownedCapes.slice(), soldiers: state.soldiers } : {}),
     skeletonCount: state.skeletonCount,
     eclipseOpen: state.eclipseOpen,
+    refugeFound: state.refugeFound,
     defeatedBosses: state.defeatedBosses.slice(),
     companions: state.ownedCompanions.slice(), companion: state.companion ?? undefined, companion2: state.companion2 ?? undefined,
     shadowFallsById: { ...state.shadowFallsById }, fadedShadows: state.fadedShadows.slice(),

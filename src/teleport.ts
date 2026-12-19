@@ -8,7 +8,8 @@ import { sfx } from './sfx';
 import { skyFlash } from './special';
 import { player, state } from './state';
 import { MAP_DESTINATIONS } from './map';
-import { nearestMarket, SANCTUARY } from './market-villages';
+import { inNorth } from './frontier';
+import { nearestMarket, REFUGE, SANCTUARY, smithName } from './market-villages';
 import { surfaceY } from './structures';
 import { abandonShopDungeon, pauseDungeonForShop, resumeDungeonFromShop } from './dungeon';
 
@@ -17,7 +18,11 @@ export const SHOP_EXTERIOR = new THREE.Vector3(0, 0, -15.5);
 const TELEPORT_CD = 10;
 const SHOP_RADIUS = 30;
 function shopMarket() {
-  return state.inDungeon ? SANCTUARY : nearestMarket(player.pos.x,player.pos.z);
+  if (state.inDungeon) return SANCTUARY;
+  const { x, z } = player.pos;
+  const m = nearestMarket(x,z);
+  if (m === REFUGE && !(state.eclipseOpen && state.refugeFound && inNorth(x,z))) return SANCTUARY;
+  return m;
 }
 function distanceToShop() {
   const m = origin?.market ?? shopMarket();
@@ -67,7 +72,7 @@ export function tryShopTravel(): boolean {
     return true;
   }
   if (!state.indoors && distanceToShop() < 7) {
-    showMsg('Ya estás frente a la tienda de Masa', 1.4);
+    showMsg(`Ya estás frente a la tienda de ${smithName(shopMarket())}`, 1.4);
     return false;
   }
   if (cooldown > 0) {
@@ -86,7 +91,7 @@ export function tryShopTravel(): boolean {
   destination.x += market.x; destination.z += market.z;
   destination.y = surfaceY(destination.x, destination.z);
   travel(destination, Math.PI, 0);
-  showMsg('Tienda de Masa\nB para volver al punto de partida', 1.85);
+  showMsg(`Tienda de ${smithName(market)}\nB para volver al punto de partida`, 1.85);
   return true;
 }
 
@@ -171,7 +176,7 @@ export function updateTeleport(dt: number) {
   const label = origin ? 'Volver' : onCd ? `${Math.ceil(cooldown)} s` : 'Tienda';
   if (label !== lastLabel) {
     lastLabel = label;
-    teleportButton.setAttribute('aria-label', origin ? 'Volver al punto de partida' : 'Ir a la tienda de Masa');
+    teleportButton.setAttribute('aria-label', origin ? 'Volver al punto de partida' : 'Ir a la tienda descubierta más cercana');
     const span = teleportButton.querySelector('span');
     if (span) span.textContent = label;
   }

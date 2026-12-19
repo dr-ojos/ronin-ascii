@@ -38,7 +38,7 @@ const SECTIONS: [string, [string, string][]][] = [
   ]],
   ['MUNDO', [
     ['Hablar · abrir cofres', 'E'],
-    ['Ir a la tienda de Masa o volver al punto de partida', 'B'],
+    ['Ir a la tienda más cercana o volver al punto de partida', 'B'],
     ['Mapa grande', 'N'],
     ['Elegir destino en el mapa', 'N o E junto al torii'],
     ['Zoom del mapa', '+ / −']
@@ -68,7 +68,7 @@ const TIPS = [
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
   'Cada mejora en la forja cuesta más mon. Puedes refinar el daño, la velocidad y el alcance del arma.',
   'Los jefes de evento se adaptan a tu nivel y al daño del arma. Esquiva la Ruptura cuando aparezca el círculo.',
-  'Pulsa B para ir a Masa. En la tienda o sus alrededores, pulsa B otra vez para volver al punto de partida.',
+  'Pulsa B para ir a la tienda descubierta más cercana. En la tienda o sus alrededores, pulsa B otra vez para volver al punto de partida.',
   'Cada baja da experiencia: sube hasta el nivel 150, cada nivel cuesta más que el anterior.'
 ];
 

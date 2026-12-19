@@ -1,5 +1,5 @@
 // Weathered surfaces shared by the courtyard and village buildings.
-import { SOUTH } from './market-villages';
+import { REFUGE, SOUTH } from './market-villages';
 import { FORGE_X } from './shop-stage';
 
 function roof(kind: 'shrine' | 'forge' | 'village') {
@@ -8,6 +8,7 @@ function roof(kind: 'shrine' | 'forge' | 'village') {
     ${village ? `vec3 plane = surfacePlane(vViewPosition, worldNormal);
     normal = normalize((viewMatrix * vec4(plane, 0.)).xyz);` : ''}
     ${village ? '' : `vec2 localRoof = vSurfacePosition.xz;
+    if (localRoof.y < -1000.) localRoof -= vec2(${REFUGE.x.toFixed(1)},${REFUGE.z.toFixed(1)});
     if (localRoof.y > 1000.) localRoof -= vec2(${SOUTH.x.toFixed(1)},${SOUTH.z.toFixed(1)});` }
     vec2 run = ${village ? 'roofCourses(vSurfacePosition, plane)' : curved ? 'vec2(localRoof.x, abs(localRoof.y + 24.))'
       : `vec2(localRoof.y, abs(localRoof.x - ${FORGE_X.toFixed(2)}))`};

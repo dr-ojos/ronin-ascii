@@ -1,4 +1,4 @@
-// Masa's shop, in both villages (world.ts hollows it out and gives it a door): a counter,
+// The smith's shop, shared by all courts (world.ts hollows it out and gives it a door): a counter,
 // a rack of blades, armour on stands, a lantern, a sign by the steps. Masa hammers at his anvil and turns
 // to you when you come to the counter. Press E there: he sells the blades of weapons.ts and the armour
 // of armor.ts for mon, and lets you restyle your ronin (custom.ts). The roof hides while you are inside.
@@ -7,7 +7,7 @@ import { scene } from './renderer';
 import { ACTOR_LAYER } from './ascii';
 import { M, CLS, tagMat, tagTree, shadowTree } from './materials';
 import { court, courtCollider, courtLight } from './market-court';
-import { nearestMarket } from './market-villages';
+import { nearestMarket, smithName } from './market-villages';
 import { shrineRoof } from './world';
 import { finish, firelight } from './courtyard-art';
 import { bronzeTrim } from './dungeon-finishes';
@@ -50,7 +50,6 @@ import { angDiff } from './utils';
 
 export { smithPos } from './shop-stage';
 
-export const SMITH_NAME = 'Masa';
 /** the shrine's room (court coordinates) and the height of its boards */
 const ROOM = { x0: -3.95, x1: 3.95, z0: -26.6, z1: -21.6 };
 const TALK_R = 2.6;
@@ -201,6 +200,7 @@ export function updateShop(dt: number) {
   const m = nearestMarket(player.pos.x,player.pos.z);
   if (roomMarket !== m) {
     roomMarket = m;
+    smith.name = smithName(m);
     smith.position.set(m.x+smithPos.x,m.y+smithPos.y,m.z+smithPos.z);
     eira.root.position.set(m.x+eiraPos.x,m.y+eiraPos.y,m.z+eiraPos.z);
     worktop.copy(eira.root.position);
@@ -245,8 +245,8 @@ export function updateShop(dt: number) {
   elbowL.rotation.x = -0.27 + Math.sin(t * 1.2) * 0.042;
   body.position.y = Math.sin(t * 2) * 0.007;
   hotMat.emissiveIntensity = 1.8 + Math.sin(t * 5) * 0.4;
-  if (inShrine && d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] ${SMITH_NAME} · comprar, crear y mejorar`;
-  if (inShrine && !greeted) { greeted = true; showMsg(`${SMITH_NAME}, el armero:\n«¿Buscas acero, ${cls().address}?»`, 2.4); }
+  if (inShrine && d < TALK_R && !state.dead && !state.prompt) state.prompt = `[ E ] ${smith.name} · comprar, crear y mejorar`;
+  if (inShrine && !greeted) { greeted = true; showMsg(`${smith.name}, el armero:\n«¿Buscas acero, ${cls().address}?»`, 2.4); }
   if (d > 30) greeted = false;
 }
 
@@ -343,7 +343,7 @@ function retailRows(): MenuRow[] {
       sparkColors: w.fx.sparks, ...rarity(w.jade ? 'Suprema' : levelReq(w.id) >= 40 ? 'Legendaria' : undefined),
       desc: cap(w.desc), stats, gain: gainOf(stats), chips: weaponChips(w),
       note: w.jade && !mine ? `Encargo supremo: nivel ${levelReq(w.id)}, ${mon(w.price)} y ${seals(w.jade)}`
-        + (w.calamity ? ', y Masa quiere ver antes una reliquia de Calamidad.' : '.') : undefined,
+        + (w.calamity ? `, y ${smith.name} quiere ver antes una reliquia de Calamidad.` : '.') : undefined,
       ...mine ? owned(on, 'Arma equipada') : offer(w.price, 'Comprar y equipar', levelReq(w.id), w.jade, w.calamity),
       ...mine ? { altCta: 'Mejorar en la forja', altAct: () => goToRow('forja:' + w.id) } : undefined,
       preview() { applyWeapon(w); dressUp(); },
@@ -509,6 +509,7 @@ function companionRows(): MenuRow[] {
 
 function shopRows(): MenuRow[] {
   // Eira uses the same transactions as Masa, but her workshop only handles weapons.
+  const artisan = inForge ? 'Eira' : smith.name;
   const rows = inForge ? workshopRows() : [...retailRows(), ...companionRows(), ...workshopRows()], eqW = weapon();
   const ownedBlades = [eqW, ...WEAPONS.filter(w => w.id !== eqW.id && owns(w.id))];
   if (ownedBlades.length) {
@@ -530,8 +531,8 @@ function shopRows(): MenuRow[] {
         chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
         stats: weaponStatBars(w, w, true),
         note: maxed ? undefined : recipe
-          ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `Masa fundirá ${recipeText(recipe)}.`)
-          : lv === MASTERY_MAX - 1 ? `Desde +${MASTERY_MAX} Masa despierta el arma con piezas que sueltan ciertos enemigos.`
+          ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `${artisan} fundirá ${recipeText(recipe)}.`)
+          : lv === MASTERY_MAX - 1 ? `Desde +${MASTERY_MAX} ${artisan} despierta el arma con piezas que sueltan ciertos enemigos.`
           : 'Al templar se reinicia la maestría del nivel actual.',
         parts: recipe ? recipeEntries(recipe).map(([id, n]) => partLabel(id, n)).join(', ') : undefined,
         ...buy,
@@ -639,7 +640,7 @@ export function openShop(at = 1, workshop = false) {
   showMsg('', 0.01);
   purseShown = state.mon;
   openMenu({
-    id: 'shop', title: workshop ? 'Fragua del Alba' : `Tienda de ${SMITH_NAME}`,
+    id: 'shop', title: workshop ? 'Fragua del Alba' : `Tienda de ${smith.name}`,
     sub: purse,
     rows: shopRows, get foot() { return threatLabel(); },
     pinnedAction: !workshop && canReturnFromShop() ? {
