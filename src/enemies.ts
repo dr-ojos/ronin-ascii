@@ -320,14 +320,14 @@ export const KINDS: Record<EnemyKind, KindDef> = {
     boss: { aura: 0xffbb51, enraged: ['grifoRayo', 'grifoPicado', 'grifoGarra', 'grifoVendaval', 'grifoPicado'] }
   },
   lycaon: {
-    name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: 2.73, hp: 56, speed: [5.3, 5.6], dmg: 27, tempo: .84,
+    name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: 2.73, hp: 45, speed: [5.3, 5.6], dmg: 21.6, tempo: 1,
     reach: 2.45, windup: .78, heavy: true, points: 2700, glyph: 'L',
     beast: { species: 'wolf', alpha: true, coat: 0x222435, trim: 0x838cb0, eye: 0x00faff },
     moves: ['lycaonHunt', 'lycaonHowl', 'lycaonFang', 'lycaonClaw', 'lycaonEclipse'],
     boss: { aura: 0xff2547, enraged: ['lycaonReturn', 'lycaonMoon', 'lycaonClaw', 'lycaonFang', 'lycaonHunt', 'lycaonEclipse'] }
   },
   wezaemon: {
-    name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 140, speed: [5, 5.4], dmg: 45, tempo: .93,
+    name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 112, speed: [5, 5.4], dmg: 36, tempo: 1.1,
     reach: 4.95, windup: .8, heavy: true, points: 6800, glyph: 'W',
     look: { tint: 0x171a21, mask: 0xe8f1ff, eye: 0x75faff, weapon: 'sword', plated: true, colossal: true },
     robe: 0xf4f4f4, maskC: 0xe8f1ff,
