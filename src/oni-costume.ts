@@ -154,7 +154,7 @@ export function bossKit(look: OniLook): Kit | null {
     'metal', { under: lift(pal.metal, 0.45), grime: 0.65, mottle: 0.45, wear: 0.3, scale: 20 });
   const boneM = weather(new THREE.MeshStandardMaterial({ color: pal.bone, roughness: 1, roughnessMap: lacquerRough, bumpMap: lacquerBump, bumpScale: 0.01 }), 'bone', { grime: 0.65, scale: 22 });
   const cloth = weather(new THREE.MeshStandardMaterial({ color: pal.cloth, roughness: 1, bumpMap: brocadeBump, bumpScale: 0.01, side: THREE.DoubleSide }), 'cloth', { grime: 0.8, mottle: 0.6 });
-  const leather = weather(new THREE.MeshStandardMaterial({ color: pal.leather, roughness: 0.78, bumpMap: lacquerBump, bumpScale: 0.012, side: THREE.DoubleSide }), 'cloth', { grime: 0.6, scale: 20 });
+  const leather = weather(new THREE.MeshStandardMaterial({ color: pal.leather, roughness: 0.78, bumpMap: lacquerBump, bumpScale: 0.012, side: THREE.DoubleSide }), 'leather', { grime: 0.6, scale: 20 });
   const lames = weather(new THREE.MeshPhysicalMaterial({
     map: scales, bumpMap: scalesBump, bumpScale: 0.026, roughnessMap: scalesRough, side: THREE.DoubleSide,
     color: new THREE.Color(pal.armor).lerp(new THREE.Color(pal.edge), 0.1), metalness: 0.45, roughness: 0.9, clearcoat: 0.2, clearcoatRoughness: 0.4
@@ -272,8 +272,8 @@ function inlay(g: THREE.Group, material: THREE.Material, points: [number, number
 
 const coat = (look: OniLook) => weather(new THREE.MeshStandardMaterial({
   color: new THREE.Color(look.tint).lerp(new THREE.Color(look.mask), 0.24),
-  map: look.big || look.colossal || look.cape ? brocadeTex : undefined,
-  bumpMap: look.big || look.colossal || look.cape ? brocadeBump : undefined,
+  map: look.big || look.colossal || look.cape ? brocadeTex : null,
+  bumpMap: look.big || look.colossal || look.cape ? brocadeBump : null,
   bumpScale: 0.012,
   side: THREE.DoubleSide, roughness: 0.86, metalness: look.colossal ? 0.1 : 0.03
 }), 'cloth');

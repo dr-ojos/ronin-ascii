@@ -7,6 +7,7 @@ import { scene, camera } from './renderer';
 import { M, CLS, tagMat } from './materials';
 import { addCollider, collide, GLOBAL, removeColliders } from './physics';
 import { addLight, removeLights, type LightAnchor } from './lights';
+import { shrinePavingLift } from './world';
 import { surfaceY } from './structures';
 import { burst } from './fx';
 import { sfx } from './sfx';
@@ -16,13 +17,13 @@ import { addPoints, monOf } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
 import { addPotions, potionsFull } from './potion';
 import { LEGENDS, legendChance, GUARANTEED_WIN } from './legendary';
-import { legendModel } from './legendary-art';
+import { fallingWeapon } from './weapon-drop';
+import { shidenBlade, shidenPlate, shidenTreasure } from './shiden-relics';
 import { grantWeapon, owns, weaponById } from './weapons';
 import { armorById, canWear, grantArmor, ownsArmor } from './armor';
-import { LYCAON_BLADES, lycaonPrize } from './lycaon-relics';
-import { heroBladeModel } from './hero-blade-art';
-import { duelPrize, eclipseArmor, eclipseDrop, eclipseKatana, thunderArmor, thunderKatana } from './wetzermon-relics';
-import { wetzermonArmorPickup, wetzermonSword } from './wezaemon-art';
+import { lycaonPrize } from './lycaon-relics';
+import { duelPrize, eclipseArmor, eclipseDrop, eclipseKatana, thunderArmor } from './wetzermon-relics';
+import { wetzermonArmorPickup } from './wezaemon-art';
 import { dressUp } from './outfit';
 import { saveVault } from './vault';
 import { PARTS, addPart, partCount, partsDropped, type PartId } from './forge-parts';
@@ -31,28 +32,29 @@ import { rnd } from './utils';
 import type { Chest, EnemyKind } from './types';
 
 export const chests: Chest[] = [];
+const isCache = (kind: Chest['kind']) => kind === 'eclipse' || kind === 'shiden';
+const chestColor = (c: Chest) => c.kind === 'shiden' ? shidenBlade.glow : c.kind === 'eclipse' ? 0xbd4dff : 0xffc050;
 export function makeChest(x: number, z: number, ry: number, kind: Chest['kind'], tier: number, sealed: boolean, owner: unknown = GLOBAL): Chest {
   const c: Chest = { x, z, ry, kind, tier, state: sealed ? 'sealed' : 'closed', openT: 0 };
-  addCollider({ x, z, r: kind === 'jefe' || kind === 'eclipse' ? 0.9 : kind === 'guardian' ? 0.8 : 0.7 }, kind === 'eclipse' ? c : owner);
+  addCollider({ x, z, r: kind === 'jefe' || isCache(kind) ? 0.9 : kind === 'guardian' ? 0.8 : 0.7 }, isCache(kind) ? c : owner);
   chests.push(c);
   return c;
 }
 export function removeChest(c: Chest) {
   if (nearest === c) nearest = null;
-  if (c.kind === 'eclipse') removeColliders(c);
+  if (isCache(c.kind)) removeColliders(c);
   dropChest(c);
   const i = chests.indexOf(c);
   if (i >= 0) chests.splice(i, 1);
 }
 
 const pickupBox = new THREE.BoxGeometry();
-const relicGrip = tagMat(new THREE.MeshPhysicalMaterial({ color: 0x121014, roughness: .22, metalness: .05, clearcoat: 1, clearcoatRoughness: .14 }), CLS.wood);
 
 function buildChest(c: Chest) {
   const { g, lid } = chestModel(c.kind,c.state);
   g.position.set(c.x, surfaceY(c.x, c.z), c.z); g.rotation.y = c.ry;
   scene.add(g); c.g = g; c.lid = lid;
-  if (c.state === 'closed') addLight({ x: c.x, y: g.position.y + 1, z: c.z, color: c.kind === 'eclipse' ? 0xbd4dff : 0xffc050, intensity: 3, distance: 7, decay: 1.5, owner: c });
+  if (c.state === 'closed') addLight({ x: c.x, y: g.position.y + 1, z: c.z, color: chestColor(c), intensity: 3, distance: 7, decay: 1.5, owner: c });
 }
 function dropChest(c: Chest) {
   if (c.g) {
@@ -77,7 +79,7 @@ export function resetChests() {
   nearest = null;
   for (let i = chests.length - 1; i >= 0; i--) {
     const c = chests[i];
-    if (c.kind === 'eclipse') { removeChest(c); continue; }
+    if (isCache(c.kind)) { removeChest(c); continue; }
     if (c.dungeon) { dropChest(c); chests.splice(i, 1); continue; }
     dropChest(c); c.openT = 0; c.state = c.kind === 'oculto' ? 'closed' : 'sealed';
   }
@@ -86,10 +88,17 @@ export function resetChests() {
 
 function openChest(c: Chest) {
   if (c.state !== 'closed') return;
-  const eclipse = c.kind === 'eclipse', boss = eclipse || c.kind === 'jefe';
+  const eclipse = c.kind === 'eclipse', boss = isCache(c.kind) || c.kind === 'jefe';
   c.state = 'open'; c.openT = 0.0001; removeLights(c);
   state.chests++;
-  const suit = eclipse && eclipseDrop('armor', ownsArmor(eclipseArmor.id), Math.random())
+  const treasure = c.treasure;
+  c.treasure = undefined;
+  if (treasure?.blade && !owns(shidenBlade.id)) {
+    const spot = beside(c.x, c.z);
+    addRelicPickup({ kind: 'weapon', id: shidenBlade.id, color: shidenBlade.glow },
+      shidenBlade.name, shidenBlade.desc, spot.x, spot.z);
+  }
+  const suit = treasure?.armor ? grantArmor(shidenPlate.id, true) : eclipse && eclipseDrop('armor', ownsArmor(eclipseArmor.id), Math.random())
     ? grantArmor(eclipseArmor.id, true) : null;
   if (suit) dressUp();
   const mon = Math.round((boss ? 300 : c.kind === 'guardian' ? 210 : c.kind === 'oculto' ? 130 : 70) * (1 + c.tier * 1.5) / 10) * 10;
@@ -109,10 +118,11 @@ function openChest(c: Chest) {
   const up = Math.random() < chance ? rollUpgrade() : null;
   if (up) grant(up);
   const y = c.g ? c.g.position.y : surfaceY(c.x, c.z);
-  burst(new THREE.Vector3(c.x, y + 0.9, c.z), eclipse ? 0xbd4dff : 0xffd060, up ? 120 : 60, up ? 6 : 4, 0.14);
+  burst(new THREE.Vector3(c.x, y + 0.9, c.z), chestColor(c), up ? 120 : 60, up ? 6 : 4, 0.14);
   sfx.chime(!!up || !!suit);
-  const title = c.kind === 'oculto' ? 'Cofre escondido' : eclipse ? 'Cofre negro' : boss ? 'Tesoro del jefe' : c.kind === 'guardian' ? 'Tesoro del guardián' : 'Cofre de la guarida';
+  const title = treasure ? 'Cofre de Shiden' : c.kind === 'oculto' ? 'Cofre escondido' : eclipse ? 'Cofre negro' : boss ? 'Tesoro del jefe' : c.kind === 'guardian' ? 'Tesoro del guardián' : 'Cofre de la guarida';
   const items = [`+${coins} mon`, `+${jade} jade`];
+  if (treasure?.blade) items.unshift('Filo de Neón · E para recoger');
   if (restored) items.push(`+${restored} vida`);
   if (gotPotions) items.push(`+${gotPotions} ${gotPotions === 1 ? 'poción' : 'pociones'}`);
   const upgrade = up ? `\n${UPGRADES[up].name} ${roman(lvl(up))} · ${UPGRADES[up].desc}` : '';
@@ -137,9 +147,6 @@ const COLLAR = new THREE.CylinderGeometry(.13, .12, .08, 16);
 const STOPPER = new THREE.CylinderGeometry(.083, .073, .09, 10);
 const RELIC_BEAM = new THREE.CylinderGeometry(0.14, 0.34, 3.6, 12, 1, true);
 const RELIC_RING = new THREE.TorusGeometry(0.42, 0.028, 8, 28);
-const RELIC_BLADE = new THREE.BoxGeometry(0.06, 0.92, 0.022);
-const RELIC_GUARD = new THREE.BoxGeometry(0.24, 0.045, 0.06);
-const RELIC_HILT = new THREE.CylinderGeometry(0.026, 0.026, 0.28, 8);
 const RELIC_SHIELD = new THREE.CylinderGeometry(0.26, 0.21, 0.44, 6);
 
 export interface BossRelic { kind: 'weapon' | 'armor'; id: string; color: number }
@@ -169,6 +176,9 @@ interface Pickup {
   part?: PartId;
   color?: number;
   light?: LightAnchor;
+  fall?: ReturnType<typeof fallingWeapon>;
+  landed?: boolean;
+  dungeon?: boolean;
   life: number;
   vy: number;
   y: number;
@@ -183,6 +193,7 @@ const TAG_TEXT = {
 };
 function removePickup(i: number) {
   const p = pickups[i];
+  p.fall?.dispose();
   scene.remove(p.m);
   if (p.light) removeLights(p.m);
   p.tag.remove();
@@ -201,7 +212,7 @@ function addPickup(kind: keyof typeof TAG_TEXT, value: number, x: number, z: num
   const y = surfaceY(x, z);
   m.position.set(x, y + 0.6, z); scene.add(m);
   const tag = document.createElement('div'); tag.className = `tag ${kind}`; tag.innerHTML = TAG_TEXT[kind](value); tagLayer.appendChild(tag);
-  pickups.push({ m, kind, value, life: 45, vy: 4, y, tag });
+  pickups.push({ m, kind, value, life: 45, vy: 4, y, tag, dungeon: kind === 'potion' && state.inDungeon });
 }
 
 // ------------------------------------------------------------ forge parts (forge-parts.ts)
@@ -254,65 +265,42 @@ export function dropParts(kind: EnemyKind, elite: boolean, boss: boolean, points
 }
 
 function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number, z: number) {
-  const m = new THREE.Group();
-  const metalMat = tagMat(M(relic.color, { emissive: relic.color, emissiveIntensity: 1.15, metalness: 0.78, roughness: 0.22 }), CLS.light);
-  const trimMat = tagMat(M(0xfff2c6, { emissive: 0xffd27a, emissiveIntensity: 0.9, metalness: 0.85, roughness: 0.2 }), CLS.light);
-  const beamMat = tagMat(new THREE.MeshBasicMaterial({ color: relic.color, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), CLS.fx);
-  const beam = new THREE.Mesh(RELIC_BEAM, beamMat); beam.position.y = 1.65; m.add(beam);
-  const halo = new THREE.Mesh(RELIC_RING, trimMat); halo.position.y = 0.42; halo.rotation.x = Math.PI / 3; m.add(halo);
-  const legend = relic.kind === 'weapon' && weaponById(relic.id)?.legend;
-  const lunar = LYCAON_BLADES.find(w => w.id === relic.id);
-  if (lunar) {
-    for (const side of lunar.form === 'dual' ? [-1, 1] : [1]) {
-      const model = heroBladeModel(lunar.sigil, side < 0);
-      model.rotation.set(0, Math.PI / 2, Math.PI / 2 - side * (lunar.form === 'dual' ? .56 : .31), 'ZYX');
-      model.position.set(0, .29, side * .035);
-      m.add(model);
+  const weapon = relic.kind === 'weapon' ? weaponById(relic.id) : undefined;
+  const fall = weapon && fallingWeapon(weapon, relic.color, Math.atan2(camera.position.x - x, camera.position.z - z));
+  const m = fall?.root ?? new THREE.Group();
+  if (!fall) {
+    const beamMat = tagMat(new THREE.MeshBasicMaterial({ color: relic.color, transparent: true, opacity: .24, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), CLS.fx);
+    const beam = new THREE.Mesh(RELIC_BEAM, beamMat); beam.position.y = 1.65; m.add(beam);
+    m.addEventListener('removed', () => beamMat.dispose());
+    const metalMat = tagMat(M(relic.color, { emissive: relic.color, emissiveIntensity: 1.15, metalness: .78, roughness: .22 }), CLS.light);
+    const trimMat = tagMat(M(0xfff2c6, { emissive: 0xffd27a, emissiveIntensity: .9, metalness: .85, roughness: .2 }), CLS.light);
+    const halo = new THREE.Mesh(RELIC_RING, trimMat); halo.position.y = .42; halo.rotation.x = Math.PI / 3; m.add(halo);
+    if (relic.id === thunderArmor.id) {
+      const suit = wetzermonArmorPickup();
+      suit.scale.setScalar(.5);
+      m.add(suit);
+    } else {
+      const crest = new THREE.Group();
+      const plate = new THREE.Mesh(RELIC_SHIELD, metalMat); plate.scale.z = .55; crest.add(plate);
+      const rim = new THREE.Mesh(RELIC_RING, trimMat); rim.scale.setScalar(.55); crest.add(rim);
+      crest.position.y = .52;
+      m.add(crest);
     }
-  } else if (relic.id === thunderKatana.id || relic.id === eclipseKatana.id) {
-    const model = wetzermonSword(relic.id === eclipseKatana.id);
-    model.rotation.set(0, Math.PI / 2, 1.21, 'ZYX');
-    model.position.y = .28;
-    m.add(model);
-  } else if (relic.id === thunderArmor.id) {
-    const suit = wetzermonArmorPickup();
-    suit.scale.setScalar(.5);
-    m.add(suit);
-  } else if (legend) {
-    for (const s of legend === 'serpent' ? [-1,1] : [1]) {
-      const model = legendModel(legend);
-      model.rotation.set(0, Math.PI / 2, Math.PI / 2 - s * (legend === 'serpent' ? .58 : .32), 'ZYX');
-      model.scale.setScalar(legend === 'winter' || legend === 'storm' ? .67 : 1);
-      model.position.y = legend === 'winter' || legend === 'storm' ? .69 : .27;
-      m.add(model);
-    }
-  } else if (relic.kind === 'weapon') {
-    const sword = new THREE.Group();
-    const blade = new THREE.Mesh(RELIC_BLADE, metalMat); blade.position.y = 0.22; sword.add(blade);
-    const guard = new THREE.Mesh(RELIC_GUARD, trimMat); guard.position.y = -0.24; sword.add(guard);
-    const hilt = new THREE.Mesh(RELIC_HILT, relicGrip); hilt.position.y = -0.4; sword.add(hilt);
-    sword.position.y = 0.56; sword.rotation.z = -0.35;
-    m.add(sword);
-  } else {
-    const crest = new THREE.Group();
-    const plate = new THREE.Mesh(RELIC_SHIELD, metalMat); plate.scale.z = 0.55; crest.add(plate);
-    const rim = new THREE.Mesh(RELIC_RING, trimMat); rim.scale.setScalar(0.55); crest.add(rim);
-    crest.position.y = 0.52;
-    m.add(crest);
   }
-  const y = surfaceY(x, z);
-  m.position.set(x, y + 0.85, z); scene.add(m);
+  const y = surfaceY(x, z) + (fall ? shrinePavingLift(new THREE.Vector3(x, 0, z)) : 0);
+  m.position.set(x, fall ? y : y + .85, z); scene.add(m);
   const light = addLight({ x, y: y + 1.4, z, color: relic.color, intensity: 4.5, distance: 10, decay: 1.4, owner: m });
   const tag = document.createElement('div');
   tag.className = `tag relic ${relic.kind}`;
-  tag.innerHTML = `<b>✦ ${legend ? 'ARMA LEGENDARIA' : relic.kind === 'weapon' ? 'ARMA ESPECIAL' : 'ARMADURA ESPECIAL'}</b> <span class="y">${name}</span><i>${desc}</i>`;
+  tag.innerHTML = `<b>✦ ${weapon?.legend ? 'ARMA LEGENDARIA' : relic.kind === 'weapon' ? 'ARMA ESPECIAL' : 'ARMADURA ESPECIAL'}</b> <span class="y">${name}</span><i>${desc}</i>`;
   tagLayer.appendChild(tag);
-  burst(new THREE.Vector3(x, y + 1.0, z), relic.color, 90, 6, 0.16);
-  pickups.push({ m, kind: relic.kind, value: 0, itemId: relic.id, color: relic.color, light, life: 180, vy: 5.5, y, tag });
+  if (!fall) burst(new THREE.Vector3(x, y + 1.0, z), relic.color, 90, 6, 0.16);
+  pickups.push({ m, kind: relic.kind, value: 0, itemId: relic.id, color: relic.color, light, fall, dungeon: state.inDungeon, life: fall ? Infinity : 180, vy: 5.5, y, tag });
 }
 
 // Keep the chest beside the fallen guardian, clear of the blade and the player.
-function dropEclipseChest(x: number, z: number) {
+function beside(x: number, z: number) {
+  let fallback = { x, z };
   const face = Math.atan2(player.pos.x - x, player.pos.z - z), y = surfaceY(x, z);
   for (let i = 0; i < 8; i++) {
     const a = face + Math.PI / 2 + i * Math.PI / 4;
@@ -320,19 +308,36 @@ function dropEclipseChest(x: number, z: number) {
     collide(p, 1);
     const d = Math.hypot(p.x - x, p.z - z);
     if (d < 1.35 || d > 2.5 || Math.abs(surfaceY(p.x, p.z) - y) > 0.8) continue;
-    if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1.6) continue;
-    x = p.x; z = p.z;
-    break;
+    fallback = p;
+    if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) >= 1.6) return p;
   }
-  makeChest(x, z, Math.atan2(player.pos.x - x, player.pos.z - z), 'eclipse', 1, false);
+  return fallback;
+}
+function dropCache(kind: 'eclipse' | 'shiden', x: number, z: number) {
+  const spot = beside(x, z);
+  const c = makeChest(spot.x, spot.z, Math.atan2(player.pos.x - spot.x, player.pos.z - spot.z), kind, 1, false);
+  c.dungeon = state.inDungeon;
+  return c;
+}
+export function clearDungeonLoot() {
+  for (const c of [...chests]) if (c.dungeon && isCache(c.kind)) removeChest(c);
+  for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].dungeon) removePickup(i);
 }
 
 /** a major boss fell: drop its signature special weapon or armor if not yet owned */
 export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | null {
   const unavailable = (r: BossRelic) => (r.kind === 'weapon' ? owns(r.id) : ownsArmor(r.id))
     || pickups.some(p => p.itemId === r.id);
+  if (kind === 'shidenNeon' || kind === 'shidenCarmesi') {
+    const treasure = shidenTreasure(kind,
+      ownsArmor(shidenPlate.id) || chests.some(c => c.treasure?.armor),
+      owns(shidenBlade.id) || chests.some(c => c.treasure?.blade) || pickups.some(p => p.itemId === shidenBlade.id));
+    if (!treasure) return null;
+    dropCache('shiden', x, z).treasure = treasure;
+    return 'Cofre de Shiden';
+  }
   if (kind === 'wezaemonOscuro') {
-    dropEclipseChest(x, z);
+    dropCache('eclipse', x, z);
     const blade: BossRelic = { kind: 'weapon', id: eclipseKatana.id, color: eclipseKatana.glow };
     if (!eclipseDrop('weapon', unavailable(blade), Math.random())) return 'Cofre negro';
     addRelicPickup(blade, eclipseKatana.name, eclipseKatana.desc, x, z);
@@ -405,6 +410,7 @@ export function updateLoot(dt: number) {
     if (c.state !== 'open' && d < nd) { nd = d; near = c; }
   }
   if (near && !state.dead) state.prompt = near.state === 'sealed' ? (near.kind === 'guardian' ? 'sellado con un ofuda · vence a su guardián para abrirlo' : 'sellado con un ofuda · limpia la guarida para abrirlo')
+    : near.kind === 'shiden' ? '[ E ] o un tajo para abrir el cofre de Shiden'
     : near.kind === 'eclipse' ? '[ E ] o un tajo para abrir el cofre negro' : '[ E ] o un tajo para abrir el cofre';
   nearest = near;
   // drops: pop up, settle, bob; drawn to you when close
@@ -412,6 +418,12 @@ export function updateLoot(dt: number) {
     const p = pickups[i], m = p.m;
     p.life -= dt;
     const dx = player.pos.x - m.position.x, dz = player.pos.z - m.position.z, d = Math.hypot(dx, dz);
+    if (p.fall) {
+      p.landed = p.fall.update(dt);
+      m.visible = d < 120;
+      if (p.light) p.light.intensity = 3.2 + .6 * Math.sin(state.time * 3);
+      continue;
+    }
     // Let the flask rise into view, and leave it on the ground until there is room.
     const canTake = !state.dead && (p.kind !== 'potion' || (p.vy <= 0 && !potionsFull()));
     if (d < 4.5 && d > 1e-3 && canTake) { const k = Math.min(d, 9 * dt); m.position.x += dx / d * k; m.position.z += dz / d * k; p.y = surfaceY(m.position.x, m.position.z); }
@@ -435,13 +447,7 @@ export function updateLoot(dt: number) {
         sfx.coin(true);
       }
       else if (p.kind === 'onigiri') { player.hp = Math.min(player.maxHp, player.hp + p.value); state.gain = `+${p.value} vida`; state.gainT = 1.6; sfx.coin(true); }
-      else if (p.kind === 'weapon' && p.itemId) {
-        const w = grantWeapon(p.itemId, true);
-        if (w) {
-          burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z), p.color ?? 0xffd060, 120, 6.5, 0.16);
-          sfx.chime(true);
-        }
-      } else if (p.kind === 'armor' && p.itemId) {
+      else if (p.kind === 'armor' && p.itemId) {
         const a = grantArmor(p.itemId, true);
         if (a) {
           dressUp();
@@ -453,7 +459,23 @@ export function updateLoot(dt: number) {
       removePickup(i);
     } else if (p.life <= 0) removePickup(i);
   }
+  const target = weaponInReach();
+  if (target && !state.dead) state.prompt = target.landed
+    ? '[ E ] Recoger ' + weaponById(target.itemId!)?.name : 'El arma está cayendo…';
 }
+
+function weaponInReach() {
+  let best: Pickup | undefined, range = OPEN_R;
+  for (const p of pickups) if (p.fall) {
+    const distance = Math.hypot(player.pos.x - p.m.position.x, player.pos.z - p.m.position.z);
+    if (distance < range && Math.abs(player.pos.y - p.y) < 1.6) { best = p; range = distance; }
+  }
+  return best;
+}
+export function nearRelic() {
+  return !!weaponInReach() || (nearest?.kind === 'shiden' && nearest.state === 'closed');
+}
+
 /** place the drops' labels on screen (after the camera has moved this frame) */
 const TAG_R = 14, TAG_R_RELIC = 26, _t = new THREE.Vector3();
 const placed: { x: number; y: number; w: number; h: number }[] = [];
@@ -466,9 +488,9 @@ export function updatePickupTags() {
   for (const p of pickups) {
     const d = Math.hypot(player.pos.x - p.m.position.x, player.pos.z - p.m.position.z);
     const maxR = p.itemId ? TAG_R_RELIC : fighting ? 6 : TAG_R;
-    _t.copy(p.m.position).y += p.itemId ? 1.25 : 0.75;
+    _t.copy(p.m.position).y += p.fall ? 1.9 : p.itemId ? 1.25 : .75;
     _t.project(camera);
-    if (!show || d > maxR || _t.z > 1 || Math.abs(_t.x) > 1.1 || Math.abs(_t.y) > 1.1) { p.tag.style.display = 'none'; continue; }
+    if ((p.fall && !p.landed) || !show || d > maxR || _t.z > 1 || Math.abs(_t.x) > 1.1 || Math.abs(_t.y) > 1.1) { p.tag.style.display = 'none'; continue; }
     shown.push({ p, x: (_t.x + 1) / 2 * innerWidth, y: (1 - _t.y) / 2 * innerHeight, d, maxR });
   }
   // drops of one oni land side by side: the closest keeps its place, the others climb above it instead of overlapping
@@ -503,7 +525,7 @@ export function hitChests(px: number, pz: number, face: number, reach: number, s
     if (!c.g || c.state === 'open') continue;
     const dx = c.x - px, dz = c.z - pz, d = Math.hypot(dx, dz);
     const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - face), Math.cos(Math.atan2(dx, dz) - face)));
-    if (d > reach + (c.kind === 'jefe' || c.kind === 'eclipse' ? 0.9 : 0.6) || (!spin && ang > arc)) continue;
+    if (d > reach + (c.kind === 'jefe' || isCache(c.kind) ? 0.9 : 0.6) || (!spin && ang > arc)) continue;
     n++;
     if (c.state === 'closed') openChest(c);
     else {
@@ -521,7 +543,18 @@ export function chestInReach(px: number, pz: number, r: number) {
 }
 /** E pressed */
 export function tryOpen() {
-  if (!state.playing || state.dead || !nearest) return;
+  if (!state.playing || state.dead || state.menu) return;
+  const p = weaponInReach();
+  if (p) {
+    if (p.landed && p.itemId && grantWeapon(p.itemId, true)) {
+      burst(player.pos.clone().add(new THREE.Vector3(0, 1.1, 0)), p.color!, 120, 6.5, .16);
+      sfx.chime(true);
+      removePickup(pickups.indexOf(p));
+      state.prompt = '';
+    }
+    return;
+  }
+  if (!nearest) return;
   if (nearest.state === 'closed') openChest(nearest);
   else if (nearest.state === 'sealed') sealedMsg(nearest);
 }

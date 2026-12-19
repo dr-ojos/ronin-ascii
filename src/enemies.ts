@@ -2,6 +2,10 @@
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
 import { rules } from './difficulty';
 import { eventPower, eventRole, isWezaemon } from './event-balance';
+import { dressLord } from './dungeon-regalia';
+import type { Lord } from './dungeon-metal';
+import { dungeonFight } from './dungeon-bosses';
+import { state } from './state';
 import { createIron, isIron } from './iron';
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
@@ -677,7 +681,11 @@ export function despawn(en: Enemy, keepFallingBody = false) {
 }
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
+  if (!isIron(kind) && dungeonFight(kind, camp.dungeonRoom, camp.boss, state.inKuroCastle)) {
+    model = dressLord(model, kind as Lord);
+  }
   const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;
+  // Iron has a complete animated mask and cuirass, with his own engraved finish.
   if (heraldry && !isIron(kind)) dressLordArt(model, kind, heraldry.aura);
   const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);

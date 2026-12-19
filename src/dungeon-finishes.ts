@@ -1,3 +1,4 @@
+import { stageTexture } from './world-textures';
 import * as THREE from 'three';
 import { seeded } from './map';
 import { CLS, M, tagMat } from './materials';
@@ -158,6 +159,7 @@ function loadStone(name: string) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     if (suffix === 'diff') t.colorSpace = THREE.SRGBColorSpace;
+    if (name === 'slate') stageTexture(t);
     return t;
   }));
 }

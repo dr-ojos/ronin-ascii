@@ -14,7 +14,7 @@ import { advanceDungeonHorde, BREATHER, hordeRooms, planDungeonHorde, reinforcem
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, isElite } from './enemies';
 import { clearEnemyHazards } from './enemy-ai';
-import { makeChest, removeChest, unseal } from './loot';
+import { clearDungeonLoot, makeChest, nearRelic, removeChest, unseal } from './loot';
 import { burst, impactRing } from './fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
@@ -61,6 +61,7 @@ const DUNGEON_BOSSES: BossPreset[] = [
   { kind: 'senorCripta', escort: ['espectro', 'duelista'], portalColors: PORTAL_PALETTES.senorCripta, colorHex: '#c996ff', lightColor: 0xa45eff },
   { kind: 'yukiOnna', escort: ['espectro', 'sombra'], portalColors: PORTAL_PALETTES.yukiOnna, colorHex: '#f4f0e5', lightColor: 0xf4f0e5 },
   { kind: 'kagutsuchi', escort: ['piromante', 'bruto'], portalColors: PORTAL_PALETTES.kagutsuchi, colorHex: '#ff9e4a', lightColor: 0xff8428 },
+  { kind: 'mordrath', escort: ['golemBrasa', 'golemAnima', 'golemBrasa', 'golemBrasa'], portalColors: PORTAL_PALETTES.mordrath, colorHex: '#ff8142', lightColor: 0xff5214 },
   { kind: 'iron', escort: ['escudero', 'espectro'], portalColors: PORTAL_PALETTES.iron, colorHex: '#31edff', lightColor: 0x31edff },
   { kind: 'ironMaldito', escort: ['escudero', 'piromante'], portalColors: PORTAL_PALETTES.ironMaldito, colorHex: '#ff601b', lightColor: 0xff4812 },
   // every red portal ends in Shiden's throne room (shiden-boss.ts)
@@ -423,6 +424,7 @@ export function pullOntoDungeonFloor(p: { x: number; z: number }, home: { x: num
 function portalName(boss: BossPreset) {
   if (boss.kind === 'ironMaldito') return 'Portal del Baluarte Maldito';
   if (boss.kind === 'iron') return 'Portal del Baluarte';
+  if (boss.kind === 'mordrath') return 'Portal de la Fragua Abisal';
   if (boss.hardPortal) return 'Portal rojo';
   return boss.portalColors.stone === 'white' ? 'Portal blanco' : 'Portal';
 }
@@ -844,6 +846,7 @@ function clearDungeonEntities() {
     for (const enemy of visitingMasa) despawn(enemy);
     visitingMasa = undefined;
   } else clearEnemyHazards();
+  clearDungeonLoot();
   for (const c of run.chests) removeChest(c);
   run.chests.length = 0;
   run.camps.length = 0;
@@ -880,6 +883,7 @@ function rollDungeonSubBosses(archetype: DungeonArchetype, boss: BossPreset) {
 function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossPreset, subBoss?: EnemyKind, horde = false): { kinds: EnemyKind[]; elite?: EnemyKind } {
   const extraFoes = boss.hardPortal ? RED_PORTAL_COMBAT.reinforcements : 0;
   if (sp.bossRoom) {
+    if (boss.kind === 'mordrath') return { kinds: [boss.kind, ...boss.escort] };
     const extraPool: EnemyKind[] = ['espectro', 'duelista', 'piromante', 'hechicero', 'sombra', 'escudero', 'guadanero'];
     const count = 2 + Number(Math.random() < 0.65) + extraFoes;
     const extras = Array.from({ length: count }, () => pickFrom(extraPool));
@@ -963,7 +967,7 @@ function populateDungeonRun() {
 
   for (const sp of archetype.roomSpecs) {
     const tier = sp.bossRoom ? (inKuroCastle ? 0.85 : 0.76) : sp.bossKind ? 0.68 : 0.44 + Math.min(0.28, Math.abs(sp.lz) / 1000);
-    const count = hordes?.get(sp.id);
+    const count = sp.bossRoom && boss.kind === 'mordrath' ? 3 : hordes?.get(sp.id);
     const rolled = rollDungeonSquad(sp, boss, subBosses.get(sp.id), !!count);
     const dungeonHorde = count ? planDungeonHorde(sp, rolled.kinds, count, !!boss.hardPortal) : undefined;
     // Count reserves immediately so kills and room rewards use one roster.
@@ -1050,13 +1054,18 @@ function updateDungeonHordes(dt: number) {
   for (const camp of run.camps) {
     const h = camp.dungeonHorde;
     if (!camp.active || !h?.reserves) continue;
-    const nearby = Math.hypot(player.pos.x-camp.x, player.pos.z-camp.z) <= camp.leash+4;
+    const nearby = Math.hypot(player.pos.x-camp.x, player.pos.z-camp.z) <= (camp.finalBoss ? camp.r : camp.leash+4);
     const step = advanceDungeonHorde(h, camp.roster.length, nearby, dt);
     if (!step) continue;
     const next = h.waves[h.released];
+    const titan = next[0] === 'mordrath';
     const title = `OLEADA ${h.released+1}/${h.waves.length}`;
     if (step === 'warning') {
       sfx.taiko(.92);
+      if (titan) {
+        showMsg(`${title} · La fragua se abre\n¡Mórdrath y su guardia se acercan!`, BREATHER);
+        continue;
+      }
       showMsg(`${title} · ¡Llegan ${next.length} refuerzos!\n${camp.roster.length === h.reserves
         ? '¡Oleada despejada!' : 'Acaba con los que quedan para recuperar vida'}`, BREATHER);
       continue;
@@ -1065,7 +1074,7 @@ function updateDungeonHordes(dt: number) {
       .map(e => e.g.position);
     const angle = Math.atan2(player.pos.z-camp.z,player.pos.x-camp.x) + (h.released === 1 ? Math.PI/2 : .35);
     const spots = reinforcementSpots(camp, player.pos, occupied, next.length, angle,
-      (x,z) => onDungeonFloor(x,z,1.35) && isFree(x,z,1));
+      (x,z,margin) => onDungeonFloor(x,z,margin+.35) && isFree(x,z,margin), titan);
     if (!spots) { h.countdown = .25; continue; }
 
     const heal = camp.roster.length === h.reserves ? Math.min(15, player.maxHp-player.hp) : 0;
@@ -1081,8 +1090,12 @@ function updateDungeonHordes(dt: number) {
       e.t = .7 + .08*i;
       e.cd = Math.max(e.cd, e.t);
       burst(new THREE.Vector3(x,dungeonFloorY(x,z)+.55,z),color,16,2.6,.12);
+      if (kind === 'mordrath') {
+        sfx.foe(kind, 'alert', panOf(x,z), true);
+        impactRing(e.g.position, color, 5);
+      }
     }
-    const priority = wave.includes('heraldo') ? '¡Derriba al heraldo!' : wave.includes('tambor')
+    const priority = titan ? KINDS.mordrath.name : wave.includes('heraldo') ? '¡Derriba al heraldo!' : wave.includes('tambor')
       ? '¡Silencia al tambor!' : '¡Atacan por los flancos!';
     sfx.waveStart(!h.reserves);
     showMsg(`${title}${heal ? ` · +${Math.round(heal)} vida` : ''}\n${priority}`, 1.8);
@@ -1349,6 +1362,7 @@ export function updateDungeon(dt: number, elapsed = dt) {
 
   nearPortal = null;
   if (!state.inDungeon) {
+    if (nearRelic()) return;
     // Always check Castle Kuro Keep Doors in the overworld
     const gate = kuroKeepDoorPos();
     const dKuro = Math.hypot(player.pos.x - gate.x, player.pos.z - gate.z);
@@ -1376,7 +1390,10 @@ export function updateDungeon(dt: number, elapsed = dt) {
       const d = Math.hypot(player.pos.x - camp.x, player.pos.z - camp.z);
       if (d < camp.r + 18) {
         spawnDungeonRoom(camp);
-        if (camp.dungeonRoom === 'trono') {
+        if (camp.boss === 'mordrath') {
+          sfx.waveStart(false);
+          showMsg('FRAGUA ABISAL · OLEADA 1/3\n¡Rompe las filas de gólems de Brasa y Ánima!', 3.6);
+        } else if (camp.dungeonRoom === 'trono') {
           sfx.foe(currentInterior().boss.kind, 'alert', panOf(camp.x, camp.z), true);
           sfx.taiko(1.3);
           const bossName = KINDS[currentInterior().boss.kind].name.toUpperCase();
@@ -1395,6 +1412,8 @@ export function updateDungeon(dt: number, elapsed = dt) {
     }
   }
 
+  // One press must never abandon a weapon beside the return portal.
+  if (nearRelic()) return;
   const dRetreat = Math.hypot(player.pos.x - (OX + ENTRANCE_PORTAL_LOCAL.x), player.pos.z - (OZ + ENTRANCE_PORTAL_LOCAL.z));
   if (dRetreat < 3.4 && !state.dead) {
     nearPortal = 'retreat';

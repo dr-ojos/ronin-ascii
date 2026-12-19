@@ -233,6 +233,8 @@ interface Ward {
 }
 
 interface Wave {
+  owner: Enemy;
+  avoided: boolean;
   el: Element;
   phase: 2 | 3;
   at: THREE.Vector3;
@@ -251,6 +253,8 @@ interface Wave {
 
 const wards = new Map<Enemy, Ward>();
 const waves: Wave[] = [];
+// Let the phase counter follow the titan's actual wave, including jump timing.
+export const calamityFront = (en: Enemy) => waves.find(w => w.owner === en && w.phase === en.phase);
 let stunEl: Element | null = null;
 let stunSprayT = 0;
 const tmp = new THREE.Vector3();
@@ -330,7 +334,7 @@ function launchWave(en: Enemy, el: Element, phase: 2 | 3) {
   scene.add(floor, wall);
   const p = en.g.position;
   waves.push({
-    el, phase, at: new THREE.Vector3(p.x, p.y, p.z), charge: CHARGE, r: 0.5, prevR: 0, struck: false, bolts: 0,
+    owner: en, avoided: false, el, phase, at: new THREE.Vector3(p.x, p.y, p.z), charge: CHARGE, r: 0.5, prevR: 0, struck: false, bolts: 0,
     floor, wall, floorMat, wallMat, sprayT: 0, t: 0,
   });
 }
@@ -483,7 +487,7 @@ export function updateCalamityWards(dt: number) {
       const d = Math.hypot(player.pos.x - w.at.x, player.pos.z - w.at.z);
       if (d <= w.r + 0.4 && d >= w.prevR - 1.2) {
         w.struck = true;
-        if (player.jumpY > JUMP_CLEAR) showMsg('¡ SALTASTE LA ONDA !', 1.2);
+        if (player.jumpY > JUMP_CLEAR) { w.avoided = true; showMsg('¡ SALTASTE LA ONDA !', 1.2); }
         else stunPlayer(w.el, w.phase);
       } else if (d < w.prevR - 1.2) w.struck = true;   // it started already past you (you were inside the ward)
     }

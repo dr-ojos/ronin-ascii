@@ -15,14 +15,21 @@ import { kiFromHurt } from './ki';
 
 import { rules } from './difficulty';
 import { resonance } from './dawn-effects';
+import { heroMotion } from './body-motion';
 import { eclipseHit } from './eclipse-duel';
-import type { Enemy } from './types';
+import type { Enemy, XZ } from './types';
 
-export function hurtPlayer(dmg: number, attacker?: Enemy) {
+export function hurtPlayer(dmg: number, origin?: XZ, attacker?: Enemy) {
   if (player.invuln > 0 || levelGrace() || state.dead) return false;
-  if (absorbHit()) return false;   // a sutra of the sōhei's shield takes the blow
+  const dx = origin ? player.pos.x - origin.x : 0, dz = origin ? player.pos.z - origin.z : 0;
+  const direction = dx * dx + dz * dz > .0001 ? Math.atan2(dx, dz) : player.face + Math.PI;
+  if (absorbHit()) {
+    heroMotion.hurt(state.time, direction, 0, true);
+    return false;
+  }
   const hit = eclipseHit(attacker, dmg * hurtMult(), player.maxHp);
   const taken = resonance.absorb(state.time, hit * rules().damage);
+  heroMotion.hurt(state.time, direction, taken / player.maxHp, taken === 0);
   if (taken === 0) { player.invuln = .5; impactRing(player.pos, 0x79eaff, 1.5); return false; }
   player.hp -= taken; kiFromHurt(taken); onPlayerHurt(); player.invuln = 0.5; state.lastHurt = state.time; breakStreak(); cellMat.uniforms.uHit.value = 1; state.shake = 0.5; sfx.hurt();
   if (player.hp <= 0 && secondWind()) {

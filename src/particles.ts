@@ -307,3 +307,9 @@ export function clearParticles() {
   if (!pools) return;
   for (const p of Object.values(pools)) p.clear();
 }
+
+// Compile against the real attributes (in particular the four-channel color).
+export function hitParticles() {
+  const p = getPools();
+  return [p.streak.points, p.ember.points, p.smoke.points, p.glow.points, p.flame.points];
+}

@@ -64,6 +64,7 @@ export const battle = {
 };
 let horde: Camp | undefined;
 const wavesOf = (c: Camp) => c.dungeonHorde ?? c.massAttack;
+const forgeHorde = (c: Camp) => c.massAttack?.boss === 'mordrath' || (c.dungeonHorde && c.boss === 'mordrath');
 const inHorde = () => !!horde?.active && (state.inDungeon ? !!horde.dungeonHorde : !!horde.massAttack) && horde.roster.length > 0
   && Math.hypot(player.pos.x - horde.x, player.pos.z - horde.z) <= horde.leash + 4;
 export const fightingDungeonHorde = () => state.inDungeon && battle.active && inHorde();
@@ -76,7 +77,7 @@ const engagedNow = () => combatRoster().filter(e => e.hp > 0 && e.state !== 'idl
 
 /** bosses, guardians, beasts and shooters do not wait for a turn */
 export function freeAgent(en: Enemy) {
-  if (en.camp.massAttack?.boss==='mordrath' && en.kind!=='mordrath') return false;
+  if (forgeHorde(en.camp) && en.kind!=='mordrath') return false;
   if ((en.kind === 'arana' || en.kind === 'escorpion') && wavesOf(en.camp)) return false;
   if (en.kind === 'escorpion' && (en.camp.boss === 'karvax' || en.camp.boss === 'selyth')) return false;
   const def = KINDS[en.kind];
@@ -106,10 +107,10 @@ export function takeTurn(en: Enemy) {
   releaseTokens();
   if (tokens.has(en)) return true;
   // Leave room to dodge the lord's charge while its escort circles.
-  if (en.camp.massAttack?.boss==='mordrath') {
+  if (forgeHorde(en.camp)) {
     // The giant is free to strike. Only one caster may line up a volley
     // during the duel, and the rest keep moving on the flanks.
-    const duel = !en.camp.massAttack.reserves;
+    const duel = !wavesOf(en.camp)?.reserves;
     if (tokens.size >= (duel ? 2 : 4)) return false;
     if (en.kind==='golemAnima' && duel) for (const other of tokens.keys()) {
       if (other.kind==='golemAnima' && other.camp===en.camp) return false;

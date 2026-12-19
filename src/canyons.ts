@@ -83,7 +83,12 @@ function buildCanyon(c: typeof CANYONS[number], seed: number) {
     const [ex, ez] = end;
     const nb = c.main.pts[end === c.main.pts[0] ? 2 : c.main.pts.length - 3], dx = nb[0] - ex, dz = nb[1] - ez, l = Math.hypot(dx, dz) || 1;
     for (const side of [-1, 1]) {
-      const x = ex - dz / l * side * (c.width / 2 + 1.4), z = ez + dx / l * side * (c.width / 2 + 1.4);
+      let x = ex - dz / l * side * (c.width / 2 + 1.4), z = ez + dx / l * side * (c.width / 2 + 1.4);
+      // The southern highway turns sharply here. Set the inside lantern
+      // a few metres back along the canyon to leave the bend open.
+      if (c.id === 'desfiladero-cuervo' && distToLines(x,z,mouths) < 2) {
+        x += dx / l * 2.6; z += dz / l * 2.6;
+      }
       stoneLantern(g, x, groundY(x, z), z, x, z, 1);
     }
   }

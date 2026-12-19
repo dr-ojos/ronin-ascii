@@ -2,16 +2,16 @@ import * as THREE from 'three';
 
 // Consecutive sprays grow on the same tree. Keep each run in its original order
 // and bound the complete geometry, including the maximum excursion of windAt.
-const RUN = 48;
-export function canopyVisibility(mesh: THREE.InstancedMesh) {
+type Volume = Pick<THREE.Frustum, 'intersectsBox'>;
+export function canopyVisibility(mesh: THREE.InstancedMesh, run = 12) {
   const matrices = mesh.instanceMatrix, colors = mesh.instanceColor!;
-  mesh.computeBoundingSphere();
+  if (!mesh.boundingSphere) mesh.computeBoundingSphere();
   const full = matrices.clone() as THREE.InstancedBufferAttribute, originalColors = colors.array.slice(), total = mesh.count;
   const bounds: THREE.Box3[] = [], m = new THREE.Matrix4(), part = new THREE.Box3();
   if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-  for (let i = 0; i < total; i += RUN) {
+  for (let i = 0; i < total; i += run) {
     const box = new THREE.Box3();
-    for (let j = i; j < Math.min(i + RUN, total); j++) {
+    for (let j = i; j < Math.min(i + run, total); j++) {
       mesh.getMatrixAt(j, m);
       box.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(m));
     }
@@ -38,7 +38,7 @@ export function canopyVisibility(mesh: THREE.InstancedMesh) {
       this.count = count;
     }
   };
-  return (view: THREE.Frustum, shadow: THREE.Frustum) => {
+  return (view: THREE.Frustum, shadow: Volume) => {
     let changed = false;
     for (let i = 0; i < bounds.length; i++) {
       const b = bounds[i];
@@ -51,7 +51,7 @@ export function canopyVisibility(mesh: THREE.InstancedMesh) {
     for (let pass = 1; pass <= 2; pass++) {
       for (let i = 0; i < bounds.length; ++i) {
         if (pending[i] !== pass) continue;
-        const start = i * RUN, end = Math.min(start + RUN, total);
+        const start = i * run, end = Math.min(start + run, total);
         matrices.array.set(full.array.subarray(start * 16, end * 16), n * 16);
         colors.array.set(originalColors.subarray(start * 3, end * 3), n * 3);
         n += end - start;
@@ -73,7 +73,7 @@ export function canopyVisibility(mesh: THREE.InstancedMesh) {
 export function branchVisibility(mesh: THREE.Mesh) {
   const geometry = mesh.geometry, original = geometry.index!;
   const positions = geometry.attributes.position, point = new THREE.Vector3();
-  const block = 512 * 3, bounds: THREE.Box3[] = [];
+  const block = 128 * 3, bounds: THREE.Box3[] = [];
   for (let i = 0; i < original.count; i += block) {
     const box = new THREE.Box3();
     for (let j = i; j < Math.min(i + block, original.count); j++) {
@@ -86,7 +86,7 @@ export function branchVisibility(mesh: THREE.Mesh) {
     const previous = new Uint8Array(bounds.length).fill(2);
     let count = 0;
     return {
-      select(frustum: THREE.Frustum) {
+      select(frustum: Volume) {
         let changed = false, n = 0;
         for (let i = 0; i < bounds.length; ++i) {
           const keep = Number(frustum.intersectsBox(bounds[i]));
@@ -117,7 +117,7 @@ export function branchVisibility(mesh: THREE.Mesh) {
     geometry.setIndex(original);
     geometry.setDrawRange(0, Infinity);
   };
-  return (view: THREE.Frustum, shadow: THREE.Frustum) => {
+  return (view: THREE.Frustum, shadow: Volume) => {
     color.select(view);
     depth.select(shadow);
   };

@@ -10,6 +10,10 @@ export interface DungeonHorde {
 
 export const BREATHER = 2.4;
 
+function withReserves(waves: EnemyKind[][]): DungeonHorde {
+  return { waves, released: 1, reserves: waves.slice(1).flat().length, countdown: null };
+}
+
 // Reserve the first fight and the last hall before the throne. Scatter the
 // other hordes among rooms without a chest guardian or a dedicated boss.
 export function hordeRooms(rooms: DungeonRoomSpec[], guardians: ReadonlyMap<string, EnemyKind>, random = Math.random) {
@@ -29,6 +33,11 @@ export function hordeRooms(rooms: DungeonRoomSpec[], guardians: ReadonlyMap<stri
 // The first pack is the original garrison. A rush of light foes comes next,
 // then a mixed line with a priority target. Keep ranged and heavy units rare.
 export function planDungeonHorde(room: DungeonRoomSpec, garrison: EnemyKind[], count: 2 | 3, hard: boolean, random = Math.random): DungeonHorde {
+  if (room.bossRoom && garrison[0] === 'mordrath') {
+    const pack = (size: number, stride: number) =>
+      Array.from({length: size}, (_,i): EnemyKind => (i+1)%stride ? 'golemBrasa' : 'golemAnima');
+    return withReserves([pack(9,4), pack(12,3), garrison]);
+  }
   const beasts = room.kinds.some(k => k === 'arana' || k === 'escorpion');
   const crypt = room.kinds.some(k => k === 'espectro' || k === 'piromante' || k === 'coloso');
   const rush: EnemyKind[] = beasts ? ['desollado','acechador','goblin']
@@ -51,7 +60,7 @@ export function planDungeonHorde(room: DungeonRoomSpec, garrison: EnemyKind[], c
     while (wave.length < size) wave.push(rush[Math.floor(random()*rush.length)]);
     waves.push(wave);
   }
-  return { waves, released: 1, reserves: waves.slice(1).flat().length, countdown: null };
+  return withReserves(waves);
 }
 
 // The roster counts reserves as well as live enemies, so a sweeping attack
@@ -59,7 +68,8 @@ export function planDungeonHorde(room: DungeonRoomSpec, garrison: EnemyKind[], c
 export function advanceDungeonHorde(h: DungeonHorde, remaining: number, nearby: boolean, dt: number) {
   if (!h.reserves) return;
   const alive = remaining - h.reserves;
-  if (!nearby || alive > 2) { h.countdown = null; return; }
+  const bossNext = h.waves[h.released][0] === 'mordrath';
+  if (!nearby || alive > (bossNext ? 0 : 2)) { h.countdown = null; return; }
   if (h.countdown === null) {
     h.countdown = BREATHER;
     return 'warning';
@@ -80,15 +90,30 @@ export function releaseDungeonWave(h: DungeonHorde) {
 // Two flanks, rotated between waves. Rank fallback positions on concentric
 // rings around the room so the player always has time and space to dodge.
 export function reinforcementSpots(home: XZ & {r: number}, player: XZ, occupied: XZ[], count: number,
-  angle: number, clear: (x:number,z:number) => boolean) {
+  angle: number, clear: (x:number,z:number,margin:number) => boolean, titan = false) {
   const chosen: XZ[] = [];
-  for (let i=0; i<count; i++) {
+  // Prefer the medallion. If the player stands there, enter opposite them
+  // with room for the shoulders and enough distance to see the first blow.
+  if (titan) {
+    const away = Math.atan2(home.z-player.z, home.x-player.x);
+    for (let j=0; j<=24; j++) {
+      const d = j === 0 ? 0 : 9, a = away + (j-1)*2.4;
+      const x = home.x + Math.cos(a)*d, z = home.z + Math.sin(a)*d;
+      if (Math.hypot(x-player.x,z-player.z) < 8 || !clear(x,z,3.8)) continue;
+      if (occupied.some(p => Math.hypot(x-p.x,z-p.z) < 4)) continue;
+      chosen.push({x,z});
+      break;
+    }
+    if (!chosen.length) return;
+  }
+  for (let i=chosen.length; i<count; i++) {
     const flank = angle + (i%2)*Math.PI + (Math.floor(i/2)-Math.floor(count/4))*.38;
     let best: XZ | undefined, score = -1;
     for (let j=0; j<48; j++) {
       const a = flank + j*2.4, d = Math.min(10, home.r*.78) - (j%3)*1.35;
       const x = home.x + Math.cos(a)*d, z = home.z + Math.sin(a)*d;
-      if (Math.hypot(player.x-x,player.z-z) < 5 || !clear(x,z)) continue;
+      if (Math.hypot(player.x-x,player.z-z) < 5 || !clear(x,z,1)) continue;
+      if (titan && Math.hypot(chosen[0].x-x,chosen[0].z-z) < 4.5) continue;
       let gap = Infinity;
       for (const p of occupied) gap = Math.min(gap,Math.hypot(x-p.x,z-p.z));
       for (const p of chosen) gap = Math.min(gap,Math.hypot(x-p.x,z-p.z));

@@ -26,6 +26,7 @@ const mesh = markCombatFx(new THREE.Mesh(geometry, tagMat(new THREE.MeshBasicMat
 mesh.material.forceSinglePass = true;
 mesh.visible = mesh.frustumCulled = false;
 scene.add(mesh);
+export { mesh as strokeMesh };
 
 const axis = new THREE.Vector3(), center = new THREE.Vector3(), across = new THREE.Vector3();
 function stroke(at: THREE.Vector3, tint: number, length: number, width: number, life: number, travel: number, gravity: number, hot: number) {
@@ -156,6 +157,10 @@ export function updateStrokes(dt: number) {
   mesh.visible = i > 0;
   if (i) {
     geometry.setDrawRange(0, i / 4 * 6);
-    position.needsUpdate = color.needsUpdate = true;
+    for (const attr of [position, color]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, i * attr.itemSize);
+      attr.needsUpdate = true;
+    }
   }
 }

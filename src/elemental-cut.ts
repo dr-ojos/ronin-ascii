@@ -14,16 +14,15 @@ import { rnd } from './utils';
 import { quality } from './quality';
 import { styles } from './melee-fx';
 import type { Strike } from './combat-moves';
-import type { ElementInk } from './melee-elements';
+import { cutElement, type ElementInk } from './melee-elements';
 
 const cutMaterials = strikeMaterials(4), fireMaterials = strikeMaterials(3), wakeMaterials = strikeMaterials(3);
 const PLANE = new THREE.PlaneGeometry();
 
 // Short-lived patches of fire left in the path of the cut. Anchor each patch
 // to its own terrain sample and let the rising tips move independently.
-function groundFire(at: THREE.Vector3, yaw: number, arc: number, reach: number, heavy: boolean, compact: boolean, upright: boolean) {
-  const uniforms = { age: { value: 0 }, opacity: { value: 0 } };
-  const mat = fireMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
+function takeFire(uniforms: THREE.ShaderMaterial['uniforms']) {
+  return fireMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
     uniforms,
     transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: /* glsl */`
@@ -46,6 +45,9 @@ function groundFire(at: THREE.Vector3, yaw: number, arc: number, reach: number, 
       varying float seed;
       void main(){
         float t = age*1.34 - .16*fract(seed);
+        // Both ends of the envelope have zero alpha. Skip all four
+        // noise evaluations on unlit and expired patches.
+        if (t <= 0. || t >= 1.) discard;
         float y = st.y, x = st.x-.5;
         vec2 p = vec2(8.*x+seed,3.6*y-6.*t);
         p.x += (vnoise(p*.71)-.5)*(1.8+3.*y);
@@ -60,6 +62,11 @@ function groundFire(at: THREE.Vector3, yaw: number, arc: number, reach: number, 
         #include <colorspace_fragment>
       }`
   }), CLS.fx));
+}
+
+function groundFire(at: THREE.Vector3, yaw: number, arc: number, reach: number, heavy: boolean, compact: boolean, upright: boolean) {
+  const uniforms = { age: { value: 0 }, opacity: { value: 0 } };
+  const mat = takeFire(uniforms);
   const count = compact ? 9 : heavy ? 28 : 16;
   const flames = markCombatFx(new THREE.InstancedMesh(PLANE,mat,count));
   flames.name = 'elemental-brasas';
@@ -86,27 +93,8 @@ interface Stroke {
   combo: number; index: number; last: boolean; compact: boolean; combined: boolean; sweep: boolean;
 }
 
-export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: number, strike: Strike,
-  ink: ElementInk, { combo, index, last, compact, combined, sweep }: Stroke) {
-  // The rapier finishes J with a narrow second stroke. Keep its sector, but
-  // lift it like the rest of the sweep.
-  const upright = sweep || strike.arc === Math.PI;
-  // J already draws the class silhouette. Keep the elemental rim low and
-  // let this pass own the particles, lighting and single finishing wake.
-  const classSweep = sweep && strike.arc === Math.PI;
-  const reverse = (combo === 1 || combo === 3) !== (index % 2 === 1);
-  const heavy = combo >= 2 && last;
-  compact ||= quality === 'baja';
-  const life = (heavy ? .52 : last && !index ? .38 : .27) * (compact ? .8 : 1);
-  const uniforms = {
-    tile: { value: surfaceNoise() }, phase: { value: rnd(0,1) }, upright: { value: upright },
-    age: { value: 0 }, opacity: { value: 1 }, arc: { value: strike.arc * (reverse ? -1 : 1) }, reach: { value: reach },
-    tilt: { value: upright ? .14 : combined ? 0 : combo === 3 ? .24 : (index % 2 ? -1 : 1)*(combo === 1 ? .92 : .76) },
-    height: { value: classSweep ? .21 : combined ? .23 : upright ? .58 : 1.12 },
-    power: { value: classSweep ? (last ? .52 : .31) : heavy ? 1.18 : last && !index ? 1 : .76 },
-    style: { value: styles[ink.id] }, glow: { value: new THREE.Color(ink.glow) }, edge: { value: new THREE.Color(ink.edge) }
-  };
-  const mat = cutMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
+function takeCut(uniforms: THREE.ShaderMaterial['uniforms']) {
+  return cutMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
     vertexShader: /* glsl */`
       uniform float arc, reach, age, tilt, height, power, style;
@@ -243,6 +231,29 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
         #include <colorspace_fragment>
       }`
   }), CLS.fx));
+}
+
+export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: number, strike: Strike,
+  ink: ElementInk, { combo, index, last, compact, combined, sweep }: Stroke) {
+  // The rapier finishes J with a narrow second stroke. Keep its sector, but
+  // lift it like the rest of the sweep.
+  const upright = sweep || strike.arc === Math.PI;
+  // J already draws the class silhouette. Keep the elemental rim low and
+  // let this pass own the particles, lighting and single finishing wake.
+  const classSweep = sweep && strike.arc === Math.PI;
+  const reverse = (combo === 1 || combo === 3) !== (index % 2 === 1);
+  const heavy = combo >= 2 && last;
+  compact ||= quality === 'baja';
+  const life = (heavy ? .52 : last && !index ? .38 : .27) * (compact ? .8 : 1);
+  const uniforms = {
+    tile: { value: surfaceNoise() }, phase: { value: rnd(0,1) }, upright: { value: upright },
+    age: { value: 0 }, opacity: { value: 1 }, arc: { value: strike.arc * (reverse ? -1 : 1) }, reach: { value: reach },
+    tilt: { value: upright ? .14 : combined ? 0 : combo === 3 ? .24 : (index % 2 ? -1 : 1)*(combo === 1 ? .92 : .76) },
+    height: { value: classSweep ? .21 : combined ? .23 : upright ? .58 : 1.12 },
+    power: { value: classSweep ? (last ? .52 : .31) : heavy ? 1.18 : last && !index ? 1 : .76 },
+    style: { value: styles[ink.id] }, glow: { value: new THREE.Color(ink.glow) }, edge: { value: new THREE.Color(ink.edge) }
+  };
+  const mat = takeCut(uniforms);
   const mesh = markCombatFx(new THREE.Mesh(cutStrip,mat));
   mesh.name = 'elemental-cut-' + ink.id;
   mesh.frustumCulled = false; // the GPU bends the unit strip out to the full weapon range
@@ -308,6 +319,44 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
 let iceGeometry: THREE.BufferGeometry | undefined, iceMaterial: THREE.ShaderMaterial | undefined;
 
 // One after-effect per move, including double blades and multi-hit spins.
+function takeWake(uniforms: THREE.ShaderMaterial['uniforms']) {
+  return wakeMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
+    uniforms,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true, blending:THREE.AdditiveBlending,
+    vertexShader: /* glsl */`
+      uniform float age, arc, reach;
+      uniform bool wind, upright;
+      varying vec2 st;
+      void main(){
+        st = uv;
+        float a = (2.*uv.x-1.)*arc;
+        float r = reach*(.15+.49*age+.35*uv.y);
+        float h = .11+.1*sin(uv.y*3.14);
+        if(upright){
+          r = reach*(.91+.07*age)+.16*uv.y;
+          a += (wind ? 1.3 : .34)*age+.22*uv.y;
+          h += age*(wind ? 1.89 : 1.08)+uv.y*(1.14+.34*sin(a*5.-6.*age));
+        } else if(wind){
+          a += age*.48 + uv.y*.28;
+          h += age*(1.55+.65*sin(a*3.+age*4.))+.44*uv.y;
+        }
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(r*sin(a),h,r*cos(a),1.);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float age;
+      uniform bool upright;
+      uniform vec3 hue;
+      varying vec2 st;
+      void main(){
+        float wave = st.y*3.+.18*sin(36.*st.x-8.*age)+age*(upright ? -1.7 : 1.7);
+        float line = 1.-smoothstep(.01,.17,abs(fract(wave)-.5));
+        float taper = sin(st.x*3.14159)*sin(st.y*3.14159);
+        float broken = .56+.44*sin(16.*st.x+st.y*9.-age*8.);
+        gl_FragColor = vec4(hue,(.21+line)*taper*broken*sin(age*3.14159));
+      }`
+  }), CLS.fx));
+}
+
 function leaveWake(at: THREE.Vector3, yaw: number, arc: number, reach: number, ink: ElementInk, heavy: boolean, compact: boolean, upright: boolean) {
   if (ink.id === 'fuego') return groundFire(at,yaw,arc,reach,heavy,compact,upright);
   if (upright && ink.id === 'hielo') return iceCrown(at,yaw,arc,reach,compact);
@@ -354,41 +403,7 @@ function leaveWake(at: THREE.Vector3, yaw: number, arc: number, reach: number, i
   // A low ripple expands out of the splash. A gust instead twists upward.
   const wind = ink.id === 'viento';
   const uniforms = { age:{value:0}, wind:{value:wind}, upright:{value:upright}, arc:{value:arc}, reach:{value:reach}, hue:{value:new THREE.Color(ink.edge)} };
-  const mat = wakeMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
-    uniforms,
-    transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true, blending:THREE.AdditiveBlending,
-    vertexShader: /* glsl */`
-      uniform float age, arc, reach;
-      uniform bool wind, upright;
-      varying vec2 st;
-      void main(){
-        st = uv;
-        float a = (2.*uv.x-1.)*arc;
-        float r = reach*(.15+.49*age+.35*uv.y);
-        float h = .11+.1*sin(uv.y*3.14);
-        if(upright){
-          r = reach*(.91+.07*age)+.16*uv.y;
-          a += (wind ? 1.3 : .34)*age+.22*uv.y;
-          h += age*(wind ? 1.89 : 1.08)+uv.y*(1.14+.34*sin(a*5.-6.*age));
-        } else if(wind){
-          a += age*.48 + uv.y*.28;
-          h += age*(1.55+.65*sin(a*3.+age*4.))+.44*uv.y;
-        }
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(r*sin(a),h,r*cos(a),1.);
-      }`,
-    fragmentShader: /* glsl */`
-      uniform float age;
-      uniform bool upright;
-      uniform vec3 hue;
-      varying vec2 st;
-      void main(){
-        float wave = st.y*3.+.18*sin(36.*st.x-8.*age)+age*(upright ? -1.7 : 1.7);
-        float line = 1.-smoothstep(.01,.17,abs(fract(wave)-.5));
-        float taper = sin(st.x*3.14159)*sin(st.y*3.14159);
-        float broken = .56+.44*sin(16.*st.x+st.y*9.-age*8.);
-        gl_FragColor = vec4(hue,(.21+line)*taper*broken*sin(age*3.14159));
-      }`
-  }), CLS.fx));
+  const mat = takeWake(uniforms);
   const wake = markCombatFx(new THREE.Mesh(cutStrip,mat));
   wake.name = 'elemental-' + ink.id;
   wake.position.set(at.x,surfaceY(at.x,at.z),at.z);
@@ -396,4 +411,20 @@ function leaveWake(at: THREE.Vector3, yaw: number, arc: number, reach: number, i
   wake.frustumCulled = false;
   addVfxProp(wake,[],heavy ? .76 : .55,p => { mat.uniforms.age.value = p.t/p.life; })
     .cleanup = () => wakeMaterials.release(mat);
+}
+
+export function cutPrograms() {
+  const cut = takeCut({});
+  cutMaterials.release(cut);
+  const meshes: THREE.Mesh[] = [new THREE.Mesh(cutStrip, cut)];
+  if (cutElement.id === 'fuego') {
+    const fire = takeFire({});
+    fireMaterials.release(fire);
+    meshes.push(new THREE.InstancedMesh(PLANE, fire, 1));
+  } else if (cutElement.id === 'agua' || cutElement.id === 'viento') {
+    const wake = takeWake({});
+    wakeMaterials.release(wake);
+    meshes.push(new THREE.Mesh(cutStrip, wake));
+  }
+  return meshes;
 }

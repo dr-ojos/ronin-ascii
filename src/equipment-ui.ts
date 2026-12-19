@@ -26,7 +26,7 @@ function armorPortrait(id: string) {
   if (id==='kimono' && (state.cls==='lumen'||state.cls==='igris')) return state.cls+'-kimono';
   if (/^(jin-|igris-|lumen-)/.test(id)) return id;
   if (id.startsWith('xia-') || state.cls === 'xia') return 'xiake/' + id;
-  if (id.startsWith('armadura-wetzermon')) return id;
+  if (/^(armadura-shiden|armadura-wetzermon)/.test(id)) return id;
   if (state.cls==='sohei'||state.cls==='hwarang') return state.cls+'/'+id;
   return id.startsWith('tunica-') ? 'sohei/'+id : id;
 }
@@ -154,7 +154,7 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
   if (regen) {
     bars.push({
       label: 'Regeneración',
-      value: clamp01(regen / 6),
+      value: clamp01(regen / 16),
       text: `+${regen} vida/s`
     });
   }

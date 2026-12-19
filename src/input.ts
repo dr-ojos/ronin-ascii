@@ -6,7 +6,7 @@ import { toggleSurfaceGlyphs } from './surface-glyphs';
 import { clearAttackQueue, tryAttack, tryDash, tryJump, tryOrbAttack } from './player';
 import { reset } from './encounters';
 import { snapCamera } from './camera';
-import { tryOpen } from './loot';
+import { nearRelic, tryOpen } from './loot';
 import { tryUseDungeonPortal } from './dungeon';
 import { trySpecial } from './special';
 import { pressKi, releaseKi } from './ki';
@@ -122,7 +122,8 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyV') tryDash();
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
   if (!e.repeat && e.code === 'KeyE' && !state.bigMap) {
-    if (!tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) {
+    if (nearRelic()) tryOpen();
+    else if (!tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) {
       if (nearTravelGate()) state.bigMap = true;
       else tryOpen();
     }

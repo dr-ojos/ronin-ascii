@@ -3,7 +3,7 @@
 //  - patrols: small groups walking the roads back and forth,
 //  - ambushes: now and then, out in the wilds, a group waiting a little ahead of you.
 //  - hordes: flanking packs, siege beasts and finally their three-phase boss.
-//  - hunters: every few minutes a wandering sub-boss (Rōnin Maldito, Hannya, Yama-uba, Shiden, Gōriki)
+//  - hunters: a wandering sub-boss (Rōnin Maldito, Hannya, Yama-uba, Shiden, Gōriki...)
 //    appears on its own close to you, with a column of light and a roar, and comes straight for you.
 //  - temple guardians: a boss in the courtyard of the Templo del Rayo; beat it to earn the lightning.
 //  - guardians: a sub-boss (kensei, tengu, oni del trueno) standing by many of the hidden chests,
@@ -14,6 +14,7 @@ import { provinceAt, inNorth } from './frontier';
 import { scene } from './renderer';
 import { clearLordSites, updateLordSites } from './lord-sites';
 import { realms, retinue, isRegional,lookOf } from './realms';
+import { patrolPath } from './path-queries';
 import { sanctums, TRAILS, ROADS as innerRoads } from './map';
 import { inValley, GATE_Z, GATE_RADIUS, gatePost, northWidth } from './eclipse-valley';
 import { isLegion, legion } from './legion';
@@ -56,8 +57,8 @@ const DESPAWN_R = 130;    // ...and vanish beyond this (if they are not fighting
 const RESPAWN = 240;      // seconds a cleared camp stays empty (and only while you are far away)
 const SAFE_R = 75;
 const BOSS_CAMPS = 0.28;  // extra chance that a camp of the wilds (past tier 0.3) is led by a boss
-const BOSS_PATROLS = 0.5; // chance that a patrol away from the shrine (past tier 0.3) is led by a boss
-const BOSS_AMBUSH = 0.2;  // chance that an ambush away from the shrine (past tier 0.35) is led by a boss
+const BOSS_PATROLS = 0.65; // chance that a patrol away from the shrine (past tier 0.3) is led by a boss
+const BOSS_AMBUSH = 0.35;  // chance that an ambush away from the shrine (past tier 0.35) is led by a boss
 const MASS_ATTACK_LEASH = 65;
 const SCAN_INTERVAL = 0.25;
 
@@ -154,18 +155,7 @@ function chestSpot(x: number, z: number, r0: number, r1: number): [number, numbe
   return [x + r0, z, 0];
 }
 
-// polylines walked by patrols: arc length along them, and the point at a distance (ping-pong)
-const routeLen = (pts: P2[]) => pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
-function routeAt(pts: P2[], len: number, t: number): P2 {
-  let s = t % (2 * len); if (s > len) s = 2 * len - s;
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az);
-    if (s <= l) { const k = l > 0 ? s / l : 0; return [ax + (bx - ax) * k, az + (bz - az) * k]; }
-    s -= l;
-  }
-  return pts[pts.length - 1];
-}
-const lens = new Map<Camp, number>();
+const patrolsByCamp = new WeakMap<Camp, ReturnType<typeof patrolPath>>();
 
 function buildCamps() {
   // Offset bosses into their courtyards so they have room to move and telegraph their attacks.
@@ -235,19 +225,24 @@ function buildCamps() {
     c.chest = makeChest(s.chest[0], s.chest[1], s.chest[2], c.boss ? 'jefe' : c.elite ? 'guardian' : 'guarida', s.tier, true);
     camps.push(c);
   }
-  // patrols of 5-6 along the roads (two on the long ones), each led by a captain: a guardian, or a boss
+  // Start each patrol in a separate stretch so the extra squads don't all arrive together.
   for (const road of innerRoads.concat(TRAILS)) {
     if (road === TORII_PATH || TEMPLE_PATHS.includes(road)) continue;
-    // Turn patrols back before they enter the southern starting village.
-    const route = road === TRAILS[6] ? road.pts.filter(([x,z]) => marketDistance(x,z) > SAFE_R + 20) : road.pts;
-    const len = routeLen(route);
-    for (let k = 0; k < (len > 260 ? 2 : 1); k++) {
-      const t0 = Math.random() * len * 2, [x, z] = routeAt(route, len, t0);
+    // Turn the southern patrols around before they reach the starting village.
+    const route = road === TRAILS[6] ? road.pts.filter(([x,z])=>marketDistance(x,z)>SAFE_R+20) : road.pts;
+    const path = patrolPath(route), len = path.length;
+    const patrols = Math.min(4, Math.ceil(len / 210));
+    for (let k = 0; k < patrols; k++) {
+      const distance = (k + rnd(.25, .75)) * len / patrols;
+      const t0 = Math.random() < .5 ? distance : 2 * len - distance;
+      const start = { x: 0, z: 0 };
+      path.sample(t0, start);
+      const { x, z } = start;
       const tier = encounterTier(x, z, WORLD_R);
       const boss = tier > 0.3 && Math.random() < BOSS_PATROLS;
       const index=provinceAt(x,z);
       const c = makeCamp(x, z, index<0?patrolRoster(5 + Math.floor(Math.random() * 2), Math.max(0.3, tier), boss):retinue(index,5), 9, { route, routeT: t0 });
-      lens.set(c, len); camps.push(c);
+      patrolsByCamp.set(c, path); camps.push(c);
     }
   }
   // hidden chests: half of those out in the wilds have a guardian (with an escort, far out)
@@ -381,7 +376,7 @@ export function reset() {
   if (state.eclipseOpen && state.refugeFound) discovered.add(REFUGE.id);
   wezaemonT = rnd(36, 78);
   ambushT = rnd(20, 35);
-  massAttackT = rnd(24, 38); lastHorde = undefined;
+  massAttackT = rnd(...HORDE_FIRST); lastHorde = undefined;
   hunterT = rnd(HUNTER_FIRST[0], HUNTER_FIRST[1]); lastHunter = undefined;
 }
 
@@ -408,7 +403,11 @@ function tryAmbush() {
 }
 
 // ------------------------------------------------------------ mass attacks
-let massAttackT = 32, lastHorde: HordeBoss | undefined;
+// Seconds of movement in the wilds, outside combat.
+const HORDE_FIRST = [12, 19] as const;
+const HORDE_EVERY = [34, 52] as const;
+const HORDE_RETRY = [1.5, 3] as const;
+let massAttackT: number = HORDE_FIRST[1], lastHorde: HordeBoss | undefined;
 function releaseWave(c: Camp, dt: number) {
   const h = c.massAttack!;
   const wave = nextWave(h, c.roster.length, dt);
@@ -632,8 +631,8 @@ function updateDuel(camp: Camp, dt: number) {
 }
 
 // ------------------------------------------------------------ wandering sub-bosses
-const HUNTER_FIRST: [number, number] = [70, 110];   // seconds out in the wilds before the first one comes
-const HUNTER_EVERY: [number, number] = [130, 210];  // ...and between one and the next
+const HUNTER_FIRST: [number, number] = [35, 55];
+const HUNTER_EVERY: [number, number] = [65, 105];
 let hunterT = HUNTER_FIRST[1], lastHunter: EnemyKind | undefined;
 /** a sub-boss appears on its own near you (out of sight, never too close) and comes straight for you */
 function tryHunter() {
@@ -668,6 +667,13 @@ function tryHunter() {
   return false;
 }
 
+/** out-of-combat healing: after REST_DELAY seconds unhurt and with nobody fighting you, heal REST_FRAC of your max
+ *  life per second (never less than REST_MIN), so a full bar comes back in about 12 seconds */
+const REST_DELAY = 3, REST_FRAC = 0.08, REST_MIN = 10;
+function restRegen(fighting: boolean, dt: number) {
+  if (fighting || state.dead || state.time - state.lastHurt <= REST_DELAY) return;
+  player.hp = Math.min(player.maxHp, player.hp + Math.max(REST_MIN, player.maxHp * REST_FRAC) * dt);
+}
 let scan = SCAN_INTERVAL;
 /** dev console: start a horde around you now (`(await import('/src/encounters.ts')).forceHorde()`) */
 export const forceHorde = () => tryMassAttack(player.pos.x, player.pos.z);
@@ -678,7 +684,7 @@ export function updateEncounters(dt: number) {
   updateLoot(dt);
   if (state.inDungeon) {
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && state.time - state.lastHurt > 5) player.hp = Math.min(player.maxHp, player.hp + 4 * dt);
+    restRegen(fighting, dt);
     return;
   }
   // patrols walk their road while calm (their oni follow their moving home)
@@ -686,7 +692,8 @@ export function updateEncounters(dt: number) {
     const calm = !c.active || enemies.every(e => e.camp !== c || e.state === 'idle');
     if (!calm) continue;
     c.routeT! += dt * 1.3;
-    const [x, z] = routeAt(c.route, lens.get(c)!, c.routeT!); c.x = x; c.z = z;
+    patrolsByCamp.get(c)!.sample(c.routeT!, c);
+    const { x, z } = c;
     if (c.active) for (const e of enemies) if (e.camp === c) { e.wander.x = x + Math.sin(e.seed) * 2.5; e.wander.z = z + Math.cos(e.seed) * 2.5; e.t = Math.min(e.t, 0); }
   }
   // which groups should have their oni out (checked a few times a second)
@@ -755,18 +762,22 @@ export function updateEncounters(dt: number) {
       if (!state.indoors && player.moving >= 0.5 && marketDistance(x, z) > SAFE_R + MASS_ATTACK_LEASH + 4
         && (massAttackT -= elapsed) <= 0) {
         const started = tryMassAttack(x, z);
-        massAttackT = started ? rnd(68, 105) : rnd(3, 6);
+        massAttackT = started ? rnd(...HORDE_EVERY) : rnd(...HORDE_RETRY);
         if (started) return;
       }
-      if (!activeWorldEvent()) {
+      if (!state.indoors && !activeWorldEvent()) {
+        if ((hunterT -= elapsed) <= 0) {
+          const started = tryHunter();
+          hunterT = started ? rnd(...HUNTER_EVERY) : rnd(5, 10);
+          if (started) return;
+        }
         if ((ambushT -= SCAN_INTERVAL) <= 0) ambushT = tryAmbush() ? rnd(28, 50) : rnd(4, 8);
-        if ((hunterT -= SCAN_INTERVAL) <= 0) hunterT = tryHunter() ? rnd(HUNTER_EVERY[0], HUNTER_EVERY[1]) : rnd(5, 10);
       }
     }
   }
   // heal slowly when nobody is fighting you and you have not been hit for a while
   const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-  if (!fighting && state.time - state.lastHurt > 5) player.hp = Math.min(player.maxHp, player.hp + 4 * dt);
+  restRegen(fighting, dt);
 }
 
 /** chests nobody has opened yet (for the HUD) */

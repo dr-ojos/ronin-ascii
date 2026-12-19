@@ -564,7 +564,7 @@ export function shidenEmber(glyphRest = false) {
 }
 
 /** Separate plates for the torso and limbs. Each follows an existing bone of the player's rig. */
-export function shidenArmor(glow: number, luminousTrim = false) {
+export function shidenArmor(glow: number, luminousTrim = false, playerFit = false) {
   const iron = forgedIron(0x566cc0);
   const under = forgedIron(0x2b3978);
   const edge = forgedIron(0xa1bdff, true);
@@ -609,11 +609,14 @@ export function shidenArmor(glow: number, luminousTrim = false) {
       });
       mesh(wedge,inset,chest);
     }
+    // The loot version follows the clavicles. Shorten only the free tips
+    // so the spines stay seated in the collar when the arms cross.
+    const extension = playerFit ? .55 : 1;
     for(let i=0;i<2;i++){
       const spike=solidPlate(6,12,(u,v)=>[
-        side*(.183+.046*i+(.18+.10*i)*v)+u*.038*(1-v),
-        -.023-i*.066+(.255-.077*i)*v-.037*Math.abs(u)*(1-v),
-        -.065-.158*v+.048*(1-Math.abs(u))*(1-v)
+        side*(.183+.046*i+(.18+.10*i)*v*extension)+u*.038*(1-v),
+        -.023-i*.066+(.255-.077*i)*v*extension-.037*Math.abs(u)*(1-v),
+        -.065-.158*v*extension+.048*(1-Math.abs(u))*(1-v)
       ],.015);
       mesh(spike,iron,chest);
     }
@@ -750,6 +753,56 @@ export function shidenArmor(glow: number, luminousTrim = false) {
   return { chest, belt, shoulder, guard, tasset, sabaton };
 }
 
+export function fitShidenArmor(P: (bone: string) => THREE.Vector3,
+  attach: (bone: string, obj: THREE.Object3D) => void, aura: number, mantle: THREE.Object3D, fit: 'hunter' | 'player' = 'hunter') {
+  const playerFit = fit === 'player';
+  const sw = Math.abs(P('LeftArm').x - P('RightArm').x) / 2;
+  const neck = P('Neck'), hips = P('Hips');
+  const { chest, shoulder, belt, guard, tasset, sabaton } = shidenArmor(aura, true, playerFit);
+  chest.add(mantle);
+  // Use the player's joint spans rather than shrinking the whole skeleton.
+  // Keep the last lame at the belt and leave room behind the sword grip.
+  chest.scale.set(sw / (playerFit ? .216 : .183), (neck.y - hips.y) / .43, playerFit ? .88 : 1.07);
+  chest.position.copy(neck);
+  attach('Spine2', chest);
+  for (const side of ['Left', 'Right']) {
+    const sign = Math.sign(P(side + 'Arm').x);
+    const plate = shoulder(side === 'Left', sign);
+    plate.position.copy(P(side + 'Arm')).lerp(P(side + 'ForeArm'), 0.12);
+    if (playerFit) plate.scale.set(.77, .82, .83);
+    plate.position.x += sign * (playerFit ? .005 : .022);
+    plate.position.z += 0.013;
+    plate.rotation.set(0, sign * 0.60, sign * -0.38);
+    attach(side + 'Arm', plate);
+
+    const bracer = guard(false);
+    bracer.position.copy(P(side + 'ForeArm')).lerp(P(side + 'Hand'), 0.54);
+    if (playerFit) bracer.scale.set(.87, P(side+'ForeArm').distanceTo(P(side+'Hand')) * .7 / .188, .89);
+    bracer.rotation.z = -sign * Math.PI / 2;
+    attach(side + 'ForeArm', bracer);
+    const thigh = tasset();
+    thigh.position.copy(P(side + 'UpLeg')).lerp(P(side + 'Leg'), 0.32);
+    if (playerFit) {
+      thigh.scale.set(.94, .94, 1.04);
+      thigh.position.z += .007;
+    }
+    thigh.rotation.y = sign * 0.13;
+    attach(side + 'UpLeg', thigh);
+    const greave = guard(true);
+    greave.position.copy(P(side + 'Leg')).lerp(P(side + 'Foot'), 0.47);
+    if (playerFit) greave.scale.set(.89, P(side+'Leg').distanceTo(P(side+'Foot')) * .92 / .41, .87);
+    attach(side + 'Leg', greave);
+    const boot = sabaton();
+    if (playerFit) boot.scale.set(.92,.94,.94);
+    boot.position.copy(P(side + 'Foot'));
+    attach(side + 'Foot', boot);
+  }
+  const waist = sw / (playerFit ? .224 : .205);
+  belt.scale.set(waist, playerFit ? .91 : 1, waist);
+  belt.position.set(hips.x, hips.y + 0.032, hips.z);
+  attach('Hips', belt);
+}
+
 /** Changes the player katana's blade and furniture while preserving the rig's hilt axis. */
 export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMaterial, glow: number) {
   const blade = weapon.getObjectByName('katana-blade') as THREE.Mesh;
@@ -801,12 +854,8 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
   }
   blade.add(accents);
   hilt.rotation.z = .92;  // cant the cutting edge about the grip, leaving both palms seated
-  const [grip, guard, collar] = hilt.children as THREE.Mesh[];
+  // The visible fittings are the forged koshirae. The rig's original grip is hidden.
   const binding = fabric(0x302a30);
-  const fittings = forgedIron(0x46414a);
-  grip.material = binding;
-  guard.material = collar.material = fittings;
-  guard.scale.set(1.38, 1, 0.84);
   const wrapThickness = 0.0025;
   for (let i = 0; i < 8; i++) {
     const wrap = mesh(new THREE.TorusGeometry(ARMORED_HILT_RADIUS - wrapThickness, wrapThickness, 5, 14), binding, hilt, 0, 0, -0.113 + i * 0.031);

@@ -13,7 +13,7 @@ interface HitReaction {
 const reactions = new WeakMap<Enemy, HitReaction>();
 
 /** Register at the actual damage frame, keeping the direction in world space. */
-export function reactToOniHit(enemy: Enemy, direction: XZ, strength: number) {
+export function reactToOniHit(enemy: Enemy, direction: XZ, strength: number, guard?: EnemyHitPose['guard']) {
   if (!enemy.model) return;
   let reaction = reactions.get(enemy);
   if (!reaction) {
@@ -26,6 +26,7 @@ export function reactToOniHit(enemy: Enemy, direction: XZ, strength: number) {
   const carry = reaction.strength * Math.exp(-reaction.age * 12) * 0.2;
   reaction.strength = THREE.MathUtils.clamp(strength + carry, 0.35, 1.4) * (enemy.big ? 0.52 : 1);
   reaction.age = 0;
+  reaction.pose.guard = guard;
   reaction.hp = enemy.hp;
   reaction.direction.set(direction.x, 0, direction.z);
   if (reaction.direction.lengthSq() < 1e-8) reaction.direction.set(Math.sin(enemy.g.rotation.y), 0, Math.cos(enemy.g.rotation.y));
@@ -53,6 +54,11 @@ export function oniHitPose(enemy: Enemy, dt: number, attacker: XZ): EnemyHitPose
   pose.z = direction.x * s + direction.z * c;
   pose.weight = strength * 1.55 * (1 - Math.exp(-age * 65)) * Math.exp(-age * 9);
   pose.balance = strength * Math.sin(Math.PI * Math.min(1, age / 0.55)) * Math.exp(-age * 3);
+  // The planted leg takes the load slightly after the shoulders. A broken
+  // shield leaves the defender open for longer than an ordinary impact.
+  const duration = pose.guard === 'break' ? .68 : pose.guard === 'block' ? .26 : .44;
+  pose.recovery = strength * THREE.MathUtils.smoothstep(age, .025, .13)
+    * (1 - THREE.MathUtils.smoothstep(age, .13, duration));
   return pose;
 }
 

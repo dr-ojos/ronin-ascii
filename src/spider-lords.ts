@@ -84,6 +84,14 @@ export function createSpider(weaver:boolean,map:T.Texture,back:T.Texture,color:n
       head.rotation.set(.076*breath-.137*brace+.09*snap,.32*(o.look??0),.051*sin(time*2));
       const sway=young?0:sin(time*1.87)*(1-step)*(1-brace)*(1-daze)*(1-air);
       if(!young){
+        const crown=o.ascension;
+        if(crown && !o.dazed){
+          const rear=crown.rise+.1*crown.rage*(1-snap)*(1-step);
+          heart.rotation.x-=.18*rear;
+          abdomen.rotation.x+=rear*.31;
+          head.rotation.x-=.146*rear;
+          head.rotation.y+=.084*crown.rage*sin(time*2.23)*(1-brace)*(1-snap);
+        }
         heart.position.x+=.084*sway;
         heart.position.z+=.227*spit;
         heart.rotation.x+=.245*spit-.13*brace;

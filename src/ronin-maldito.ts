@@ -120,7 +120,7 @@ function breakingWave(en: Enemy) {
     player.pos.z += uz * shove / steps;
     collide(player.pos, 0.45, player.pos.y);
   }
-  hurtPlayer(Math.max(1, Math.round(en.dmg * RONIN_BREAK.power)));
+  hurtPlayer(Math.max(1, Math.round(en.dmg * RONIN_BREAK.power)), en.g.position);
 }
 
 /**

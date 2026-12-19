@@ -64,6 +64,7 @@ export type CompanionId = CompanionKind | `sombra:${string}`;
 export type CompanionSlot = 1 | 2;
 export const COMPANION_IDS: readonly CompanionKind[] = ['batallon', 'soldado', 'lobo', 'esqueleto', 'aguila', 'leon', 'golem'];
 export const DUAL_COMPANION_LEVEL = 50;
+const GOLEM_DAMAGE_REDUCTION = 0.4;
 
 export interface CompanionDef {
   id: CompanionId;
@@ -151,9 +152,9 @@ export const COMPANIONS: Record<CompanionId, CompanionDef> = {
   },
   golem: {
     id: 'golem', name: 'Gólem de Piedra', short: 'Gólem', kanji: 'G', role: 'Tanque colosal',
-    desc: 'Misma resistencia que tú. Abre grietas, atrae enemigos y los aplasta con ambos puños.',
+    desc: `Su coraza de piedra reduce el daño recibido un ${GOLEM_DAMAGE_REDUCTION * 100} %. Abre grietas, atrae enemigos y los aplasta con ambos puños.`,
     price: 15500, minLevel: 30, get color() { return selectedElement.glow; },
-    hpRatio: 1.0, dmg: 2.55, speed: 5.8, reach: 3.1, windup: 0.42, attackCd: 1.55, rechargeTime: 36,
+    hpRatio: 1.0, dmg: 3.4, speed: 5.8, reach: 3.1, windup: 0.42, attackCd: 1.55, rechargeTime: 36,
     scale: 1.14, radius: 0.86, aoeRadius: 4.0, tauntRadius: 12.0, stagger: 1.0,
   },
 };
@@ -666,7 +667,7 @@ export function hurtCompanion(key: number, dmg: number, fromPos?: THREE.Vector3)
   const c = allActive().find(m => keyOf(m) === key);
   if (!c || c.hp <= 0 || c.invuln > 0) return false;
   // a boss shadow is armoured like the hero it follows, and harder still
-  const guard = c.def.shadow ? hurtMult() * SHADOW_GUARD : c.def.id === 'golem' ? 0.8 : 1;
+  const guard = c.def.shadow ? hurtMult() * SHADOW_GUARD : c.def.id === 'golem' ? 1 - GOLEM_DAMAGE_REDUCTION : 1;
   const blocking = shadowGuarding(c) || (c.state === 'windup' && !!activeBlow(c)?.block);
   const reduced = Math.max(1, dmg * guard * (blocking ? .35 : 1));
   c.hp -= reduced;

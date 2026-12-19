@@ -174,9 +174,13 @@ export const cellMat = new THREE.ShaderMaterial({
       // sparks, flares). Stored in the cell's alpha as glyph code + level * GLOW_STEP.
       float glowLvl = 0.0;
       vec2 dx = vec2(cs.x * 0.3, 0.0), dy = vec2(0.0, cs.y * 0.3);
-      float center = Mk(uv);
-      vec4 sides = vec4(Mk(uv + dx), Mk(uv - dx), Mk(uv + dy), Mk(uv - dy));
-      float coverage = center * 2.0 + dot(sides, vec4(1.0));
+      float center = 0.0, coverage = 0.0;
+      vec4 sides = vec4(0.0);
+      if (uActor >= 0.5) {
+        center = Mk(uv);
+        sides = vec4(Mk(uv + dx), Mk(uv - dx), Mk(uv + dy), Mk(uv - dy));
+        coverage = center * 2.0 + dot(sides, vec4(1.0));
+      }
       vec4 surface = texelFetch(tScene, ivec2(uv * vec2(textureSize(tScene, 0))), 0);
       if (uActor < 0.5) {
         vec3 fx0 = texture2D(tScene, uv).rgb;
@@ -474,12 +478,15 @@ const postMat = new THREE.ShaderMaterial({
     void main(){
       vec2 fc = gl_FragCoord.xy;
       vec3 et, es, at = vec3(0.0), as = vec3(0.0);
-      if (uSurf < 0.5) layer(tCellsA, tFontA, uCellA, uGlyphA, uGridA, fc, at, as);
-      vec3 actor = mix(at, as, 0.2);
       vec3 col;
       bool onActor = mask(fc) > 0.5;
       if (onActor) {
-        col = uSurf > 0.5 ? surfaceInk(grade(uActorExp * texture2D(tScene, fc / uRes).rgb)) : max(actor, actorBacking(fc));
+        if (uSurf > 0.5) {
+          col = surfaceInk(grade(uActorExp * texture2D(tScene, fc / uRes).rgb));
+        } else {
+          layer(tCellsA, tFontA, uCellA, uGlyphA, uGridA, fc, at, as);
+          col = max(mix(at, as, 0.2), actorBacking(fc));
+        }
       } else {
         col = scenery(fc);
         float r = uRim * 2.2, d = r * 0.7;
@@ -574,7 +581,9 @@ export function renderHybrid(scene: THREE.Scene, camera: THREE.PerspectiveCamera
     // 2. Render actor silhouettes against sceneDepth.
     scene.background = null; scene.overrideMaterial = maskMat; camera.layers.set(ACTOR_LAYER);
     renderer.setClearColor(0x000000, 1);
-    renderer.setRenderTarget(maskRT); renderer.clear(); renderer.render(scene, camera);
+    renderer.setRenderTarget(maskRT);
+    if (!prevAutoClear) renderer.clear();
+    renderer.render(scene, camera);
     scene.overrideMaterial = override;
     // 3. Render combat FX against the same depth.
     renderer.autoClear = false;

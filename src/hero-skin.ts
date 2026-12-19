@@ -2,7 +2,7 @@
 // live motion-capture skeleton, including its procedural shoulder and hand IK.
 import * as T from 'three';
 import { plateModel } from './assets';
-import { brocade, leather, hide, metal, wear, pits } from './warrior-materials';
+import { brocade, leather, hide, metal, wear, pits, surfaceGrain } from './warrior-materials';
 import { heraldry } from './heraldry';
 import { breastArt, lamellarArt } from './jin-engraving';
 import { hoodWeave } from './jin-cape';
@@ -47,7 +47,7 @@ export function setHeroDye(id: 'lumen' | 'jinwoo' | 'igris', d?: { cloth: number
   u.uDyeCloth.value.setHex(d.cloth); u.uDyeShade.value.setHex(d.shade); u.uDyeEdge.value.setHex(edge);
   u.uDyeNeon.value.setHex(d.neon); u.uDyeNeonAmt.value = d.neonAmt * (1 + 0.14 * level); u.uDyePattern.value = d.pattern;
 }
-const DYE_GLSL = /* glsl */`
+const DYE_GLSL = surfaceGrain + /* glsl */`
 uniform float uDyeOn, uDyeNeonAmt, uDyePattern; uniform vec3 uDyeCloth, uDyeShade, uDyeEdge, uDyeNeon;
 float dyeLine(float x, float w) { return 1. - smoothstep(0., w, abs(fract(x) - .5)); }
 float dyeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -121,10 +121,13 @@ function jinSteel(m: T.MeshStandardMaterial) {
         + smoothstep(.52,.76,l)*smoothstep(.38,.66,scuff)*.13;
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      normal = normalize(normal + (texture2D(uGrain,uvJ).rgb-.5)*vec3(.23,.23,.05));
+      normal = grainNormal(normal,-vViewPosition,uvJ,(texture2D(uGrain,uvJ).rg-.5)*.72);
+    `).replace('#include <metalnessmap_fragment>',`
+      #include <metalnessmap_fragment>
+      metalnessFactor *= (1.-.82*hide)*(.72+.28*hammered);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor = clamp(roughnessFactor+.28*(scuff-.5)+.14*hide-.14*rim,.32,.92);
+      roughnessFactor = clamp(roughnessFactor+.14*hide-.23*rim-.25*hammered,.28,.92);
     `).replace('#include <tonemapping_fragment>',`
       gl_FragColor.rgb = gl_FragColor.rgb*.39/(1.+gl_FragColor.rgb*.66)
         + diffuseColor.rgb*.55 + uDyeNeon*uDyeNeonAmt*dyeGlow;
@@ -202,13 +205,13 @@ function dye(m: T.MeshStandardMaterial, id: keyof typeof heroDye) {
       dyeGlow*=.22;
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      normal=normalize(normal+(texture2D(uGrain,grainUV).rgb-.5)*(.21+strap*.18));
+      normal=grainNormal(normal,-vViewPosition,grainUV,(texture2D(uGrain,grainUV).rg-.5)*(.72+strap*.38));
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
       metalnessFactor *= (1.-.86*strap)*(1.-.63*hide);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor - .15 + .48*(scuff-.5) + .35*strap,.23,.93);
+      roughnessFactor=clamp(roughnessFactor-.20-.23*chips-.18*edge+.24*strap+.18*(1.-pits),.23,.93);
     `).replace('#include <tonemapping_fragment>',`
       vec3 patina=mix(vec3(1.),uDyeShade,.22*uDyeOn);
       gl_FragColor.rgb=gl_FragColor.rgb*.27/(1.+gl_FragColor.rgb*.86)
@@ -411,7 +414,7 @@ function paintTitan(m: T.MeshStandardMaterial, d: TitanDye, pulse: { value: numb
     sh.vertexShader = 'varying vec3 vSteel;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSteel = position;');
     sh.fragmentShader = (d.lumen ? '#define TITAN_LUMEN\n' : '')
       + 'uniform sampler2D uGrain, uWear, uPits; uniform vec3 uArmor, uEdge, uDark, uVein, uFlesh; uniform float uPulse; varying vec3 vSteel;\n'
-      + TITAN_NOISE + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`
+      + surfaceGrain + TITAN_NOISE + sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`
       #include <map_fragment>
       float l = dot(diffuseColor.rgb, vec3(.299, .587, .114));
       float edge = smoothstep(.1, .5, l);
@@ -452,10 +455,10 @@ function paintTitan(m: T.MeshStandardMaterial, d: TitanDye, pulse: { value: numb
       diffuseColor.rgb = (pigment * pow(l, .55) * 1.5 + diffuseColor.rgb * .03) * pits;
     `).replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
-      normal = normalize(normal + (texture2D(uGrain, grainUV).rgb - .5) * .09);
+      normal = grainNormal(normal,-vViewPosition,grainUV,(texture2D(uGrain,grainUV).rg-.5)*.76);
     `).replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      roughnessFactor = clamp(roughnessFactor + .12 * (scuff - .5) + .3 * mail, .22, .95);
+      roughnessFactor = clamp(roughnessFactor + .24*(1.-pits) - .38*edge*scuff + .3*mail, .22, .95);
     `).replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
       // the flesh runs from deep violet in its grooves to pale lilac-pink on the swell of each muscle

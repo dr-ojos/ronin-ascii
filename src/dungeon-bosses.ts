@@ -55,7 +55,7 @@ function fan(title: string, color: number, count: number, spread: number): Move 
   return { title, color, shape: 'wave', range: 13, length: 15, width: .65, fan: count, spread,
     windup: .93, minWindup: .68, recovery: 1.72, power: .76 };
 }
-function rush(title: string, color: number, motion: 'vault' | 'flank'): Move {
+function rush(title: string, color: number, motion: 'vault' | 'flank'): Extract<Move, {shape:'charge'}> {
   return { title, color, shape: 'charge', range: 11, width: 1.16, length: 12, duration: .39,
     motion, windup: .89, minWindup: .66, recovery: 1.55, power: .76 };
 }
@@ -86,6 +86,15 @@ const feast = circle('Banquete rojo · sal', 0xff3863, 4.7);
 const loom = crown('Telar de sombras', 0xbe87ff, 6, 12, 2);
 const knots = mark('Nudos del eclipse', 0xbe87ff, 'silk', 'curse', 1.38);
 
+// The forge teaches the safe lane and the safe core separately before
+// combining the leap with two opposite danger zones in the last phase.
+const forge = 0xff5214, souls = 0x38ffcf;
+const fissure: Move = { ...mark('Surcos de escoria', forge, 'rift', 'fire', 1.32), windup:1.64, minWindup:1.2 };
+const choir: Move = { ...fan('Voces del crisol', souls, 5, .38), windup:1.32, minWindup:1 };
+const forgeLeap: Move = { ...rush('Caída de la fragua', forge, 'vault'), duration:.74, windup:1.4, minWindup:1.05 };
+const sanctuary: Move = { ...circle('Eclipse de ánimas', souls, 10.5, 3.85), windup:1.94, minWindup:1.51 };
+const collapse: Move = { ...circle('Colapso del núcleo', forge, 4.62), windup:1.66, minWindup:1.32, recovery:3.31 };
+
 const breach: Move = { title: 'Aríete de Iron', shape: 'charge', range: 11, length: 11.7, width: 1.45, duration: .55,
   windup: 1.13, minWindup: .83, recovery: 1.7, power: .91, color: 0x4ceaff };
 const cleave = crown('Hendidura del hacha', 0x30eaff, 4, 10, 1.35);
@@ -108,6 +117,12 @@ export const dungeonFights = {
     [chain(breach, anvil), 'ironGuard', cleave, 'ironChop'],
     [chain(cleave, turn(cleave)), chain(breach, anvil), 'ironSweep', 'ironGuard'],
     [chain(breach, cleave, turn(cleave)), 'ironGuard', chain(breach, anvil), chain(cleave, turn(cleave))]
+  ],
+  mordrath: [
+    [fissure, 'titanHook', 'titanCleave', 'titanMarch'],
+    [chain(fissure, choir), 'titanHarvest', 'titanMarch', 'titanSplinters'],
+    [chain(sanctuary, collapse), 'titanCrucible', 'titanHarvest', 'titanMarch'],
+    [chain(forgeLeap, sanctuary, collapse), 'titanSplinters', 'titanHarvest', 'titanCrucible']
   ],
   senorCripta: [
     [crypt, 'bladeRush', 'eclipseSlash', 'quake'],

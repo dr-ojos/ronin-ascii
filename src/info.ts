@@ -67,7 +67,7 @@ const TIPS = [
   'Encontrarás a Masa y la Fragua del Alba en la aldea del sur y en el santuario central.',
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
   'Cada mejora en la forja cuesta más mon. Puedes refinar el daño, la velocidad y el alcance del arma.',
-  'Los jefes de evento se adaptan a tu nivel y al daño del arma. Esquiva la Ruptura cuando aparezca el círculo.',
+  'Los jefes de evento se adaptan a tu nivel y al daño del arma. Esquiva la onda de cada fase y espera al final de la ráfaga para atacar. Salta las ondas de Calamidad al aparecer el escudo.',
   'Pulsa B para ir a la tienda descubierta más cercana. En la tienda o sus alrededores, pulsa B otra vez para volver al punto de partida.',
   'Cada baja da experiencia: sube hasta el nivel 150, cada nivel cuesta más que el anterior.'
 ];
@@ -91,7 +91,7 @@ function rows(): MenuRow[] {
       const w = weapon(), style = sweeps[attackForm(w.id, w.form)];
       r.push({ label: 'Barrido · ' + sweepSchools[state.cls].name, value: 'J', cls: 'y' },
         { label: style.comboName, value: 'clic / K', cls: 'y' },
-        { label: 'Avance y golpe · ' + style.heavyName, value: 'L', cls: 'y' });
+        { label: 'Avance y golpe · ' + (state.cls === 'jinwoo' ? 'Corte del Umbral' : style.heavyName), value: 'L', cls: 'y' });
     }
     for (const [what, key] of keys) r.push({ label: what, value: key, cls: 'y' });
   }

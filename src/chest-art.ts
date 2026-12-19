@@ -12,6 +12,7 @@ const styles = {
   oculto: { wood: 0xb17a4c, band: 0x535356, rim: 0xb89565, jewel: 0x63d4ab, rise: 0.205, ribs: 2 },
   guarida: { wood: 0xa84228, band: 0x875439, rim: 0xe7ac55, jewel: 0xff9223, rise: 0.296, ribs: 3 },
   guardian: { wood: 0x684280, band: 0x53637b, rim: 0xd4d9e3, jewel: 0xc276ff, rise: 0.342, ribs: 3 },
+  shiden: { wood: 0x0a1433, band: 0x253968, rim: 0x8accfb, jewel: 0x00f5ff, rise: 0.383, ribs: 5 },
   eclipse: { wood: 0x0b0a10, band: 0x201e2a, rim: 0x877796, jewel: 0xbd4dff, rise: 0.383, ribs: 5 },
   jefe: { wood: 0x58282a, band: 0xa36431, rim: 0xffc667, jewel: 0xff3012, rise: 0.383, ribs: 5 }
 };
@@ -82,9 +83,9 @@ function template(kind: Chest['kind']) {
   const cached = templates.get(kind);
   if (cached) return cached;
   const style = styles[kind],
-    boss = kind === 'jefe' || kind === 'eclipse',
+    boss = kind === 'jefe' || kind === 'eclipse' || kind === 'shiden',
     rare = boss || kind === 'guardian';
-  const wood = kind === 'eclipse' ? forged(style.wood) : agedOak(style.wood),
+  const wood = kind === 'eclipse' || kind === 'shiden' ? forged(style.wood) : agedOak(style.wood),
     metal = forged(style.band),
     rim = forged(style.rim, true);
   const crystal = tagMat(
@@ -388,6 +389,6 @@ export function chestModel(kind: Chest['kind'], state: Chest['state']) {
   glow.name = 'glow';
   glow.position.y = hinge;
   g.add(lid, loot, glow);
-  g.scale.setScalar(kind === 'jefe' || kind === 'eclipse' ? 1.35 : kind === 'guardian' ? 1.18 : 1);
+  g.scale.setScalar(kind === 'jefe' || kind === 'eclipse' || kind === 'shiden' ? 1.35 : kind === 'guardian' ? 1.18 : 1);
   return { g, lid };
 }

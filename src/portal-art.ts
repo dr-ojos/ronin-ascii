@@ -18,6 +18,7 @@ export const PORTAL_PALETTES = {
   enma: { tones: [0x560a14, 0xff3735, 0xffc190], stone: 'crimson' },
   yukiOnna: { tones: [0x575b65, 0xe8e6de, 0xfffdf4], stone: 'white' },
   kagutsuchi: { tones: [0x521d08, 0xff7b24, 0xfff099] },
+  mordrath: { tones: [0x37101b, 0xff5214, 0x51ffde] },
   shuten: { tones: [0x4e0810, 0xe8283c, 0xffc864], stone: 'crimson' },
   daimyoHueso: { tones: [0x0e4432, 0x4ef5a8, 0xe6ffe8] },
   kuro: { tones: [0x4a0810, 0xe82838, 0xffd27a] },

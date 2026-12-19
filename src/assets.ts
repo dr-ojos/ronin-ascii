@@ -1,5 +1,6 @@
 // Assets loaded before the game starts.
 // motion-captured human rig (three.js example asset, Mixamo skeleton) used for samurai and oni
+import { stageTexture } from './world-textures';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -17,6 +18,14 @@ const [soldier, scan, warden] = await Promise.allSettled([
   new GLTFLoader().loadAsync('./models/warriors/warden.glb')
 ]);
 export const plateModel = warden.status === 'fulfilled' ? warden.value.scene : null;
+// The GLB's three 4K maps are shared by the titan armour and its clones.
+plateModel?.traverse(node => {
+  if (!(node instanceof THREE.SkinnedMesh)) return;
+  const mat = node.material as THREE.MeshStandardMaterial;
+  for (const map of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) {
+    if (map) stageTexture(map);
+  }
+});
 if (soldier.status === 'fulfilled') gltf = soldier.value;
 else console.warn('No se pudo cargar el modelo realista, uso el procedural', soldier.reason);
 if (scan.status === 'fulfilled') {

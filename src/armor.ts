@@ -3,6 +3,7 @@
 // helpers the rest of the game already reads (hurtMult, dashCdMult, runMult).
 import { player, state } from './state';
 import { readVault, saveVault } from './vault';
+import { shidenPlate } from './shiden-relics';
 import { eclipseArmor, thunderArmor } from './wetzermon-relics';
 import { xiaSuits } from './xia-gear';
 import { CAPES } from './jin-gear';
@@ -50,7 +51,7 @@ export interface Armor {
   id: string; name: string; desc: string; price: number; tier: number;
   /** exclusive relic dropped by defeating a major boss (not sold by Masa) */
   bossDrop?: boolean;
-  fullSuit?: 'wetzermon' | 'wetzermonOscuro';
+  fullSuit?: 'shiden' | 'wetzermon' | 'wetzermonOscuro';
   /** optional class restriction for Masa's shop (e.g. special tunics for Sōhei, Xiákè & Hwarang) */
   classes?: readonly ClassId[];
   /** extra max life, share of damage it stops (0..1) */
@@ -171,7 +172,7 @@ export const ARMORS: Armor[] = [
     hero: { pauldrons: 'horned', chest: 'infernal', arms: 'gauntlet', boots: 'sabaton', shield: 'tower', belt: true, surface: 'obsidian', base: 0x0c0a0e, trim: 0x2a1410, metal: 0xff9a3a, glow: 0xff5a12, shine: 2.0,
       dye: { cloth: 0x121014, shade: 0x2a2224, pattern: 3, neon: 0xff5a12, neonAmt: 1.8 } } },
   // ---- boss-exclusive relics (dropped by major bosses in loot.ts, not sold by Masa)
-  thunderArmor, eclipseArmor,
+  thunderArmor, eclipseArmor, shidenPlate,
   { id: 'coraza-sepulcral', name: 'Coraza del Oni Sepulcral', desc: 'reliquia del oni sepulcral: placas forjadas en ceniza que cierran heridas en combate', bossDrop: true, price: 0, tier: 2.4, hp: 70, guard: 0.28, regen: 0.6,
     look: { lame: 0x3b1a14, lace: 0xd96a38, metal: 0xffb353, sode: 1.65, helmet: 'kuwagata', shins: true, glow: 0.16 } },
   { id: 'manto-tengu', name: 'Armadura de los Cinco Vientos', desc: 'reliquia del gran tengu: ligera como el vendaval, corres y esquivas como el viento', bossDrop: true, price: 0, tier: 2.65, hp: 65, guard: 0.24, dash: 0.64, run: 1.18,
@@ -199,7 +200,9 @@ export const armorLevel = (id: string) => Math.min(MAX_ARMOR_LEVEL, Math.max(0, 
 /** the armour's numbers with its temper: more life, a little more guard and regeneration */
 export const armorHp = (a: Armor, lv = armorLevel(a.id)) => Math.round(a.hp * (1 + 0.12 * lv));
 export const armorGuardOf = (a: Armor, lv = armorLevel(a.id)) => a.hp ? Math.min(0.6, a.guard + 0.015 * lv) : a.guard;
-export const armorRegen = (a: Armor, lv = armorLevel(a.id)) => a.regen ? Math.round(a.regen * (1 + 0.1 * lv) * 100) / 100 : 0;
+/** every armour heals this many times its listed regen, in combat too */
+const ARMOR_REGEN_BOOST = 3;
+export const armorRegen = (a: Armor, lv = armorLevel(a.id)) => a.regen ? Math.round(a.regen * ARMOR_REGEN_BOOST * (1 + 0.1 * lv) * 100) / 100 : 0;
 export const armorDisplayName = (a: Armor) => { const lv = armorLevel(a.id); return lv ? `${a.name} +${lv}` : a.name; };
 export const armorUpgradeCost = (a: Armor) => Math.round((300 + a.price * 0.18) * (1 + armorLevel(a.id) * 0.6) / 50) * 50;
 export function armorNextBonusText(a: Armor) {

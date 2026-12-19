@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { wakePath, WAKE_GLSL, kickWater, traceWater, updateDrops } from './water-trail';
 import { waterSteps } from './water-steps';
+import { riverBounds } from './path-queries';
 import { RIVER, LAKES, lakeRadius, inLake, lineDist } from './map';
 import { wind } from './nature';
 import { burst } from './fx';
@@ -37,8 +38,10 @@ export function updateWaterWeather(dt: number, rain: number) {
   w.value += (rain - w.value) * Math.min(1, dt / (rain > w.value ? 25 : 80));
 }
 
+const nearRiver = riverBounds(RIVER.pts, RIVER.width / 2);
 /** 0 on the bank, 1 in the middle of the river (callers rule out the bridges) */
 export function riverDepth(x: number, z: number) {
+  if (!nearRiver(x, z)) return 0;
   const d = lineDist(x, z, RIVER), half = RIVER.width / 2;
   return d > half ? 0 : 1 - THREE.MathUtils.smoothstep(d, half * 0.3, half);
 }

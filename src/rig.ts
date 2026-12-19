@@ -31,6 +31,7 @@ import { fittedBody } from './fitted-body';
 import { HangingCloth, type Capsule } from './cloth';
 import { CLS, tagMat } from './materials';
 import { KatanaAnimation } from './katana-animation';
+import { footHeight, recoilGrip } from './body-motion';
 import { JumpAnimation } from './jump-animation';
 import { retargetClips } from './ual-retarget';
 import { JinAnimation, jinFreeHand, jinMove } from './jin-animation';
@@ -1167,25 +1168,64 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const footwork = (['Right', 'Left'] as const).map(name => ({
     upper: B[`${name}UpLeg`], lower: B[`${name}Leg`], foot: B[`${name}Foot`],
     rest: P(`${name}Foot`), rotation: B[`${name}Foot`].getWorldQuaternion(new Q()),
-    anchor: new V(), entry: new V(), target: new V(), engaged: false, landed: false
+    anchor: new V(), entry: new V(), target: new V(), engaged: false, landed: false,
+    support: new V(), supporting: false, elevation: 0
   }));
   const footTarget = new V(), kneePole = new V(), footRotation = new Q(), footParent = new Q();
   const footSpace = new THREE.Matrix4(), footRoot = new V();
 
-  function plantAttackFeet(s: AvatarInput) {
+  // The clip owns swing height. Only pin a supporting ankle, smoothly releasing
+  // it at toe-off and when a fast turn would otherwise drag the knee sideways.
+  function supportFeet(s: AvatarInput, dt: number) {
+    if (!s.ground || s.attack || s.dash || jump.airborne || s.fall || s.showWeapon || s.portrait) {
+      for (const f of footwork) { f.supporting = false; f.elevation = 0; }
+      return;
+    }
+    const base = root.position.y;
+    kneePole.set(0, 0, 1).transformDirection(body.matrixWorld);
+    for (const f of footwork) {
+      const pos = f.target.setFromMatrixPosition(f.foot.matrixWorld);
+      const restY = base + f.rest.y * root.scale.y;
+      const lift = pos.y - restY;
+      const support = 1 - THREE.MathUtils.smoothstep(lift, .014, .085);
+      // Latch once on landing. Re-latching during a long stride produces a
+      // succession of tiny stops, particularly when sprinting on a slope.
+      if (!f.supporting && support > .62) { f.support.copy(pos); f.supporting = true; }
+      if (support < .08) f.supporting = false;
+      const drift = Math.hypot(f.support.x - pos.x, f.support.z - pos.z);
+      const grip = f.supporting ? support * (1 - THREE.MathUtils.smoothstep(drift, .055, .22)) : 0;
+      pos.x += (f.support.x - pos.x) * grip;
+      pos.z += (f.support.z - pos.z) * grip;
+      const height = footHeight(s.ground(pos.x, pos.z), base);
+      f.elevation += (height - f.elevation) * ease(32, dt);
+      // Let the knee take the weight of a landing, a hard stop or a blow.
+      const correction = f.elevation * (.45 + .55 * support) - Math.min(0, lift);
+      if (Math.abs(correction) < .001 && grip * drift < .001) continue;
+      pos.y += correction;
+      f.foot.getWorldQuaternion(footRotation);
+      ik2(f.upper, f.lower, f.foot, pos, kneePole);
+      f.foot.parent!.getWorldQuaternion(footParent).invert();
+      f.foot.quaternion.copy(footParent.multiply(footRotation));
+      f.foot.updateMatrixWorld(true);
+    }
+  }
+
+  function plantAttackFeet(s: AvatarInput, dt: number) {
     // Release the planted stance for the spinning cut, jumps and dodges. The
     // mocap keeps supplying the gait underneath, ready for the cross-fade out.
     const p = s.attack?.p ?? 0;
     const weight = katanaAnimation.brace * (1 - s.moving * 0.65);
-    if (weight < 0.001 || footRoot.distanceToSquared(root.position) > 4) {
+    if (weight < 0.001 || footRoot.distanceToSquared(root.position) > 4 || jump.airborne || s.dash) {
       for (const foot of footwork) foot.engaged = false;
       footRoot.copy(root.position);
+      supportFeet(s, dt);
       return;
     }
     footRoot.copy(root.position);
     footSpace.copy(rig.holder.matrixWorld).invert();
     kneePole.set(0, 0, 1).transformDirection(root.matrixWorld).transformDirection(footSpace);
     for (const [i, foot] of footwork.entries()) {
+      foot.supporting = false;
       if (katanaAnimation.started || !foot.engaged) {
         foot.foot.getWorldPosition(foot.anchor);
         foot.anchor.y = root.position.y + foot.rest.y * root.scale.y;
@@ -1207,9 +1247,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         footTarget.z = stepping ? 0.235 : -0.16;
         root.localToWorld(footTarget);
         foot.target.lerp(footTarget, step);
-        foot.target.y += Math.sin(step * Math.PI) * (stepping ? 0.055 : 0.035);
         if (step >= 1) { foot.anchor.copy(footTarget); foot.landed = true; }
       }
+      if (s.ground) {
+        const y = s.ground(foot.target.x, foot.target.z);
+        const base = foot.target.y - foot.rest.y * root.scale.y;
+        foot.elevation += (footHeight(y, base) - foot.elevation) * ease(32, dt);
+        foot.target.y += foot.elevation;
+      }
+      if (!foot.landed && s.attack) foot.target.y += Math.sin(step * Math.PI) * (stepping ? .055 : .035);
       footTarget.copy(foot.target).applyMatrix4(footSpace);
       ik2(foot.upper, foot.lower, foot.foot, footTarget, kneePole, weight, rig.holder);
       root.getWorldQuaternion(footRotation).multiply(foot.rotation);
@@ -1227,7 +1273,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (raw > 40) raw = loco.spd;                                   // respawn / teleport
     loco.px = root.position.x; loco.pz = root.position.z;
     const prev = loco.spd;
-    loco.spd += (raw - loco.spd) * ease(10, dt);
+    loco.spd += (raw - loco.spd) * ease(raw < loco.spd ? 18 : 14, dt);
     loco.acc += ((loco.spd - prev) / dts - loco.acc) * ease(6, dt);
     const dyaw = angWrap(root.rotation.y - loco.yaw); loco.yaw = root.rotation.y;
     loco.turn += (dyaw / dts - loco.turn) * ease(10, dt);
@@ -1249,13 +1295,15 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     act.Walk?.setEffectiveWeight(move * (1 - runW));
     act.Run?.setEffectiveWeight(move * runW);
     const stride = WALK_STRIDE + (RUN_STRIDE - WALK_STRIDE) * runW;
-    const cps = Math.max(Math.min(v / stride, 2.6), loco.step * 1.5);     // cycles per second (dash capped)
+    // Phase follows distance, not the trailing speed filter. At a stop the
+    // trailing foot finishes its step through the fade to guard.
+    const cps = Math.max(Math.min(raw / stride, 2.85), loco.step * 1.5);
     if (!jump.airborne) loco.phase = (loco.phase + cps * dt) % 1;
     if (act.Walk) act.Walk.time = ((loco.phase + WALK_OFF) % 1) * act.Walk.getClip().duration;
     if (act.Run) act.Run.time = ((loco.phase + RUN_OFF) % 1) * act.Run.getClip().duration;
 
     // lean forward when speeding up, back when braking; bank into curves (more the faster you go)
-    const leanT = clamp(loco.acc * 0.02, -0.14, 0.18) + runW * 0.05;
+    const leanT = clamp(loco.acc * 0.012, -0.18, 0.21) + runW * 0.05;
     loco.lean += (leanT - loco.lean) * ease(7, dt);
     const bankT = clamp(-loco.turn * Math.max(v, 1.2) * 0.02, -0.26, 0.26) * (spinning ? 0 : 1);
     loco.bank += (bankT - loco.bank) * ease(8, dt);
@@ -1519,7 +1567,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       rotateBoneWorld(B.Spine2, fwd, -roll * 0.6 + katanaAnimation.bank);
       rotateBoneWorld(B.Neck, fwd, -roll * 0.5);
       const dualSettle = jin && form === 'dual' && !spinning ? 0.032 * Math.sin(p * Math.PI) : 0;
-      body.position.y = rise - 0.08 * squash - 0.022 * w * Math.pow(0.5 + 0.5 * Math.cos(2 * ph), 4) - dualSettle
+      const brake = !atk && !s.dash && !jump.airborne ? clamp(-loco.acc * .002, 0, .058) : 0;
+      body.position.y = rise - 0.08 * squash - brake - 0.022 * w * Math.pow(0.5 + 0.5 * Math.cos(2 * ph), 4) - dualSettle
         + katanaAnimation.settle;
       if (s.impact) {
         const hit = s.impact;
@@ -1548,7 +1597,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         foot.foot.parent!.getWorldQuaternion(footParent).invert();
         foot.foot.quaternion.slerp(footParent.multiply(footRotation), s.fall);
       }
-    } else plantAttackFeet(s);
+    } else plantAttackFeet(s, dt);
 
     const phase = TAU * loco.phase - Math.PI / 2;
     const gait = Math.sin(phase);
@@ -1596,6 +1645,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
       tPos.lerp(wristTarget.set(-.55, .87, -.07), s.fall);
       tQ.slerp(swQ.setFromAxisAngle(AX_X, Math.PI / 2), s.fall);
     }
+    recoilGrip(s.impact, tPos, tQ);
     const k = showingWeapon || atk ? 1 : 1 - Math.exp(-dt * (jin ? 24 : 18));
     // The displayed hilt is pinned to the palm below; keep that correction out of the next IK
     // target, or the fist (which follows the forearm) and the pinned hilt chase each other and shake.
@@ -1620,6 +1670,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         tPos.lerp(wristTarget.set(.53, .86, -.07), s.fall);
         tQ.slerp(swQ.setFromAxisAngle(AX_X, Math.PI / 2), s.fall);
       }
+      recoilGrip(s.impact, tPos, tQ);
       if (previousForm !== 'dual') { leftGrip.copy(tPos); offhand.quaternion.copy(tQ); }
       offhand.position.copy(leftGrip.lerp(tPos, k));
       if (jin) {
@@ -1839,6 +1890,12 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
   if (boss || elite) {
     fitLordMask(mask, head, headSize, sw * 2, look.colossal ? 'titan' : 'warrior');
     mask.name = 'lord-mask'; chest.name = 'lord-chest'; belt.name = 'lord-belt';
+    if (!look.colossal) for (const limb of ['LeftLeg', 'RightLeg']) {
+      const socket = new THREE.Group();
+      socket.name = 'lord-' + limb;
+      socket.position.copy(P(limb));
+      attach(limb, socket);
+    }
   } else {
     mask.scale.setScalar(headSize / 0.215 * 0.86 * (titanPlated(look) ? 0.8 : 1));
     mask.position.set(head.x, head.y + headSize * 0.4, head.z + 0.01);
@@ -2130,8 +2187,10 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
     resources.equipment(quiver);
     attach('Spine2', quiver);
   }
+  let shield: THREE.Group | undefined;
   if (look.shield) {
-    const shield = new THREE.Group(), forearm = P('LeftForeArm');
+    shield = new THREE.Group();
+    const forearm = P('LeftForeArm');
     if (kit) {
       // the war god's shield: a gilded octagon framing a dark lacquered face, a heavy boss and a ring of studs
       const plate = mesh(new THREE.CylinderGeometry(0.33, 0.3, 0.06, 8), kit.metal, shield);
@@ -2439,6 +2498,21 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
     // Center-of-mass biomechanics: hip sink on anticipation/impact + organic idle weight shift
     sampleOniAttack(style, atkU, keyPose);
     if (boss) shapeBossPose(keyPose, look.weapon, style, atkU, animT, phase);
+    // Animate the guard before IK, so both hands stay on the grip.
+    const crown = s.ascension;
+    if (crown && !dazed) {
+      const guard = 1 - atkW, lift = crown.rise * .19, weight = crown.rage / 3;
+      const cast = style === 'cast' ? crown.load * (1 - crown.release) : 0;
+      const highGrip = look.weapon === 'staff' || look.weapon === 'scythe';
+      keyPose.ry += lift + guard * (highGrip ? -.11 - .05 * weight : .042 * weight);
+      if (highGrip) keyPose.bx += guard * (.16 + .12 * weight);
+      keyPose.rx += guard * weight * .11;
+      keyPose.by += guard * weight * .22;
+      keyPose.ly += lift + cast * .14;
+      keyPose.lx += cast * .1;
+      keyPose.twist += .13 * cast * weight;
+      keyPose.pitch -= .115 * cast;
+    }
     // a titan eases out of where it stood into the blow (smootherstep: no jolt at either end)
     const ease = look.colossal ? atkFrom * atkFrom * atkFrom * (atkFrom * (atkFrom * 6 - 15) + 10) : atkFrom * atkFrom * (3 - 2 * atkFrom);
     if (atkFrom < 1) mixOniPose(fromPose, keyPose, ease, pose); else copyOniPose(keyPose, pose);
@@ -2448,7 +2522,8 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
     const sway = Math.sin(animT * 1.19 + .7);
     const transfer = boss ? stanceW * (pose.hip * atkW + sway * .29 * (1 - atkW)) : 0;
     rig.body.position.x = -side * transfer * .15;
-    const wantHipDrop = dazed ? -0.14 : pose.drop * atkW - 0.1 * stanceW - guard * (.035 + .021 * sway);
+    const lift = crown ? .082 * crown.rise - .017 * crown.rage * guard : 0;
+    const wantHipDrop = dazed ? -0.14 : pose.drop * atkW - 0.1 * stanceW - guard * (.035 + .021 * sway) + lift;
     hipDropSm = smooth(hipDropSm, wantHipDrop, 20, dt);
     const weightShift = (1 - moveAmt) * (1 - atkW) * Math.sin(animT * 1.15);
     rig.body.position.y = baseBodyY + hipDropSm;
@@ -2460,7 +2535,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
     const sc = root.scale.x;
 
     // 1. Living breathing, idle weight shift & physical hit-flinch reaction
-    const breathFreq = phase === 3 ? 3.8 : phase === 2 ? 2.9 : 2.05;
+    const breathFreq = crown ? 2.05 + crown.rage * .76 : phase === 3 ? 3.8 : phase === 2 ? 2.9 : 2.05;
     const breathAmp = (look.colossal ? 0.055 : big ? 0.04 : 0.025) * (1 + 0.25 * (phase - 1));
     const breath = Math.sin(animT * breathFreq) * breathAmp;
     const legacyFlinch = s.hit ? 0 : flinchW;
@@ -2468,6 +2543,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
       rotateBoneWorld(B.Hips, axisZ, weightShift * 0.055 + side * transfer * .21);
     }
     if (B.Spine) {
+      if (crown) rotateBoneWorld(B.Spine, axisX, -.23 * crown.rise);
       rotateBoneWorld(B.Spine, axisX, breath * (1 - moveAmt * 0.45) - legacyFlinch * 0.22);
       rotateBoneWorld(B.Spine, axisZ, -weightShift * 0.045 + legacyFlinch * 0.12 * flinchDir);
     }
@@ -2493,7 +2569,10 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
 
     // 3. Shield & bow handling
     if (look.shield) {
-      tgt.set(side * 0.16, 1.13, 0.42).multiplyScalar(sc).applyQuaternion(bq).add(root.position);
+      const block = s.hit?.guard === 'block' ? s.hit.weight : 0;
+      const broken = s.hit?.guard === 'break' ? s.hit.recovery ?? 0 : 0;
+      tgt.set(side * (.16 - .28 * block + .34 * broken), 1.13 + .36 * block - .24 * broken, .42 - .25 * block - .13 * broken)
+        .multiplyScalar(sc).applyQuaternion(bq).add(root.position);
       ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, tgt, pole.set(side, -0.5, 0).applyQuaternion(bq), want === 0 ? 0.85 : 0.38);
     }
     let appliedTwist = 0;
@@ -2579,16 +2658,21 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
       // Keep the feet from the underlying gait while the hips absorb the hit.
       B.RightFoot.getWorldPosition(hitFootR); B.LeftFoot.getWorldPosition(hitFootL);
       B.RightFoot.getWorldQuaternion(hitFootQR); B.LeftFoot.getWorldQuaternion(hitFootQL);
-      rig.body.position.x = hit.x * hit.weight * 0.035;
-      rig.body.position.y -= hit.balance * 0.04;
+      const recovery = hit.recovery ?? 0;
+      const brace = hit.guard === 'block';
+      const broken = hit.guard === 'break';
+      rig.body.position.x += hit.x * hit.weight * 0.035;
+      rig.body.position.y -= hit.balance * 0.04 + recovery * (broken ? .10 : .048);
       rotateBoneWorld(B.Hips, axisZ, -hit.x * hit.balance * 0.06);
-      rotateBoneWorld(B.Spine, axisX, hit.z * hit.weight * 0.34);
-      rotateBoneWorld(B.Spine, axisZ, -hit.x * hit.weight * 0.30);
+      rotateBoneWorld(B.Spine, axisX, hit.z * (hit.weight * .34 - recovery * (brace ? .31 : .13)));
+      rotateBoneWorld(B.Spine, axisZ, -hit.x * (hit.weight * .30 - recovery * .10));
       rotateBoneWorld(B.Spine2, axisX, hit.z * hit.weight * 0.16);
       rotateBoneWorld(B.Spine2, axisY, hit.x * hit.weight * 0.14);
-      rotateBoneWorld(B.Neck, axisX, -hit.z * hit.weight * 0.12);
-      rotateBoneWorld(B.RightArm, axisZ, -hit.weight * 0.10);
-      rotateBoneWorld(B.LeftArm, axisZ, hit.weight * 0.10);
+      rotateBoneWorld(B.Neck, axisX, hit.z * (recovery * .15 - hit.weight * .12));
+      if (!twoHanded) {
+        rotateBoneWorld(B.RightArm, axisZ, -hit.weight * 0.10);
+        rotateBoneWorld(B.LeftArm, axisZ, hit.weight * 0.10);
+      }
       ik2(B.RightUpLeg, B.RightLeg, B.RightFoot, hitFootR, pole.copy(axisZ), 1);
       ik2(B.LeftUpLeg, B.LeftLeg, B.LeftFoot, hitFootL, pole.copy(axisZ), 1);
       B.RightFoot.parent!.getWorldQuaternion(hitFootParent).invert();
@@ -2650,7 +2734,7 @@ export function createOniWarrior(gltf: GLTF, look: OniLook, boss = false, elite 
       material.emissive.setRGB(glow.r+.24*f,glow.g+.097*f,glow.b+.058*f);
     }
   }
-  return { root, update, setFlash, ring, dispose() {
+  return { root, update, setFlash, ring, shield, dispose() {
     resources.release();
     studs?.dispose(); bladeTrail?.dispose();
     weaponFlame?.dispose(); maneFlame?.dispose();

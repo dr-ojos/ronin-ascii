@@ -36,6 +36,7 @@ import { rimLight } from './world';
 import { player, state, keys } from './state';
 import { angDiff } from './utils';
 import { reactToOniHit } from './enemy-reactions';
+import { GroundStride, heroMotion } from './body-motion';
 import { cameraKick, cameraPunch, hitShake } from './hit-feel';
 import { spawnJinCircularTrail } from './vfx-art';
 import { spawnElementalCut } from './elemental-cut';
@@ -237,6 +238,7 @@ export function moveInput() {
 
 const tmp = new THREE.Vector3();
 let ghostGap = 0, depth = 0;
+const stride = new GroundStride();
 export function repelPlayer(center: THREE.Vector3, radius: number) {
   const p = player.pos, x = p.x, z = p.z, feet = p.y;
   if (!repelFromDome(p, center, radius, .45, -Math.PI / 2 - player.face, collide, feet)) return;
@@ -273,6 +275,9 @@ export function updatePlayer(dt: number) {
   if (player.attackT >= 0) speed = 5.6 * (airborne ? 0.55 : 0.35);
   if (player.snareT > 0) speed *= 0.53;
   if (!airborne) speed *= 1 - 0.4 * depth;      // wading through the river is slow
+  const freeStride = !airborne && !player.dancing && !leap && !player.rushing
+    && player.dashT <= 0 && player.attackT < 0 && mv.lengthSq() > 0;
+  if (!freeStride || !player.moving) stride.reset();
   if (player.dancing) {
     // the sword dance moves you (blade-dance.ts)
     player.jumpY = 0; player.vy = 0; player.airDashUsed = false;
@@ -315,7 +320,7 @@ export function updatePlayer(dt: number) {
     // the halo: an after-image every few centimetres, brighter at the start of the dodge
     if ((ghostGap -= travel) <= 0) { ghostGap = 0.45; dashGhost(player.pos, player.face, 0.4 + player.dashT * 3, dashColor()); }
   } else if (mv.lengthSq() > 0) {
-    player.pos.addScaledVector(mv, speed * dt);
+    player.pos.addScaledVector(mv, freeStride ? stride.advance(mv, speed, dt) : speed * dt);
     if (player.attackT < 0) player.face += angDiff(Math.atan2(mv.x, mv.z), player.face) * Math.min(1, dt * 12);
   }
   if (boosted && player.vy > 0 && !leap && meetsEave(player.pos, fromX, fromZ, feet, doublePeak)) {
@@ -475,8 +480,8 @@ export function updatePlayer(dt: number) {
     if (queued && player.attackT >= chainTime(queued, move)) tryAttack(queued);
     else if (p >= 1) { player.orbCast = null; player.attackT = -1; player.melee = false; player.lastAttackEnd = state.time; player.attackKind = 'light'; }
   }
-  // blink while invulnerable
-  sam.root.visible = !(player.invuln > 0 && player.dashT <= 0 && player.attackT < 0 && Math.floor(state.time * 20) % 2 === 0);
+  // Keep the initial recoil readable before the invulnerability blink.
+  sam.root.visible = !(player.invuln > 0 && state.time - state.lastHurt > .28 && player.dashT <= 0 && player.attackT < 0 && Math.floor(state.time * 20) % 2 === 0);
 }
 
 /** a heavy landing: a ring of dust and light runs along the ground and the camera shakes */
@@ -506,7 +511,7 @@ function legendBonus(w: Weapon, en: Enemy, distance: number, strike: Strike) {
 function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, last: boolean, riftHand: -1 | 0 | 1) {
   if (depth > 0.1) ripple(player.pos.x + Math.sin(player.face) * 1.2, player.pos.z + Math.cos(player.face) * 1.2, heavy ? 1.3 : 0.9);
   const heading = player.face + (strike.offset ?? 0);
-  let hits = 0, hitPan = 0, crits = 0;
+  let hits = 0, hitPan = 0, crits = 0, blocks = 0;
   for (const en of enemies) {
     if (!canTargetEnemy(en)) continue;
     tmp.subVectors(en.g.position, player.pos); tmp.y = 0;
@@ -552,7 +557,9 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
     // Hold targets in range during a flurry. Only the last blow launches them.
     const push = !last ? 3 : heavy ? 12 : strike.power < .9 ? 4 : 8;
     en.knock.copy(tmp.normalize()).multiplyScalar(push / (en.big || blocked ? 3 : 1));
-    reactToOniHit(en, en.knock, blocked ? 0.35 : heavy ? 1.25 : crit ? 1.05 : 0.75);
+    if (blocked) blocks++;
+    reactToOniHit(en, en.knock, blocked ? 0.35 : heavy ? 1.25 : crit ? 1.05 : 0.75,
+      blocked ? 'block' : guarding && heavy ? 'break' : undefined);
     // the victim vibrates along the cut through the hitstop (bosses and big ones barely budge)
     hitShake(en, tmp.x, tmp.z, (blocked ? 0.04 : heavy ? 0.15 : crit ? 0.13 : strike.power < 0.9 ? 0.07 : 0.1) / (en.big ? 2 : 1));
     if (guarding && heavy) {
@@ -605,6 +612,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
   const struck = hitChests(player.pos.x, player.pos.z, heading, reach, strike.arc === Math.PI, strike.arc);
   if (struck && !hits) { state.hitStop = 0.05; state.shake = Math.max(state.shake, 0.15); sfx.hit({ heavy: false, pan: 0, count: 1 }); }
   if (!hits) return;
+  heroMotion.contact(state.time, riftHand || (player.combo === 1 ? -1 : 1), blocks > 0, heavy, crits > 0);
   const heal = weaponHeal(w), chg = weaponCharge(w);
   if (heal) player.hp = Math.min(player.maxHp, player.hp + heal * hits);
   if (chg) charge(chg * hits);

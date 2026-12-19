@@ -2,7 +2,7 @@
 // breastplate, with a smaller repeating die for the articulated pieces.
 import * as T from 'three';
 import type { HeroGear } from './armor';
-import { metal, wear } from './warrior-materials';
+import { metal, wear, pits, surfaceGrain } from './warrior-materials';
 
 type Ink = CanvasRenderingContext2D;
 export function panel(w: number, h: number) {
@@ -190,29 +190,41 @@ export function lamellarArt(kind: Cut) {
 
 // Preserve dark recesses in the shop's strong key light. Polished high points
 // catch the environment, chipped sections have a wide, dull reflection.
-export function burnish(m: T.MeshStandardMaterial) {
-  m.roughness = .58;
-  m.metalness = .54;
+export function burnish(m: T.MeshStandardMaterial, lacquer = false) {
+  m.userData.lacquered = lacquer;
+  m.roughness = lacquer ? .44 : .52;
+  m.metalness = lacquer ? .24 : .72;
   m.onBeforeCompile = sh => {
     sh.uniforms.jinGrain = {value: metal};
     sh.uniforms.jinWear = {value: wear};
+    sh.uniforms.jinPits = {value: pits};
     sh.vertexShader = 'varying vec3 vForge;\n'+sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvForge=position;');
-    sh.fragmentShader = 'uniform sampler2D jinGrain, jinWear; varying vec3 vForge;\n'+sh.fragmentShader
+    sh.fragmentShader = surfaceGrain+'uniform sampler2D jinGrain, jinWear, jinPits; varying vec3 vForge;\n'+sh.fragmentShader
       .replace('#include <map_fragment>', `
         #include <map_fragment>
         vec2 forgeUV = (vForge.xy + vForge.z*vec2(.47,.72))*3.8;
         float bruise = texture2D(jinWear,forgeUV).r;
-        diffuseColor.rgb *= clamp(.25+1.45*bruise,.45,1.35);
+        float cavity=1.-texture2D(jinPits,forgeUV).r;
+        // Long diagonal scuffs cut across the shorter hammer marks.
+        vec2 fileUV=vec2(forgeUV.x+.36*forgeUV.y,forgeUV.y-.36*forgeUV.x);
+        float scratch=smoothstep(.55,.78,texture2D(jinWear,fileUV*vec2(.46,5.1)).r);
+        float edgeWear=smoothstep(.53,.78,bruise+.17*scratch)*(1.-cavity);
+        vec3 undercoat=${lacquer ? 'vec3(.34,.185,.078)' : 'mix(diffuseColor.rgb,vec3(.67,.61,.49),.38)'};
+        diffuseColor.rgb*=clamp(.26+1.49*bruise,.42,1.34)*(1.-.66*cavity);
+        diffuseColor.rgb=mix(diffuseColor.rgb,undercoat,edgeWear*${lacquer ? '.46' : '.73'});
       `).replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+.6*(bruise-.5)-.2*diffuseColor.g,.25,.9);
+        roughnessFactor=clamp(roughnessFactor+.37*cavity+.18*scratch-.29*edgeWear,.18,.91);
+      `).replace('#include <metalnessmap_fragment>', `
+        #include <metalnessmap_fragment>
+        metalnessFactor=mix(metalnessFactor,.92,edgeWear)*(1.-cavity*.65);
       `).replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        normal=normalize(normal+(texture2D(jinGrain,forgeUV).rgb-.5)*vec3(.22,.22,.04));
+        normal=grainNormal(normal,-vViewPosition,forgeUV,(texture2D(jinGrain,forgeUV).rg-.5)*.86);
       `).replace('#include <tonemapping_fragment>',`
         gl_FragColor.rgb=gl_FragColor.rgb*.48/(1.+gl_FragColor.rgb*.52)+diffuseColor.rgb*.46;
         #include <tonemapping_fragment>
       `);
   };
-  m.customProgramCacheKey = () => 'jin-burnished';
+  m.customProgramCacheKey = () => lacquer ? 'worn-lacquer' : 'jin-burnished';
 }

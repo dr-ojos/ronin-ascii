@@ -1,6 +1,6 @@
 // The player's samurai (mocap rig if the model loaded, procedural otherwise) and its per-frame animation.
 import * as THREE from 'three';
-import { antique } from './vesture';
+import { agedTrim, antique } from './vesture';
 import { heroSpin } from './hero-spin';
 import { rigGltf } from './assets';
 import { createSamurai } from './samurai';
@@ -12,7 +12,8 @@ import { CLS, tagTree } from './materials';
 import { updateNature, placeMoonShadow } from './world';
 import { enemies } from './enemies';
 import { player, state } from './state';
-import { surfaceY } from './structures';
+import { surfaceY, wadeDepth } from './structures';
+import { WADE_SINK } from './water';
 import { angDiff } from './utils';
 import { shopRoninPos, shopRoninFacing, shopStageActive } from './shop-stage';
 import { mangaFinish } from './manga-art';
@@ -21,6 +22,7 @@ import { forgeSteel } from './weapon-forge';
 import { attackForm, attackMove } from './combat-moves';
 import { castPose } from './orb-motion';
 import { attackPose } from './attack-timing';
+import { heroMotion } from './body-motion';
 import type { WeaponForm } from './types';
 
 export const sam = rigGltf ? createRealSamurai(rigGltf) : createSamurai();
@@ -39,7 +41,8 @@ export const sam = rigGltf ? createRealSamurai(rigGltf) : createSamurai();
       else { m.emissive.copy(m.color); m.emissiveIntensity = 0.05; }
       // Enable live elemental cloth/surface shader on the player's robe, sleeves, hood, and body
       if (!m.userData.asciiSkin && m.userData.role !== 'hat') m.userData.playerElemFx = true;
-      if (m.userData.engraved || m.userData.role==='lacquer' || m.userData.role==='hat') antique(m);
+      if (m.userData.role === 'hat') agedTrim(m, 'cloth');
+      else if (m.userData.engraved || (m.userData.role === 'lacquer' && !m.userData.illustrated)) antique(m);
       done.set(o.material, m);
     }
     o.material = m;
@@ -69,6 +72,10 @@ function collapse(fall: number) {
   settled = fall === 1 && air === 0;
 }
 
+function footSurface(x: number, z: number) {
+  return surfaceY(x, z) - wadeDepth(x, z) * WADE_SINK;
+}
+
 export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false) {
   updateNature(state.time, player.pos);
   const push = natureWind.uPush.value;
@@ -84,6 +91,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
   const trading = shopStageActive();
   const showcase = state.showcase && !state.menu;
   const idlePreview = trading || showcase || state.dead;
+  if (idlePreview || !state.playing) heroMotion.reset();
   if (state.dead || showcase) {
     sam.root.visible = true;
     sam.root.rotation.z = 0;
@@ -103,6 +111,8 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
   const draw = sidearm && state.cls === 'xia' && !idlePreview && player.melee &&
     player.attackT >= 0 && !player.orbCast && (player.attackKind === 'sweep' || player.attackKind === 'heavy');
   sam.update(dt, {
+    impact: heroMotion.sample(state.time, facing),
+    ground: !idlePreview && state.playing && !player.dancing ? footSurface : undefined,
     fall, time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
     showWeapon: trading, style: state.cls, weaponForm, jinBlade, portrait: showcase,
     dash: !idlePreview && (player.dashT > 0 || player.rushing),

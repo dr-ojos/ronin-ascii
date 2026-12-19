@@ -133,35 +133,7 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
     };
   });
 
-  const hidden: T.Object3D[] = [];
-  function remove() {
-    r.root.visible = false;
-    sam.root.userData.wearingGuardian = false;
-    for (const node of hidden) node.visible = true;
-    hidden.length = 0;
-  }
-  function wear(keepHead = false) {
-    // Keep the original skeleton live. Hide its renderable body, hair, cloth,
-    // class costume and cape, without hiding either weapon or the combat FX.
-    function conceal(o: T.Object3D) {
-      if (!o.visible || o === sam.katana || o === sam.offhand || o === r.root) return;
-      if (keepHead && (o.userData.part === 'head-default' || o.userData.part === 'kasa' || o.name === 'xia-kusazuri')) return;
-      // The ground-contact disc is shared by every outfit.
-      if (o.parent === sam.root && o instanceof T.Mesh && o.geometry instanceof T.CircleGeometry) return;
-      if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Sprite || o instanceof T.Line) {
-        if (!o.layers.isEnabled(COMBAT_FX_LAYER)) {
-          hidden.push(o);
-          o.visible = false;
-        }
-        return;
-      }
-      for (const child of o.children) conceal(child);
-    }
-    for (const o of sam.root.children) conceal(o);
-    r.root.visible = true;
-    head.visible = !keepHead;
-    sam.root.userData.wearingGuardian = true;
-  }
+  const { wear, remove } = suitVisibility(sam, [r.root]);
   const hipR = new V(),
     hipL = new V();
   function update(time: number, moving: number, attack: boolean, dual: boolean) {
@@ -188,5 +160,38 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
     head.updateWorldMatrix(true, false);
     effects(time, attack && head.visible ? 0.76 : 0.1, false, 1, moving);
   }
-  return { wear, remove, update };
+  return { wear(keepHead = false) { wear(keepHead); head.visible = !keepHead; }, remove, update };
+}
+
+// Hide class art while a full suit is worn, keeping both weapon sockets live.
+export function suitVisibility(sam: Avatar, parts: T.Object3D[]) {
+  const hidden: T.Object3D[] = [];
+  function remove() {
+    for (const part of parts) part.visible = false;
+    sam.root.userData.wearingGuardian = false;
+    for (const node of hidden) node.visible = true;
+    hidden.length = 0;
+  }
+  function wear(keepHead = false) {
+    // Keep the original skeleton live. Hide its renderable body, hair, cloth,
+    // class costume and cape, without hiding either weapon or the combat FX.
+    function conceal(o: T.Object3D) {
+      if (!o.visible || o === sam.katana || o === sam.offhand || parts.includes(o)) return;
+      if (keepHead && (o.userData.part === 'head-default' || o.userData.part === 'kasa' || o.name === 'xia-kusazuri')) return;
+      // The ground-contact disc is shared by every outfit.
+      if (o.parent === sam.root && o instanceof T.Mesh && o.geometry instanceof T.CircleGeometry) return;
+      if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Sprite || o instanceof T.Line) {
+        if (!o.layers.isEnabled(COMBAT_FX_LAYER)) {
+          hidden.push(o);
+          o.visible = false;
+        }
+        return;
+      }
+      for (const child of o.children) conceal(child);
+    }
+    for (const o of sam.root.children) conceal(o);
+    for (const part of parts) part.visible = true;
+    sam.root.userData.wearingGuardian = true;
+  }
+  return { wear, remove };
 }

@@ -9,6 +9,12 @@ import { makeShockRingMat, softGlowTex } from './vfx-art';
 
 const idleBursts: THREE.PointsMaterial[] = [];
 const bursts: { pts: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; v: THREE.Vector3[]; life: number; max: number; floor: number }[] = [];
+function burstMaterial() {
+  return idleBursts.pop() ?? tagMat(new THREE.PointsMaterial({
+    map: softGlowTex, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, toneMapped: false,
+  }), CLS.fx);
+}
 export function burst(pos: THREE.Vector3, color: THREE.ColorRepresentation, n = 60, speed = 7, size = 0.16) {
   const p = new Float32Array(n * 3), v: THREE.Vector3[] = [];
   for (let i = 0; i < n; i++) {
@@ -17,10 +23,7 @@ export function burst(pos: THREE.Vector3, color: THREE.ColorRepresentation, n = 
     v.push(d);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  const mat = idleBursts.pop() ?? tagMat(new THREE.PointsMaterial({
-    map: softGlowTex, transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, toneMapped: false,
-  }), CLS.fx);
+  const mat = burstMaterial();
   mat.color.set(color);
   mat.size = size * 1.9;
   mat.opacity = 1;
@@ -36,6 +39,12 @@ function ringMaterial(tint: THREE.ColorRepresentation, opacity: number) {
   mat.uniforms.uOuter.value.set(tint);
   mat.uniforms.uOpacity.value = opacity;
   return mat;
+}
+export function impactPrograms() {
+  const ring = ringMaterial(0xffffff, 0), burst = burstMaterial();
+  idleRings.push(ring);
+  idleBursts.push(burst);
+  return [new THREE.Mesh(SHOCK_PLANE, ring), new THREE.Points(new THREE.BufferGeometry(), burst)];
 }
 export const dashGhost = dashStrokes;
 /** a ring of light that spreads from your feet when you start the dodge */

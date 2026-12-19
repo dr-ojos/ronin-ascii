@@ -163,15 +163,8 @@ const shell = new THREE.CylinderGeometry(.46,.48,1.68,32,7,true);
 const residueMaterials = strikeMaterials(24);
 const marks = new WeakMap<Enemy, (element: MeleeElement, duration: number) => void>();
 const plungeDuration = 2.1;
-export function markEnemy(en: Enemy, slam: boolean) {
-  const duration = slam ? plungeDuration : .76;
-  const refresh = marks.get(en);
-  if (refresh) return refresh(cutElement,duration);
-  const u = {
-    hue:{ value:new THREE.Color() }, edge:{ value:new THREE.Color() },
-    time:{ value:0 }, strength:{ value:1 }, style:{ value:0 }
-  };
-  const mat = residueMaterials.take(u, () => tagMat(new THREE.ShaderMaterial({
+function takeResidue(u: THREE.ShaderMaterial['uniforms']) {
+  return residueMaterials.take(u, () => tagMat(new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true,
     blending:THREE.AdditiveBlending, uniforms:u,
     vertexShader: /* glsl */`
@@ -198,9 +191,12 @@ export function markEnemy(en: Enemy, slam: boolean) {
       float stripe(float x,float w){ return 1.-smoothstep(.0,w,abs(x)); }
       void main(){
         float x=st.x*6.283185, y=st.y, t=time;
+        if (strength == 0.) discard;
         float a=0., hot=0.;
-        vec2 p=vec2(cos(x),sin(x));
-        float n=vnoise(p*5.+vec2(y*2.,y*3.-t*2.8));
+        vec2 p=vec2(0.);
+        if(style<=2.) p=vec2(cos(x),sin(x));
+        float n=0.;
+        if(style==0. || style==2.) n=vnoise(p*5.+vec2(y*2.,y*3.-t*2.8));
         if(style==0.){
           vec2 flow=vec2(x*2.4+n*1.7,y*3.-t*3.6);
           float flame=.46*n+.64*vnoise(flow)+.18*vnoise(flow*2.8)-.6*y;
@@ -230,6 +226,17 @@ export function markEnemy(en: Enemy, slam: boolean) {
         gl_FragColor=vec4(hue*a+edge*hot,strength*mask);
       }`
   }), CLS.fx));
+}
+
+export function markEnemy(en: Enemy, slam: boolean) {
+  const duration = slam ? plungeDuration : .76;
+  const refresh = marks.get(en);
+  if (refresh) return refresh(cutElement,duration);
+  const u = {
+    hue:{ value:new THREE.Color() }, edge:{ value:new THREE.Color() },
+    time:{ value:0 }, strength:{ value:1 }, style:{ value:0 }
+  };
+  const mat = takeResidue(u);
   const mesh = markCombatFx(new THREE.Mesh(shell,mat));
   mesh.name = 'elemental-residue';
   const scale = Math.min(2.3,en.scale);
@@ -293,4 +300,10 @@ export function plungeImpact(at: THREE.Vector3, heading: number, compact: boolea
     if (i<5 && element.id==='hielo') elementalImpact(point.clone(),true);
   }
   spray('smoke',at,0x77695d,compact ? 5 : 10,2.1,.61,{gravity:-1,life:.75,grow:1.23,jitter:.55});
+}
+
+export function residueProgram() {
+  const mat = takeResidue({});
+  residueMaterials.release(mat);
+  return new THREE.Mesh(shell, mat);
 }

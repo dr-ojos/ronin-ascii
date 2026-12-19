@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tagMat, CLS, asciiGrid, FLOWER_GLYPHS } from './materials';
 import { addRoundedSurface, detailedSurfaces, showSurfaceDetail, sunsetSunDir, surfaceMaterial, surfaceNoise, surfaceWeather } from './surfaces';
 import { bambooBlade, canopySprays, canopyTexture, grassTuft, lowShrubGeometry, vergeFlower } from './vegetation-art';
+import { shadowVolume } from './shadow-volume';
 import { branchVisibility, canopyVisibility } from './canopy-visibility';
 import { state } from './state';
 import { GRASS_TILE, grassVisibility } from './grass-visibility';
@@ -380,6 +381,11 @@ export interface KitOpts {
   addCollider(c: Collider): void;
   onPath(x: number, z: number): boolean;          // no fallen petals here
 }
+// Streamed shrub batches can span 48 m. Their wind moves vertices in
+// the shader, but each plant has a fixed world-space transform.
+const shrubs = new Map<THREE.InstancedMesh, ReturnType<typeof canopyVisibility>>();
+const noShadow = { intersectsBox: () => false };
+
 export interface KitMesh { mesh: THREE.Mesh; blocker: boolean }
 // Snow, dry gold, resins, salt, cinders, willow, blackthorn, moonlight.
 const fronds=[
@@ -670,7 +676,11 @@ export function createKit(o: KitOpts) {
     inst(leaves, MAT.depth.leaf, false);
     inst(petals, null, false, false);
     inst(bushes, SPRAYS.bushes.depth, false);
-    inst(lowShrubs, null, false, false);
+    const shrub = inst(lowShrubs, null, false, false);
+    if (shrub) {
+      shrubs.set(shrub, canopyVisibility(shrub, 1));
+      shrub.addEventListener('dispose', () => { shrubs.delete(shrub); });
+    }
     inst(blooms, MAT.depth.flower, false, false);
     inst(wild, MAT.depth.wild, false, false);
     inst(verge, null, false, false);
@@ -811,6 +821,7 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
   // This grove is fixed in world coordinates. Use the current light and
   // camera matrices after the scene update, before Three uploads instances.
   const view = new THREE.Frustum(), vp = new THREE.Matrix4();
+  const casters = shadowVolume(), toSun = new THREE.Vector3();
   const before = scene.onBeforeRender;
   scene.onBeforeRender = function (...args) {
     before.apply(this, args);
@@ -818,7 +829,12 @@ export function buildNature(scene: THREE.Scene, ctx: NatureCtx) {
     if (!camera.layers.isEnabled(0)) return;
     view.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     ctx.sun.shadow.updateMatrices(ctx.sun);
-    for (const select of canopies) select(view, ctx.sun.shadow.getFrustum());
+    toSun.subVectors(ctx.sun.position, ctx.sun.target.position).normalize();
+    casters.update(view, ctx.sun.shadow.getFrustum(), toSun);
+    for (const select of canopies) select(view, casters);
+    for (const [mesh, select] of shrubs) {
+      if (mesh.parent?.visible && view.intersectsObject(mesh)) select(view, noShadow);
+    }
   };
 
   // ---------------- dense infinite grass

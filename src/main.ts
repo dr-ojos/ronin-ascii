@@ -39,6 +39,8 @@ import { enterDungeon, enterKuroCastle, exitDungeon, spawnOverworldPortal } from
 import { enemies } from './enemies';
 import { sfx } from './sfx';
 import { updateVillagers } from './villagers';
+import { prepareTexture, restoreTextures } from './world-textures';
+import { prepareCombat } from './combat-programs';
 
 connectAvatar(outfitClass);
 connectSaveData({ saveMinimap, loadMinimap, FOG_CELLS, refreshSavedClasses, hasLocalSelection });
@@ -58,6 +60,7 @@ function invalidateFrame() {
 document.addEventListener('visibilitychange', invalidateFrame);
 addEventListener('pageshow', invalidateFrame);
 renderer.domElement.addEventListener('webglcontextrestored', invalidateFrame);
+renderer.domElement.addEventListener('webglcontextrestored', restoreTextures);
 
 function simulate(dt: number, elapsed: number) {
   // a technique's cinematic slows time (cinematic.ts), on its own clock
@@ -79,7 +82,11 @@ function frame() {
   defeatDrawn = state.dead && !!defeat?.open && state.deathTime >= DEFEAT_CAMERA_DURATION;
   let elapsed = clock.getDelta();
   // The opaque cover and account form have no visible 3D scene.
-  if (state.showcase && !state.menu && overlay.dataset.step !== 'pick' && overlay.style.display !== 'none') return;
+  if (state.showcase && !state.menu && overlay.dataset.step !== 'pick' && overlay.style.display !== 'none') {
+    prepareCombat(state.viewMode === 'hybrid', false);
+    prepareTexture(renderer);
+    return;
+  }
   const active = state.playing && !state.dead && !state.menu && !state.photo;
   elapsed = timing.next(elapsed, active);
   if (import.meta.env.DEV) elapsed = devHooks.dt(elapsed);
@@ -124,6 +131,7 @@ function frame() {
       renderHybrid(scene, camera);
     } else renderWorld();
   });
+  if (state.playing && !state.menu && !state.dead) prepareCombat(hybrid);
   const depth = hybrid ? asciiSceneDepth : worldSceneDepth;
   renderEclipseAura(enemies, depth, state.time);
   if (state.cls === 'jinwoo' && !state.dead) renderJinOutline(sam, depth, state.time, jinFlamePalette());

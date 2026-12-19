@@ -100,7 +100,7 @@ export function fineAura(root: T.Object3D, radius: number, height: number, compa
   const u = mat.uniforms;
   function hide() { points.visible = false; path.clear(); geo.setDrawRange(0, 0); }
   return {
-    hide,
+    points, hide,
     update(time: number, palette: AuraPalette, moving: boolean, energy: number, electric = false, trailOnly = false) {
       if (!u.glow.value.equals(palette.glow) || !u.edge.value.equals(palette.edge)) path.clear();
       u.glow.value.copy(palette.glow); u.edge.value.copy(palette.edge);

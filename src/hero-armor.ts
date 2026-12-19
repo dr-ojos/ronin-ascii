@@ -13,6 +13,7 @@ import type { Armor, HeroGear } from './armor';
 import { heraldry, palette } from './heraldry';
 import { breastArt, burnish, lamellarArt } from './jin-engraving';
 import { leather } from './warrior-materials';
+import { weather } from './weathering';
 import { taperTube } from './beast-art';
 
 const V = T.Vector3, TAU = Math.PI * 2, PI = Math.PI;
@@ -478,6 +479,21 @@ function torsoFit(b: Build) {
   return new Fit(b.pts, P('Spine'), P('Neck'), new V(0, 0, 1), { t0: -0.15, t1: 1.05, rMax: 0.215, fallback: 0.15, rings: 14, sectors: 36, minR: 0.06, clip: 1.22 });
 }
 
+// Cloned breastplates lose onBeforeCompile. Apply the same finish to the
+// decorated copy as to the rest of the set, keeping the painted relief.
+function finishPlate(mat: T.MeshStandardMaterial, surface: HeroGear['surface']) {
+  if (surface === 'leather' || surface === 'bark') {
+    mat.metalness = 0;
+    mat.roughness = surface === 'leather' ? .75 : .86;
+    weather(mat, surface === 'leather' ? 'leather' : 'wood', { grime: .28, mottle: .32 });
+  } else if (surface === 'crystal' || surface === 'obsidian') {
+    mat.metalness = surface === 'crystal' ? .08 : .16;
+    mat.roughness = surface === 'crystal' ? .19 : .28;
+  } else {
+    burnish(mat);
+  }
+}
+
 function chasedPlate(b: Build) {
   const { g } = b, mat=b.m.plate.clone();
   const colors=palette(g.base,g.trim,g.metal,g.glow);
@@ -485,7 +501,7 @@ function chasedPlate(b: Build) {
   mat.bumpScale=1.4;
   mat.emissiveMap=null;
   mat.emissiveIntensity=mat.userData.glowBase=0;
-  burnish(mat);
+  finishPlate(mat, g.surface);
   return mat;
 }
 
@@ -512,7 +528,7 @@ function chest(b: Build) {
       cuirass = m.plate.clone();
       cuirass.map = cuirass.bumpMap = breastArt(kind);
       cuirass.bumpScale = 1.6;
-      burnish(cuirass);
+      finishPlate(cuirass, g.surface);
     } else {
       cuirass=chasedPlate(b);
       o.e0 = u => .12*(1-Math.abs(u*2-1))-.04;
@@ -1000,10 +1016,13 @@ export function buildHeroArmor(hero: Hero, setId: string, a: Armor, ctx: HeroArm
   let seed = 0;
   for (const ch of a.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
   const b: Build = { id: setId, g, m: materials(g, seed, hero === 'jinwoo'), P: ctx.P, pts: profiles.get(hero), hang: (bone, o) => { if (ctx.bones[bone]) ctx.hang(setId, bone, o); }, hero };
+  const {plate, trim, metal, neon, strap, dark} = b.m;
+  for (const m of Object.values(b.m)) m.userData.titanSurface = true;
+  for (const m of [trim, metal, dark]) burnish(m);
+  finishPlate(plate, g.surface);
+  strap.normalMap = leather;
+  weather(strap, 'leather', { grime: .3, wear: .14 });
   if (hero === 'jinwoo') {
-    const {plate, trim, metal, neon, strap, dark} = b.m;
-    for (const m of Object.values(b.m)) m.userData.titanSurface = true;
-    for (const m of [plate, trim, metal, dark]) burnish(m);
     plate.emissiveIntensity = plate.userData.glowBase = 0;
     plate.bumpScale = 1.25;
     metal.color.setHex(g.chest === 'infernal' ? 0xbc754f : g.chest === 'monarch' ? 0xbd975d : g.metal);
@@ -1012,27 +1031,18 @@ export function buildHeroArmor(hero: Hero, setId: string, a: Armor, ctx: HeroArm
     dark.color.setHex(0xa8acb6);
     metal.color.multiplyScalar(.42);
     strap.side = T.DoubleSide;
-    strap.normalMap = leather;
     strap.color.setHex(0x36221d);
     neon.color.setHex(0x103642);
     neon.metalness = .64;
     neon.emissiveIntensity = neon.userData.glowBase = .12 * g.shine;
   } else {
-    const {plate,trim,metal,strap,dark,neon}=b.m;
-    for(const m of Object.values(b.m)) m.userData.titanSurface=true;
-    for(const m of [plate,trim,metal,dark]) burnish(m);
     plate.emissiveIntensity=plate.userData.glowBase=.045*g.shine;
     plate.bumpScale=1.2;
     plate.color.setHex(0xa59789);
-    if(g.surface==='leather'||g.surface==='bark'){
-      plate.metalness=.14;
-      plate.roughness=.83;
-    }
     trim.map=dark.map=heraldry(hero,'scale',palette(g.base,g.trim,g.metal,g.glow));
     trim.color.setHex(0xe0d6ca);
     dark.color.setHex(0x988a83);
     metal.color.multiplyScalar(.46);
-    strap.normalMap=leather;
     strap.color.setHex(0x422521);
     neon.color.multiplyScalar(.106);
     neon.metalness=.63;

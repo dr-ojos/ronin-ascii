@@ -90,7 +90,7 @@ export function alertCamp(camp: Camp) {
   const caller = leader ?? alert;
   sfx.foe(caller.kind, 'alert', panOf(caller.g.position.x, caller.g.position.z), !!leader);
   const traits = leader ? affixLabel(leader) : '';
-  if (camp.boss && camp.roster.includes(camp.boss)) { sfx.waveStart(true); if (!camp.worldEvent) showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
+  if (camp.boss && !camp.dungeonHorde?.reserves && camp.roster.includes(camp.boss)) { sfx.waveStart(true); if (!camp.worldEvent) showMsg(`¡ ${KINDS[camp.boss].name.toUpperCase()} !${traits ? `\n${traits}` : ''}`, 2.2); }
   else if (camp.elite && camp.roster.includes(camp.elite)) {
     const role = camp.dungeonRoom ? 'subjefe de la mazmorra' : camp.hunter ? 'subjefe errante' : camp.route ? 'el capitán de la patrulla' : 'el guardián del cofre';
     sfx.waveStart(true);
@@ -225,7 +225,7 @@ function updateProjectiles(dt: number) {
     if (!gone && hits) {
       gone = true;
       if (player.invuln > 0) burst(p.clone(), 0xffffff, 10, 3, 0.08);   // dodged through it
-      else if (hurtPlayer(a.dmg, a.owner)) spiritImpact(p,Math.atan2(a.v.x,a.v.z),a.ink ?? steel,a.waveWidth ? .95 : .6);
+      else if (hurtPlayer(a.dmg, { x: p.x - a.v.x, z: p.z - a.v.z }, a.owner)) spiritImpact(p,Math.atan2(a.v.x,a.v.z),a.ink ?? steel,a.waveWidth ? .95 : .6);
     }
     if (gone) { scene.remove(a.m); projectiles.splice(i, 1); }
   }
@@ -277,7 +277,7 @@ function updateMarks(dt: number) {
       const pos = k.m.position;
       bolt(pos.clone()); skyFlash(0.2); state.shake = Math.max(state.shake, 0.35);
       sfx.thunder(panOf(pos.x, pos.z), false);
-      if (Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 1.9) hurtPlayer(k.dmg);
+      if (Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 1.9) hurtPlayer(k.dmg, pos);
       for (const comp of getActiveCompanionTargets()) {
         if (Math.hypot(comp.pos.x - pos.x, comp.pos.z - pos.z) < 1.9 + comp.radius) hurtCompanion(comp.slot, k.dmg, pos);
       }
@@ -356,7 +356,7 @@ function slam(en: Enemy, r: number) {
   spiritImpact(at,g.rotation.y,ink,1.55);
   burst(at, 0xb8a890, 38, 9, 0.18);
   state.shake = Math.max(state.shake, 0.45); sfx.taiko(0.7);
-  if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < r) hurtPlayer(en.dmg);
+  if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < r) hurtPlayer(en.dmg, g.position);
   for (const comp of getActiveCompanionTargets()) {
     if ((!comp.flying || comp.altitude < 2.2) && Math.hypot(comp.pos.x - g.position.x, comp.pos.z - g.position.z) < r + comp.radius) hurtCompanion(comp.slot, en.dmg, g.position);
   }
@@ -390,7 +390,8 @@ function updateFire(dt: number) {
     if (p.pulse > 0) continue;
     p.pulse = 0.55;
     for (const center of p.centers) burst(center, 0xff793c, 20, 4, 0.14);
-    if (p.centers.some(center => Math.hypot(player.pos.x - center.x, player.pos.z - center.z) < p.radius)) hurtPlayer(p.damage, p.owner);
+    const source = p.centers.find(center => Math.hypot(player.pos.x - center.x, player.pos.z - center.z) < p.radius);
+    if (source) hurtPlayer(p.damage, source, p.owner);
     for (const comp of getActiveCompanionTargets()) {
       if ((!comp.flying || comp.altitude < 1.8) && p.centers.some(center => Math.hypot(comp.pos.x - center.x, comp.pos.z - center.z) < p.radius + comp.radius)) hurtCompanion(comp.slot, p.damage);
     }
@@ -497,7 +498,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
         tilt:sign*Math.min(.72,.48*en.scale), thrust:move.angle<.48, compact:en.scale<1});
     }
     if (inArc(move, yaw, dx, dz)) {
-      if (hurtPlayer(dmg, en)) {
+      if (hurtPlayer(dmg, origin, en)) {
         contactFlash(yaw,palette,move.power>1.25 ? 1.1 : .74);
         if (move.pull) pullPlayer(dx, dz, distance, move.pull);
       }
@@ -562,8 +563,9 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       else if (move.effect === 'thunder') bolt(p);
       else burst(p, move.color, 54, 8, 0.18);
     }
-    if (centers.some(p => Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < move.radius)) {
-      if (hurtPlayer(dmg, en) && move.effect === 'web' && !state.dead) player.snareT = Math.max(player.snareT, 1.9);
+    const source = centers.find(p => Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < move.radius);
+    if (source) {
+      if (hurtPlayer(dmg, source, en) && move.effect === 'web' && !state.dead) player.snareT = Math.max(player.snareT, 1.9);
     }
     for (const comp of getActiveCompanionTargets()) {
       if ((!comp.flying || comp.altitude < 2.4 || move.effect === 'thunder') && centers.some(p => Math.hypot(comp.pos.x - p.x, comp.pos.z - p.z) < move.radius + comp.radius)) {
@@ -628,7 +630,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     const front = edge ? Math.min(length, distance + edge + .45) : length*progress;
     if (!attack.hit && length > 0 && forward >= prev - 0.2 && forward <= front && Math.abs(dx * fz - dz * fx) < move.width) {
       attack.hit = true;
-      if (hurtPlayer(moveDamage(en, attack), en)) contactFlash(yaw,ink ?? iron,1.05);
+      if (hurtPlayer(moveDamage(en, attack), origin, en)) contactFlash(yaw,ink ?? iron,1.05);
     }
     if (length > 0) {
       for (const comp of getActiveCompanionTargets()) {
@@ -974,7 +976,7 @@ export function updateEnemies(dt: number) {
             const sign = en.swings%2 ? 1 : -1;
             spiritCut(at,yaw,palette,{radius:reach*1.35,span:sign*(thrust ? .31 : 1.21),
               tilt:sign*.63,thrust,compact:!def.boss});
-            if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < reach * 1.35 && hurtPlayer(en.dmg, en)) {
+            if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < reach * 1.35 && hurtPlayer(en.dmg, g.position, en)) {
               contactFlash(yaw,palette);
             }
             for (const comp of getActiveCompanionTargets()) {
@@ -1170,7 +1172,7 @@ function kill(en: Enemy, i: number, gy: number) {
     state.eclipseOpen = true;
     saveVault();
   }
-  const relicName = def.boss ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
+  const relicName = def.boss || en.kind === 'shidenNeon' ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
   const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);
   if (camp.roster.length === 0) campCleared(camp, en.kind, relicName, eventVictory, openedNorth);
@@ -1184,7 +1186,7 @@ function kill(en: Enemy, i: number, gy: number) {
   else if (def.elite && camp.hunter) {   // the hunter fell before its escort: paid now
     addPoints(POINTS.eliteCamp, def.name); sfx.taiko(1);
     player.hp = Math.min(player.maxHp, player.hp + 25);
-    showMsg(`¡ ${def.name.toUpperCase()} ABATIDO !\n+${POINTS.eliteCamp}  ·  +25 vida`, 2.2);
+    showMsg(`¡ ${def.name.toUpperCase()} ABATIDO !\n+${POINTS.eliteCamp}  ·  +25 vida${relicName ? '\n✦ ' + relicName : ''}`, 2.2);
   }
   else if (def.elite && camp.chest && camp.chest.state === 'sealed') {   // the guardian fell: its chest opens even if its escort lives
     unseal(camp.chest); sfx.taiko(1); addPoints(POINTS.eliteCamp, def.name);

@@ -1,5 +1,7 @@
 import type { Weapon } from './weapons';
 import { sculptStock } from './arsenal-art';
+import { shidenSword } from './shiden-costume';
+import { shidenBlade } from './shiden-relics';
 import { wetzermonSword } from './wezaemon-art';
 import { dawnModel, disposeDawn } from './dawn-art';
 import type { Design } from './dawn-catalogue';
@@ -32,7 +34,7 @@ export const BLADE_LAYOUT: Record<WeaponForm, { base: number; width: number; pro
   cleaver: { base: 0.20, width: 3.1, profile: CLEAVER_PROFILE }
 };
 
-export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMaterial) {
+export function createWeaponModels(sam: Pick<Avatar, 'katana' | 'offhand'>, steel: THREE.MeshStandardMaterial) {
   const katanaParts = [...sam.katana.children];
   const katana = grp(sam.katana);
   katana.name = 'katana-model';
@@ -263,16 +265,24 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
       equipped.push(model);
     }
   }
-  const guardianBlades: Partial<Record<'thunder' | 'eclipse', THREE.Group>> = {};
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon?: 'thunder' | 'eclipse', stockWeapon?: Weapon) => {
+  const guardianBlades: Partial<Record<'thunder' | 'eclipse' | 'shiden', THREE.Group>> = {};
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon?: 'thunder' | 'eclipse' | 'shiden', stockWeapon?: Weapon) => {
     showStock(stockWeapon);
     if (wetzermon && !guardianBlades[wetzermon]) {
-      const model = wetzermonSword(wetzermon === 'eclipse');
+      const model = wetzermon === 'shiden' ? katana.clone() : wetzermonSword(wetzermon === 'eclipse');
+      if (wetzermon === 'shiden') {
+        const blade = model.getObjectByName('katana-blade')!;
+        blade.scale.set(1, 1, length);
+        blade.position.z = BLADE_PROFILE.base * (1 - length);
+        shidenSword(model, new THREE.MeshStandardMaterial({ metalness: .6, emissive: shidenBlade.glow }), shidenBlade.glow);
+        model.name = shidenBlade.id;
+        model.visible = true;
+      }
       model.traverse(o => o.layers.enable(ACTOR_LAYER));
       sam.katana.add(model);
       guardianBlades[wetzermon] = model;
     }
-    for (const key of ['thunder', 'eclipse'] as const) {
+    for (const key of ['thunder', 'eclipse', 'shiden'] as const) {
       const blade = guardianBlades[key];
       if (blade) blade.visible = key === wetzermon;
     }

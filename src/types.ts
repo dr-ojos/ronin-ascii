@@ -26,11 +26,12 @@ export interface Attack {
 /** what the samurai animation needs each frame */
 export interface AvatarInput {
   time: number;
+  impact?: import('./body-motion').ImpactPose;
+  ground?: (x: number, z: number) => number;
   fall?: number;           // collapse onto the ground, 0..1
   moving: number;          // 0 idle .. 1 walking
   walk: number;            // walk cycle phase
   dash: boolean;
-  impact?: { pitch: number; roll: number; twist: number; sink: number };
   jumpY?: number;          // height above ground (metres)
   vy?: number;             // vertical velocity (m/s)
   land?: number;           // 0..1 landing recovery settle
@@ -90,6 +91,8 @@ export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'r
 
 export type EnemyAnimStyle = 'overhead' | 'sweep' | 'charge' | 'spin' | 'cast';
 export interface EnemyHitPose {
+  guard?: 'block' | 'break';
+  recovery?: number;
   x: number;
   z: number;
   weight: number;
@@ -109,6 +112,8 @@ export interface EnemyModel {
     /** the move being thrown (enemy-moves.ts), for models that dress each technique differently */
     move?: { shape: string; power: number; angle?: number; pull?: number; fan?: number; parry?: boolean; effect?: string; innerRadius?: number; next?: object };
     phase?: number;
+    /** Cosmetic pose of a dungeon lord, never used for damage or movement. */
+    ascension?: import('./dungeon-lord-motion').LordMotion;
     dazed?: boolean;
     /** off the ground, vaulting an obstacle: height of the arc and vertical speed */
     air?: { y: number; vy: number };
@@ -233,7 +238,8 @@ export interface Camp {
 /** a chest in the world (loot.ts) */
 export interface Chest {
   x: number; z: number; ry: number;
-  kind: 'guarida' | 'jefe' | 'oculto' | 'guardian' | 'eclipse';
+  kind: 'guarida' | 'jefe' | 'oculto' | 'guardian' | 'eclipse' | 'shiden';
+  treasure?: { armor: boolean; blade: boolean };
   tier: number;
   state: 'sealed' | 'closed' | 'open';
   g?: THREE.Object3D;

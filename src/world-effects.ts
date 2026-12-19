@@ -7,11 +7,11 @@ import { renderer, scene, camera } from './renderer';
 import { dungeonElev, player, state } from './state';
 import { scatterLight } from './light-scatter';
 import { surfaceNoise } from './surfaces';
+import { COMBAT_FX_LAYER } from './materials';
 import { quality } from './quality';
 
 const graded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 const smoothed = graded.clone();
-const occlusion = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, format: THREE.RedFormat });
 const output = new OutputPass();
 const atmosphere = {
   glow: { value: null as THREE.Texture | null },
@@ -107,6 +107,7 @@ const smaa = new SMAAPass(1, 1);
 // SMAA stores only the two binary edge flags. Keep the interpolated
 // weights at half precision, as in the original pass.
 smaa.edgesRT.texture.format = THREE.RGFormat;
+smaa.edgesRT.texture.type = THREE.UnsignedByteType;
 // Reconstruct normals from the existing depth buffer. This follows animated foliage,
 // alpha-tested leaves and skinned characters without another geometry pass.
 const gtao = new GTAOPass(scene, camera, 1, 1);
@@ -117,7 +118,23 @@ gtao.gtaoRenderTarget.depthBuffer = gtao.pdRenderTarget.depthBuffer = false;
 gtao.pdMaterial.fragmentShader = gtao.pdMaterial.fragmentShader
   .replaceAll('sampleTexel.rgb', 'sampleTexel.rrr').replaceAll('texel.rgb', 'texel.rrr');
 gtao.blendMaterial.fragmentShader = gtao.blendMaterial.fragmentShader.replace('texel.rgb', 'texel.rrr');
-gtao.output = GTAOPass.OUTPUT.Denoise;
+// Match the old half-float -> R8 conversion in the denoiser, without
+// allocating an RGBA16F target and copying its red channel in another pass.
+gtao.pdRenderTarget.texture.format = THREE.RedFormat;
+gtao.pdRenderTarget.texture.type = THREE.UnsignedByteType;
+gtao.pdMaterial.defines.FRAGMENT_OUTPUT =
+  'vec4(unpackHalf2x16(packHalf2x16(vec2(denoised.r, 0.))).x, 0., 0., 1.)';
+gtao.blendMaterial.uniforms.tDiffuse.value = gtao.pdRenderTarget.texture;
+// For a PerspectiveCamera these are the only nonzero entries in the
+// inverse projection, including the offset for asymmetric frusta.
+for (const material of [gtao.gtaoMaterial, gtao.pdMaterial]) {
+  material.fragmentShader = material.fragmentShader.replace(
+    'vec4 viewSpacePosition = cameraProjectionMatrixInverse * clipSpacePosition;', `
+      mat4 projInv = cameraProjectionMatrixInverse;
+      vec4 viewSpacePosition = vec4(
+        vec2(projInv[0].x, projInv[1].y) * clipSpacePosition.xy + projInv[3].xy,
+        projInv[3].z, projInv[2].w * clipSpacePosition.z + projInv[3].w);`);
+}
 gtao.updateGtaoMaterial({ radius: 0.65, thickness: 0.35, distanceFallOff: 1, samples: 8 });
 gtao.updatePdMaterial({ radius: 3, samples: 8 });
 gtao.blendMaterial.uniforms.intensity.value = 0.65;
@@ -129,15 +146,22 @@ export function finishWorld(source: THREE.WebGLRenderTarget, toScreen = false) {
     smoothed.setSize(width, height);
     smaa.setSize(width, height);
     const aoWidth = Math.ceil(width / 2), aoHeight = Math.ceil(height / 2);
-    occlusion.setSize(aoWidth, aoHeight);
     gtao.setSize(aoWidth, aoHeight);
   }
   if (quality === 'alta' && source.depthTexture) {
     // r160 creates its internal target in the constructor before an external depth
     // buffer can be attached. Only the source's depth is sampled during rendering.
     gtao.setGBuffer(source.depthTexture);
-    gtao.render(renderer, occlusion, source, 0, false);
-    gtao.blendMaterial.uniforms.tDiffuse.value = occlusion.texture;
+    // Same uniforms and clears as GTAOPass.render with external depth.
+    const u = gtao.gtaoMaterial.uniforms;
+    u.cameraNear.value = camera.near;
+    u.cameraFar.value = camera.far;
+    u.cameraProjectionMatrix.value.copy(camera.projectionMatrix);
+    u.cameraProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+    u.cameraWorldMatrix.value.copy(camera.matrixWorld);
+    gtao.renderPass(renderer, gtao.gtaoMaterial, gtao.gtaoRenderTarget, 0xffffff, 1);
+    gtao.pdMaterial.uniforms.cameraProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+    gtao.renderPass(renderer, gtao.pdMaterial, gtao.pdRenderTarget, 0xffffff, 1);
     gtao.renderPass(renderer, gtao.blendMaterial, source);
   }
   const focus = state.showcase && !state.menu && innerWidth > 820 && !!source.depthTexture && quality !== 'baja';
@@ -182,4 +206,20 @@ export function renderWorld() {
   renderer.setRenderTarget(view);
   renderer.render(scene, camera);
   finishWorld(view, true);
+}
+
+// Link only, in the same linear color space and light configuration as the
+// actual draw. compile() visits the supplied leaves without drawing them.
+export function compileWorld(leaves: THREE.Object3D[], fxOnly: boolean) {
+  const previous = renderer.getRenderTarget(), layers = camera.layers.mask;
+  const batch = new THREE.Group();
+  batch.children = leaves;
+  try {
+    if (fxOnly) camera.layers.set(COMBAT_FX_LAYER);
+    renderer.setRenderTarget(view);
+    renderer.compile(batch, camera, scene);
+  } finally {
+    camera.layers.mask = layers;
+    renderer.setRenderTarget(previous);
+  }
 }

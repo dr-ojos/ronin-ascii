@@ -39,7 +39,7 @@ export function updateMinionFx(dt: number) {
     spray('ember', e.at, 0xff7a1a, 30, 6, .15, { life: .6, lift: 1.4, gravity: 4, color2: 0xffd070 });
     state.shake = Math.max(state.shake, .3);
     sfx.taiko(.55);
-    if (!state.dead && Math.hypot(player.pos.x - e.at.x, player.pos.z - e.at.z) < EMBER_DEATH.radius) hurtPlayer(e.dmg);
+    if (!state.dead && Math.hypot(player.pos.x - e.at.x, player.pos.z - e.at.z) < EMBER_DEATH.radius) hurtPlayer(e.dmg, e.at);
   }
 
   if ((bannerScan -= dt) > 0) return;

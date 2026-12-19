@@ -1,5 +1,4 @@
 // HUD text, centre-screen messages and the title / death overlay.
-import { isWezaemon } from './event-balance';
 import { dungeonFight, phaseNumbers } from './dungeon-bosses';
 import { battleStatus } from './battle';
 import { killStreak } from './kill-streak';
@@ -30,10 +29,8 @@ import { freePoints, level, MAX_LEVEL, rankAt, type RankId, threatLabel, xp, xpF
 import { itemImage } from './equipment-ui';
 import { DASH_IMAGE, orbImage, POTION_IMAGE, techniqueImage } from './skill-icons';
 import { KI_BURST } from './ki';
-import { KI_POWER } from './upgrades';
 import { chargingBreaker } from './boss-breaker';
-import { isIron } from './iron';
-import { isBroodBoss } from './brood-counter';
+import { KI_POWER } from './upgrades';
 
 const hud = document.getElementById('hud')!, msgEl = document.getElementById('msg')!, promptEl = document.getElementById('prompt')!;
 export const overlay = document.getElementById('overlay')!;
@@ -226,6 +223,16 @@ function mountTHud(): THudRefs {
         `<div class="th-binfo" data-r="bInfo"></div>` +
       `</div>` +
     `</section>`;
+  // Layout is available after the browser sizes the bar. Companions and
+  // viewport changes can both move it into the menu buttons' 182 px margin.
+  const bar = hud.querySelector<HTMLElement>('.th-hotbar')!;
+  const placeBar = () => {
+    const lift = bar.offsetWidth > innerWidth - 364 ? '1' : '0';
+    if (bar.dataset.lift !== lift) bar.dataset.lift = lift;
+  };
+  const sizes = new ResizeObserver(placeBar);
+  sizes.observe(bar);
+  sizes.observe(document.documentElement);
   const q = <T extends HTMLElement>(k: string) => hud.querySelector<T>(`[data-r="${k}"]`)!;
   const sk = (k: string): Skill => {
     const el = q(k);
@@ -252,6 +259,10 @@ function mountTHud(): THudRefs {
   };
 }
 
+function setText(el: HTMLElement, value: string) {
+  if (el.textContent !== value) el.textContent = value;
+}
+
 /** one action-bar key: `icon` is a picture url or inline svg; `p` 0..1 uncovers it clockwise, `ready` lights it up.
  *  `portrait` pictures (companions) fill the whole key, `shadow` figures stand lit against a glow, the rest sit inside
  *  it like an emblem */
@@ -276,8 +287,9 @@ function setSkill(s: Skill, o: {
     s.el.dataset.art = o.art ?? 'emblem';
   }
   if (s.name.textContent !== o.name) s.name.textContent = o.name;
-  s.val.textContent = o.val;
-  s.el.setAttribute('aria-label', `${o.name}: ${o.val || (o.ready ? 'lista' : '')}`);
+  setText(s.val, o.val);
+  const label = `${o.name}: ${o.val || (o.ready ? 'lista' : '')}`;
+  if (s.el.getAttribute('aria-label') !== label) s.el.setAttribute('aria-label', label);
 }
 
 let dashMax = 0.75;
@@ -376,15 +388,15 @@ function updateTHud() {
   } else if (rankPopT && performance.now() - rankPopT > 1600) { r.rank.classList.remove('th-rank-up'); rankPopT = 0; }
 
   // ---- vitals (top left)
-  r.crest.textContent = cls().kanji;
-  r.name.textContent = (look.name || cls().name).toUpperCase();
-  r.lv.textContent = `${lv}`;
-  r.lv.setAttribute('aria-label', `Nivel ${lv}`);
+  setText(r.crest, cls().kanji);
+  setText(r.name, (look.name || cls().name).toUpperCase());
+  setText(r.lv, `${lv}`);
+  if (r.lv.getAttribute('aria-label') !== `Nivel ${lv}`) r.lv.setAttribute('aria-label', `Nivel ${lv}`);
   r.pts.hidden = !free;
   if (free) r.pts.textContent = `+${free} U`;
 
   const hp = Math.max(0, Math.ceil(player.hp)), maxHp = Math.max(1, Math.round(player.maxHp));
-  r.hpNum.textContent = `${hp} / ${maxHp}`;
+  setText(r.hpNum, `${hp} / ${maxHp}`);
   r.hpBar.max = maxHp;
   r.hpBar.value = Math.min(maxHp, hp);
   r.vital.dataset.low = player.hp / maxHp < 0.3 ? '1' : '0';
@@ -399,13 +411,13 @@ function updateTHud() {
   const kiOn = state.kiT > 0, kiFull = !kiOn && state.ki >= 1;
   r.kiRow.dataset.state = kiOn ? 'on' : kiFull ? 'full' : state.kiCharging ? 'focus' : '';
   r.kiBar.value = Math.floor((kiOn ? state.kiT / KI_BURST : state.ki) * 100);
-  r.kiVal.textContent = kiOn ? `×${KI_POWER} ${state.kiT.toFixed(1)}s` : kiFull ? 'LIBERAR' : `${Math.floor(state.ki * 100)}%`;
+  setText(r.kiVal, kiOn ? `×${KI_POWER} ${state.kiT.toFixed(1)}s` : kiFull ? 'LIBERAR' : `${Math.floor(state.ki * 100)}%`);
 
-  r.score.textContent = fmt(state.score);
+  setText(r.score, fmt(state.score));
   r.mult.hidden = state.mult <= 1;
   if (state.mult > 1) r.mult.textContent = `×${state.mult}`;
-  r.mon.textContent = fmt(state.mon);
-  r.jade.textContent = fmt(state.jade);
+  setText(r.mon, fmt(state.mon));
+  setText(r.jade, fmt(state.jade));
   r.gain.hidden = state.gainT <= 0;
   if (state.gainT > 0) {
     r.gain.textContent = state.gain;
@@ -465,10 +477,7 @@ function updateTHud() {
   r.xpBar.max = 100;
   r.xpBar.value = lv >= MAX_LEVEL ? 100 : Math.floor(xf * 100);
   r.xpBar.dataset.max = lv >= MAX_LEVEL ? '1' : '0';
-  r.xpTxt.textContent = lv >= MAX_LEVEL ? 'LEYENDA' : `${fmt(xp())} / ${fmt(xpNeed())} XP · ${Math.floor(xf * 100)}%`;
-  // the action bar sits centred; if it would reach the menu buttons stacked bottom right (~170 px), it rises
-  const hb = hud.querySelector<HTMLElement>('.th-hotbar');
-  if (hb) { const lift = hb.offsetWidth / 2 > innerWidth / 2 - 182 ? '1' : '0'; if (hb.dataset.lift !== lift) hb.dataset.lift = lift; }
+  setText(r.xpTxt, lv >= MAX_LEVEL ? 'LEYENDA' : `${fmt(xp())} / ${fmt(xpNeed())} XP · ${Math.floor(xf * 100)}%`);
 
   // ---- world progress, gear and upgrades: only while the map (N) is open
   const mapOpen = state.bigMap && !state.menu;
@@ -559,10 +568,9 @@ function updateTHud() {
     r.bossLv.textContent = `NV ${flv}`;
     r.bossRank.setAttribute('aria-label', `Rango ${frk} · nivel ${flv}`);
     const affix = affixLabel(foe);
-    const technique = (isBroodBoss(foe.kind) || isIron(foe.kind)) && chargingBreaker(foe) ? 'Onda expansiva · esquiva'
-      : foe.eventPower && chargingBreaker(foe) ? 'Ruptura · esquiva'
+    const technique = def.boss && chargingBreaker(foe) ? 'Onda expansiva · esquiva'
       : foe === veiled ? 'Velo del eclipse'
-      : (fight || def.creature || isWezaemon(foe.kind) || foe.kind === 'lycaon') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
+      : (def.boss || def.creature) && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';
@@ -631,7 +639,7 @@ export function updateHud(dt: number) {
   hudT -= dt;
   if (hudT > 0) return;
   hudT = 0.05;
-  promptEl.textContent = state.menu ? '' : state.prompt;
+  setText(promptEl, state.menu ? '' : state.prompt);
   updateTHud();
 }
 

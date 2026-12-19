@@ -7,6 +7,7 @@
 // A reflection carries 65 % of its maker's life and damage, and shatters when he falls.
 import * as THREE from 'three';
 import { enemies, spawnEnemy } from './enemies';
+import { releasingFront } from './boss-breaker';
 import { counterStrike } from './enemy-ai';
 import { impactRing } from './fx';
 import { spray } from './particles';
@@ -79,7 +80,7 @@ const tintOf = (en: Enemy) => ART[en.kind] && SHIDEN_PALETTES[ART[en.kind]!].mid
 /** A cut landed on Shiden (boss-mechanics.ts bossHit): between his own attacks he may draw straight back. */
 export function shidenStruck(en: Enemy) {
   const caster = CASTERS[en.kind];
-  if (!caster || en.hp <= 0 || (en.dazedT ?? 0) > 0 || state.dead) return;
+  if (!caster || releasingFront(en) || en.hp <= 0 || (en.dazedT ?? 0) > 0 || state.dead) return;
   if (en.state !== 'chase' && en.state !== 'recover') return;
   const phase = phaseIndex(en);
   if (state.time < (nextCounter.get(en) ?? 0) || Math.random() > caster.counterChance[phase]) return;
@@ -98,7 +99,7 @@ export function shidenStruck(en: Enemy) {
  */
 export function shidenReads(en: Enemy, heavy: boolean): 'dodge' | 'deflect' | null {
   const caster = CASTERS[en.kind];
-  if (!caster || en.hp <= 0 || (en.dazedT ?? 0) > 0 || state.dead) return null;
+  if (!caster || releasingFront(en) || en.hp <= 0 || (en.dazedT ?? 0) > 0 || state.dead) return null;
   if (en.state !== 'chase' && en.state !== 'recover') return null;
   const phase = phaseIndex(en);
   if (state.time < (nextEvade.get(en) ?? 0) || Math.random() > caster.evadeChance[phase]) return null;

@@ -28,6 +28,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
     emit(bones.Spine2, .202, .49, .234, 4);
     emit(bones.Head, .102, .248, .104, 2);
   }
+  const armorCount = shapes.length / 4;
   // A negative height selects the crest field. The crest and its tails share
   // a rising current but the tips follow the cloth instead of the head bone.
   emit(knot, .182, -.384, .09, 4, new T.Vector3(.03, .205, -.19));
@@ -106,7 +107,8 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
   mesh.renderOrder = 4;
   const inverse = new T.Matrix4(), point = new T.Vector3();
   return {
-    update(dt: number, moving: number, attacking: boolean) {
+    update(dt: number, moving: number, attacking: boolean, crest = true) {
+      geometry.instanceCount = crest ? shapes.length / 4 : armorCount;
       // Attach after the shadow-casting costume is registered.
       if (!mesh.parent) root.add(mesh);
       clock.value += dt;
@@ -115,6 +117,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
       inverse.copy(root.matrixWorld).invert();
       let i = 0;
       for (const {parent, local, vertex, count} of sources) {
+        if (i >= geometry.instanceCount) break;
         if (vertex !== undefined) local.fromBufferAttribute((parent as T.Mesh).geometry.attributes.position, vertex);
         parent.updateWorldMatrix(true, false);
         point.copy(local).applyMatrix4(parent.matrixWorld).applyMatrix4(inverse);

@@ -47,6 +47,10 @@ export function createScorpion(twin:boolean, map:T.Texture, back:T.Texture, colo
       heart.position.set(.027*step*sin(stride),.57+.019*breath+bob-.135*daze-.076*load-.082*impact+.075*air,.19*snap+.073*air);
       heart.rotation.set(.049*step*cos(stride)-.117*load+.122*impact+.105*recoil,
         .28*(o.look??0)+.069*step*sin(stride)+side*.118*(load-snap),.039*step*cos(stride)+.105*recoil*(o.hit?.x??0));
+      const crown=o.ascension;
+      const arch=crown ? (crown.rise+.09*crown.rage*(1-contact))*(1-daze) : 0;
+      heart.position.y+=arch*.092;
+      heart.rotation.x-=arch*.18;
       const sway=young?0:(1-step)*(1-load)*(1-contact)*(1-daze)*sin(time*1.8);
       heart.position.x+=.076*sway;
       heart.rotation.z+=.068*sway;
@@ -60,7 +64,9 @@ export function createScorpion(twin:boolean, map:T.Texture, back:T.Texture, colo
         finger.rotation.y=s*(-.31-.047*sin(4*time+s)-.305*load+.374*snap);
         if(!young){
           const reach=s===side?snap:0;
-          arm.rotation.x-=.14*s*sway+.2*reach;
+          arm.rotation.x-=.14*s*sway+.2*reach+.42*arch;
+          arm.rotation.y+=s*.24*arch;
+          finger.rotation.y-=s*.28*arch;
           arm.rotation.y+=s*(.15*sway-.18*reach);
           palm.rotation.z+=.18*sway-.31*s*reach;
           finger.rotation.y+=.13*sway+s*.12*reach;
@@ -86,6 +92,7 @@ export function createScorpion(twin:boolean, map:T.Texture, back:T.Texture, colo
           if(!young){
             tail.rotation.y+=.051*sin(time*2.22-i*.49+s)*(1-contact);
             tail.rotation.x+=.036*sin(time*3.1-i*.65+s)*(1-strike);
+            tail.rotation.z+=arch*.092*sin(time*4-i*.56+s);
           }
         }
         rig['sting'+s].rotation.x=.08*breath+.18*load-.34*strike;

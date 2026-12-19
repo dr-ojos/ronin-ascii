@@ -4,6 +4,42 @@ import { advanceDungeonHorde, BREATHER, hordeRooms, planDungeonHorde, reinforcem
 
 const room = (lz,kinds=['oni']) => ({ id:String(lz), r:13, kinds, lz });
 
+test('The forge keeps the throne sealed across both golem waves and waits for the last survivor', () => {
+  const guard = ['mordrath','golemBrasa','golemAnima','golemBrasa','golemBrasa'];
+  const h = planDungeonHorde({...room(-358),bossRoom:true},guard,3,false);
+  assert.deepEqual(h.waves.map(w=>w.length),[9,12,5]);
+  for (const wave of h.waves.slice(0,2)) {
+    assert.deepEqual(new Set(wave), new Set(['golemBrasa','golemAnima']));
+  }
+  assert.equal(h.reserves,17);
+  assert.equal(advanceDungeonHorde(h,17,true,.1),'warning');
+  assert.equal(advanceDungeonHorde(h,17,true,BREATHER),'ready');
+  releaseDungeonWave(h);
+  assert.equal(h.reserves,5);
+  assert.equal(advanceDungeonHorde(h,6,true,60),undefined);
+  assert.equal(advanceDungeonHorde(h,5,true,.1),'warning');
+  assert.equal(advanceDungeonHorde(h,5,false,60),undefined);
+  assert.equal(advanceDungeonHorde(h,5,true,.1),'warning');
+  assert.equal(advanceDungeonHorde(h,5,true,BREATHER),'ready');
+  assert.deepEqual(releaseDungeonWave(h),guard);
+  assert.equal(h.reserves,0);
+  assert.equal(advanceDungeonHorde(h,0,true,60),undefined);
+});
+
+test('Mórdrath has a clear landing and his guards flank him even if the player holds the centre', () => {
+  const home = {x:0,z:0,r:20};
+  const clear = (x,z,margin) => Math.abs(x)+margin<19 && Math.abs(z)+margin<16 && Math.hypot(x,z+7)>margin+1;
+  for (const d of [0,4,7.9,8,15]) for (let i=0;i<32;i++) {
+    const a = i*Math.PI/16, hero = {x:d*Math.cos(a),z:d*Math.sin(a)};
+    const [boss,...guards] = reinforcementSpots(home,hero,[],5,a+.35,clear,true);
+    assert.ok(clear(boss.x,boss.z,3.8));
+    assert.ok(Math.hypot(boss.x-hero.x,boss.z-hero.z)>=8);
+    assert.equal(guards.length,4);
+    assert.ok(guards.every(p=>Math.hypot(p.x-boss.x,p.z-boss.z)>=4.5 && Math.hypot(p.x-hero.x,p.z-hero.z)>=5));
+  }
+  assert.equal(reinforcementSpots(home,home,[],5,0,()=>false,true),undefined);
+});
+
 test('Dungeon hordes cover the approach and deep hall without displacing bosses or chest guardians', () => {
   const rooms = [room(-30),room(-140),room(-84),room(-216),room(-240),room(-267),room(-120),room(-65),
     {...room(-21),bossKind:'karvax'},{...room(-330),bossRoom:true}];

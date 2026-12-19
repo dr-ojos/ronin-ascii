@@ -3,7 +3,7 @@
 // Each class keeps its unmistakable silhouette and iconic motifs across every armor tier while
 // fitting snugly to the mocap skeleton (anatomical torso loft, cupped deltoid pauldrons, fitted
 // forearm vambraces, overlapping hip tassets, and contoured shin greaves with kneecaps).
-import { antique, cuirass, textile } from './vesture';
+import { agedTrim, antique, cuirass, textile } from './vesture';
 import * as THREE from 'three';
 import type { Armor, RobeTheme } from './armor';
 
@@ -1651,7 +1651,8 @@ function makeClassMaterials(cls: NewClassId, a: Armor) {
       side: THREE.DoubleSide
     });
   };
-  antique(lacquer,metal,lace);
+  antique(lacquer, metal);
+  agedTrim(lace, 'cloth');
   return { patterned, lacquer, metal, lace, silk, l, glow, isNeon };
 }
 

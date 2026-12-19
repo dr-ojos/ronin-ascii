@@ -10,7 +10,7 @@ import { oniCostume, type OniLook } from './oni-costume';
 import { fitLordMask } from './lord-fit';
 import { shidenAura } from './shiden-aura';
 import { rewear } from './weathering';
-import { finishShidenCloth, shidenArmor, shidenMantle, shidenEmber, shidenHead, shidenIce, shidenPalette, shidenSword, shidenVapor, type ShidenVariant } from './shiden-costume';
+import { finishShidenCloth, fitShidenArmor, shidenMantle, shidenEmber, shidenHead, shidenIce, shidenPalette, shidenSword, shidenVapor, type ShidenVariant } from './shiden-costume';
 import type { EnemyAnimStyle, EnemyModel, WeaponForm } from './types';
 
 export interface HumanLook {
@@ -90,38 +90,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   } else fitLordMask(face, head, headSize, sw * 2, 'hunter');
   attach('Head', face);
   if (shiden) {
-    const { chest, shoulder, belt, guard, tasset, sabaton } = shidenArmor(aura, true);
-    chest.add(mantleCloth!.mesh);
-    chest.scale.set(sw / .183, (neck.y - hips.y) / .43, 1.07);
-    chest.position.copy(neck);
-    attach('Spine2', chest);
-    for (const side of ['Left', 'Right']) {
-      const sign = Math.sign(P(side + 'Arm').x);
-      const plate = shoulder(side === 'Left', sign);
-      plate.position.copy(P(side + 'Arm')).lerp(P(side + 'ForeArm'), 0.12);
-      plate.position.x += sign * 0.022;
-      plate.position.z += 0.013;
-      plate.rotation.set(0, sign * 0.60, sign * -0.38);
-      attach(side + 'Arm', plate);
-
-      const bracer = guard(false);
-      bracer.position.copy(P(side + 'ForeArm')).lerp(P(side + 'Hand'), 0.54);
-      bracer.rotation.z = -sign * Math.PI / 2;
-      attach(side + 'ForeArm', bracer);
-      const thigh = tasset();
-      thigh.position.copy(P(side + 'UpLeg')).lerp(P(side + 'Leg'), 0.32);
-      thigh.rotation.y = sign * 0.13;
-      attach(side + 'UpLeg', thigh);
-      const greave = guard(true);
-      greave.position.copy(P(side + 'Leg')).lerp(P(side + 'Foot'), 0.47);
-      attach(side + 'Leg', greave);
-      const boot = sabaton();
-      boot.position.copy(P(side + 'Foot'));
-      attach(side + 'Foot', boot);
-    }
-    belt.scale.set(sw / 0.205, 1, sw / 0.205);
-    belt.position.set(hips.x, hips.y + 0.032, hips.z);
-    attach('Hips', belt);
+    fitShidenArmor(P, attach, aura, mantleCloth!.mesh);
   } else if (costume) {
     face.name='lord-mask';
     costume.chest.name='lord-chest';
@@ -215,7 +184,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     return chain++ % 2;
   };
   const ease = (cur: number, to: number, rate: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-rate * dt));
-  const weight = {pitch:0,roll:0,twist:0,sink:0};
+  const weight = {pitch:0,roll:0,twist:0,sink:0,recoil:0,deflect:0};
   const luminous = flash.filter(({m}) => m.userData.shidenLight);
   function update(dt: number, o: Parameters<EnemyModel['update']>[1]) {
     t += dt;
@@ -244,8 +213,10 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       const rate = cut ? 26 : 10;
       const pulse = 1 + .09*Math.sin(t*3) + .8*load + 1.25*cut;
       for (const light of luminous) light.m.emissiveIntensity = light.i * pulse;
-      weight.pitch = ease(weight.pitch,.075*o.moving+.1*cut-.052*load+.023*rest*Math.sin(t*2.2),rate,dt);
-      weight.twist = ease(weight.twist,side*(.245*load-.22*cut)+.07*rest,rate,dt);
+      const rise = o.dazed ? 0 : o.ascension?.rise ?? 0;
+      const rage = o.dazed ? 0 : o.ascension?.rage ?? 0;
+      weight.pitch = ease(weight.pitch,-.24*rise+.048*rage*rest+.075*o.moving+.1*cut-.052*load+.023*rest*Math.sin(t*2.2),rate,dt);
+      weight.twist = ease(weight.twist,.068*rage*(load-cut)+side*(.245*load-.22*cut)+.07*rest,rate,dt);
       weight.roll = ease(weight.roll,side*(.06*cut-.07*load)-.08*(o.look??0)*o.moving,rate,dt);
       weight.sink = ease(weight.sink,(flair==='dash'?.105:.062)*load+.04*cut+.009*rest*(1+Math.sin(t*2.2)),rate,dt);
     }
@@ -280,6 +251,12 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       lean.twist = ease(lean.twist, .29 * charge - .31 * drive + rest * (.14 + .109 * Math.sin(t * 1.56)), rate, dt);
       lean.bow = ease(lean.bow, .09 * charge + .26 * drive + rest * (.11 + .046 * Math.sin(t * 2.37)), rate, dt);
       lean.roll = ease(lean.roll, -.13 * charge + .14 * drive + .085 * rest * Math.sin(t * 1.56 - .6), rate, dt);
+      const mantle = o.ascension;
+      if (mantle && !o.dazed) {
+        B.Spine.rotateX(-.24 * mantle.rise + .048 * mantle.rage * rest);
+        B.Spine1.rotateY(.068 * mantle.rage * (charge - drive));
+        B.Neck.rotateX(-.035 * mantle.rage * rest);
+      }
       B.Spine.rotateX(lean.bow);
       B.Spine1.rotateY(lean.twist);
       B.Spine2.rotateZ(lean.roll);

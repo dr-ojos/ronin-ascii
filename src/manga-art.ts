@@ -420,7 +420,7 @@ function install(mat: THREE.MeshStandardMaterial) {
   const phys = mat as THREE.MeshPhysicalMaterial;
   let sub = 0;   // surface-glyph set: 0 cloth, 1 metal, 2 skin
   if (mat.userData.asciiSkin) { tagMat(mat, ACTOR_SKIN); sub = 2; }
-  else if (!paint && !mat.transparent && (mat.metalness >= 0.4 || (phys.isMeshPhysicalMaterial && phys.clearcoat > 0.2))) { tagMat(mat, ACTOR_METAL); sub = 1; }
+  else if (!paint && !mat.transparent && (mat.userData.lacquered || mat.metalness >= 0.4 || (phys.isMeshPhysicalMaterial && phys.clearcoat > 0.2))) { tagMat(mat, ACTOR_METAL); sub = 1; }
   // glowing pieces (the blade, auras) stay solid light; everything else wears letters on its surface
   const e = mat.emissive, glow = Math.max(e.r, e.g, e.b) * mat.emissiveIntensity;
   const fine = !!mat.userData.fineGlyphs;

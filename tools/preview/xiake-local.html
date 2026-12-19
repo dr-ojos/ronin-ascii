@@ -1,0 +1,37 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Partida local de Xiákè</title>
+<style>body{background:#101621;color:#eedfc1;font:18px system-ui;margin:10% auto;max-width:660px}button{padding:1em;border-radius:6px;margin:10px;font-size:16px}strong{color:#89e2c4}</style>
+<h1>Xiákè · partida local</h1>
+<p id="place"></p><strong id="stats"></strong>
+<p>Solo afecta al progreso y al inventario de Xiákè. Conserva la personalización, el mapa y los demás personajes.</p>
+<p>Cierra las otras pestañas del juego antes de guardar la copia. Si usas sincronización en la nube, el progreso podría volver al conectar.</p>
+<button id="backup" disabled>Guardar copia previa</button><button disabled id="reset">Reiniciar solo a Xiákè</button>
+<p id="status" role="status"></p>
+<script>
+if (self!==top || !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+  document.querySelector('#status').textContent='Abre esta página directamente en el servidor local del juego.';
+  throw new Error('Solo disponible en localhost');
+}
+const keys=['ronin-ascii.progress.xia','ronin-ascii.items.xia'];
+const read=()=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)]));
+const original=read(), saved=JSON.stringify({origin:location.origin,keys:original},null,2);
+const present=Object.values(original).some(x=>x!==null);
+const stats=document.querySelector('#stats'),statusEl=document.querySelector('#status'),backup=document.querySelector('#backup'),reset=document.querySelector('#reset');
+document.querySelector('#place').textContent=location.origin;
+const p=JSON.parse(original[keys[0]]||'{}'),v=JSON.parse(original[keys[1]]||'{}');
+stats.textContent=present?'Nv. '+(p.level||1)+' · '+(p.xp||0)+' EXP · '+(v.weapons?.length||0)+' armas · '+(v.mon||0)+' mon':'No se encontró progreso local de Xiákè en este puerto.';
+backup.disabled=!present;
+const label='xiake-'+location.port+'-'+Date.now(),key='backup.'+label;
+backup.onclick=()=>{
+localStorage.setItem(key,saved);
+if(localStorage.getItem(key)!==saved)throw Error('Copia fallida');
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([saved],{type:'application/json'}));
+a.download=label+'.json';a.click();statusEl.textContent='Copia verificada en este navegador y descarga solicitada de '+a.download;reset.disabled=false
+};
+reset.onclick=()=>{
+if(JSON.stringify(read())!==JSON.stringify(original)||localStorage.getItem(key)!==saved){statusEl.textContent='La partida o la copia cambió. No se hizo el reinicio.';return}
+for(const k of keys)localStorage.removeItem(k);
+if(Object.values(read()).every(x=>x===null)&&localStorage.getItem(key)===saved){
+stats.textContent='Xiákè reiniciado. Nivel 1 al comenzar la partida. Copia previa verificada.';reset.disabled=backup.disabled=true;
+}
+};
+</script></html>

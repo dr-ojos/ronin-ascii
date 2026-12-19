@@ -5,8 +5,8 @@
 //  - the burst: an anamorphic flash, a dome of energy thrown out, two shock fronts at different speeds,
 //    a column of light, the ground fractured under it, sparks, dust and its element's own particles
 // Nothing here applies damage or moves anyone.
-import { elementalFront } from './iron-front';
-import { isIron } from './iron';
+import { elementalFront } from './elemental-front';
+import { hasElementalCounter } from './phase-counter';
 import { warningDisc } from './ground-warning';
 import { FRONT_TIME, shockFront } from './brood-counter';
 import * as THREE from 'three';
@@ -91,7 +91,7 @@ export function breakerBurst(en: Enemy, ink: ElementInk, radius: number) {
   const at = en.g.position, gy = surfaceY(at.x, at.z), cy = chestY(en), sc = Math.min(en.scale, 2.6);
   const low = quality === 'baja';
 
-  const elemental = isIron(en.kind);
+  const elemental = hasElementalCounter(en.kind);
   const hybrid = () => elemental && surfaceGlyphs.uActorAscii.value > .5;
   if (elemental) elementalFront(en, ink, radius);
 

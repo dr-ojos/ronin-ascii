@@ -96,6 +96,11 @@ function buildAura() {
   return { group, shell, mat, glow, glowMat };
 }
 
+export function kiPrograms() {
+  aura ??= buildAura();
+  return [aura.shell, aura.glow];
+}
+
 export function updateKi(dt: number) {
   // focusing: hold Z, stand still and the bar climbs
   state.kiCharging = !!keys.KeyZ && canFocus();

@@ -2,10 +2,9 @@
 //  - the stagger bar: heavy cuts and techniques fill it; full, the foe is stunned for a few seconds and
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
+import { isIron } from './iron';
 import { isWezaemon } from './event-balance';
 import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
-import { isIron } from './iron';
-import { isBroodBoss } from './brood-counter';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
 import { blink, staggerEnemy } from './enemy-ai';
@@ -107,15 +106,13 @@ export function addStagger(en: Enemy, amount: number) {
   showMsg(`¡ ${KINDS[en.kind].name.toUpperCase()} ATURDIDO !\nvulnerable · +50 % daño`, 1.6);
 }
 
-/** A boss changing phase (enraged at half life, or a titan's Phase II / III): it staggers under its own
- *  fury for a moment and sheds a couple of rice balls, a breath and a chance to strike back before the
- *  harder cycle begins, as the best action RPGs pace their boss fights. */
+/** Phase changes still drop healing. A broken Calamity shield also stuns the titan. */
 export function phaseBreak(en: Enemy) {
   if (isShiden(en)) return;   // Shiden opens each phase with his signature attack instead (shiden-boss.ts)
   const colossal = !!KINDS[en.kind].boss?.phase3;
-  // Brood lords give the player their opening after the counter, keeping earned stuns intact.
-  if (!isBroodBoss(en.kind) && !isIron(en.kind)) {
-    const opening = en.eventPower ? (en.eventPower.duel ? .85 : 1.5) : colossal ? 2.6 : 2.0;
+  // Breaking a titan's ward still earns an opening. Other bosses recover after their chain.
+  if (en.camp.worldEvent) {
+    const opening = en.eventPower ? 1.5 : colossal ? 2.6 : 2.0;
     en.dazedT = Math.max(en.dazedT ?? 0, opening);
     staggerEnemy(en, en.dazedT);
     en.knock.set(0, 0, 0);
@@ -135,7 +132,7 @@ export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
   if (affixesOf(en).includes('espinoso') && (en.dazedT ?? 0) <= 0 && state.time > (reflectT.get(en) ?? 0)) {
     reflectT.set(en, state.time + 1.0);
     burst(player.pos.clone().setY(player.pos.y + 1.2), 0x9cff5a, 20, 4, 0.12);
-    hurtPlayer(Math.max(3, Math.round(en.dmg * 0.26)), en);
+    hurtPlayer(Math.max(3, Math.round(en.dmg * 0.26)), en.g.position, en);
   }
 }
 
@@ -144,6 +141,10 @@ import {isRegional,lookOf,retinue} from './realms';
 export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
   if(isRegional(around.kind))kinds=retinue(lookOf(around.kind).i,2);
   const camp = around.camp, b = around.g.position;
+  if (camp.dungeonRoom && around.kind === 'mordrath') {
+    const guards = enemies.filter(e => e.camp === camp && e !== around && e.hp > 0).length;
+    n = Math.min(n, 6 - guards);
+  }
   if (isHordeBoss(around.kind) && broodOf(around.kind) === 'escorpion') {
     const escorts = enemies.filter(e => e.camp === camp && e !== around && e.hp > 0).length;
     n = Math.min(n, (camp.dungeonRoom ? 4 : SCORPION_ESCORT_CAP) - escorts);
@@ -177,7 +178,7 @@ export function updateBossMechanics(dt: number) {
     frost.splice(i, 1);
     burst(f.at.clone().setY(f.at.y + 0.4), 0xbff4ff, 70, 7, 0.15); impactRing(f.at, 0xbff4ff, 2.6);
     sfx.taiko(0.5);
-    if (Math.hypot(player.pos.x - f.at.x, player.pos.z - f.at.z) < 2.4 && hurtPlayer(f.dmg, f.owner) && !state.dead) player.snareT = Math.max(player.snareT, 1.3);
+    if (Math.hypot(player.pos.x - f.at.x, player.pos.z - f.at.z) < 2.4 && hurtPlayer(f.dmg, f.at, f.owner) && !state.dead) player.snareT = Math.max(player.snareT, 1.3);
   }
   for (const en of enemies) {
     if (!strong(en) || en.hp <= 0 || en.eclipseGuards) continue;

@@ -190,6 +190,13 @@ interface Cut {
   echo?: boolean; compact?: boolean; thrust?: boolean;
 }
 
+function takeRibbon(uniforms: THREE.ShaderMaterial['uniforms']) {
+  return ribbonPool.take(uniforms,()=>tagMat(new THREE.ShaderMaterial({
+    uniforms,vertexShader:vertex,fragmentShader:fragment,
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false
+  }),CLS.fx));
+}
+
 export function spiritCut(at: THREE.Vector3, yaw: number, ink: ElementInk, cut: Cut) {
   const compact = cut.compact || quality==='baja';
   if (activeArcs >= (compact ? 8 : 18) || at.distanceToSquared(player.pos) > (38+cut.radius)**2) return;
@@ -200,10 +207,7 @@ export function spiritCut(at: THREE.Vector3, yaw: number, ink: ElementInk, cut: 
     width:{value:width}, inner:{value:cut.inner ?? 0}, circle:{value:circle}, echo:{value:!!cut.echo},
     thrust:{value:!!cut.thrust}, tile:{value:surfaceNoise()}
   };
-  const mat = ribbonPool.take(uniforms,()=>tagMat(new THREE.ShaderMaterial({
-    uniforms,vertexShader:vertex,fragmentShader:fragment,
-    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false
-  }),CLS.fx));
+  const mat = takeRibbon(uniforms);
   const mesh = markCombatFx(new THREE.Mesh(arcs[compact ? 0 : 1],mat));
   mesh.position.copy(at);
   mesh.rotation.y=yaw;
@@ -295,14 +299,18 @@ const sparkFragment = /* glsl */`
     #include <colorspace_fragment>
   }`;
 
+function takeImpact(uniforms: THREE.ShaderMaterial['uniforms']) {
+  return burstPool.take(uniforms,()=>tagMat(new THREE.ShaderMaterial({
+    uniforms,vertexShader:sparkVertex,fragmentShader:sparkFragment,
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false
+  }),CLS.fx));
+}
+
 export function spiritImpact(at: THREE.Vector3, yaw: number, ink: ElementInk, size: number) {
   const compact = quality==='baja' || size<.8;
   if (activeBursts >= (compact ? 8 : 16) || at.distanceToSquared(player.pos)>38**2) return;
   const uniforms=palette(ink);
-  const mat=burstPool.take(uniforms,()=>tagMat(new THREE.ShaderMaterial({
-    uniforms,vertexShader:sparkVertex,fragmentShader:sparkFragment,
-    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false
-  }),CLS.fx));
+  const mat = takeImpact(uniforms);
   const mesh=markCombatFx(new THREE.Mesh(sparks[compact ? 0 : 1],mat));
   mesh.position.copy(at);
   mesh.rotation.set(0,yaw,Math.sin(at.x*7+at.z*13)*.24,'YXZ');
@@ -315,4 +323,11 @@ export function spiritImpact(at: THREE.Vector3, yaw: number, ink: ElementInk, si
     uniforms.age.value=p.t/p.life;
     uniforms.gain.value=state.viewMode==='hybrid' ? .48 : 1;
   }).cleanup=()=>{ activeBursts--; burstPool.release(mat); };
+}
+
+export function spiritPrograms() {
+  const stroke = takeRibbon({}), impact = takeImpact({});
+  ribbonPool.release(stroke);
+  burstPool.release(impact);
+  return [new THREE.Mesh(arcs[1], stroke), new THREE.Mesh(sparks[1], impact)];
 }

@@ -1,4 +1,5 @@
 // Materials and rounded geometry for the direct 3D view.
+import { stageTexture } from './world-textures';
 import * as THREE from 'three';
 import { siteAreas, siteFade, siteGroundGLSL, siteRock } from './lord-ground';
 import { northMaps, northUniforms, trailFinish } from './eclipse-materials';
@@ -115,6 +116,7 @@ function groundTextures(kind: 'forest' | 'stone') {
     value.wrapS = value.wrapT = THREE.RepeatWrapping;
     value.anisotropy = 4;
     if (map === 'color') value.colorSpace = THREE.SRGBColorSpace;
+    stageTexture(value);
     return { value };
   };
   const photos = { color: load('color'), detail: load('detail'), ready };

@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { heraldry, palette, type House } from './heraldry';
 import { burnish } from './jin-engraving';
+import { weather } from './weathering';
 import { brocade } from './warrior-materials';
 import type { Armor } from './armor';
 
@@ -109,7 +110,9 @@ export function gorget(house: Traveller, span: number, silk?: T.Texture) {
 export function textile(mat: T.MeshStandardMaterial, house: House, stole = false) {
   mat.map = heraldry(house, stole ? 'stole' : 'damask');
   mat.normalMap = brocade;
-  mat.normalScale.setScalar(0.35);
+  mat.normalScale.setScalar(0.55);
+  mat.roughness = 0.84;
+  mat.metalness = 0;
   mat.userData.illustrated = true;
   mat.emissiveIntensity = 0.025;
 }
@@ -124,12 +127,22 @@ export function cuirass(house: Traveller, a?: Armor) {
   map.offset.x = 0.5;
   const m = new T.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.3, side: T.DoubleSide });
   m.userData.titanSurface = true;
-  burnish(m);
+  burnish(m, true);
   return m;
+}
+
+export function agedTrim(m: T.MeshStandardMaterial, kind: 'wood' | 'cloth' | 'leather') {
+  if (m.userData.noGlyphs) return;
+  m.userData.titanSurface = true;
+  m.emissiveIntensity *= 0.48;
+  m.metalness = 0;
+  m.roughness = kind === 'cloth' ? 0.87 : 0.69;
+  weather(m, kind, { grime: 0.26, mottle: 0.33 });
 }
 
 export function antique(...mats: T.MeshStandardMaterial[]) {
   for (const m of mats) {
+    if (m.userData.noGlyphs) continue;
     m.userData.titanSurface = true;
     m.emissiveIntensity *= 0.48;
     const lacquer = m as T.MeshPhysicalMaterial;
@@ -137,7 +150,7 @@ export function antique(...mats: T.MeshStandardMaterial[]) {
       lacquer.clearcoat *= 0.46;
       lacquer.clearcoatRoughness = 0.37;
     }
-    burnish(m);
+    burnish(m, m.userData.role === 'lacquer' || (lacquer.isMeshPhysicalMaterial && lacquer.clearcoat > 0.28));
   }
 }
 
@@ -191,7 +204,8 @@ export function wristGuard(house: Traveller, elbow: T.Vector3, hand: T.Vector3) 
   guard.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), elbow.clone().sub(hand).normalize());
   const metal = new T.MeshStandardMaterial({ color: house === 'xia' ? 0xb7ced1 : 0xb38350 });
   const lining = new T.MeshStandardMaterial({ map: heraldry(house, 'mantle'), side: T.DoubleSide });
-  antique(metal, lining);
+  antique(metal);
+  agedTrim(lining, 'leather');
   guard.add(new T.Mesh(new T.CylinderGeometry(0.078, 0.057, length, 20, 1, true), lining));
   for (const side of [-1, 1]) {
     const band = new T.Mesh(new T.TorusGeometry(side < 0 ? 0.057 : 0.078, 0.004, 5, 24), metal);

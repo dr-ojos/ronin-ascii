@@ -65,7 +65,6 @@ function orbitFallen() {
   if (state.inDungeon) updateDungeonView(camera.position, camTarget);
   else camera.position.y = Math.max(camera.position.y, groundY(camera.position.x, camera.position.z) + 1.2);
   camera.lookAt(camTarget);
-  eclipseView(camera.position, camTarget);
   updateArchitecture();
 }
 
@@ -74,6 +73,7 @@ function updateArchitecture() {
   updateTravelGateView(camera.position, camTarget);
   updatePavilionView(camera.position, camTarget);
   updateTempleView(camera.position, camTarget);
+  eclipseView(camera.position, camTarget);
 }
 
 export function updateCamera(dt: number, bladeLength: number) {
@@ -121,7 +121,7 @@ export function updateCamera(dt: number, bladeLength: number) {
   const fw = focus ? focus.weight : 0;
   // Keep the crown and floor markers together at normal play distance.
   // Never change the user's zoom, yaw or the framing of a cinematic.
-  const forgeView = !dress && !state.photo && !state.indoors && !state.inDungeon && !fw && cine?.dist === 1;
+  const forgeView = !dress && !state.photo && !state.indoors && !fw && cine?.dist === 1;
   const giant = forgeView && enemies.find(e => (e.kind==='mordrath'||e.kind==='grifo') && e.hp>0 && e.state!=='return');
   let wide = 0, front = 0;
   if (giant) {
@@ -179,7 +179,6 @@ export function updateCamera(dt: number, bladeLength: number) {
     const hit = camRay.intersectObjects(nearBlockers(player.pos.x, player.pos.z), true)[0];
     if (hit) camera.position.copy(camTarget).addScaledVector(tmp, Math.max(1.5, hit.distance - 0.4));
   }
-  eclipseView(camera.position, camTarget);
   if (state.inDungeon) updateDungeonView(camera.position, camTarget);
   // never dig into a hillside
   const gy = (state.inDungeon ? dungeonFloorY(camera.position.x, camera.position.z) : groundY(camera.position.x, camera.position.z)) + 1.2;

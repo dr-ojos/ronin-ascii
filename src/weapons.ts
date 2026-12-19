@@ -15,6 +15,7 @@ import type { MangaBlade } from './manga-swords';
 import type { ClassId } from './classes';
 import { weaponNotices } from './weapon-rewards';
 import { LYCAON_BLADES } from './lycaon-relics';
+import { shidenBlade } from './shiden-relics';
 import { eclipseKatana, thunderKatana } from './wetzermon-relics';
 import { LEGENDS, type Legend } from './legendary';
 import { HERO_BLADES, type Sigil } from './hero-blades';
@@ -210,7 +211,7 @@ for (const w of WEAPONS) {
   if (!w.bossDrop && !w.jinBlade && !w.mangaModel)
     w.stockProfile = stockProfile(w, BLADE_LAYOUT[w.form ?? 'katana'].base);
 }
-WEAPONS.push(...LEGENDS, ...HERO_BLADES, thunderKatana, eclipseKatana, ...LYCAON_BLADES);
+WEAPONS.push(...LEGENDS, ...HERO_BLADES, thunderKatana, eclipseKatana, shidenBlade, ...LYCAON_BLADES);
 for (const w of WEAPONS) if (w.lv) LEVEL_REQ[w.id] = w.lv;
 const workshop = FAMILIES.flatMap(f => CORES.map(c => commission(f,c,0)));
 WEAPONS.push(...workshop);
@@ -333,9 +334,12 @@ let displayed = WEAPONS[0];
 export const displayedWeapon = () => displayed;
 /** katana-space z of the blade's tip (the trail and sparks follow it) */
 export const tipZ = (w: Weapon) => w.design?.family.tip ?? (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
+export function weaponModelArgs(w: Weapon): Parameters<typeof showWeaponModel> {
+  return [w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil, w.design, w.id === shidenBlade.id ? 'shiden' : w.id === thunderKatana.id ? 'thunder' : w.id === eclipseKatana.id ? 'eclipse' : undefined, w.stockProfile ? w : undefined];
+}
 export function applyWeapon(w = weapon()) {
   displayed = w;
-  showWeaponModel(w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil, w.design, w.id === thunderKatana.id ? 'thunder' : w.id === eclipseKatana.id ? 'eclipse' : undefined, w.stockProfile ? w : undefined);
+  showWeaponModel(...weaponModelArgs(w));
   bladeMat.color.set(w.steel); bladeMat.emissive.set(w.glow);
 }
 applyWeapon();

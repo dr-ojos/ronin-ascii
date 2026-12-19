@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dungeonFight, dungeonFights, dungeonPhase, inArc, spokeYaws } from '../src/dungeon-bosses.ts';
 
-const bosses = ['iron','ironMaldito','senorCripta','kagutsuchi','yukiOnna','shidenCarmesi','daimyoHueso','karvax','selyth','morveth','nayra'];
+const bosses = ['iron','ironMaldito','senorCripta','kagutsuchi','yukiOnna','shidenCarmesi','daimyoHueso','karvax','selyth','morveth','nayra','mordrath'];
 
 test('Only portal room leaders use the four dungeon rotations', () => {
   for (const kind of bosses) {

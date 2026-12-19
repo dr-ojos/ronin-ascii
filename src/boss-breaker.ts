@@ -1,20 +1,13 @@
-// Ruptura: a boss or guardian held under a stream of blows does not stand there taking them.
-// Every hit it takes (katana, techniques, companions, clones, orbs) builds pressure; each blow that cuts
-// its attack short builds more. Past a limit it gathers itself (a short, readable tell: the reach drawn
-// on the ground, its power collapsing onto it) and bursts: it throws you and your companions back, cuts
-// your swing short, and comes straight at you behind a few seconds of armour in which nothing stops it.
-// The stun you earn by filling its stagger bar (boss-mechanics.ts) is never cut short by this: that is
-// the reward, and a stunned boss cannot break free. Light blows also stop cancelling its attacks once it
-// has started one, the way the bosses of the best action games keep their armour through a swing.
+// Bosses answer the first hit of each phase with a moving front and a signature chain.
+// Elite guards keep their pressure-triggered Ruptura. Earned stuns interrupt both.
 import { enemies, KINDS } from './enemies';
 import { clearEnemyAttack, moveDef } from './enemy-moves';
-import { dungeonFights } from './dungeon-bosses';
-import { ironCounter, ironCounterName } from './iron-counter';
-import { isIron, type IronKind } from './iron';
+import { dungeonFight } from './dungeon-bosses';
 import { broodCounter, FRONT_TIME, isBroodBoss, shockFront, type BroodBoss } from './brood-counter';
+import { hasElementalCounter, elementalCounter, counterName, type CounterBoss } from './phase-counter';
 import { bossInk } from './boss-attack-fx';
 import { breakerArmor, breakerBurst, breakerCharge } from './boss-breaker-fx';
-import { isWarded } from './calamity-ward';
+import { calamityFront, isWarded, shieldRadius } from './calamity-ward';
 import { isRonin } from './ronin-maldito';
 import { hurtPlayer } from './damage';
 import { getActiveCompanionTargets, hurtCompanion, repelCompanions } from './companions';
@@ -23,7 +16,7 @@ import { collide } from './physics';
 import { showMsg } from './hud';
 import { player, state } from './state';
 import type { ElementInk } from './melee-elements';
-import { counterChain, counterStrike } from './enemy-ai';
+import { counterChain } from './enemy-ai';
 import type { Enemy } from './types';
 
 /** hits' worth of pressure that sets it off (lower in the later phases) */
@@ -38,6 +31,7 @@ const LIGHT = 1.0;          // interrupts shorter than this are shrugged off onc
 interface Poise {
   hp: number; pressure: number; charge: number; armorT: number; readyT: number; hitT: number; dazed: boolean; fxT: number;
   answered: number;
+  wardResponse?: number;
   wave?: { center: Enemy['g']['position']; age: number; dodged: boolean };
 }
 const poises = new WeakMap<Enemy, Poise>();
@@ -45,7 +39,7 @@ const poises = new WeakMap<Enemy, Poise>();
 // the Rōnin Maldito bursts out of long combos with a wave of his own (ronin-maldito.ts)
 const rankOf = (en: Enemy) => isRonin(en) ? null : KINDS[en.kind].boss ? 'boss' : KINDS[en.kind].elite ? 'elite' : null;
 const FALLBACK: ElementInk = { id: 'fuego', glow: 0xffa040, edge: 0xffe6b0 };
-const inkOf = (en: Enemy) => bossInk(en.kind) ?? FALLBACK;
+const inkOf = (en: Enemy) => bossInk(en.kind, en.phase) ?? FALLBACK;
 /** how far the burst reaches: further for the big ones */
 export const breakRadius = (en: Enemy) => Math.min(7, 3.4 + 1.25 * Math.min(en.scale, 2.6));
 
@@ -60,7 +54,7 @@ function poiseOf(en: Enemy) {
 /** pressure needed right now: the later phases break free sooner */
 export function breakNeed(en: Enemy) {
   const rank = rankOf(en);
-  if (!rank || isIron(en.kind)) return Infinity;
+  if (!rank || hasElementalCounter(en.kind) || isBroodBoss(en.kind)) return Infinity;
   const need = en.eventPower ? (en.eventPower.duel ? 5 : 7) : BREAK_AT[rank];
   return need * ((en.phase ?? 1) >= 3 ? 0.7 : (en.phase ?? 1) === 2 ? 0.85 : 1);
 }
@@ -78,6 +72,7 @@ export function poiseHolds(en: Enemy, duration: number) {
 }
 
 export const chargingBreaker = (en: Enemy) => (poises.get(en)?.charge ?? 0) > 0;
+export const releasingFront = (en: Enemy) => chargingBreaker(en) || !!poises.get(en)?.wave;
 
 /** for the dev console and the tests: what a boss's poise looks like now */
 export const poiseState = (en: Enemy) => {
@@ -92,10 +87,54 @@ function gather(en: Enemy, p: Poise) {
   breakerCharge(en, inkOf(en), breakRadius(en), () => 1 - p.charge / CHARGE, () => p.charge > 0 && en.hp > 0 && !!en.g.parent);
 }
 
-// Iron and the brood lords trade the pressure trigger for one response per phase. A real stagger
-// can stop the windup without consuming the response, or interrupt the combo.
-function updatePhase(en: Enemy, kind: BroodBoss | IronKind, p: Poise, dt: number) {
-  if ((en.dazedT ?? 0) > 0 || isWarded(en)) {
+type PhaseBoss = BroodBoss | CounterBoss;
+
+function answer(en: Enemy, kind: PhaseBoss, phase: number, p: Poise) {
+  // Count the dungeon finale as the first regular turn so it cannot fire twice.
+  const finale = phase === 4 && dungeonFight(kind, en.camp.dungeonRoom, en.camp.boss, state.inKuroCastle);
+  const move = finale ? finale[3][0] : isBroodBoss(kind)
+    ? broodCounter(kind, phase, moveDef) : elementalCounter(kind, phase, inkOf(en));
+  if (!counterChain(en, move, !finale)) {
+    en.state = 'chase'; en.t = p.armorT = 0;
+  }
+}
+
+// A Calamity already sends out a much larger, jumpable wave as its shield rises.
+// Use that front once, and don't start a chain against a player still stunned by it.
+function followWard(en: Enemy, kind: PhaseBoss, p: Poise) {
+  const front = calamityFront(en);
+  if (front && front.phase > p.answered) {
+    p.answered = p.wardResponse = front.phase;
+    p.charge = 0;
+    p.wave = undefined;
+    clearEnemyAttack(en);
+    en.strikeT = 0; en.knock.set(0, 0, 0);
+  }
+  if (!p.wardResponse) return false;
+  if ((en.dazedT ?? 0) > 0) return true;
+  en.state = 'recover'; en.t = .15;
+  en.affixT = Math.max(en.affixT ?? 0, state.time + 3);
+  if (front) {
+    if (front.charge > 0) return true;
+    const reach = Math.max(breakRadius(en), shieldRadius(en) + 1.35);
+    if (front.r <= reach + 1) {
+      const r = Math.min(reach, front.r);
+      if (!front.avoided && front.struck) repelPlayer(front.at, r);
+      repelCompanions(front.at, r, en);
+    }
+    if (front.r < 15) return true;
+  }
+  if (player.stunT > 0) return true;
+  const phase = p.wardResponse;
+  p.wardResponse = undefined;
+  p.armorT = ARMOR;
+  answer(en, kind, phase, p);
+  return true;
+}
+
+function updatePhase(en: Enemy, kind: PhaseBoss, p: Poise, dt: number) {
+  if (en.camp.worldEvent && followWard(en, kind, p)) return;
+  if ((en.dazedT ?? 0) > 0 || isWarded(en) || en.camp.wezaemonVisit?.warned) {
     p.charge = p.armorT = 0;
     p.wave = undefined;
     return;
@@ -109,14 +148,7 @@ function updatePhase(en: Enemy, kind: BroodBoss | IronKind, p: Poise, dt: number
     repelCompanions(wave.center, r, en);
     if (wave.age < FRONT_TIME) return;
     p.wave = undefined;
-    // The dungeon finale is the first turn of phase IV. Launch its own chain
-    // behind the wave and count the turn so the boss won't cast it twice.
-    const finale = p.answered === 4;
-    const move = finale ? dungeonFights[kind][3][0]
-      : isIron(kind) ? ironCounter(kind, p.answered, inkOf(en)) : broodCounter(kind, p.answered, moveDef);
-    if (!counterChain(en, move, !finale)) {
-      en.state = 'chase'; en.t = p.armorT = 0;
-    }
+    answer(en, kind, p.answered, p);
     return;
   }
   if (p.charge > 0) {
@@ -130,14 +162,12 @@ function updatePhase(en: Enemy, kind: BroodBoss | IronKind, p: Poise, dt: number
     breakerBurst(en, inkOf(en), breakRadius(en));
     return;
   }
-  // A heavy hit can cross both thresholds during a single flurry. Resolve them
-  // in order, spaced apart, without interrupting a counter already in flight.
+  // Resolve crossed thresholds in order, with room to punish between chains.
   const phase = p.answered + 1;
   if (en.hp >= en.maxHp || phase > (en.phase ?? 1) || state.time < p.readyT) return;
-  // Keep teleport and frost affixes out of the telegraph and rapid follow-ups.
   en.affixT = Math.max(en.affixT ?? 0, state.time + 4);
   gather(en, p);
-  const name = isIron(kind) ? ironCounterName(kind) : KINDS[kind].name.split(',')[0];
+  const name = isBroodBoss(kind) ? KINDS[kind].name.split(',')[0] : counterName(kind, phase);
   const warning = phase === 4 ? 'Último aliento' : `${phase + 1} contraataques`;
   showMsg(`¡ ONDA EXPANSIVA · ESQUIVA !\n${name} · ${warning}`, 1.2);
 }
@@ -157,36 +187,19 @@ function burst(en: Enemy, p: Poise) {
   const dx = player.pos.x - at.x, dz = player.pos.z - at.z, d = Math.hypot(dx, dz);
   // a dash through it (or any other grace) is the answer to the tell
   if (d < r + 0.45 && !state.dead && player.dashT <= 0 && player.invuln <= 0) {
-    hurtPlayer(Math.max(4, Math.round(en.dmg * 0.4)), en);
+    hurtPlayer(Math.max(4, Math.round(en.dmg * 0.4)), at, en);
     shove(dx, dz, d, Math.min(4.5, r + 1.8 - d));
     // the swing you were in the middle of is lost
     if (player.attackT >= 0 && !player.dancing) { player.attackT = -1; player.melee = false; player.hitDone = true; }
-    if (en.eventPower && !player.dancing) {
-      player.combo = 0; player.lastAttackEnd = -Infinity;
-      player.rushing = false; player.orbCast = null;
-    }
     player.stunT = Math.max(player.stunT, 0.3);
   }
   for (const c of getActiveCompanionTargets()) {
     if (c.flying && c.altitude >= 2.3) continue;
     if (Math.hypot(c.pos.x - at.x, c.pos.z - at.z) < r + c.radius) hurtCompanion(c.slot, Math.round(en.dmg * 0.55), at.clone());
   }
-  p.armorT = en.eventPower ? 2.8 : ARMOR;
-  p.readyT = state.time + (en.eventPower ? (en.eventPower.duel ? 4.6 : 5.5) : COOLDOWN[rank]);
-  // and straight back at you
-  // Lycaon veils on the next tick. In phase II he can turn and pounce twice
-  // instead of disappearing again while the previous veil is on cooldown.
-  en.state = 'chase'; en.t = 0;
-  const counter = en.kind === 'wezaemonOscuro' && d < 12
-    ? (en.phase === 3 ? 'umbraSentence' : 'umbraReturn')
-    : en.kind === 'wezaemon' && !en.camp.wezaemonVisit?.warned && d < 10
-    ? (en.phase === 3 ? 'wezaJudgment' : 'wezaDouble')
-    : en.kind === 'lycaon' && en.enraged && en.cd > 0 && d < 12 ? 'lycaonReturn' : null;
-  if (!counter) en.cd = 0;
-  else if (!state.dead) {
-    counterStrike(en, counter);
-    if (en.attack) en.attack.skipTurn = true;
-  }
+  p.armorT = ARMOR;
+  p.readyT = state.time + COOLDOWN[rank];
+  en.state = 'chase'; en.t = en.cd = 0;
   showMsg(`¡ RUPTURA !\n${KINDS[en.kind].name.split(',')[0].toUpperCase()} rompe tu asedio`, 1.3);
 }
 
@@ -195,8 +208,8 @@ export function updateBossBreaker(dt: number) {
   for (const en of enemies) {
     const rank = rankOf(en);
     if (!rank || en.hp <= 0) continue;
-    const phaseBoss = isBroodBoss(en.kind) || isIron(en.kind) ? en.kind : undefined;
-    if (phaseBoss && (state.dead || en.state === 'return' || en.state === 'idle')) {
+    const boss = rank === 'boss' && (isBroodBoss(en.kind) || hasElementalCounter(en.kind)) ? en.kind : undefined;
+    if (boss && (state.dead || en.state === 'return' || en.state === 'idle')) {
       const prev = poises.get(en);
       if (prev) { prev.charge = 0; poises.delete(en); }
       continue;
@@ -206,8 +219,8 @@ export function updateBossBreaker(dt: number) {
       p.armorT -= dt;
       if ((p.fxT -= dt) <= 0) { p.fxT = 0.08; breakerArmor(en, inkOf(en)); }
     }
-    if (phaseBoss) {
-      updatePhase(en, phaseBoss, p, dt);
+    if (boss) {
+      updatePhase(en, boss, p, dt);
       continue;
     }
     // a hit is any life it lost since last frame, whoever dealt it

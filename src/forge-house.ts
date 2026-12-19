@@ -1,4 +1,5 @@
 // The eastern workshop in both villages. The gable, porch and roof lift off together.
+import { stageTexture } from './world-textures';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, M, tagMat, CLS, shadowTree } from './materials';
@@ -113,6 +114,7 @@ export function buildForgeHouse(parent:T.Group) {
   ctx.strokeStyle='#d2944b';ctx.lineWidth=6;ctx.strokeRect(7,7,1010,146);ctx.lineWidth=2;ctx.strokeRect(17,17,990,126);
   ctx.font='bold 88px Georgia, serif';ctx.textAlign='center';ctx.fillStyle='#ffe3a3';ctx.fillText('FRAGUA DEL ALBA',512,110,933);
   const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+  stageTexture(tex);
   const sign=new T.Mesh(new T.PlaneGeometry(3.43,.536),tagMat(new T.MeshBasicMaterial({map:tex}),CLS.wood));
   sign.position.set(0,3.13,4.19);shell.add(sign);
   block(shell,oak,0,3.13,4.115,3.51,.612,.13);

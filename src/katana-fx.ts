@@ -1016,10 +1016,15 @@ function updateTrail(track: ReturnType<typeof makeTrail>, dt: number, emit: bool
     }
   }
   for (const [r, count] of [[streak, ns], [vapour, n]] as const) {
-    r.geo.attributes.position.needsUpdate = true;
-    r.geo.attributes.color.needsUpdate = true;
-    r.geo.attributes.aTrailUv.needsUpdate = true;
     r.geo.setDrawRange(0, Math.max(0, count - 1) * 6);
+    // Each strip sample contributes two vertices. Never upload the unused tail.
+    if (count < 2) continue;
+    for (const key in r.geo.attributes) {
+      const attr = r.geo.attributes[key] as THREE.BufferAttribute;
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, count * 2 * attr.itemSize);
+      attr.needsUpdate = true;
+    }
   }
 }
 function spawnSpark(p: THREE.Vector3, vx: number, vy: number, vz: number, life: number, grav = 1) {
@@ -1284,4 +1289,9 @@ function flourish(kind: 'bolts' | 'blood' | 'feathers' | 'stars' | 'flames', dt:
     else if (kind === 'feathers') spawnSpark(spTmp, rnd(-0.8, 0.8), rnd(0.2, 1.2), rnd(-0.8, 0.8), rnd(0.8, 1.3));
     else spawnSpark(spTmp, rnd(-0.3, 0.3), rnd(0.3, 0.9), rnd(-0.3, 0.3), rnd(0.9, 1.5));
   }
+}
+
+export function bladePrograms() {
+  rightTrail.film ??= bladeFilm();
+  return [new THREE.Mesh(rightTrail.streak.geo, rightTrail.film), bladeFlames.children[0]];
 }

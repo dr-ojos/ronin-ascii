@@ -7,10 +7,11 @@
 //     turned-back wings and a crest on the front: crescent, golden antlers or Hachiman's sun) or, for the
 //     ashigaru, a jingasa. The best sets also carry an aura (the fox's blue fire, Hachiman's golden halo).
 // Every set is built once on the skeleton when the game loads and only the one you wear is shown.
+import { agedTrim, antique, cuirass, gorget, textile, spaulder, wristGuard } from './vesture';
 import { hakamaMap, jacketMap, kimonoSleeves, whiteWeave, xiaKasa, xiaSkirt, xiaScabbards } from './xia-art';
-import { antique, cuirass, gorget, textile, spaulder, wristGuard } from './vesture';
 import { embroideredHem, heraldry } from './heraldry';
 import * as THREE from 'three';
+import { createShidenSuit } from './shiden-suit';
 import { createWetzermonSuit } from './wetzermon-suit';
 import { displayedWeapon } from './weapons';
 import { brocade } from './warrior-materials';
@@ -200,7 +201,8 @@ function build(a: Armor) {
   });
   if (isNeon) lace.userData.noGlyphs = true;
 
-  antique(lacquer, metal, lace);
+  antique(lacquer, metal);
+  agedTrim(lace, 'cloth');
   const hips = P('Hips');
 
   // Armor replaces the travel outfit at the same attachment points, with an anatomically sculpted dō cuirass.
@@ -526,7 +528,8 @@ function buildHabit(id: string, c: HabitColours) {
     textile(kesa,'sohei',true);
     habit.color.lerp(new THREE.Color(0x59535b),.19);
   }
-  antique(gilt,wood);
+  antique(gilt);
+  agedTrim(wood, 'wood');
   textile(sash,'sohei');
   if (c.roles) { habit.userData.role = 'cloth'; kesa.userData.role = 'lacquer'; }
   const body = new THREE.Group(); body.name = `${id}-habit`;
@@ -766,12 +769,10 @@ function buildAura(kind: AuraKind) {
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; ring.name = 'ring'; g.add(ring);
     const outer = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.86, 64), fxMat(0xcce8ff, 0.22));
     outer.rotation.x = -Math.PI / 2; outer.position.y = 0.038; outer.name = 'outer'; g.add(outer);
-  } else {
-    // Hachiman's blessing: a diffuse halo of golden glyphs behind the head that sheds glitching letters
-    // (glyph-halo.ts), over a faint warm bloom, and a ring of light at the feet
+  } else if (kind === 'gold') {
+    // Hachiman's blessing: golden glyphs over a faint warm glow behind the head.
     const bloom = fxSprite(softGlowTex, 0xffb020, 0.2, 1.15); bloom.name = 'bloom'; bloom.position.set(0, 1.62, -0.28); g.add(bloom);
     g.userData.glyphHalo = buildGlyphHalo(g, new V(0, 1.62, -0.24));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 48), fxMat(0xffc830, 0.5)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; ring.name = 'ring'; g.add(ring);
   }
   g.visible = false; root.add(g);
   return g;
@@ -1086,6 +1087,7 @@ function ensureClassRobe(clsId: NewClassId, cur: Armor): string {
 /** show the armour you wear (and its helmet instead of the kasa), with your chosen colours */
 let activeAura: THREE.Group | undefined;
 const mist = fineAura(root, .49, 1.82);
+export const auraPoints = mist.points;
 const pair = (glow: number, edge: number) => ({ glow: new THREE.Color(glow), edge: new THREE.Color(edge) });
 const tones: Record<AuraKind, AuraPalette> = {
   foxfire: pair(0x299cff, 0xb4faff), wind: pair(0x18edac, 0xc3ffe2),
@@ -1104,8 +1106,9 @@ let electricJin = false;
 export function jinFlamePalette() {
   return wornAura === jinPalette ? jinPalette : shadowTone;
 }
-const guardianSuits: Partial<Record<'wetzermon' | 'wetzermonOscuro', ReturnType<typeof createWetzermonSuit>>> = {};
-let guardianSuit: ReturnType<typeof createWetzermonSuit> | undefined;
+type Suit = ReturnType<typeof createWetzermonSuit> | ReturnType<typeof createShidenSuit>;
+const guardianSuits: Partial<Record<'wetzermon' | 'wetzermonOscuro' | 'shiden', Suit>> = {};
+let guardianSuit: Suit | undefined;
 export function dressUp(cur = armor(), capePreview?: string) {
   guardianSuit?.remove();
   guardianSuit = undefined;
@@ -1157,11 +1160,11 @@ export function dressUp(cur = armor(), capePreview?: string) {
       for (const o of sets.get(state.cls+part) ?? []) o.visible=true;
     }
   }
-  const auraId = fixedHero ? worn : cur.id;
+  const auraId = guardian === 'shiden' ? 'shiden' : fixedHero ? worn : cur.id;
   for (const [id, g] of auras) g.visible = id === auraId;
   activeAura = auras.get(auraId);
   const kind = fixedHero ? undefined : cur.look?.aura ?? cur.robe?.aura ?? cur.look?.elemFx;
-  wornAura = aura ? jinPalette : kind ? tones[kind] : state.cls === 'jinwoo' ? shadowTone : undefined;
+  wornAura = guardian === 'shiden' ? undefined : aura ? jinPalette : kind ? tones[kind] : state.cls === 'jinwoo' ? shadowTone : undefined;
   mist.hide();
   activeSkirt = skirtPanels.get(skirt ?? worn);
   // Drive live animated elemental surface shaders directly on the cloth & armor plates (no floating orbs!)
@@ -1172,7 +1175,7 @@ export function dressUp(cur = armor(), capePreview?: string) {
   const garbed = worn === own, dressed = sets.has(worn), monk = dressed && !fixedHero && (!!cur.robe || garbed);
   sam.fitOutfit?.(dressed || state.cls === 'ronin', fixedHero);
   roninRobe.uRoninOutfit.value = startingKimono ? 5 : fixedHero ? 3 : monk ? 2 : dressed ? 1 : 0;
-  const habit = startingKimono ? 0x969ead : garbed && !fixedHero ? (plainKimono ? cur.robe?.linen : undefined) ?? opt('cloth').c : undefined;
+  const habit = startingKimono ? 0x969ead : garbed && !fixedHero ? cur.robe?.linen ?? opt('cloth').c : undefined;
   if (dressed && !fixedHero) roninRobe.uRoninLinen.value.set(habit ?? cur.robe?.linen ?? cur.look!.lame);
   for (const o of baseLayers) {
     const layer = o.userData.equipmentLayer;
@@ -1223,7 +1226,9 @@ export function dressUp(cur = armor(), capePreview?: string) {
     if (o.userData.helmet) o.visible = !own && o.visible;
   });
   if (guardian) {
-    guardianSuit = guardianSuits[guardian] ??= createWetzermonSuit(sam, bones, restWorldInv, restRootWorld, guardian === 'wetzermonOscuro');
+    guardianSuit = guardianSuits[guardian] ??= guardian === 'shiden'
+      ? createShidenSuit(sam, bones, restWorldInv, restRootWorld)
+      : createWetzermonSuit(sam, bones, restWorldInv, restRootWorld, guardian === 'wetzermonOscuro');
     guardianSuit.wear(xia);
   }
 }
@@ -1260,7 +1265,7 @@ export function updateOutfit(dt = 0) {
     mist.update(state.time, tint, moving, energy, electric, trailOnly);
   } else mist.hide();
   updateRoninArt(dt);
-  guardianSuit?.update(state.time, player.moving, player.attackT >= 0, displayedWeapon().form === 'dual');
+  guardianSuit?.update(state.time, stride, player.attackT >= 0, displayedWeapon().form === 'dual', dt);
   heroUpdates.get(state.cls)?.(state.time, dt, !state.playing || state.menu ? 0 : player.dashT > 0 ? 1.35 : player.moving);
   // Dynamically hinge each kusazuri tasset outward when either leg swings toward it so legs never clip the skirt
   if (activeSkirt && bones.Hips && bones.LeftLeg && bones.RightLeg) {
@@ -1366,13 +1371,10 @@ export function updateOutfit(dt = 0) {
     outer.scale.setScalar(1 + Math.sin(t * 2.6 - 0.6) * 0.08);
     ring.material.opacity = 0.55 + Math.sin(t * 2.6) * 0.18;
     outer.material.opacity = 0.18 + Math.sin(t * 2.6) * 0.08;
-  } else {
-    const ring = g.getObjectByName('ring')! as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  } else if (g.name === 'gold') {
     (g.userData.glyphHalo as GlyphHalo).update(dt, t, mixed ? .62 : 1);
     const bloom = g.getObjectByName('bloom') as THREE.Sprite;
     bloom.material.opacity = 0.16 + Math.sin(t * 1.7) * 0.05;
-    ring.rotation.z = t * 0.8; ring.scale.setScalar(1 + Math.sin(t * 2) * 0.06);
-    ring.material.opacity = 0.35 + Math.sin(t * 2) * 0.15;
   }
 }
 

@@ -14,17 +14,17 @@ const JIN_PALETTE = {
   pants: 0x131820, forearm: 0x211e26, boot: 0x181e25, sole: 0x11151a, welt: 0x282f38, lace: 0x46515e,
 };
 export type TailoredPalette = typeof JIN_PALETTE;
-export interface TailoredOutfit { palette: TailoredPalette; armorFit?: boolean; cut?: 'lumen' | 'igris' | 'jinwoo' }
+export interface TailoredOutfit { palette: TailoredPalette; armorFit?: boolean; cut?: 'lumen' | 'igris' | 'jinwoo' | 'shiden' }
 
-export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: TailoredOutfit) {
+export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: TailoredOutfit, bind?: Record<string, THREE.Matrix4>) {
   const palette = outfit?.palette ?? JIN_PALETTE, armored = outfit?.armorFit === true;
   const ninja = !outfit;
   const cut = outfit?.cut;
   const openCoat = !ninja && (!cut || cut === 'jinwoo');
   const names = Object.keys(bones),
     joints = new Map(names.map((name, i) => [name, i]));
-  const skeleton = new THREE.Skeleton(names.map((name) => bones[name] as THREE.Bone));
-  const P = (name: string) => bones[name].getWorldPosition(new V());
+  const skeleton = new THREE.Skeleton(names.map((name) => bones[name] as THREE.Bone), bind && names.map(name => bind[name]));
+  const P = (name: string) => bind ? new V().setFromMatrixPosition(bind[name].clone().invert()) : bones[name].getWorldPosition(new V());
   const pos: number[] = [],
     rgb: number[] = [],
     uv: number[] = [],
@@ -252,9 +252,10 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       const [t, rx, rz] = leg[i],
         a = TAU * u;
       const p = t <= 1 ? hip.clone().lerp(knee, t) : knee.clone().lerp(ankle, t - 1);
-      const cut = armored ? (i < 7 ? 1.12 : 1.07) : 1;
-      p.x += cut * rx * Math.sin(a);
-      p.z += cut * rz * Math.cos(a);
+      // The player's narrower thigh plates sit on a close-fitting underlayer.
+      const padding = armored && cut !== 'shiden' ? (i < 7 ? 1.12 : 1.07) : 1;
+      p.x += padding * rx * Math.sin(a);
+      p.z += padding * rz * Math.cos(a);
       if (i > 4) p.y += 0.007 * Math.sin(a + 0.67 * i);
       const w: Weight =
         t < 0.19
@@ -321,7 +322,7 @@ export function jinClothes(bones: Record<string, THREE.Object3D>, outfit?: Tailo
       flesh,
     );
 
-    if (armored) {
+    if (armored && bones[hand+'Middle1']) {
       // Round, articulated glove surfaces over the same joints that drive the player's hands.
       const digitNames = ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'];
       const digit = (name: string, n: number) => side + 'Hand' + name + n;

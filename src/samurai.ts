@@ -1,6 +1,7 @@
 import { sweepMove } from './class-sweep-motion';
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
+import { recoilGrip } from './body-motion';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
 import { xiaMove } from './xia-combat';
 import { key, orbMove, plungeMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
@@ -592,7 +593,7 @@ export function createSamurai(): Avatar {
     const squash = land > 0 ? Math.sin(land * Math.PI) : 0;
     body.rotation.y = katanaAnimation.spin;
     body.position.x = katanaAnimation.shift;
-    body.position.y = rise - 0.08 * squash + katanaAnimation.settle;
+    body.position.y = rise - 0.08 * squash + katanaAnimation.settle - (s.impact?.sink ?? 0);
     // keep contact shadow pinned to the ground beneath the jumper
     blob.position.y = 0.03 - jumpY;
     const bs = Math.max(0.45, 1 - (jumpY + rise) * 0.16);
@@ -636,11 +637,12 @@ export function createSamurai(): Avatar {
     // spine / chest
     const twist = katanaAnimation.twist;
     const stance = jin ? (1 - m) * (1 - env) : 0;
-    spine.rotation.y = lerp(spine.rotation.y, twist - hips.rotation.y * 0.8 - 0.095 * stance, 1 - Math.exp(-dt * 25));
+    spine.rotation.y = lerp(spine.rotation.y, twist + (s.impact?.twist ?? 0) - hips.rotation.y * 0.8 - 0.095 * stance, 1 - Math.exp(-dt * 25));
     const torsoPitch = atk ? 0.04 + env * 0.06 + lean : 0.05 + 0.08 * m;
     spine.rotation.x = (form === 'katana' ? lerp(torsoPitch, 0.45, katanaAnimation.dash) : s.dash ? 0.45 : torsoPitch)
       + air * (0.14 + 0.1 * Math.max(0, -climb)) + squash * 0.12;
-    spine.rotation.z = katanaAnimation.bank;
+    spine.rotation.x += s.impact?.pitch ?? 0;
+    spine.rotation.z = katanaAnimation.bank + (s.impact?.roll ?? 0);
     chest.position.y = 0.24 + Math.sin(t * 1.9) * 0.004;
     chest.scale.set(1 + Math.sin(t * 1.9) * 0.008, 1, 1 + Math.sin(t * 1.9) * 0.01);
     look = lerp(look, clamp(s.look ?? 0, -0.9, 0.9) - spine.rotation.y * 0.5, 1 - Math.exp(-dt * 6));
@@ -659,6 +661,7 @@ export function createSamurai(): Avatar {
       tPos.y += hipY - 0.865;
       katanaAnimation.blendWeapon(tPos, tQ, s, rest);
     }
+    recoilGrip(s.impact, tPos, tQ);
     const k = s.showWeapon || atk ? 1 : 1 - Math.exp(-dt * (jin ? 24 : 12));
     if (form === 'dual') {
       if (previousForm !== 'dual') rightGrip.copy(jin ? katana.position : tPos);
@@ -674,6 +677,7 @@ export function createSamurai(): Avatar {
         tPos.y += hipY - 0.865;
         katanaAnimation.blendWeapon(tPos, tQ, s, atk?.draw ? rest : offhandGrip.idle, 1, true);
       }
+      recoilGrip(s.impact, tPos, tQ);
       if (previousForm !== 'dual') { leftGrip.copy(tPos); offhand.quaternion.copy(tQ); }
       offhand.position.copy(leftGrip.lerp(tPos, k));
       offhand.quaternion.slerp(tQ, k);
