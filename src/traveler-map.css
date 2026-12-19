@@ -37,3 +37,21 @@ body:is([data-title],[data-menu],[data-defeat]) #traveler-map { display: none }
   font: bold 15px/1 Georgia,serif; color: #fff7c0;
   text-shadow: 0 0 2px #2b1304, 0 0 3px #2b1304, 0 0 7px #ffa423;
 }
+/* Five points distinguish a merchant from the four-point chest glyph. */
+.traveler-star {
+  position: absolute; top: 0; left: 0; pointer-events: auto; cursor: help;
+  width: var(--coin-size); height: var(--coin-size);
+  filter: drop-shadow(0 1px 1px #160901) drop-shadow(0 0 3px #f69a22a6);
+}
+.traveler-star::before, .traveler-star::after {
+  content: ''; position: absolute; inset: 0;
+  clip-path: polygon(50% 0,64% 32%,100% 37%,74% 62%,81% 98%,50% 80%,19% 98%,26% 62%,0 37%,36% 32%);
+  background: #3c1d03;
+}
+.traveler-star::after {
+  inset: 1.5px;
+  background: linear-gradient(150deg,#fff8ab 20%,#ffde52 46%,#ffb514 48%,#ffc72e 75%,#eb8412);
+}
+.traveler-star:hover { filter: brightness(1.2) drop-shadow(0 0 4px #ffc442) }
+#traveler-tip .max-offer b { color: #ffdc6a }
+#traveler-tip .max-offer img { border-color: #ffce50; box-shadow: 0 0 8px #f9a01c55 }

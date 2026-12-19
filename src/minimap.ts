@@ -8,7 +8,8 @@ import { provinces, inNorth, southernRegions, TOP, DEPTH } from './frontier';
 // Both maps are drawn at the screen's device pixel ratio so the characters stay crisp.
 // Also announces each place as you walk into it (the first time, it counts as discovered and gives points).
 // What you uncover stays uncovered from one run to the next (and across reloads): map-memory.ts keeps it.
-import { drawTravelerMinimap, hideTravelerMap } from './traveler-map';
+import type { Barrier } from './traveler-pins';
+import { drawTravelerMap, hideTravelerMap } from './traveler-map';
 import { drawTravelMap, drawNearbyGates, hideTravelMap } from './map-travel';
 import { drawAtlas, compass } from './atlas';
 import { inValley } from './eclipse-valley';
@@ -571,7 +572,7 @@ function drawMinimap() {
   drawHighway(ctx, proj, 1/MINI_PX, mapYaw, half);
   drawNearbyGates(ctx,proj);
   stamp(ctx, proj, 12, false, mapYaw);
-  drawTravelerMinimap(ctx,proj,W,H,(x,z)=>sameChart(x,z) && fogAt(x,z)>=128);
+  drawTravelerMap(ctx,proj,W,H,false,(x,z)=>sameChart(x,z) && fogAt(x,z)>=128);
   // if a colossal world event is outside the minimap frame, pin a pulsing directional indicator on the rim
   const ev = villageRaidStatus() ?? activeWorldEvent();
   if (ev && (state.eclipseOpen||sameChart(ev.x,ev.z))) {
@@ -665,9 +666,19 @@ function bigView(): BigView {
   return view = { second,side, dpr, zoom, span, vx, vz, pxm, cell: clamp(side / 150, 5.5, 8) };
 }
 function bigProj(V: BigView): Proj { return (x, z) => [(x - V.vx) * V.pxm + V.side / 2, (z - V.vz) * V.pxm + V.side / 2]; }
+// Cache the text bounds with the atlas so moving stars can leave names readable.
+const atlasLabels:Barrier[]=[];
 function renderBig(V: BigView) {
   if (cache.width !== Math.round(V.side * V.dpr)) { cache.width = cache.height = Math.round(V.side * V.dpr); }
   const ctx = cache.getContext('2d')!, S = V.side, proj = bigProj(V);
+  atlasLabels.length=0;
+  function mapLabel(text:string,x:number,y:number) {
+    ctx.strokeText(text,x,y);
+    ctx.fillText(text,x,y);
+    const size=ctx.measureText(text);
+    atlasLabels.push({left:x-size.actualBoundingBoxLeft-2, right:x+size.actualBoundingBoxRight+2,
+      top:y-size.actualBoundingBoxAscent-2, bottom:y+size.actualBoundingBoxDescent+2});
+  }
   const m = V.cell / V.pxm, key = Math.round(m * 1000);
   let g = grids.get(key); if (!g) grids.set(key, g = new Grid(m));
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
@@ -703,7 +714,7 @@ function renderBig(V: BigView) {
     ctx.font='600 '+Math.max(9,Math.round(S*(V.second?.0118:.014)))+'px Georgia,serif';
     for(const [,name,x,z] of southernRegions){
       const [u,v]=proj(x*.91,z*.94);
-      ctx.strokeText(name,u,v-10);ctx.fillText(name,u,v-10);
+      mapLabel(name,u,v-10);
     }
     if(V.second)
     for(const {i,x,z} of sanctums){
@@ -716,7 +727,7 @@ function renderBig(V: BigView) {
       ctx.lineWidth=3;ctx.strokeStyle='#161616';ctx.fillStyle='#f7e6c4';
       // Shift labels on narrow capes inland so the text clears the shoreline.
       const u=clamp(tx,S*.132,S*.868),v=tz<S*.09?tz+19:tz-18;
-      ctx.strokeText(name,u,v);ctx.fillText(name,u,v);
+      mapLabel(name,u,v);
     }
     ctx.restore();
   }
@@ -739,7 +750,7 @@ function renderBig(V: BigView) {
     if (V.zoom===1 && p.id === REFUGE.id) {
       ctx.font = 'bold '+fs+'px Georgia,serif';
       ctx.textAlign = 'left';
-      ctx.strokeText('Sama · Forja',px+fs,py); ctx.fillText('Sama · Forja',px+fs,py);
+      mapLabel('Sama · Forja',px+fs,py);
       continue;
     }
     if (V.zoom===1) {
@@ -751,7 +762,7 @@ function renderBig(V: BigView) {
         const margin=ctx.measureText(element).width/2+3;
         const tx=clamp(px,margin,S-margin);
         const ty=py+(p.id==='templo-brasas' || p.id==='templo-marea' ? 16 : -16);
-        ctx.strokeText(element,tx,ty); ctx.fillText(element,tx,ty);
+        mapLabel(element,tx,ty);
       }
       continue;
     }
@@ -763,7 +774,7 @@ function renderBig(V: BigView) {
     if (inValley(p.x,p.z) && V.zoom < 4 && p.id !== 'abadia') continue;
     const lx = px + (p.id === 'castillo' ? KURO.half * V.pxm + fs : fs * 1.3) * (left ? -1 : 1);
     const ly = py + (p.id === 'castillo' ? fs*1.55 : temple && !left ? fs * 0.55 : p.id === 'abadia' ? -fs*.85 : 0);
-    ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
+    mapLabel(label,lx,ly);
     ctx.globalAlpha = 1;
   }
   // north, legend, scale
@@ -810,8 +821,11 @@ function drawBigMap() {
   bigX.setTransform(1, 0, 0, 1, 0, 0); bigX.drawImage(cache, 0, 0);
   bigX.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   bigX.save(); bigX.beginPath(); bigX.rect(0, 0, V.side, V.side); bigX.clip();
-  stamp(bigX, bigProj(V), Math.round(V.cell * 1.9), true);
-  drawTravelMap(bigX,V.side,bigProj(V));
+  const project=bigProj(V);
+  stamp(bigX, project, Math.round(V.cell * 1.9), true);
+  drawTravelMap(bigX,V.side,project);
+  // Outstanding max-level offers are beacons, without revealing the underlying terrain.
+  drawTravelerMap(bigX,project,V.side,V.side,true,(x,z)=>V.second || !inNorth(x,z),atlasLabels);
   bigX.restore();
 }
 
@@ -865,7 +879,7 @@ export function saveMinimap() {
 addEventListener('beforeunload', saveMinimap);
 addEventListener('visibilitychange', () => { if (document.hidden) saveMinimap(); });
 export function updateMinimap(dt: number) {
-  if (state.bigMap || state.inDungeon || state.menu || state.photo || state.dead || !state.playing) hideTravelerMap();
+  if (state.inDungeon || state.menu || state.photo || state.dead || !state.playing) hideTravelerMap();
   if (!state.bigMap || state.inDungeon || state.menu || state.dead || !state.playing) hideTravelMap();
   t -= dt; placeT -= dt; saveT -= dt;
   if (panBigMap(dt)) t = 0;   // redraw every frame while the map slides

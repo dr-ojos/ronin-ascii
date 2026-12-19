@@ -1,3 +1,17 @@
+import type { travelerStock } from './traveler-gear';
+import type { state } from './state';
+
+// Only outstanding special offers mark the atlas. A manually upgraded item
+// in the player's inventory never makes its former seller appear.
+export function travelerMarker(stock:ReturnType<typeof travelerStock>,
+    inventory:Pick<typeof state,'maxTravelerGear'|'owned'|'ownedArmor'>, big:boolean) {
+  const {maxTravelerGear,owned,ownedArmor}=inventory;
+  const rare=maxTravelerGear.includes(stock.weapon.id) && !owned.includes(stock.weapon.id)
+    || maxTravelerGear.includes(stock.armor.id) && !ownedArmor.includes(stock.armor.id);
+  if (big) return rare ? 'traveler-star' : null;
+  return rare ? 'traveler-coin max-stock' : 'traveler-coin';
+}
+
 // All positions and hit areas use CSS pixels, independent of the canvas pixel ratio.
 export type Barrier = {left:number; right:number; top:number; bottom:number};
 export type Point = {x:number; y:number};
