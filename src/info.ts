@@ -61,7 +61,7 @@ const SECTIONS: [string, [string, string][]][] = [
 
 const TIPS = [
   'Tras vencer a Wetzermon Oscuro en el Paso del Eclipse, usa el altar a la derecha de la puerta para repetir el duelo.',
-  'Pulsa E junto a la moneda dorada de un viajero. Cada uno vende materiales y dos piezas legendarias exclusivas. Equípalas con I.',
+  'Pasa el cursor sobre una moneda dorada del mapa o minimapa para ver al viajero y sus dos piezas legendarias. Acércate y pulsa E para comprar.',
   'Vence a Lycaon y su forma suprema podrá aparecer en la periferia: el doble de grande, con el doble de vida y un 20 % más de daño.',
   'La sombra de Lycaon cuesta el doble de mon que las demás. El coste en sellos de jade es el mismo.',
   'Los cofres dan mon y sellos de jade.',

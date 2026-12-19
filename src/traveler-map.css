@@ -1,0 +1,34 @@
+#traveler-map {
+  position: fixed; inset: 0; z-index: 7; pointer-events: none;
+}
+body:is([data-title],[data-menu],[data-defeat]) #traveler-map { display: none }
+.traveler-coin {
+  position: absolute; top: 0; left: 0; pointer-events: auto; cursor: help;
+  box-sizing: border-box; width: var(--coin-size); height: var(--coin-size);
+  border-radius: 50%; border: 1px solid #ffe997;
+  background: linear-gradient(145deg,#fffbc2 9%,#ffce47 45%,#e28b13 74%,#fff394);
+  box-shadow: 0 0 0 1.5px #321803, inset 0 0 0 1.4px #a55809, 0 1px 4px 2px #050409af;
+}
+.traveler-coin::before {
+  content: ''; position: absolute; inset: 33%; background: #422208;
+  box-shadow: 0 1px 0 1px #fff294, 0 -1px 0 1px #ad620d;
+}
+.traveler-coin:hover {
+  filter: brightness(1.23); outline: 1px solid #ffdf89; outline-offset: 3px;
+}
+#traveler-tip {
+  position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box;
+  width: max-content; min-width: 236px; max-width: min(310px, 100vw - 16px);
+  padding: 12px 15px; color: #fff0ca; border: 1px solid #b88743; border-radius: 6px;
+  background: linear-gradient(125deg,#21212bfa,#090c13fc 74%);
+  box-shadow: 0 4px 18px #000b, inset 0 0 0 3px #15131a;
+  font: 14px/1.3 system-ui,sans-serif;
+}
+#traveler-tip strong { display: block; color: #ffda85; font: bold 18px Georgia,serif }
+#traveler-tip > small {
+  display: block; margin: 4px 0 8px; text-transform: uppercase; letter-spacing: .14em;
+  font-size: 10px; font-weight: 600; color: #d6b985;
+}
+#traveler-tip div { display: flex; align-items: center; gap: 10px; padding-top: 7px; margin-top: 7px; border-top: 1px solid #ffce731f }
+#traveler-tip img { width: 38px; height: 38px; background: #090b12; border: 1px solid #896638; border-radius: 4px }
+#traveler-tip span small { display: block; color: #c1c6d4; font-size: 12px; margin-top: 2px }

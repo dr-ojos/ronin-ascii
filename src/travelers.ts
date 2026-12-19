@@ -36,6 +36,11 @@ type Traveler = typeof travelerRoutes[number] & {
 const roads: Traveler[] = travelerRoutes.map((r,n)=>({
   ...r, trade: trades[n%trades.length], travel:r.start, home:{x:0,z:0}, stride:n, swing:0, cooldown:0, combo:0
 }));
+// Nearby actors can leave the road to fight. Distant traders still advance along their route.
+export function forEachTraveler(visit:(pos:XZ, stock:Traveler['stock'], weaponType:string)=>void) {
+  for (const v of roads) visit(v.art?.root.position ?? v.home,v.stock,v.trade.weapon);
+}
+
 const distance = (a: XZ, b: XZ) => Math.hypot(a.x-b.x, a.z-b.z);
 const terrain = { top: obstacleTop, ground: surfaceY };
 
@@ -112,6 +117,7 @@ export function resetTravelers() {
   for (const v of roads) {
     release(v);
     v.travel = v.start;
+    v.route.sample(v.start,v.home);
   }
 }
 
