@@ -1,8 +1,6 @@
 // Static ink under the fog of war. Only geography is charted ahead of time.
 // Roads, destinations and encounters are overlaid by minimap as they are found.
-import { COAST, HALF, SIZE, alpine, inland } from './frontier';
-import {VALLEY,valleyShore,TOP,DEPTH,provinceAt,coastDistance,divideWeight} from './frontier';
-import { realms } from './realms';
+import { COAST, HALF, SIZE, VALLEY, valleyShore, TOP, DEPTH, alpine, inland, coastDistance, divideWeight } from './frontier';
 import { PASS, approaches, TRAILS, LAKES, RIVER, lakeRadius, seeded, vnoise, fbm } from './map';
 import { groundY } from './terrain';
 
@@ -13,7 +11,6 @@ for(const [x,z] of VALLEY)home.lineTo(x,z);
 home.closePath();
 for(const [x,z] of COAST)north.lineTo(x,z);
 north.closePath();
-const tints=realms.map(r=>[r.leaf>>16,(r.leaf>>8)&255,r.leaf&255]);
 // Shaded engraving of the actual ridges with a cool wash in the valleys.
 function highlandTint(x:number,z:number) {
   return (1-alpine(x,z)) * Math.min(1,Math.max(0,x*.002));
@@ -38,15 +35,11 @@ function engraving() {
     img.data[k] = 32 + ink + high*50 + 38*warm;
     img.data[k+1] = 53 + ink + high*36 + 14*warm;
     img.data[k+2] = 58 + ink + high*30 - 10*warm;
-    const index=provinceAt(x+134*(clouds-.5),z+123*(fbm(x*.009+11,z*.009-9,3)-.5));
     if(d<5 && divideWeight(x,z)>.15){
       const snow=Math.min(1,Math.max(0,(h-65)/95));
       img.data[k]=52+ink+95*snow;
       img.data[k+1]=63+ink+101*snow;
       img.data[k+2]=79+ink+105*snow;
-    }else if(index>=0){
-      const pigment=tints[index],amount=.21+clouds*.14;
-      for(let c=0;c<3;c++)img.data[k+c]+=amount*(pigment[c]-76);
     }
     img.data[k+3] = 255;
   }
