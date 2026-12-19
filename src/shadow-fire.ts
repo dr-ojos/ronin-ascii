@@ -132,11 +132,14 @@ export function addShadowShells(shells: THREE.Mesh[], outline: THREE.Material, f
   }
 }
 
-// Only the recruited boss burns cyan. Place the flame roots just behind the animated
+// Place the flame roots just behind the animated
 // body so its own depth cuts out the silhouette, even as the camera orbits.
-export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[], clock: { value: number }, gain: { value: number }) {
-  const joints = new Map(bones.map(b => [b.name.replace(/^mixamorig/, ''), b]));
-  const anchors: { bone?: THREE.Bone; point: THREE.Vector3; start: number; end: number }[] = [];
+export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[] | Record<string, THREE.Object3D>, clock: { value: number }, gain: { value: number }) {
+  const soldier = !Array.isArray(bones);
+  const joints = !soldier
+    ? new Map(bones.map(b => [b.name.replace(/^mixamorig/, ''), b]))
+    : new Map(Object.entries(bones));
+  const anchors: { bone?: THREE.Object3D; point: THREE.Vector3; start: number; end: number }[] = [];
   const shapes: number[] = [];
   // The positions are also the attachment points for the procedural (unrigged) oni.
   function row(name: string, x: number, y: number, radius: number, height: number, count: number) {
@@ -144,7 +147,8 @@ export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[], clock: { va
     for (let i = 0; i < count; i++) {
       const side = 2 * i / (count - 1) - 1;
       const seed = (start + i) * 2.39996;
-      shapes.push(side * radius, .164 + .37 * radius, height * (1 - .24 * Math.abs(side)), seed);
+      const length = soldier ? (name === 'Head' ? .58 : .79) : 1;
+      shapes.push(side * radius * (soldier ? 1.12 : 1), (soldier ? .115 : .164) + .37 * radius, height * length * (1 - .24 * Math.abs(side)), seed);
     }
     anchors.push({ bone: joints.get(name), point: new THREE.Vector3(x, y, 0), start, end: start + count });
   }

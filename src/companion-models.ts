@@ -9,9 +9,12 @@ import { selectedElement } from './melee-elements';
 import { getFurTextures, limbGeo, loftMesh, taperTube } from './beast-art';
 import { heightToNormalTex } from './class-armor';
 import { skeletonRig } from './skeleton-art';
+import { guardMantle } from './guard-art';
+import { guardMotion } from './guard-motion';
+import { shadowPlumes } from './shadow-fire';
 import { animateSkeleton } from './skeleton-motion';
 import { CLS, M, markCombatFx, shadowTree, tagMat, tagTree } from './materials';
-import { mandalaTex } from './vfx-art';
+import { mandalaTex, softGlowTex } from './vfx-art';
 import { chainGeo, featherGeo, getFeatherTex, stonePlate, tatteredCloth } from './companion-art';
 
 export type CompanionKind = 'batallon' | 'soldado' | 'lobo' | 'esqueleto' | 'aguila' | 'leon' | 'golem';
@@ -22,6 +25,7 @@ export interface CompanionAnimInput {
   state: 'idle' | 'windup' | 'strike' | 'dive';
   turnRate?: number;
   attackStyle?: number;
+  guardAction?: 'block' | 'thrust';
   predator?: 'howl' | 'leap';
   attackProg?: number;
   /** 0 = walking, 1 = full sprint (matched to player sprint / catch-up speed) */
@@ -683,15 +687,46 @@ const guardPalette = createAuraPalette();
 guardPalette.glow.setHex(0x13cfff);
 guardPalette.edge.setHex(0x82ffff);
 
-function guardSpirit(root: THREE.Group, material: THREE.MeshStandardMaterial) {
+function guardSpirit(root: THREE.Group, r: ReturnType<typeof skeletonRig>, member: number) {
+  const { material, hips, torso, head, left, right, legL, legR } = r;
+  const clock = { value: member * 1.73 }, gain = { value: 1 };
+  // Use the very same flame system as recruited shadows, bound to the rigid suit.
+  const chest = new THREE.Group(), waist = new THREE.Group();
+  chest.position.y = .36;
+  waist.position.y = .14;
+  torso.add(chest, waist);
+  const mantle = guardMantle(r.flag, material, member);
   const ui = finalizeCompanionRoot(root, 0x36eaff, 2.18, .75);
+  const visor = new THREE.Sprite(tagMat(new THREE.SpriteMaterial({
+    map: softGlowTex, color: 0x00dfff, transparent: true, opacity: .46,
+    blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false
+  }), CLS.fx));
+  visor.position.set(0,.038,.155);
+  visor.scale.set(.42,.145,1);
+  head.add(visor);
+  const fire = shadowPlumes(root, {
+    Hips: hips, Spine1: waist, Spine2: chest, Head: head,
+    LeftArm: left.arm, LeftForeArm: left.elbow, LeftHand: left.wrist,
+    RightArm: right.arm, RightForeArm: right.elbow, RightHand: right.wrist,
+    LeftUpLeg: legL.hip, LeftLeg: legL.knee, LeftFoot: legL.foot,
+    RightUpLeg: legR.hip, RightLeg: legR.knee, RightFoot: legR.foot
+  }, clock, gain);
   const seal = summonSeal(root, ui.ring, 1.57, .75);
   let age = 0;
   return {
     root, ...ui, hpBarY: 2.18,
-    animate(dt: number, o: CompanionAnimInput) { seal.update(age += dt, o.state === 'windup'); },
+    animate(dt: number, o: CompanionAnimInput) {
+      const surge = seal.update(age += dt, o.state === 'windup');
+      clock.value += dt;
+      const power = o.state === 'strike' ? .68 : o.state === 'windup' ? .44 : .17 * o.moving;
+      gain.value = damp(gain.value, 1 + power + .46 * surge, 12, dt);
+      root.updateWorldMatrix(true, false);
+      hips.updateWorldMatrix(false, true);
+      mantle.update(dt, o.moving, [], root.position.y + .045);
+      fire.update();
+    },
     setFlash(v: number) { material.emissive.setRGB(.06*v, .5*v, v); },
-    disposeUi() { seal.dispose(); ui.disposeUi(); }
+    disposeUi() { mantle.mesh.geometry.dispose(); fire.dispose(); seal.dispose(); ui.disposeUi(); }
   };
 }
 function buildSkeleton(member: number, kind: 'esqueleto' | 'soldado' | 'batallon'): CompanionModel {
@@ -700,11 +735,12 @@ function buildSkeleton(member: number, kind: 'esqueleto' | 'soldado' | 'batallon
   root.name = kind === 'batallon' ? 'Guerrero sombra' : guard ? 'Soldado sombra' : 'Guerrero Esqueleto';
   const rig = skeletonRig(root, member % 2 === 1, kind);
   rig.material.userData.flame = rig.torso.userData.flame = rig.head.userData.flame = true;
-  const ui = guard ? guardSpirit(root, rig.material) : finishSpirit(root, 2.18, .75);
-  const motion = animateSkeleton(root, rig, member, guard ? guardPalette : aura);
+  const ui = guard ? guardSpirit(root, rig, member) : finishSpirit(root, 2.18, .75);
+  const motion = (guard ? guardMotion(root, rig, member, guardPalette, kind === 'batallon') : undefined)
+    ?? animateSkeleton(root, rig, member, guard ? guardPalette : aura);
   return {
     ...ui,
-    update(dt,o) { ui.animate(dt,o); motion.update(dt,o); },
+    update(dt,o) { motion.update(dt,o); ui.animate(dt,o); },
     setFlash(v) { ui.setFlash(v); motion.setFlash(v); },
     dispose() {
       root.remove(ui.ring, ui.hpBarGroup);

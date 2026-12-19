@@ -11,7 +11,7 @@ const { sin, cos, PI } = Math;
 const { damp, clamp, lerp, smoothstep } = THREE.MathUtils;
 
 // A ribbon swept between actual blade samples. Its lifetime is measured in seconds.
-function swordTrail(root: THREE.Group, blade: THREE.Group, palette: typeof aura) {
+export function swordTrail(root: THREE.Group, blade: THREE.Group, palette: typeof aura, lance = false) {
   const max = 22,
     subdivisions = 4;
   const history = Array.from({ length: max }, () => ({ base: new THREE.Vector3(), direction: new THREE.Vector3(), age: 1 }));
@@ -51,8 +51,8 @@ function swordTrail(root: THREE.Group, blade: THREE.Group, palette: typeof aura)
       history.unshift(row);
       row.age = 0;
       n = Math.min(max, n + 1);
-      row.base.set(0, 0, 0.32).applyMatrix4(rel);
-      row.direction.set(0, 0.105, 1).transformDirection(rel);
+      row.base.set(0, 0, lance ? .91 : .32).applyMatrix4(rel);
+      row.direction.set(0, lance ? 0 : .105, 1).transformDirection(rel);
     }
     trail.visible = n > 1;
     if (!trail.visible) return;
@@ -68,7 +68,7 @@ function swordTrail(root: THREE.Group, blade: THREE.Group, palette: typeof aura)
       const fade = (1 - lerp(a.age, b.age, f) / 0.125) ** 2;
       for (let j = 0; j < 5; j++) {
         const k = i * 5 + j;
-        v.copy(base).addScaledVector(axis, width[j] * 1.005);
+        v.copy(base).addScaledVector(axis, width[j] * (lance ? .5 : 1.005));
         p.setXYZ(k, v.x, v.y, v.z);
         const brightness = bands[j] * fade;
         const tint = j === 3 ? palette.edge : palette.glow;

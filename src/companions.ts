@@ -1409,6 +1409,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   c.model.root.rotation.y = c.face;
   const blow = activeBlow(c);
   c.model.update(dt, { moving, speed: actualSpeed, state: animState, turnRate, attackStyle: blow?.style ?? c.comboStep,
+    guardAction: blow?.block ? 'block' : blow?.motion === 'thrust' ? 'thrust' : undefined,
     attackProg, sprinting, technique: artCarriage(c), predator: blow?.leap ? 'leap' : blow?.motion === 'howl' ? 'howl' : undefined });
 }
 
