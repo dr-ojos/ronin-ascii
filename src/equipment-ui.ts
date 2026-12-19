@@ -1,5 +1,6 @@
 // Shared by Masa's catalogue and the player's inventory.
 import { state } from './state';
+import { shadowPower } from './progression';
 import { RUNES } from './dawn-catalogue';
 import { MODS, MOD_IDS, modRank } from './weapon-mods';
 import { travelerIcon } from './traveler-icons';
@@ -178,7 +179,7 @@ export function armorChips(a: Armor): string[] {
 
 export function companionStatBars(c: CompanionDef): StatBar[] {
   const hp = c.hpRatio * (c.packHp ?? 1);
-  const dmg = c.dmg * (c.packDmg ?? 1);
+  const dmg = c.dmg * (c.packDmg ?? 1) * shadowPower(c.id);
   return [
     { label: 'Vitalidad', value: clamp01(hp), text: `${Math.round(hp * 100)}% de tu vida` },
     { label: 'Ataque base', value: clamp01(dmg / 3), text: `×${fmt(dmg)}` },

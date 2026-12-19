@@ -1,6 +1,6 @@
 // Experience and levels, 1 to 150. Every point earned in battle or by exploring is also experience (score.ts);
 // each level costs more than the last (xpToNext). A level brings points to spend on attributes or on the rank
-// of a technique (the U menu, level-menu.ts, and the inventory), mon for the purse, a jade seal every ten levels, and at set levels a passive skill (PERKS) or
+// of a technique or shadow (the U menu and the inventory), mon for the purse, a jade seal every ten levels, and at set levels a passive skill (PERKS) or
 // the right to buy a legendary blade or armour from Masa (LEVEL_REQ, shop.ts).
 //
 // The level is kept: one profile per class, saved in the browser. The oni of the world grow with it, and only
@@ -99,10 +99,14 @@ export const levelReq = (id: string) => LEVEL_REQ[id] ?? 0;
 export const levelOk = (id: string) => prof.level >= levelReq(id);
 
 // ------------------------------------------------------------ the profile (one per class, kept in the browser)
+export type ShadowId = `sombra:${string}` | 'soldado' | 'batallon';
+export const isRankedShadow = (id: string): id is ShadowId =>
+  id === 'soldado' || id === 'batallon' || /^sombra:[a-zA-Z0-9_-]+$/.test(id);
+type RankedId = TechniqueId | ShadowId;
 interface Profile {
   level: number; xp: number; total: number; stats: Record<StatId, number>;
-  /** technique ranks bought with points (rank 1, the one a technique is learnt at, is not stored) */
-  ranks: Partial<Record<TechniqueId, number>>;
+  /** Only purchased ranks. A shadow keeps its training when it fades or leaves the roster. */
+  ranks: Partial<Record<RankedId, number>>;
   /** permanent bonus max life (e.g. restored from previous runs/rebalances) */
   hpBonus?: number;
 }
@@ -119,7 +123,8 @@ export function loadProgress(id: ClassId = state.cls) {
       prof.xp = Math.max(0, Number(raw.xp) || 0);
       prof.total = Math.max(0, Number(raw.total) || 0);
       for (const s of STAT_IDS) prof.stats[s] = Math.max(0, Math.min(STAT_CAP, Math.floor(Number(raw.stats?.[s]) || 0)));
-      for (const t of Object.keys(TECHNIQUES) as TechniqueId[]) {
+      for (const t of Object.keys(raw.ranks ?? {}) as RankedId[]) {
+        if (!Object.hasOwn(TECHNIQUES, t) && !isRankedShadow(t)) continue;
         const r = Math.floor(Number(raw.ranks?.[t]) || 1);
         if (r > 1) prof.ranks[t] = Math.min(MAX_RANK, r);
       }
@@ -134,7 +139,6 @@ export function saveProgress() {
   dirty = false;
   try { localStorage.setItem(key(state.cls), JSON.stringify(prof)); } catch { /* ignore */ }
 }
-loadProgress();
 addEventListener('beforeunload', () => { if (dirty) saveProgress(); });
 addEventListener('visibilitychange', () => { if (document.hidden && dirty) saveProgress(); });
 
@@ -145,7 +149,7 @@ export const xpNeed = () => xpToNext(prof.level);
 export const xpFrac = () => prof.level >= MAX_LEVEL ? 1 : prof.xp / xpNeed();
 export const stat = (id: StatId) => prof.stats[id];
 const statSpent = () => STAT_IDS.reduce((s, id) => s + prof.stats[id], 0);
-const rankSpent = () => (Object.keys(prof.ranks) as TechniqueId[]).reduce((s, t) => s + rankCostTo(prof.ranks[t] ?? 1), 0);
+const rankSpent = () => Object.values(prof.ranks).reduce<number>((s, r) => s + rankCostTo(r ?? 1), 0);
 const spent = () => statSpent() + rankSpent();
 export const freePoints = () => Math.max(0, pointsAt(prof.level) - spent());
 export const hasPerk = (id: PerkId) => prof.level >= PERKS.find(p => p.id === id)!.level;
@@ -261,13 +265,13 @@ export const MAX_RANK = 5;
 export const rankCost = (r: number) => r + 1;
 /** points spent to reach rank `r` from I */
 const rankCostTo = (r: number) => { let s = 0; for (let k = 1; k < r; k++) s += rankCost(k); return s; };
-export const rank = (t: TechniqueId) => prof.ranks[t] ?? 1;
+export const rank = (t: RankedId) => prof.ranks[t] ?? 1;
 /** technique damage and charge speed at a rank: +15 % and +8 % per rank above I */
 export const rankPower = (r: number) => 1 + 0.15 * (r - 1);
+export const shadowPower = (id: string) => isRankedShadow(id) ? rankPower(rank(id)) : 1;
 export const rankCharge = (r: number) => 1 + 0.08 * (r - 1);
 export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
-/** one rank more for a technique: 'ok', or why not */
-export function upgradeTechnique(t: TechniqueId): 'ok' | 'none' | 'max' {
+function buyRank(t: RankedId): 'ok' | 'none' | 'max' {
   const r = rank(t);
   if (r >= MAX_RANK) return 'max';
   if (freePoints() < rankCost(r)) return 'none';
@@ -275,7 +279,13 @@ export function upgradeTechnique(t: TechniqueId): 'ok' | 'none' | 'max' {
   saveProgress();
   return 'ok';
 }
+export const upgradeTechnique = (id: TechniqueId) => buyRank(id);
+export const upgradeShadow = (id: ShadowId) =>
+  isRankedShadow(id) && state.ownedCompanions.includes(id) ? buyRank(id) : 'missing';
 function refundAll() { for (const s of STAT_IDS) prof.stats[s] = 0; prof.ranks = {}; }
+
+// Rank limits and the point budget must be initialized before validating the saved profile.
+loadProgress();
 
 /** mon it costs to take every point back */
 export const respecCost = () => 50 * prof.level;

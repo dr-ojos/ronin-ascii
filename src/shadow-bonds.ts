@@ -9,7 +9,7 @@ export const SHADOW_CYAN = 0x00efff;
 export const shadowColor = (kind: EnemyKind) => kind === 'ironMaldito' ? 0xff5012
   : kind === 'shidenCarmesi' ? 0xff0738 : SHADOW_CYAN;
 export const shadowId = (kind: EnemyKind) => `sombra:${kind}` as const;
-export const isShadowId = (id: string) => id.startsWith('sombra:');
+export const isShadowId = (id: string): id is `sombra:${string}` => id.startsWith('sombra:');
 // A shadow is a costly pact: paid in mon and jade, and it fades after five falls.
 export const SHADOW_PRICE_MON = 100_000;
 export const SHADOW_PRICE_JADE = 30;

@@ -22,9 +22,9 @@ import {
   weaponDisplayName, weaponDmg,
   weaponLevel, weaponMasteryText, weaponNextBonusText, weaponSpeed
 } from './weapon-upgrades';
-import { toggleLevelMenu } from './level-menu';
+import { toggleLevelMenu, upgradeAction } from './level-menu';
 import {
-  freePoints, level, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, upgradeTechnique
+  freePoints, level, MAX_RANK, rank, rankCharge, rankCost, rankPower, ROMAN, isRankedShadow
 } from './progression';
 import {
   COMPANIONS, boughtCompanions, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
@@ -220,13 +220,7 @@ function inventoryRows(): MenuRow[] {
       },
       altCta: top ? 'Rango máximo' : `Mejorar a ${ROMAN[k + 1]} (${cost} pts)`,
       altDisabled: top || free < cost,
-      altAct() {
-        const res = upgradeTechnique(id);
-        if (res === 'max') return menuStatus(`${move.name} ya está en el rango ${ROMAN[MAX_RANK]}.`);
-        if (res === 'none') { sfx.warn(); return menuStatus(`Necesitas ${cost} puntos (tienes ${freePoints()}). Sube de nivel.`); }
-        sfx.chime(false);
-        menuStatus(`${move.name} ascendida a rango ${ROMAN[rank(id)]}`);
-      }
+      altAct: upgradeAction(id)
     });
   }
 
@@ -234,6 +228,10 @@ function inventoryRows(): MenuRow[] {
 
   const chipsOf = (c: CompanionDef) => {
     const chips = [c.role];
+    if (isRankedShadow(c.id)) {
+      const k = rank(c.id);
+      if (k > 1) chips.push(`+${Math.round((rankPower(k) - 1) * 100)} % daño`);
+    }
     if (c.id === 'soldado') chips.push(`${state.soldiers}/${MAX_SOLDIERS} soldados`);
     if (c.id === 'esqueleto' || c.id === 'batallon') chips.push(`${c.packSize} guerreros`);
     if (c.flying) chips.push('Vuela');
@@ -241,6 +239,16 @@ function inventoryRows(): MenuRow[] {
     else if (c.aoeRadius) chips.push('Daño en área');
     if (c.ranged) chips.push('A distancia');
     return chips;
+  };
+
+  const training = (id: CompanionDef['id']): Partial<MenuRow> => {
+    if (!isRankedShadow(id)) return {};
+    const k = rank(id), top = k >= MAX_RANK, cost = rankCost(k);
+    return {
+      altCta: top ? 'Rango máximo' : `Mejorar a ${ROMAN[k + 1]} (${cost} pts)`,
+      altDisabled: top || free < cost,
+      altAct: upgradeAction(id)
+    };
   };
 
   // Companions bought from Masa fill the R slots.
@@ -261,7 +269,8 @@ function inventoryRows(): MenuRow[] {
         image: itemImage('companeros', id),
         kanji: c.kanji,
         accent: hex(c.color),
-        sub: `${c.role} · Recarga ${c.rechargeTime}s`,
+        sub: (isRankedShadow(id) ? `Rango ${ROMAN[rank(id)]} · ` : '') + `${c.role} · Recarga ${c.rechargeTime}s`,
+        ...training(id),
         value: slot ? (dual ? `ranura ${slot}` : 'en R') : 'asignar',
         cta: slot ? (dual ? `Mover a ranura ${slot === 1 ? 2 : 1}` : 'Activo en R') : 'Asignar en R',
         cls: slot ? 'y' : 'b',
@@ -269,7 +278,9 @@ function inventoryRows(): MenuRow[] {
         desc: cap(c.desc),
         stats: companionStatBars(c),
         chips: chipsOf(c),
-        note: 'R invoca incluso al correr. Para cambiar el primer compañero, detente y pulsa ⇧R.',
+        note: isRankedShadow(id)
+          ? 'Cada rango suma un 15 % al daño de toda la escuadra. Fuera del inventario, R invoca a tus compañeros.'
+          : 'R invoca incluso al correr. Para cambiar el primer compañero, detente y pulsa ⇧R.',
         act() {
           if (slot && !dual) return menuStatus(`${c.name} ya está equipado en R.`);
           const to = dual ? (slot === 1 ? 2 : 1) : 1;
@@ -309,12 +320,14 @@ function inventoryRows(): MenuRow[] {
         tag: available ? 'JEFE DERROTADO' : 'TU SOMBRA',
         kanji: c.kanji,
         accent: hex(c.color),
-        sub: `${c.role} · Recarga ${c.rechargeTime}s`,
+        sub: `Rango ${ROMAN[rank(id)]} · ${c.role} · Recarga ${c.rechargeTime}s`,
         value: !limit ? locked : available ? `${c.price / 1000}k mon · ${SHADOW_PRICE_JADE} jade` : status,
         cta: !available || !limit ? status : blocked ? 'Fondos insuficientes' : prev ? 'Sustituir sombra' : 'Alzar sombra',
         confirmCta: prev ? 'Confirmar cambio' : undefined,
-        altCta: 'Elegir otra',
-        altAct: prev && held.length > 1 && !blocked ? () => { swapIndex = (swapIndex + 1) % held.length; } : undefined,
+        ...(!available && limit ? training(id) : {
+          altCta: 'Elegir otra',
+          altAct: prev && held.length > 1 && !blocked ? () => { swapIndex = (swapIndex + 1) % held.length; } : undefined
+        }),
         cls: available ? (blocked ? 'r' : 'b') : 'y',
         equipped: !available && limit > 0,
         disabled: !limit || Boolean(blocked),
@@ -323,11 +336,11 @@ function inventoryRows(): MenuRow[] {
         chips,
         note: !limit && !available ? `Tu sombra y sus caídas se conservan. Podrás llamarla con C desde el nivel ${SHADOW_LEVELS[0]}.` : available
           ? blocked ?? (prev
-            ? `Se desvanece tu ${COMPANIONS[prev].name}. El cambio cuesta ${shadowPriceText(c)}.`
+            ? `Tu ${COMPANIONS[prev].name} se desvanece y conserva su rango. El cambio cuesta ${shadowPriceText(c)}.`
             : `Cuesta ${shadowPriceText(c)}. Luchará junto a ti de inmediato. Solo puedes reclutar una sombra de cada jefe.`)
-          : undyingShadow(id)
-            ? 'C llama a todas las sombras listas. Su pacto con el ronin no se rompe: por muchas veces que caiga, vuelve tras la recarga.'
-            : `C llama a todas las sombras listas. Tras ${SHADOW_LIVES} caídas, esta sombra se desvanece. Vence a un jefe de mazmorra o de calamidad para recuperarla.`,
+          : 'Cada rango suma un 15 % de daño a golpes y técnicas. C llama a las sombras listas. ' + (undyingShadow(id)
+            ? 'Su pacto con el ronin es permanente. Siempre vuelve tras la recarga.'
+            : `Tras ${SHADOW_LIVES} caídas se desvanece. Vence a un jefe de mazmorra o de calamidad para recuperarla.`),
         act() {
           if (!available) return menuStatus(`${c.name} · ${status}`);
           if (blocked) { sfx.warn(); return menuStatus(blocked); }

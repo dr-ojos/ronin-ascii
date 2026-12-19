@@ -24,8 +24,6 @@ import { player, state } from './state';
 import { surfaceY } from './structures';
 import { TECHNIQUES } from './techniques';
 import { dmgMult } from './upgrades';
-import { weapon } from './weapons';
-import { weaponDmg } from './weapon-upgrades';
 import { impactFlash } from './cinematic';
 import { angDiff, rnd } from './utils';
 import { mandalaTex, vfxTime } from './vfx-art';
@@ -247,7 +245,7 @@ function pickTarget(c: CloneSlot): Enemy | null {
 function performCloneHit(c: CloneSlot) {
   const reach = 2.35;
   const fx = Math.sin(c.face), fz = Math.cos(c.face);
-  const dmg = HIT_DAMAGE * dmgMult() * (0.7 + 0.3 * weaponDmg(weapon()));
+  const dmg = HIT_DAMAGE * dmgMult();
   const accent = spectralMoves[c.cut].combo >= 2;
   const slope = spectralMoves[c.cut].slope;
   const tip = c.pos.clone().setY(c.pos.y+1.05);

@@ -21,8 +21,6 @@ import { dmgMult } from './upgrades';
 import { ribbons } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { flare } from './flare';
-import { weapon } from './weapons';
-import { weaponDmg } from './weapon-upgrades';
 import { impactFlash } from './cinematic';
 import { addVfxProp } from './vfx-art';
 import { cutWake } from './technique-shapes';
@@ -122,7 +120,7 @@ function cutAlong(d: Dance) {
       material.opacity = (1-t)**1.4;
     });
   }
-  const force = dmgMult() * weaponDmg(weapon());
+  const force = dmgMult();
   let hits = 0, pan = 0;
   for (const e of enemies) {
     if (!canTargetEnemy(e)) continue;
@@ -152,7 +150,7 @@ function cutAlong(d: Dance) {
 /** the blade goes back into its sheath: everyone it cut takes one last blow at once. The weakest
  *  KILLS common foes fall; the rest are left badly hurt (bosses and guardians only lose their share). */
 function finishingBlow(d: Dance) {
-  const force = dmgMult() * weaponDmg(weapon());
+  const force = dmgMult();
   const cut = [...d.hits].filter(alive);
   const strong = (e: Enemy) => !!(KINDS[e.kind].boss || KINDS[e.kind].elite);
   const doomed = new Set(cut.filter(e => !strong(e)).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.hp - b.hp).slice(0, KILLS));

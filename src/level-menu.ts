@@ -8,11 +8,13 @@ import { state } from './state';
 import { WEAPONS } from './weapons';
 import { ARMORS } from './armor';
 import { canWield } from './classes';
+import { COMPANIONS, trainableShadows } from './companions';
 import { TECHNIQUES, type TechniqueId } from './techniques';
 import {
   freePoints, LEVEL_REQ, level, MAX_LEVEL, PERKS, respec, respecCost, spendPoint, stat, STAT_CAP, STAT_IDS, STATS, type StatId,
   totalXp, xp, xpFrac, xpNeed, hasPerk, critChance, secondWindIn,
-  MAX_RANK, rank, rankCost, rankCharge, rankPower, ROMAN, upgradeTechnique, levelHp, foeHp, foeDmg, foeXp
+  MAX_RANK, rank, rankCost, rankCharge, rankPower, ROMAN, upgradeTechnique, levelHp, foeHp, foeDmg, foeXp,
+  isRankedShadow, type ShadowId, upgradeShadow
 } from './progression';
 import { techniqueImage } from './skill-icons';
 
@@ -34,9 +36,12 @@ export function techniqueRows(image?: (id: TechniqueId) => string): MenuRow[] {
   for (const id of state.learnedTechniques) r.push(techniqueRow(id, image));
   return r;
 }
-function upgradeAction(id: TechniqueId) {
+export function upgradeAction(id: TechniqueId | ShadowId) {
   return () => {
-    const t = TECHNIQUES[id], cost = rankCost(rank(id)), res = upgradeTechnique(id);
+    const shadow = isRankedShadow(id);
+    const t = shadow ? COMPANIONS[id] : TECHNIQUES[id];
+    const cost = rankCost(rank(id)), res = shadow ? upgradeShadow(id) : upgradeTechnique(id);
+    if (res === 'missing') return menuStatus('Primero debes reclutar esta sombra.');
     if (res === 'max') return menuStatus(`${t.name} ya está en el rango ${ROMAN[MAX_RANK]}.`);
     if (res === 'none') { sfx.warn(); return menuStatus(`Necesitas ${cost} puntos (tienes ${freePoints()}). Sube de nivel.`); }
     sfx.chime(false); menuStatus(`${t.name} · rango ${ROMAN[rank(id)]}`);
@@ -56,7 +61,7 @@ function techniqueRow(id: TechniqueId, image?: (id: TechniqueId) => string): Men
 }
 
 // ------------------------------------------------------------------ the level screen
-// Rows, in this order, are what the cursor walks: the six attributes, the techniques you know and the respec.
+// Cursor order: the six attributes, known techniques, recruited shadows and respec.
 // Level skills and Masa's legendary gear are drawn beside them but cannot be chosen, so ↑ ↓ never wades through them.
 function statAction(id: StatId) {
   return () => {
@@ -77,6 +82,10 @@ function respecAction() {
 function rows(): MenuRow[] {
   const r: MenuRow[] = STAT_IDS.map(id => { const add = statAction(id); return { label: STATS[id].name, act: add, right: add }; });
   for (const id of state.learnedTechniques) r.push(techniqueRow(id));
+  for (const id of trainableShadows()) {
+    const add = upgradeAction(id);
+    r.push({ label: COMPANIONS[id].name, act: add, right: add });
+  }
   r.push({ label: 'Redistribuir los puntos', act: respecAction });
   return r;
 }
@@ -103,7 +112,7 @@ function view(list: MenuRow[], sel: number, status: string) {
   // ---- head: the seal, the title, the points and the purse
   const head =
     `<header class="lv-head"><div class="lv-brand"><span class="lv-seal" aria-hidden="true">U</span><div>` +
-    `<h2 class="mt" id="level-title">Camino del guerrero</h2><p class="lv-kicker">Nivel, atributos y técnicas del ronin</p></div></div>` +
+    `<h2 class="mt" id="level-title">Camino del guerrero</h2><p class="lv-kicker">Atributos, técnicas y sombras</p></div></div>` +
     `<div class="lv-purse"><span class="lv-pill pts${free ? ' has' : ''}"><b>${free}</b> ${free === 1 ? 'punto libre' : 'puntos libres'}</span>` +
     `<span class="lv-pill mon"><b>${num(state.mon)}</b> mon</span></div>` +
     `<button class="mclose" type="button" aria-label="Cerrar (U)">✕</button></header>`;
@@ -135,21 +144,31 @@ function view(list: MenuRow[], sel: number, status: string) {
       `<button class="lv-plus${can ? '' : ' dim'}" type="button" data-act aria-label="Subir ${s.name}"${can ? '' : ' aria-disabled="true"'}>${full ? CHECK : '+'}</button></div>`;
   }).join('');
 
-  // ---- techniques
-  const techHtml = techs.length ? techs.map((id, k) => {
-    const i = STAT_IDS.length + k, t = TECHNIQUES[id], r = rank(id), top = r >= MAX_RANK, cost = rankCost(r), can = !top && free >= cost;
+  // ---- techniques and shadows
+  function rankCard(id: TechniqueId | ShadowId, i: number) {
+    const shadow = isRankedShadow(id);
+    const t = shadow ? COMPANIONS[id] : TECHNIQUES[id];
+    const pic = !shadow ? techniqueImage(id) : COMPANIONS[id].shadow
+      ? itemImage('sombras', COMPANIONS[id].shadow!) : itemImage('companeros', id);
+    const r = rank(id), top = r >= MAX_RANK, cost = rankCost(r), can = !top && free >= cost;
     const slot = state.technique === id ? 'O' : state.technique2 === id ? 'P' : '';
     const pips = Array.from({ length: MAX_RANK }, (_, n) => `<i${n < r ? ' class="f"' : ''}></i>`).join('');
-    const now = r > 1 ? `Daño ${pctUp(rankPower(r))} · carga ${pctUp(rankCharge(r))}` : 'Rango base';
-    const next = top ? 'Rango máximo' : `Rango ${ROMAN[r + 1]}: daño ${pctUp(rankPower(r + 1))} · carga ${pctUp(rankCharge(r + 1))}`;
+    const effect = (n: number) => `Daño ${pctUp(rankPower(n))}` + (shadow ? '' : ` · carga ${pctUp(rankCharge(n))}`);
+    const now = r > 1 ? effect(r) : 'Rango base';
+    const next = top ? 'Rango máximo' : `Rango ${ROMAN[r + 1]} · ${effect(r + 1)}`;
     return `<div class="mr lv-tech${on(i)}${top ? ' full' : ''}" data-i="${i}" style="--c:${hex(t.color)}">` +
-      `<span class="lv-art"><img src="${techniqueImage(id)}" alt="" width="44" height="44" decoding="async" draggable="false"></span>` +
+      `<span class="lv-art"><img src="${pic}" alt="" width="44" height="44" decoding="async" draggable="false"></span>` +
       `<div class="lv-main"><div class="lv-top"><b>${esc(t.name)}</b>${slot ? `<kbd title="Equipada en ${slot}">${slot}</kbd>` : ''}</div>` +
       `<div class="lv-rank" aria-label="Rango ${ROMAN[r]} de ${ROMAN[MAX_RANK]}">${pips}<span>${ROMAN[r]}</span></div>` +
       `<p class="lv-eff">${now}</p><p class="lv-next">${next}</p></div>` +
       `<button class="lv-up${can ? '' : ' dim'}${top ? ' done' : ''}" type="button" data-act${can ? '' : ' aria-disabled="true"'}>` +
       (top ? 'Máximo' : `Mejorar<small>${cost} ${cost === 1 ? 'punto' : 'puntos'}</small>`) + `</button></div>`;
-  }).join('') : '<p class="lv-empty">Aún no conoces técnicas: los templos del mundo las enseñan.</p>';
+  }
+  const techHtml = techs.length ? techs.map((id, k) => rankCard(id, STAT_IDS.length + k)).join('')
+    : '<p class="lv-empty">Aprende técnicas en los templos del mundo.</p>';
+  const shadows = trainableShadows();
+  const shadowHtml = shadows.length ? '<h3 class="lv-h">Sombras<em>Ataques y técnicas</em></h3><div class="lv-techs">' +
+    shadows.map((id, k) => rankCard(id, STAT_IDS.length + techs.length + k)).join('') + '</div>' : '';
 
   // ---- level skills: a road of milestones
   const perks = PERKS.map(p => {
@@ -183,7 +202,7 @@ function view(list: MenuRow[], sel: number, status: string) {
     `<div class="mrows lv-body">` +
     `<section class="lv-col"><h3 class="lv-h">Atributos<em>${free ? `${free} ${free === 1 ? 'punto' : 'puntos'} por repartir` : 'Ganas puntos al subir de nivel'}</em></h3><div class="lv-stats">${stats}</div></section>` +
     `<section class="lv-col"><h3 class="lv-h">Técnicas<em>Cuestan puntos de nivel</em></h3><div class="lv-techs">${techHtml}</div>` +
-    `<h3 class="lv-h">Habilidades de nivel<em>Se desbloquean solas</em></h3><ol class="lv-road">${perks}</ol></section>` +
+    shadowHtml + `<h3 class="lv-h">Habilidades de nivel<em>Se desbloquean solas</em></h3><ol class="lv-road">${perks}</ol></section>` +
     `<section class="lv-wide"><h3 class="lv-h">Arsenal de leyenda<em>Masa lo vende a quien tenga el nivel</em></h3><ul class="lv-gear">${gear}</ul></section>` +
     `</div>` + foot;
 }

@@ -52,7 +52,7 @@ import { WADE_SINK } from './water';
 import { dmgMult, hurtMult, runMult } from './upgrades';
 import { weapon } from './weapons';
 import { weaponDmg } from './weapon-upgrades';
-import { level } from './progression';
+import { isRankedShadow, level, shadowPower, type ShadowId } from './progression';
 import { readVault, saveVault } from './vault';
 import { accountEmail } from './account';
 import { angDiff } from './utils';
@@ -438,6 +438,10 @@ function loadShadows(v: ReturnType<typeof readVault>) {
 }
 
 export const ownedShadows = () => state.ownedCompanions.filter(isShadowId);
+export function trainableShadows(): ShadowId[] {
+  return state.ownedCompanions.filter(isRankedShadow).filter(id =>
+    COMPANIONS[id]?.shadow ? maxShadows() > 0 : canFieldCompanion(id));
+}
 export const shadowFalls = (id: CompanionId) => state.shadowFallsById[id] ?? 0;
 /** the only account whose Ronin holds an unbreakable pact with Shiden's shadow */
 const UNDYING_PACT_ACCOUNT = 'haskala@gmail.com';
@@ -467,7 +471,7 @@ export function shadowRecruitBlock(kind: EnemyKind, replace?: CompanionId): stri
   if (!d) return 'Este jefe no deja sombra.';
   if (ownsCompanion(shadowId(kind))) return 'Ya tienes esta sombra.';
   const held = ownedShadows();
-  if (held.length >= maxShadows() && (!replace || !held.includes(replace))) return 'Sin cupos. Elige qué sombra sustituir en el inventario.';
+  if (held.length >= maxShadows() && (!replace || !isShadowId(replace) || !held.includes(replace))) return 'Sin cupos. Elige qué sombra sustituir en el inventario.';
   const mon = Math.max(0, d.price - state.mon), jade = Math.max(0, SHADOW_PRICE_JADE - state.jade);
   if (!mon && !jade) return;
   const lack = [mon && `${monText(mon)} mon`, jade && `${jade} sellos de jade`].filter(Boolean).join(' y ');
@@ -558,7 +562,7 @@ export function resetCompanions() {
     if (falls && !undyingShadow(id)) state.shadowFallsById[id] = Math.min(SHADOW_LIVES - 1, falls);
   });
   state.fadedShadows = [...new Set(faded)].filter((id): id is CompanionId =>
-    isShadowId(id) && Object.hasOwn(COMPANIONS, id) && !held.includes(id as CompanionId)
+    isShadowId(id) && Object.hasOwn(COMPANIONS, id) && !held.includes(id)
   ).slice(0, limit - held.length);
   reviveNoticeTime = 0;
   revived = null;
@@ -1017,9 +1021,17 @@ function shadowSparks(at: THREE.Vector3, kind?: EnemyKind) {
   } else sparkBurst(at, 6, 4.5);
 }
 
-/** Apply one technique hit through the companion damage and kill-credit rules. */
+function attackPower(d: CompanionDef) {
+  return d.dmg * (d.packDmg ?? 1) * shadowPower(d.id) * dmgMult() * (.65 + .35 * weaponDmg(weapon()));
+}
+
+/** Snapshot the move at release, before a projectile lands or a combo changes steps. */
 function artHit(c: ActiveCompanion): ArtHit {
-  const d = c.def, base = d.dmg * (d.packDmg ?? 1) * dmgMult() * (0.65 + 0.35 * weaponDmg(weapon()));
+  const d = c.def, art = currentArt(c);
+  // Unnamed boss sequences and the regular sword chain are basic attacks.
+  const special = typeof art === 'string' ? art !== 'corte' && art !== 'kesa'
+    : art ? !!art.sequence.title : jinGuard(d.id);
+  const base = attackPower(d) * (special ? 1.35 : 1);
   return (e, power, from, o = {}) => {
     if (!isAliveEnemy(e)) return false;
     const dealt = Math.max(0.5, base * power * damageTaken(e));
@@ -1052,7 +1064,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
   const golemStyle = d.id === 'golem' ? c.comboStep % 4 : 0;
   const isSeismicFinisher = d.id === 'golem' && golemStyle === 3;
   const isChargeRam = d.id === 'golem' && golemStyle === 2;
-  const baseDmg = d.dmg * (d.packDmg ?? 1) * (isSeismicFinisher ? 1.48 : isChargeRam ? 1.22 : 1) * dmgMult() * (0.65 + 0.35 * weaponDmg(weapon()));
+  const baseDmg = attackPower(d) * (isSeismicFinisher ? 1.48 : isChargeRam ? 1.22 : 1);
   const aoe = d.id === 'golem'
     ? (isSeismicFinisher ? (d.aoeRadius ?? 4.0) * 1.32 : isChargeRam ? 3.4 : 3.0)
     : (d.aoeRadius ?? 0);
