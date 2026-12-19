@@ -1204,7 +1204,7 @@ function kill(en: Enemy, i: number, gy: number) {
     state.eclipseOpen = true;
     saveVault();
   }
-  const relicName = def.boss || en.kind === 'shidenNeon' ? dropBossRelic(en.kind, g.position.x, g.position.z) : null;
+  const relicName = def.boss || en.kind === 'shidenNeon' ? dropBossRelic(en.kind, g.position.x, g.position.z, camp.trial) : null;
   const eventVictory = !!(camp.worldEvent && def.boss) && onWorldEventBossDefeat(en, relicName);
   const r = camp.roster.indexOf(en.kind); if (r >= 0) camp.roster.splice(r, 1);
   if (advanceTrial(camp)) {

@@ -56,4 +56,6 @@ export function changeElement(element: MeleeElement, player: { menu: string | nu
 }
 
 // A change during a combo applies to the next move.
-export function beginElementalCut() { cutElement = selectedElement; }
+export function beginElementalCut(inherent?: MeleeElement['id']) {
+  cutElement = inherent ? elementById(inherent)! : selectedElement;
+}

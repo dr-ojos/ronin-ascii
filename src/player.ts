@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { sam } from './avatar';
 import { sigilBonus } from './hero-blades';
 import { impactStroke, signatureImpact } from './combat-strokes';
+import { bossInk, weaponStrike } from './boss-attack-fx';
+import { TEMPLES } from './map';
 import { beginElementalCut, cutElement } from './melee-elements';
 import { elementalImpact, markEnemy, plungeImpact } from './melee-fx';
 import { classSweepFx } from './class-sweep-fx';
@@ -144,7 +146,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   if (heavy) player.combo = 3;
   else if (sweep) player.combo = 2;
   else player.combo = chained && player.combo < 2 ? player.combo + 1 : 0;
-  beginElementalCut();
+  beginElementalCut(w.temple);
   player.orbCast = null;
   player.melee = true;
   player.attackKind = kind;
@@ -441,9 +443,20 @@ export function updatePlayer(dt: number) {
             classSweepFx(state.cls, player.pos, player.face, reach, cutElement, compactEffects, i > 0, last);
             sfx.technique(sweepSchools[state.cls].cue, last ? 'cast' : 'swing', 0, last ? .58 : .34);
           }
-          spawnElementalCut(player.pos, player.face, reach, strike, cutElement, {
-            combo: player.combo, index: i, last, compact: compactEffects, combined, sweep
-          });
+          if (w.temple && !combined && !sweep) {
+            // Share the guardian's impact renderer, using the player's actual arc and reach.
+            const kind = TEMPLES.find(t => t.technique === w.temple)!.guardian;
+            const crush = w.temple === 'fuego' || w.temple === 'rayo' || (w.temple === 'agua' && !!strike.quake);
+            weaponStrike({kind, scale:1, swings:player.combo+i}, {
+              origin:player.pos, yaw:player.face+(strike.offset ?? 0),
+              move:{shape:'arc', angle:strike.arc, radius:reach, range:reach, power:strike.power,
+                windup:0, recovery:0, color:w.glow}
+            }, bossInk(kind)!, true, crush);
+          } else {
+            spawnElementalCut(player.pos, player.face, reach, strike, cutElement, {
+              combo: player.combo, index: i, last, compact: compactEffects, combined, sweep
+            });
+          }
         }
         if (combined) {
           const at = player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 1.65);

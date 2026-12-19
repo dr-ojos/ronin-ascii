@@ -18,6 +18,7 @@ import { addPoints, monOf } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
 import { addPotions, potionsFull } from './potion';
 import { LEGENDS, legendChance, GUARANTEED_WIN, villageLegend } from './legendary';
+import { templePrize } from './temple-trials';
 import { fallingWeapon } from './weapon-drop';
 import { shidenBlade, shidenPlate, shidenTreasure } from './shiden-relics';
 import { grantWeapon, owns, weaponById } from './weapons';
@@ -32,7 +33,7 @@ import { PARTS, addPart, partCount, partsDropped, type MaterialId } from './forg
 import { isRare, rollRare, RARE_IDS } from './rare-elements';
 import { player, state } from './state';
 import { rnd } from './utils';
-import type { Chest, EnemyKind } from './types';
+import type { Camp, Chest, EnemyKind } from './types';
 
 export const chests: Chest[] = [];
 const isCache = (kind: Chest['kind']) => kind === 'eclipse' || kind === 'shiden' || kind === 'legendario';
@@ -346,7 +347,7 @@ function addRelicPickup(relic: BossRelic, name: string, desc: string, x: number,
   const light = addLight({ x, y: y + 1.4, z, color: relic.color, intensity: 4.5, distance: 10, decay: 1.4, owner: m });
   const tag = document.createElement('div');
   tag.className = `tag relic ${relic.kind}`;
-  tag.innerHTML = `<b>✦ ${weapon?.legend ? 'ARMA LEGENDARIA' : relic.kind === 'weapon' ? 'ARMA ESPECIAL' : 'ARMADURA ESPECIAL'}</b> <span class="y">${name}</span><i>${desc}</i>`;
+  tag.innerHTML = `<b>✦ ${weapon?.legend || weapon?.temple ? 'ARMA LEGENDARIA' : relic.kind === 'weapon' ? 'ARMA ESPECIAL' : 'ARMADURA ESPECIAL'}</b> <span class="y">${name}</span><i>${desc}</i>`;
   tagLayer.appendChild(tag);
   if (!fall) burst(new THREE.Vector3(x, y + 1.0, z), relic.color, 90, 6, 0.16);
   pickups.push({ m, kind: relic.kind, value: 0, itemId: relic.id, color: relic.color, light, fall, dungeon: state.inDungeon, life: fall ? Infinity : 180, vy: 5.5, y, tag });
@@ -379,7 +380,17 @@ export function clearDungeonLoot() {
 }
 
 /** a major boss fell: drop its signature special weapon or armor if not yet owned */
-export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | null {
+export function dropBossRelic(kind: EnemyKind, x: number, z: number, trial?: Camp['trial']): string | null {
+  const ordinary = dropSignatureRelic(kind, x, z);
+  const prize = templePrize(trial, kind, id => owns(id) || pickups.some(p => p.itemId === id));
+  if (!prize) return ordinary;
+  const weapon = weaponById(prize.id)!;
+  const spot = ordinary ? beside(x, z) : {x, z};
+  addRelicPickup({kind:'weapon', id:weapon.id, color:prize.neon}, weapon.name, weapon.desc, spot.x, spot.z);
+  return ordinary ? weapon.name + ' · ' + ordinary : weapon.name;
+}
+
+function dropSignatureRelic(kind: EnemyKind, x: number, z: number): string | null {
   const unavailable = (r: BossRelic) => (r.kind === 'weapon' ? owns(r.id) : ownsArmor(r.id))
     || pickups.some(p => p.itemId === r.id);
   if (kind === 'shidenNeon' || kind === 'shidenCarmesi') {

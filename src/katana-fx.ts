@@ -1,4 +1,5 @@
 // Katana effects: blade light, sparks shed by the edge, and the vapour trail of each cut.
+import { swingTempleRelic } from './temple-relic-model';
 import { engraving } from './jin-blade-finish';
 import { crossSection } from './arsenal-art';
 import { lightHeroBlades } from './hero-blade-art';
@@ -546,7 +547,7 @@ function updateEdgeSparks(w: Weapon, heat: number, displaying: boolean) {
   const hasBlade = w.form !== 'staff' || Boolean(w.fx.sparks);
   const hiRes = state.viewMode === '3d';
   const active = hasBlade && !state.dead;
-  edgeSparks.visible = active && !w.jinBlade && (!w.design || heat > .05);
+  edgeSparks.visible = active && !w.temple && !w.jinBlade && (!w.design || heat > .05);
   offhandSparks.scale.z = w.id === 'aurora-lumen' ? 0.56 : 1;
   offhandSparks.position.z = (1 - offhandSparks.scale.z) * BLADE_LAYOUT.dual.base;
   offhandSparks.visible = edgeSparks.visible && w.form === 'dual';
@@ -1076,17 +1077,6 @@ export function updateSparks(dt: number, emit: boolean) {
   if (changed) setWeaponFx(w);
   sparkPts.visible = !displaying;
   trailK = w.fx.trail;
-  sam.katana.updateMatrixWorld(true);
-  const end = tipZ(w), base = bladeMetrics(w).base;
-  const from = base + (end - base) * 0.12, fromY = bladeRise(w, 0.12), endY = bladeRise(w, 1);
-  sam.katana.localToWorld(bladeBase.set(0, fromY, from));
-  sam.katana.localToWorld(bladeTip.set(0, endY, end));
-  tipVel.subVectors(bladeTip, prevTip).divideScalar(dt);
-  if (staged || changed) tipVel.setScalar(0);
-  if (tipVel.lengthSq() > 900) tipVel.setLength(30); // teleports (reset, first frame)
-  const swing = Math.min(1, tipVel.length() / 12);
-  // follows the blade's real speed: flares instantly with the cut, settles more slowly
-  swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   // on at once with the cut, off a moment after it (so the last arc of the cut still finishes its trail)
   const cutting = !staged && !player.orbCast && player.attackT >= 0;
   cuttingTint.setHex(cutElement.glow);
@@ -1096,6 +1086,24 @@ export function updateSparks(dt: number, emit: boolean) {
   const move = attackMove(form, player.attackKind, player.combo, state.cls);
   const progress = slam ? player.attackT/player.attackDur : cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
   const edge = cutting ? cutWindow(progress, move) : 0;
+  let movingTip: THREE.Object3D | undefined;
+  if (w.temple) {
+    let delta = 1;
+    for (const {at} of move.strikes) if (Math.abs(progress-at)<Math.abs(delta)) delta=progress-at;
+    movingTip = swingTempleRelic(sam.katana,state.time,edge,delta);
+  }
+  sam.katana.updateMatrixWorld(true);
+  const end = tipZ(w), base = bladeMetrics(w).base;
+  const from = base + (end - base) * 0.12, fromY = bladeRise(w, 0.12), endY = bladeRise(w, 1);
+  sam.katana.localToWorld(bladeBase.set(0, fromY, from));
+  if (movingTip) movingTip.getWorldPosition(bladeTip);
+  else sam.katana.localToWorld(bladeTip.set(0, endY, end));
+  tipVel.subVectors(bladeTip, prevTip).divideScalar(dt);
+  if (staged || changed) tipVel.setScalar(0);
+  if (tipVel.lengthSq() > 900) tipVel.setLength(30); // teleports (reset, first frame)
+  const swing = Math.min(1, tipVel.length() / 12);
+  // follows the blade's real speed: flares instantly with the cut, settles more slowly
+  swingS += (swing - swingS) * Math.min(1, dt * (swing > swingS ? 30 : 7));
   const sweep = cutting && (slam || player.attackKind === 'sweep' || draw ||
     (state.cls === 'xia' && dual && player.combo >= 2));
   const rightCut = sweep ? edge : w.jinBlade || dual ? jinSweep(dual, player.combo, progress) : edge;
@@ -1229,7 +1237,7 @@ export function updateSparks(dt: number, emit: boolean) {
   if (w.fx.sparks) { haloMat.opacity *= 0.65; haloCore.opacity *= 0.45; }
   if (w.jinBlade) { haloMat.opacity *= hk; haloCore.opacity *= hk; }
   halo.scale.set(1 + hk * 0.25, 1 + hk * 0.25, 1);
-  halo.visible = sam.root.visible && (!w.design || cutting) && (w.jinBlade ? rightCut > 0.05 : w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
+  halo.visible = sam.root.visible && !w.temple && (!w.design || cutting) && (w.jinBlade ? rightCut > 0.05 : w.fx.sparks ? !state.dead : !displaying && (calm > 0.03 || hk > 0.01));
   offhandHalo.scale.copy(halo.scale);
   offhandHalo.visible = dual && (w.jinBlade ? sam.root.visible && leftCut > 0.05 : halo.visible);
   const curvedFire = w.sigil === 'moonfang' || w.sigil === 'bloodclaws';
@@ -1243,7 +1251,7 @@ export function updateSparks(dt: number, emit: boolean) {
     flameUniforms.uInk.value.setHex(cutElement.glow);
     flameUniforms.uRim.value.setHex(cutElement.edge);
   }
-  const hasFlames = !curvedFire && (ignition > 0 || (!w.design || cutting) && w.fx.extra === 'flames') && sam.root.visible && !state.dead;
+  const hasFlames = !w.temple && !curvedFire && (ignition > 0 || (!w.design || cutting) && w.fx.extra === 'flames') && sam.root.visible && !state.dead;
   bladeFlames.visible = hasFlames;
   offhandFlames.visible = dual && hasFlames;
   if (hasFlames) {

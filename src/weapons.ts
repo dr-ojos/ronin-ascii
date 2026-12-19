@@ -17,6 +17,8 @@ import type { MangaBlade } from './manga-swords';
 import type { ClassId } from './classes';
 import { weaponNotices } from './weapon-rewards';
 import { LYCAON_BLADES } from './lycaon-relics';
+import { TEMPLE_RELICS } from './temple-relics';
+import type { TempleElement } from './temple-trials';
 import { shidenBlade } from './shiden-relics';
 import { eclipseKatana, thunderKatana } from './wetzermon-relics';
 import { LEGENDS, type Legend } from './legendary';
@@ -39,6 +41,7 @@ export interface Weapon {
   look?: BladeLook; mangaModel?: MangaBlade; cls?: ClassId;
   jinBlade?: boolean;
   legend?: Legend;
+  temple?: TempleElement;
   sigil?: Sigil;
   accent?: number;
   stockProfile?: import('./samurai').BladeProfile;
@@ -214,7 +217,7 @@ for (const w of WEAPONS) {
   if (!w.bossDrop && !w.jinBlade && !w.mangaModel)
     w.stockProfile = stockProfile(w, BLADE_LAYOUT[w.form ?? 'katana'].base);
 }
-WEAPONS.push(...LEGENDS, ...HERO_BLADES, thunderKatana, eclipseKatana, shidenBlade, ...LYCAON_BLADES);
+WEAPONS.push(...TEMPLE_RELICS, ...LEGENDS, ...HERO_BLADES, thunderKatana, eclipseKatana, shidenBlade, ...LYCAON_BLADES);
 for (const w of WEAPONS) if (w.lv) LEVEL_REQ[w.id] = w.lv;
 const workshop = FAMILIES.flatMap(f => CORES.map(c => commission(f,c,0)));
 WEAPONS.push(...workshop);
@@ -341,9 +344,9 @@ export function resetWeapons() {
 let displayed = WEAPONS[0];
 export const displayedWeapon = () => displayed;
 /** katana-space z of the blade's tip (the trail and sparks follow it) */
-export const tipZ = (w: Weapon) => w.design?.family.tip ?? (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
+export const tipZ = (w: Weapon) => w.temple && w.profile ? w.profile.base + w.profile.length : w.design?.family.tip ?? (w.mangaModel ? BLADE_PROFILE.base : BLADE_LAYOUT[w.form ?? 'katana'].base) + BLADE_PROFILE.length * w.len;
 export function weaponModelArgs(w: Weapon): Parameters<typeof showWeaponModel> {
-  return [w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil, w.design, w.id === shidenBlade.id ? 'shiden' : w.id === thunderKatana.id ? 'thunder' : w.id === eclipseKatana.id ? 'eclipse' : undefined, w.stockProfile ? w : undefined];
+  return [w.form ?? 'katana', w.len, w.look, w.width ?? 1, w.mangaModel, w.jinBlade, w.legend, w.id === 'aurora-lumen', w.sigil, w.design, w.id === shidenBlade.id ? 'shiden' : w.id === thunderKatana.id ? 'thunder' : w.id === eclipseKatana.id ? 'eclipse' : undefined, w.stockProfile ? w : undefined, w.temple];
 }
 export function applyWeapon(w = weapon()) {
   displayed = w;

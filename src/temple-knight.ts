@@ -111,10 +111,9 @@ function escutcheon(c:Carving,edge:number,weapon:Weapon){
   c.jewel(edge,[0,-.421,.24],[.058,.263,.036]);
 }
 
-export function dressTempleKnight(art:ReturnType<typeof forgeIron>,arm:TempleArm,head:T.Group,chest:T.Group,
-  hips:T.Group,shield:T.Group,arms:T.Group[]) {
-  const {weapon,neon}=arm,{mask,crest,metal,finish,edge,cloth}=liveries[weapon];
-  const {black,steel,bevel,joint,rubbed,rimMetal,mesh,trim}=art;
+export function finishTempleMetal(art:ReturnType<typeof forgeIron>, arm:TempleArm) {
+  const {metal,finish,edge}=liveries[arm.weapon];
+  const {black,steel,bevel,joint,rubbed,rimMetal}=art;
   // The base Iron enamel is blue. These knights expose the underlying plate.
   for(const m of [black,steel,bevel]) {
     m.map=null;
@@ -126,6 +125,13 @@ export function dressTempleKnight(art:ReturnType<typeof forgeIron>,arm:TempleArm
   antique(rimMetal,'gilt',edge,2.85,true);
   antique(rubbed,'gilt',edge,4.1,true);
   weather(joint,'leather',{scale:24,grime:.8,wear:.34});
+}
+
+export function dressTempleKnight(art:ReturnType<typeof forgeIron>,arm:TempleArm,head:T.Group,chest:T.Group,
+  hips:T.Group,shield:T.Group,arms:T.Group[]) {
+  finishTempleMetal(art,arm);
+  const {weapon,neon}=arm,{mask,crest,metal,edge,cloth}=liveries[weapon];
+  const {mesh,trim}=art;
   const inlay=antique(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide}),'gilt',0xfff3de,3.7,true);
   const mount=(parent:T.Object3D,c:Carving)=>mesh(parent,c.finish(),inlay);
   const gem=(parent:T.Object3D,x:number,y:number,z:number,w:number,h:number)=>{

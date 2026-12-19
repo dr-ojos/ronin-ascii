@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceTrial, templeArms, templeFights, templeRoster, templeWaves } from '../src/temple-trials.ts';
+import { readFileSync } from 'node:fs';
+import { templePrize, advanceTrial, templeArms, templeFights, templeRoster, templeWaves } from '../src/temple-trials.ts';
 
 const guardians = {
   viento:'guardianViento', fuego:'guardianFuego', agua:'guardianAgua', rayo:'guardianRayo', hielo:'yukiOnna'
@@ -51,4 +52,36 @@ test('The five weapons have individual colours, readable tells and a fifth attac
     assert.equal(repertoire.size,5);
   }
   assert.equal(names.size,25);
+});
+
+test('The five temple weapons drop independently at 5% and have their own portraits', () => {
+  const ids = new Set();
+  for (const [technique, guardian] of Object.entries(guardians)) {
+    const trial = {place:{technique,guardian},wave:2};
+    const arm = templeArms[technique];
+    ids.add(arm.id);
+    for (const roll of [0,.049999,.05,.999999]) {
+      let calls = 0;
+      const drop = templePrize(trial,guardian,()=>false,()=>{calls++;return roll;});
+      assert.equal(drop,roll < .05 ? arm : undefined);
+      assert.equal(calls,1);
+    }
+    const image = readFileSync(new URL('../public/inventory/armas/'+arm.id+'.webp',import.meta.url));
+    assert.equal(image.toString('ascii',8,12),'WEBP');
+  }
+  assert.equal(ids.size,5);
+});
+
+test('Guards, roaming bosses, owned relics and pending pickups do not consume a roll', () => {
+  const noRoll = () => assert.fail('unexpected draw');
+  for (const [technique,guardian] of Object.entries(guardians)) {
+    const place = {technique,guardian};
+    const duel = {place,wave:2};
+    assert.equal(templePrize(undefined,guardian,()=>false,noRoll),undefined);
+    assert.equal(templePrize(duel,'sombra',()=>false,noRoll),undefined);
+    for (const wave of [0,1]) {
+      assert.equal(templePrize({place,wave},guardian,()=>false,noRoll),undefined);
+    }
+    assert.equal(templePrize(duel,guardian,id=>id===templeArms[technique].id,noRoll),undefined);
+  }
 });

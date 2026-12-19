@@ -77,6 +77,7 @@ export function forgeTempleWeapon(art:ReturnType<typeof forgeIron>, g:T.Group, w
         link.rotation.y=i%2?Math.PI/2:0;
       }
       const ball=socket(pivot,0,n*.104+.173);
+      if (s>0) ball.name='flail-tip';
       mesh(ball,new T.DodecahedronGeometry(.194,1),steel);
       for(const y of [-.075,.075]) {
         mesh(ball,new T.TorusGeometry(.178,.018,6,18),rubbed,0,y).rotation.x=Math.PI/2;

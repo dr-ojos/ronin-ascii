@@ -1,4 +1,6 @@
 import type { Weapon } from './weapons';
+import { holdTempleRelic } from './temple-relic-model';
+import type { TempleElement } from './temple-trials';
 import { sculptStock } from './arsenal-art';
 import { shidenSword } from './shiden-costume';
 import { shidenBlade } from './shiden-relics';
@@ -266,7 +268,8 @@ export function createWeaponModels(sam: Pick<Avatar, 'katana' | 'offhand'>, stee
     }
   }
   const guardianBlades: Partial<Record<'thunder' | 'eclipse' | 'shiden', THREE.Group>> = {};
-  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon?: 'thunder' | 'eclipse' | 'shiden', stockWeapon?: Weapon) => {
+  return (form: WeaponForm, length: number, look?: BladeLook, widthMult = 1, manga?: MangaBlade, jinBlade = false, legend?: Legend, aurora = false, sigil?: Sigil, design?: Design, wetzermon?: 'thunder' | 'eclipse' | 'shiden', stockWeapon?: Weapon, temple?: TempleElement) => {
+    holdTempleRelic(sam.katana, temple);
     showStock(stockWeapon);
     if (wetzermon && !guardianBlades[wetzermon]) {
       const model = wetzermon === 'shiden' ? katana.clone() : wetzermonSword(wetzermon === 'eclipse');
@@ -290,7 +293,7 @@ export function createWeaponModels(sam: Pick<Avatar, 'katana' | 'offhand'>, stee
     showSpecial(legend, sigil, form === 'dual');
     shortL.blade.material = aurora ? rose : steel;
     for (const key of Object.keys(models) as WeaponForm[]) {
-      models[key].visible = !stockWeapon && !wetzermon && !design && key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
+      models[key].visible = !temple && !stockWeapon && !wetzermon && !design && key === form && !(form === 'katana' && look) && !manga && !jinBlade && !legend && !sigil;
     }
     showLook(!stockWeapon && form === 'katana' && !manga ? look : undefined, length);
     showManga(manga, length, widthMult);
@@ -299,7 +302,7 @@ export function createWeaponModels(sam: Pick<Avatar, 'katana' | 'offhand'>, stee
     if (form === 'staff') staff.scale.set(1, 1, length / 0.9);
     sam.offhand.visible = form === 'dual';
     shortL.group.visible = !stockWeapon && !design && form === 'dual' && !jinBlade && !legend && !sigil;
-    if (stockWeapon || wetzermon || design || manga || jinBlade || legend || sigil) return;
+    if (temple || stockWeapon || wetzermon || design || manga || jinBlade || legend || sigil) return;
     const layout = BLADE_LAYOUT[form];
     const tx = thickness[form] ?? 1;
     for (const blade of blades[form]) {

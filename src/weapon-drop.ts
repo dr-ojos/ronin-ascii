@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { templeRelicModel } from './temple-relic-model';
 import { bladeGeometry } from './samurai';
 import { createWeaponModels } from './weapon-models';
 import { weaponModelArgs, type Weapon } from './weapons';
@@ -52,8 +53,15 @@ for (let i = 0; i < vertices.count; i++) {
 }
 shafts.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
 export function fallingWeapon(w: Weapon, color: number, facing: number) {
+  // Keep the movable links and their own clock alive while the prize waits on the ground.
+  const temple = w.temple && templeRelicModel(w.temple);
   let blades = prizes.get(w.id);
-  if (!blades) {
+  if (temple) {
+    const model = temple.model;
+    model.rotation.y = -.35;
+    model.position.y = -new T.Box3().setFromObject(model,true).min.y - .05;
+    blades = [model];
+  } else if (!blades) {
     blades = (build ??= displayStand())(w);
     prizes.set(w.id, blades);
   }
@@ -66,7 +74,7 @@ export function fallingWeapon(w: Weapon, color: number, facing: number) {
     const side = blades.length === 2 ? i * 2 - 1 : 0;
     socket.rotation.z = side ? -.29 * side : .13;
     socket.position.x = .135 * side;
-    socket.add(blade.clone());
+    socket.add(temple ? blade : blade.clone());
     pivot.add(socket);
   }
   const light = new T.MeshBasicMaterial({color, transparent:true, depthWrite:false, blending:T.AdditiveBlending, side:T.DoubleSide});
@@ -88,6 +96,7 @@ export function fallingWeapon(w: Weapon, color: number, facing: number) {
   function update(dt: number) {
     const previous = time;
     time += dt;
+    temple?.update(time,0,0,0);
     const pose = weaponFall(time);
     pivot.position.y = pose.height;
     pivot.rotation.set(0, pose.twist, pose.tilt, 'YXZ');
@@ -103,5 +112,5 @@ export function fallingWeapon(w: Weapon, color: number, facing: number) {
     return pose.landed;
   }
   update(0);
-  return { root, update, dispose() { light.dispose(); rays.dispose(); } };
+  return { root, update, dispose() { temple?.dispose(); light.dispose(); rays.dispose(); } };
 }

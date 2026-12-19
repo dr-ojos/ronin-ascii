@@ -2,18 +2,26 @@ import type { Move } from './enemy-moves';
 import type { TemplePlace } from './map';
 import type { Camp, EnemyKind } from './types';
 
-type Element = TemplePlace['technique'];
+export type TempleElement = TemplePlace['technique'];
 export const sealRadius = 4.2;
 export const templeArms = {
-  viento: { weapon: 'greatsword', neon: 0x36ff83 },
-  fuego:  { weapon: 'mace', neon: 0xff491e },
-  agua:   { weapon: 'flail', neon: 0x397aff },
-  rayo:   { weapon: 'hammer', neon: 0xd357ff },
-  hielo:  { weapon: 'spear', neon: 0x7fe0ff }
+  viento: { id: 'espadon-fujin', weapon: 'greatsword', neon: 0x36ff83 },
+  fuego:  { id: 'maza-homura', weapon: 'mace', neon: 0xff491e },
+  agua:   { id: 'cadenas-suijin', weapon: 'flail', neon: 0x397aff },
+  rayo:   { id: 'martillo-ikazuchi', weapon: 'hammer', neon: 0xd357ff },
+  hielo:  { id: 'lanza-yuki', weapon: 'spear', neon: 0x7fe0ff }
 } as const;
-export type TempleArm = typeof templeArms[Element];
+export type TempleArm = typeof templeArms[TempleElement];
 
-const guards: Record<Element, [EnemyKind[], EnemyKind[]]> = {
+// Only the actual courtyard duel counts. Yuki can also spawn out in the world.
+export const TEMPLE_DROP_CHANCE = .05;
+export function templePrize(trial:Camp['trial'], kind:EnemyKind, unavailable:(id:string)=>boolean, roll=Math.random) {
+  if (!trial || trial.place.guardian !== kind || trial.wave !== 2) return;
+  const arm = templeArms[trial.place.technique];
+  if (!unavailable(arm.id) && roll() < TEMPLE_DROP_CHANCE) return arm;
+}
+
+const guards: Record<TempleElement, [EnemyKind[], EnemyKind[]]> = {
   viento: [
     ['sombra','escudero','sombra','duelista','ashigaru','ashigaru','arquero'],
     ['duelista','lanceroSombra','duelista','sombra','escudero','sombra','acechador','arquero','hechicero']
@@ -58,7 +66,7 @@ export function advanceTrial(c: Camp) {
 }
 
 const PI = Math.PI;
-function blows(element: Element) {
+function blows(element: TempleElement) {
   const color = templeArms[element].neon;
   const base = { color, windup: 1.12, minWindup: .74, recovery: 1.55, power: .91 };
   return {
@@ -94,4 +102,4 @@ export const templeFights = {
   hielo: phases(ice.rush('Lanza del glaciar'), ice.cut('Estocada polar',6.3,.43),
     ice.field('Dientes de escarcha','line','blades',1.64), ice.wave('Agujas boreales',5,.19),
     ice.rush('Perforación de invierno'))
-} satisfies Record<Element, Move[][]>;
+} satisfies Record<TempleElement, Move[][]>;
