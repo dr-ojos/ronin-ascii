@@ -287,7 +287,9 @@ function buildCamps() {
     camps.push(c);
   }
   camps.push(makeCamp(gatePost.x, gatePost.z, ['wezaemonOscuro'], 2, {
-    eclipseGuard: true, leash: 18, name: 'Guardián del Paso del Eclipse'
+    eclipseGuard: true, leash: 18, name: 'Guardián del Paso del Eclipse',
+    // Enma and Yuki inherit this camp only when summoned at the gate.
+    combatScale: { hp: .8, damage: 1 }
   }));
   const nest = place('aerie');
   camps.push(makeCamp(nest.x, nest.z, ['grifo'], 9, { name: nest.name, leash: 33 }));
