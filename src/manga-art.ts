@@ -85,10 +85,15 @@ const RONIN_CLOTH = /* glsl */`
   vec3 cloth = diffuseColor.rgb, col;
   float fold = 0.5 + 0.5 * sin(b.x * 0.23 + z * 0.11 + 2.0 * sin(z * 0.05 + b.y * 0.2));
   if (uRoninOutfit > 4.5) {
-    // Xiákè's under-kimono shows through the wide sleeves at the elbows.
-    if (z > 154.0 && ax < 14.0) discard;
-    col = z > 100.0 ? uRoninLinen * (0.38 + 0.43 * fold) : vec3(0.014, 0.012, 0.021);
-    if (ax > 67.0) col = vec3(0.16, 0.086, 0.048);
+    // Only the captured vest and shoulder pads are inside the kosode.
+    // Keep both legs continuous when a running stride lifts the hem.
+    if (z > 72. && ax < 43.) discard;
+    float thread = sin(ax * 6. + b.y * .85);
+    float binding = fract(ax*.38 + b.y*.094 + z*.08);
+    col = ax > 67. ? vec3(.29,.143,.078) * (.92 + .08 * thread)
+        : vec3(.024,.039,.069) * (.43 + .45*fold + .11*thread + .6*binding);
+    if (ax > 49. && ax < 66.) col += vec3(.074,.062,.05)*step(.91,binding);
+    if (z <= 103.) col = mix(vec3(.012,.01,.016),vec3(.025,.036,.067),smoothstep(2.,5.,z)) * (.93+.07*fold);
   } else if (uRoninOutfit > 3.5) {
     // Only the captured fingers are visible under the short sleeves of the hunter.
     col = vec3(0.46, 0.26, 0.19) * (0.94 + 0.06 * fold);
@@ -484,7 +489,7 @@ function install(mat: THREE.MeshStandardMaterial) {
           + (ink > 0 ? (paint ? `float inkCloth = pixelCls > 0.63 ? 0.0 : uInkCloth * ${ink.toFixed(2)};\n` : `float inkCloth = uInkCloth * ${ink.toFixed(2)};\n`) : '')
           + (illustrated ? '' : RIM) + (hasElemFx ? ELEM_SURFACE : ''))
         .replace('#include <opaque_fragment>', (paint?.kind === 'ronin'
-          ? `if (uRoninOutfit > 2.5 && uRoninOutfit < 3.5) {
+          ? `if (uRoninOutfit > 4.5 || (uRoninOutfit > 2.5 && uRoninOutfit < 3.5)) {
             outgoingLight = diffuseColor.rgb * 0.55 + min(outgoingLight * 0.41, diffuseColor.rgb * 1.7) + totalSpecular * .18;
           } else ${form}`
           : form) + '\n#include <opaque_fragment>');

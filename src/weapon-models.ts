@@ -252,8 +252,11 @@ export function createWeaponModels(sam: Avatar, steel: THREE.MeshStandardMateria
     }
     equipped.length = 0;
     stock = w;
+    // Xiákè's single swords carry a matching second blade, hidden until J/L.
+    const sidearm = w?.cls === 'xia' && (!w.form || w.form === 'katana' || w.form === 'odachi');
+    sam.offhand.userData.xiaSidearm = sidearm;
     if (!w) return;
-    for (const hand of w.form === 'dual' ? [sam.katana, sam.offhand] : [sam.katana]) {
+    for (const hand of w.form === 'dual' || sidearm ? [sam.katana, sam.offhand] : [sam.katana]) {
       const model = sculptStock(w, hand === sam.offhand);
       model.traverse(o => o.layers.enable(ACTOR_LAYER));
       hand.add(model);

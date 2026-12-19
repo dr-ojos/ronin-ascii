@@ -8,19 +8,20 @@ import type { Armor } from './armor';
 
 type Traveller = Exclude<House, 'igris' | 'lumen'>;
 const tau = 2 * Math.PI;
-export function gorget(house: Traveller, span: number) {
+export function gorget(house: Traveller, span: number, silk?: T.Texture) {
   const g = new T.Group();
   const rigid = house === 'ronin' || house === 'hwarang';
   const monk = house === 'sohei';
   const textile = new T.MeshStandardMaterial({
-    map: heraldry(house, 'mantle'),
+    map: silk ?? heraldry(house, 'mantle'),
     normalMap: brocade,
     roughness: 0.88,
     normalScale: new T.Vector2(0.67, 0.67),
     side: T.DoubleSide,
   });
   textile.userData.illustrated = true;
-  textile.color.setScalar(1.58);
+  if (silk) textile.color.setHex(0xe0e8f4);
+  else textile.color.setScalar(1.58);
   const plate = new T.MeshStandardMaterial({
     map: heraldry(house, 'scale'),
     side: T.DoubleSide,
@@ -47,7 +48,8 @@ export function gorget(house: Traveller, span: number) {
         const pleat = rigid ? 0.003 * Math.cos(a * 12) : 0.008 * Math.sin(6 * a + t * 9);
         const fold = 0.008 * Math.sin(t * 11 + 3 * x);
         const rx = inner + (outer - inner) * t;
-        const rz = inner + 0.022 + (0.193 - inner) * Math.sin(t * 1.58);
+        const rz = inner + 0.022 + ((silk ? .131 : .193) - inner) * Math.sin(t * 1.58)
+          - (silk ? .016 * (1 - t) : 0);
         const h =
           offset -
           drop * t +
@@ -55,10 +57,11 @@ export function gorget(house: Traveller, span: number) {
           centre * t * 0.018 +
           scallop * t +
           fold -
-          (monk ? 0.036 : 0.014) * x * t;
+          (monk ? 0.036 : 0.014) * x * t -
+          (silk ? .058 * Math.pow(Math.max(0,z), 5) * t : 0);
         const index = j * (n + 1) + i;
         p.setXYZ(index, x * (rx + pleat), h, z * (rz + pleat) + 0.012);
-        uv.setXY(index, (i / n) * (m === plate ? 5 : 2), 1 - t);
+        uv.setXY(index, (i / n) * (silk ? 1 : m === plate ? 5 : 2), 1 - t);
         if (j === 10 && i < n) hem.push(new T.Vector3().fromBufferAttribute(p, index));
       }
     geo.computeVertexNormals();
@@ -69,6 +72,10 @@ export function gorget(house: Traveller, span: number) {
         edging,
       ),
     );
+  }
+  if (silk) {
+    layer(.048, span * .74, .06, .029, textile);
+    return g;
   }
   layer(0.061, span * 1.36, 0.163, 0.054, rigid ? plate : textile);
   layer(0.061, span * (monk ? 1.29 : 1.23), 0.117, 0.065, textile);
@@ -204,7 +211,7 @@ export function skirtFit(cols: number, rows: number, length: number) {
     right = new T.Vector3();
   const axes = Array.from({ length: cols + 1 }, (_, i) => {
     const a = (i * tau) / cols;
-    return { x: Math.sin(a), z: Math.cos(a), fold: Math.cos(a * 12) + 0.32 * Math.cos(a * 7) };
+    return { x: Math.sin(a), z: Math.cos(a), fold: Math.cos(a * 12) + 0.32 * Math.cos(a * 7), pleat: -Math.cos(a * 10) };
   });
   const legs = Array.from({ length: 6 }, () => new T.Vector3());
   function section(out: T.Vector3, i: number, height: number) {
@@ -221,6 +228,7 @@ export function skirtFit(cols: number, rows: number, length: number) {
   }
   return (mesh: T.Mesh, joints: T.Vector3[]) => {
     const p = mesh.geometry.attributes.position;
+    const hakama = mesh.userData.hakama;
     inv.copy(mesh.parent!.matrixWorld).invert();
     for (let i = 0; i < legs.length; i++) legs[i].copy(joints[i]).applyMatrix4(inv);
     for (let j = 1; j <= rows; j++) {
@@ -234,18 +242,19 @@ export function skirtFit(cols: number, rows: number, length: number) {
       const midX = (left.x + right.x) * 0.5;
       const midZ = (left.z + right.z) * 0.5;
       for (let i = 0; i <= cols; i++) {
-        const { x, z, fold } = axes[i],
+        const { x, z, pleat } = axes[i],
+          fold = hakama ? pleat : axes[i].fold,
           k = j * (cols + 1) + i;
-        const radius = mesh.userData.hakama
-          ? 0.16 + .063*t + (.015+.025*t)*fold
+        const radius = hakama
+          ? .15 + .048 * t + (.018 + .028 * t) * fold
           : 0.143 + 0.042 * t + (0.009 + 0.016 * t) * fold;
         const side = Math.tanh((x * spread + z * stride) * 10);
         const px = midX + spread * side + radius * x;
         const pz = midZ + stride * side + radius * z;
-        const flutter = 0.08 + 0.27 * t * t;
+        const flutter = hakama ? .21 + .32 * t * t : 0.08 + 0.27 * t * t;
         const mix = blend * (1 - flutter);
         const vx = T.MathUtils.lerp(p.getX(k), px, mix);
-        const vy = T.MathUtils.lerp(p.getY(k), height - 0.008 * fold * t, 0.5 * blend);
+        const vy = T.MathUtils.lerp(p.getY(k), height - 0.008 * fold * t, (hakama ? .76 : .5) * blend);
         const vz = T.MathUtils.lerp(p.getZ(k), pz, mix);
         // The simulation can pull a fold behind a bent knee. Keep the ring
         // outside both greaves at the actual height of this vertex.
@@ -254,6 +263,29 @@ export function skirtFit(cols: number, rows: number, length: number) {
         const support = Math.max(left.x * x + left.z * z, right.x * x + right.z * z);
         const push = blend * Math.max(0, support + 0.129 + 0.008 * fold - vx * x - vz * z);
         p.setXYZ(k, vx + x * push, vy, vz + z * push);
+      }
+    }
+    // Smooth along each pleat, never across it. The cloth bridges the knee
+    // without a hard hinge while the simulated bottom row stays free.
+    if (hakama) {
+      const width = cols + 1;
+      for (let i=0; i<=cols; i++) {
+        let prevX=p.getX(i), prevZ=p.getZ(i);
+        for (let j=1; j<rows; j++) {
+          const k=j*width+i, x=p.getX(k), z=p.getZ(k);
+          const tx=T.MathUtils.lerp(p.getX(i),p.getX(rows*width+i),j/rows);
+          const tz=T.MathUtils.lerp(p.getZ(i),p.getZ(rows*width+i),j/rows);
+          const sx=.38*x+.18*(prevX+p.getX(k+width))+.26*tx;
+          const sz=.38*z+.18*(prevZ+p.getZ(k+width))+.26*tz;
+          const dir=axes[i], y=p.getY(k);
+          section(left,0,y); section(right,3,y);
+          const range=Math.max((left.x-sx)*dir.x+(left.z-sz)*dir.z,
+            (right.x-sx)*dir.x+(right.z-sz)*dir.z);
+          const clearance=Math.max(0,range+.133+.009*dir.pleat)*T.MathUtils.smoothstep(j,0,3);
+          p.setX(k,sx+clearance*dir.x);
+          p.setZ(k,sz+clearance*dir.z);
+          prevX=x; prevZ=z;
+        }
       }
     }
   };

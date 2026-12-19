@@ -7,6 +7,7 @@ import { jinPortrait } from './jin-portrait';
 import portraits from './warrior-portraits.jpg';
 import type { ClassId } from './classes';
 
+const V = T.Vector3;
 const smooth = T.MathUtils.smoothstep;
 type Identity = Exclude<ClassId, 'igris' | 'jinwoo'>;
 
@@ -283,7 +284,6 @@ function complexion(id: Identity) {
   mat.userData.asciiSkin = mat.userData.titanSurface = mat.userData.noGlyphs = true;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uPortrait = { value: atlas };
-    sh.uniforms.uXia = { value: id === 'xia' ? 1 : 0 };
     sh.uniforms.uBeard = { value: id === 'ronin' ? 1 : 0 };
     sh.uniforms.uEyelid = eyelid;
     sh.uniforms.uSkinTint = { value: new T.Vector3().fromArray(traits.tint) };
@@ -299,7 +299,7 @@ function complexion(id: Identity) {
           'vOblique=1.-smoothstep(.13,.86,dot(normalize(normalMatrix[2]),toEye));',
       );
     sh.fragmentShader =
-      'uniform sampler2D uPortrait; uniform vec3 uSkinTint, uIris, uEyes, uLids; uniform float uEyelid, uBeard, uXia; varying vec3 vPortrait, vFace; varying float vOblique;\n' +
+      'uniform sampler2D uPortrait; uniform vec3 uSkinTint, uIris, uEyes, uLids; uniform float uEyelid, uBeard; varying vec3 vPortrait, vFace; varying float vOblique;\n' +
       sh.fragmentShader.replace(
         '#include <tonemapping_fragment>',
         `
@@ -381,10 +381,6 @@ function complexion(id: Identity) {
           float lips = exp(-35.*(q.y-.42)*(q.y-.42))*(1.-smoothstep(.32,.61,ax))*mask;
           base = mix(base, vec3(dot(base, vec3(.33,.49,.18))),.24*lips);
           base += vec3(.017,.009,.006)*lips*(1.-uBeard);
-          float chin = (1.-smoothstep(.02,.31,q.y-.28*ax))*(1.-smoothstep(.45,1.28,ax));
-          float moustache = exp(-270.*pow(abs(q.y-.68+.29*ax),2.))*(1.-smoothstep(.37,.66,ax));
-          float beard = max(chin,moustache)*smoothstep(.49,1.15,q.z);
-          base *= 1.-uXia*beard*(.46+.47*texture2D(normalMap, vNormalMapUv*3.).r);
         float nose = exp(-8.*q.x*q.x - 7.*(q.y-1.14)*(q.y-1.14));
         // Use the original eye landmarks for blinking and highlights so that
         // they follow the individual spacing, height and tilt of the mesh.
@@ -443,14 +439,27 @@ function complexion(id: Identity) {
 
 function hair(group: T.Group, id: Parameters<typeof warriorHair>[0]) {
   group.add(warriorHair(id));
-  if (id === 'hwarang') {
-    const metal = new T.MeshStandardMaterial({ color: 0xe4ad55, metalness: 0.69, roughness: 0.37 });
+  const xia = id === 'xia';
+  if (xia) {
+    const ornaments = new T.Group();
+    ornaments.userData.part = 'xia-hairpin';
+    group.add(ornaments);
+    group = ornaments;
+  }
+  if (xia || id === 'hwarang') {
+    const metal = new T.MeshStandardMaterial({ color: xia ? 0xb9ccdc : 0xe4ad55, metalness: 0.69, roughness: 0.37 });
     metal.userData.illustrated = true;
-    const pin = new T.Mesh(new T.CylinderGeometry(0.018, 0.043, 1.84, 12), metal);
+    const pin = new T.Mesh(new T.CylinderGeometry(0.018, 0.043, xia ? 3.78 : 1.84, 12), metal);
     pin.rotation.z = 1.52;
     pin.position.set(0, 4.22, -0.46);
     group.add(pin);
-    const cuff = new T.Mesh(new T.TorusGeometry(0.79, 0.055, 8, 36), metal);
+    if (xia) {
+      const filigree = new T.Mesh(new T.OctahedronGeometry(0.14), metal);
+      filigree.scale.set(2.3, 0.83, 0.9);
+      filigree.position.copy(pin.position).addScaledVector(new V(0, 1, 0).applyQuaternion(pin.quaternion), 1.74);
+      group.add(filigree);
+    }
+    const cuff = new T.Mesh(new T.TorusGeometry(xia ? 0.86 : 0.79, 0.055, 8, 36), metal);
     cuff.rotation.x = Math.PI / 2;
     cuff.position.set(0, 4.29, -0.64);
     group.add(cuff);
@@ -460,8 +469,8 @@ function hair(group: T.Group, id: Parameters<typeof warriorHair>[0]) {
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(
         i,
-        (626 + (uv.getX(i) - 0.5) * 44) / 1000,
-        1 - (257 + (1 - uv.getY(i)) * 9) / 500,
+        ((xia ? 379 : 626) + (uv.getX(i) - 0.5) * 44) / 1000,
+        1 - ((xia ? 261 : 257) + (1 - uv.getY(i)) * 9) / 500,
       );
     }
     const inlay = new T.MeshStandardMaterial({ map: atlas, roughness: 0.48 });

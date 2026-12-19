@@ -1,6 +1,7 @@
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
+import { xiaMove } from './xia-combat';
 import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
 import { JumpAnimation } from './jump-animation';
@@ -570,14 +571,15 @@ export function createSamurai(): Avatar {
   function update(dt: number, s: AvatarInput) {
     const t = s.time, m = s.moving;
     const atk = s.attack;
-    const form = s.weaponForm;
+    const form = atk?.draw ? 'dual' : s.weaponForm;
     const jin = s.jinBlade && !s.showWeapon;
     const grip = form === 'katana' ? undefined : weaponGrips[form];
+    const rest = s.weaponForm === 'katana' ? IDLE : weaponGrips[s.weaponForm].idle;
     const p = atk ? clamp(atk.p, 0, 1) : 0;
     const env = atk ? Math.sin(p * Math.PI) : 0;
 
     // the move's body choreography: spins, leaps and leaning into the blow
-    const override = orbMove(s) ?? plungeMove(s) ?? sweepMove(s);
+    const override = orbMove(s) ?? plungeMove(s) ?? xiaMove(s) ?? sweepMove(s);
     const move = override ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
@@ -654,7 +656,7 @@ export function createSamurai(): Avatar {
     // the katana is posed in body space but should follow the hips' height and the spine twist
     if (!jin || override) {
       tPos.y += hipY - 0.865;
-      katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? IDLE);
+      katanaAnimation.blendWeapon(tPos, tQ, s, rest);
     }
     const k = s.showWeapon || atk ? 1 : 1 - Math.exp(-dt * (jin ? 24 : 12));
     if (form === 'dual') {
@@ -665,11 +667,11 @@ export function createSamurai(): Avatar {
     if (form === 'dual') {
       if (jin && !override) jinAnimation.sample(s, ph, m, m, true, tPos, tQ, 1, hipY - 0.865);
       else {
-        const leftOverride = orbMove(s, true) ?? plungeMove(s, true) ?? sweepMove(s, true);
+        const leftOverride = orbMove(s, true) ?? plungeMove(s, true) ?? xiaMove(s, true) ?? sweepMove(s, true);
         if (leftOverride) sampleKeys(leftOverride.keys, p, tPos, tQ);
         else sampleGrip(offhandGrip, s, -sw, tPos, tQ);
         tPos.y += hipY - 0.865;
-        katanaAnimation.blendWeapon(tPos, tQ, s, offhandGrip.idle, 1, true);
+        katanaAnimation.blendWeapon(tPos, tQ, s, atk?.draw ? rest : offhandGrip.idle, 1, true);
       }
       if (previousForm !== 'dual') { leftGrip.copy(tPos); offhand.quaternion.copy(tQ); }
       offhand.position.copy(leftGrip.lerp(tPos, k));

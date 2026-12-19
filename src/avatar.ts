@@ -99,6 +99,9 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     if (d < best) { best = d; look = angDiff(Math.atan2(dx, dz), player.face); }
   }
   if (!idlePreview && player.attackT >= 0 && player.melee) weaponForm = attackForm(state.weapon, weaponForm);
+  const sidearm = sam.offhand.userData.xiaSidearm === true;
+  const draw = sidearm && state.cls === 'xia' && !idlePreview && player.melee &&
+    player.attackT >= 0 && !player.orbCast && (player.attackKind === 'sweep' || player.attackKind === 'heavy');
   sam.update(dt, {
     fall, time: state.time, moving: idlePreview ? 0 : player.moving, walk: player.walk,
     showWeapon: trading, style: state.cls, weaponForm, jinBlade, portrait: showcase,
@@ -108,7 +111,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
     land: idlePreview ? 0 : Math.min(1, player.landT / 0.16),
     look: !idlePreview && Math.abs(look) < 1.6 ? look : 0,
     attack: !idlePreview && player.attackT >= 0 ? {
-      combo: player.combo, sweep: player.attackKind === 'sweep', plunge: player.attackKind === 'combined',
+      combo: player.combo, draw, sweep: player.attackKind === 'sweep', plunge: player.attackKind === 'combined',
       orb: player.orbCast ? (player.orbCast.drop ? 'drop' : 'forward') : undefined,
       p: player.orbCast ? castPose(player.attackT, player.orbCast.release, player.attackDur)
         : player.attackKind === 'combined' ? player.attackT / player.attackDur

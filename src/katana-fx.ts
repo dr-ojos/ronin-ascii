@@ -1055,7 +1055,9 @@ export function updateSparks(dt: number, emit: boolean) {
   const staged = displaying || wasDisplaying;
   wasDisplaying = displaying;
   emit &&= !staged;
-  const w = displayedWeapon(), grav = w.fx.gravity, dual = w.form === 'dual';
+  const w = displayedWeapon(), grav = w.fx.gravity;
+  const draw = sam.offhand.userData.xiaSidearm && sam.offhand.visible;
+  const dual = w.form === 'dual' || draw;
   const changed = w !== fxWeapon;
   if (w.legend) {
     const angle = state.time * (w.legend === 'winter' ? 0.55 : 1.15);
@@ -1089,7 +1091,8 @@ export function updateSparks(dt: number, emit: boolean) {
   const move = attackMove(form, player.attackKind, player.combo);
   const progress = slam ? player.attackT/player.attackDur : cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
   const edge = cutting ? cutWindow(progress, move) : 0;
-  const sweep = cutting && (slam || player.attackKind === 'sweep');
+  const sweep = cutting && (slam || player.attackKind === 'sweep' || draw ||
+    (state.cls === 'xia' && dual && player.combo >= 2));
   const rightCut = sweep ? edge : w.jinBlade || dual ? jinSweep(dual, player.combo, progress) : edge;
   const leftCut = !dual ? 0 : sweep ? edge : jinSweep(true, player.combo, progress, true);
   fight = cutting ? 1 : Math.max(0, fight - dt * 6);

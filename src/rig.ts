@@ -9,6 +9,7 @@ import {
   softBlobTex, MAT, laceMat, curvedPanel, openCyl, bladeGeometry, hornGeometry, mesh, grp,
   DASH, ATTACKS, SHOW_WEAPON, sampleScalar, smooth, clamp
 } from './samurai';
+import { xiaMove } from './xia-combat';
 import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
@@ -633,10 +634,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const elfReady = key([-0.32, .96, .21], [-.56, .24, .79], [0,-1,0]);
   // Present the engraved face to the portrait lens without changing the combat guard.
   const roadReady = key([-.04,1.035,.4], [.74,.47,.47], [.5,-.82,.06]);
-  const jadeReady = key([-.045,1.045,.425], [-.82,-.32,.48], [.39,-.87,.02]);
-  const jadeShow = key([-.025,1.10,.43], [-.75,.60,.3], [-.62,-.78,.04]);
-  const jadeGuard = key([-.05,1.09,.47], [-.38,.49,.79], [0,-1,0]);
-  const jadeRun = key([-.09,1.05,.43], [-.26,.30,.92], [0,-1,0]);
+  const jadeReady = key([-.095,.99,.37], [.85,.32,.41], [.35,-.92,.06]);
   const flowerReady = key([.015,1.035,.4], [.58,.68,.44], [.72,-.62,.08]);
   const pilgrimReady = key([-.245,.96,.24], [.72,.61,.32], [.63,-.72,.08]);
   const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
@@ -1387,7 +1385,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   let restoreSample = false;
   function update(dt: number, s: AvatarInput) {
     const atk = s.attack, p = atk ? clamp(atk.p, 0, 1) : 0, m = s.moving, t = s.time;
-    const form = s.weaponForm;
+    const form = atk?.draw ? 'dual' : s.weaponForm;
     const showingWeapon = s.showWeapon === true;
     const jin = s.jinBlade && !showingWeapon;
     const mount = fistMount(katana, s);
@@ -1401,13 +1399,14 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     gripFrame += form === previousForm && showingWeapon === wasShowingWeapon ? 1 : 2;
     gripDt = Math.max(dt, 1e-4);
     const grip = form === 'katana' ? undefined : weaponGrips[form];
+    const rest = s.weaponForm === 'katana' ? LOW : weaponGrips[s.weaponForm].idle;
     if (showingWeapon !== wasShowingWeapon || (showingWeapon && fittedHands && Math.abs(angWrap(root.rotation.y-loco.yaw)) > 1)) {
       // Entering or leaving the shop moves the avatar directly between two positions.
       Object.assign(loco, { init: false, lag: 0, spd: 0, acc: 0, turn: 0, lean: 0, bank: 0, step: 0 });
       wasShowingWeapon = showingWeapon;
     }
     // the move's body choreography: spins, leaps and leaning into the blow
-    const override = orbMove(s) ?? plungeMove(s) ?? sweepMove(s);
+    const override = orbMove(s) ?? plungeMove(s) ?? xiaMove(s) ?? sweepMove(s);
     const move = override ?? jinMove(s) ?? (atk ? (grip?.attacks ?? ATTACKS)[atk.combo] : undefined);
     katanaAnimation.update(dt, s, move, katana, offhand);
     jinAnimation.update(s, katana, offhand);
@@ -1466,6 +1465,13 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (tuck > 0) {   // knees tucked in the air
       rotateBoneWorld(B.RightUpLeg, leftAxis, -0.95 * tuck); rotateBoneWorld(B.RightLeg, leftAxis, 1.45 * tuck);
       rotateBoneWorld(B.LeftUpLeg, leftAxis, -(0.6 + 0.15 * Math.max(0, climb)) * tuck); rotateBoneWorld(B.LeftLeg, leftAxis, 1.2 * tuck);
+    } else if (xiaSword && atk?.sweep && !air) {
+      // Pivot on the lead foot and draw the trailing heel up under the hakama.
+      const pivot = Math.sin(Math.PI * clamp((p - .15) / .68, 0, 1));
+      rotateBoneWorld(B.LeftUpLeg, leftAxis, -.31 * pivot);
+      rotateBoneWorld(B.LeftLeg, leftAxis, .94 * pivot);
+      rotateBoneWorld(B.RightUpLeg, leftAxis, -.24 * pivot);
+      rotateBoneWorld(B.RightLeg, leftAxis, .47 * pivot);
     } else if (squash > 0) {   // brief knee bend on landing
       rotateBoneWorld(B.RightUpLeg, leftAxis, -0.32 * squash); rotateBoneWorld(B.RightLeg, leftAxis, 0.64 * squash);
       rotateBoneWorld(B.LeftUpLeg, leftAxis, -0.28 * squash); rotateBoneWorld(B.LeftLeg, leftAxis, 0.56 * squash);
@@ -1495,8 +1501,6 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     rotateBoneWorld(B.Spine1, leftAxis, lean * 0.4);
     look += ((clamp((s.look ?? 0) + lead * 0.8, -0.9, 0.9) - twist * 0.5) - look) * (1 - Math.exp(-dt * 6));
     rotateBoneWorld(B.Neck, UP, look);
-    // Raise the gaze beneath Xiákè's wide brim in the field and at the smith.
-    if (s.style === 'xia') rotateBoneWorld(B.Neck, leftAxis, s.portrait ? -.055 : -.22);
     if (s.portrait) {
       rotateBoneWorld(B.Neck, leftAxis, jin ? -.066 : s.style === 'lumen' ? -.055 : -.168);
       rotateBoneWorld(B.Neck, UP, s.style === 'jinwoo' ? -.135 : s.style === 'lumen' ? -.08 : .16);
@@ -1556,25 +1560,24 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     }
     else if (atk) sampleKeys(ATTACKS[atk.combo].keys, p, tPos, tQ);
     else if (showingWeapon) {
-      const pose = xiaSword ? jadeShow : s.style === 'lumen' || s.style === 'jinwoo' ? showShort : SHOW_WEAPON;
+      const pose = s.style === 'lumen' || s.style === 'jinwoo' ? showShort : SHOW_WEAPON;
       tPos.copy(pose.pos); tQ.copy(pose.q);
     }
     else if (s.dash) { tPos.copy(DASH.pos); tQ.copy(DASH.q); }
     else {
-      const guard = xiaSword ? jadeGuard : LOW, running = xiaSword ? jadeRun : LOW_RUN;
-      tPos.lerpVectors(guard.pos, running.pos, m); tQ.slerpQuaternions(guard.q, running.q, m);
+      tPos.lerpVectors(LOW.pos, LOW_RUN.pos, m); tQ.slerpQuaternions(LOW.q, LOW_RUN.q, m);
       sinkWithGuard(tPos);
       tPos.y += Math.sin(t * 1.9) * 0.008 * (1 - L.move);             // breathing at rest
       // sword arm swings with the stride: forward with the left foot, back with the right
       const g = gait, amp = L.move * (0.07 + 0.06 * L.runW);
-      tPos.z += g * amp * (xiaSword ? .55 : 1);
+      tPos.z += g * amp;
       tPos.y += (Math.abs(Math.sin(TAU * loco.phase)) - 0.5) * 0.025 * L.move + g * amp * 0.25;
       swQ.setFromAxisAngle(AX_X, -g * (0.16 + 0.1 * L.runW) * L.move);
       tQ.premultiply(swQ);
     }
     if (!jin || override) {
       tPos.y *= ky;
-      katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? (xiaSword ? jadeGuard : LOW), ky);
+      katanaAnimation.blendWeapon(tPos, tQ, s, rest, ky);
     }
     const portrait = s.portrait && (s.style === 'lumen' && form === 'dual' ? elfReady
       : s.style === 'sohei' && form === 'staff' ? pilgrimReady
@@ -1605,12 +1608,12 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (form === 'dual') {
       if (jin && !override) jinAnimation.sample(s, phase, L.move, L.runW, true, tPos, tQ, ky);
       else {
-        const leftOverride = orbMove(s, true) ?? plungeMove(s, true) ?? sweepMove(s, true);
+        const leftOverride = orbMove(s, true) ?? plungeMove(s, true) ?? xiaMove(s, true) ?? sweepMove(s, true);
         if (leftOverride) sampleKeys(leftOverride.keys, p, tPos, tQ);
         else sampleGrip(offhandGrip, s, -gait, tPos, tQ);
         if (!atk && !s.dash && !showingWeapon) { sinkWithGuard(tPos); if (twinStride) strideCarry(tPos, tQ, 1, phase, L.move, L.runW); }
         tPos.y *= ky;
-        katanaAnimation.blendWeapon(tPos, tQ, s, offhandGrip.idle, ky, true);
+        katanaAnimation.blendWeapon(tPos, tQ, s, atk?.draw ? rest : offhandGrip.idle, ky, true);
       }
       if (s.fall) {
         tPos.lerp(wristTarget.set(.53, .86, -.07), s.fall);

@@ -29,7 +29,7 @@ export type LookPart = keyof typeof LOOK_OPTIONS;
 export const LOOK_PARTS: Record<ClassId, Partial<Record<LookPart, string>>> = {
   ronin: { lacquer: 'Lacado', cloth: 'Kimono y faja', scarf: 'Bufanda', hat: 'Sombrero', mask: 'Máscara' },
   sohei: { cloth: 'Hábito', lacquer: 'Kesa', scarf: 'Capucha' },
-  xia: { cloth: 'Kimono', lacquer: 'Faja', scarf: 'Cinta del kasa' },
+  xia: { cloth: 'Hakama', lacquer: 'Faja', scarf: 'Cinta del kasa' },
   hwarang: { cloth: 'Dopo', lacquer: 'Cordón', scarf: 'Cuentas del gat' },
   lumen: {}, jinwoo: {}, igris: {},
 };
@@ -41,7 +41,7 @@ const keyOf = (c: ClassId) => c === 'ronin' ? KEY : `${KEY}.${c}`;
 const DEFAULTS: Record<ClassId, Look> = {
   ronin: { name: 'Ronin', lacquer: 0, cloth: 7, scarf: 0, hat: 0, mask: 0 },
   sohei: { name: 'Benkei', lacquer: 3, cloth: 2, scarf: 2, hat: 3, mask: 0 },
-  // a blue kimono with an ink sash and a broad kasa; a white dopo with a vermilion cord and amber gat beads
+  // White keikogi, indigo hakama and a straw kasa.
   xia: { name: 'Xiákè', headwear: true, lacquer: 8, cloth: 8, scarf: 0, hat: 3, mask: 0 },
   hwarang: { name: 'Gwanchang', lacquer: 0, cloth: 3, scarf: 4, hat: 3, mask: 0 },
   lumen: { name: 'Lumen', lacquer: 0, cloth: 2, scarf: 0, hat: 3, mask: 0 },
@@ -49,7 +49,7 @@ const DEFAULTS: Record<ClassId, Look> = {
   igris: { name: 'Igris', lacquer: 0, cloth: 2, scarf: 0, hat: 3, mask: 0 },
 };
 const xiaDyes = {
-  cloth: [...LOOK_OPTIONS.cloth, { name: 'azul petróleo', c: 0x264255 }],
+  cloth: [...LOOK_OPTIONS.cloth, { name: 'azul samurái', c: 0x295395 }],
   lacquer: [...LOOK_OPTIONS.lacquer, { name: 'tinta', c: 0x171520 }],
 };
 const choices = (k: LookPart, c = state.cls) => c === 'xia' && (k === 'cloth' || k === 'lacquer') ? xiaDyes[k] : LOOK_OPTIONS[k];

@@ -7,9 +7,9 @@
 //     turned-back wings and a crest on the front: crescent, golden antlers or Hachiman's sun) or, for the
 //     ashigaru, a jingasa. The best sets also carry an aura (the fox's blue fire, Hachiman's golden halo).
 // Every set is built once on the skeleton when the game loads and only the one you wear is shown.
-import { xiaKasa, xiaSkirt, xiaKimono } from './xia-art';
+import { hakamaMap, jacketMap, kimonoSleeves, whiteWeave, xiaKasa, xiaSkirt, xiaScabbards } from './xia-art';
 import { antique, cuirass, gorget, textile, spaulder, wristGuard } from './vesture';
-import { embroideredHem } from './heraldry';
+import { embroideredHem, heraldry } from './heraldry';
 import * as THREE from 'three';
 import { createWetzermonSuit } from './wetzermon-suit';
 import { displayedWeapon } from './weapons';
@@ -793,6 +793,8 @@ buildHabit(SOHEI, { habit: 0x1c1d24, kesa: 0xd8a630, belt: 0x23222a, cord: 0xd9c
 // ends hanging down the front (the look's "lacquer"), plum-blossom neon and 花 on the back. Both wear the
 // simulated robe and sleeves below in the robe's colour (the look's "cloth"); their hats are rig.ts's.
 const XIA = 'xia-garb', HWARANG = 'hwarang-garb';
+const damask = heraldry('xia','damask');
+const whiteSilk = whiteWeave(damask);
 const neonPair = (core: number, halo: number) => [new THREE.MeshBasicMaterial({ color: core }), neonHalo({ color: halo, opacity: 0.45 })] as const;
 function neonMark(parent: THREE.Object3D, [core, halo]: readonly [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial], glows: THREE.Mesh[], y = 0.03) {
   const draw = (blur: number) => canvasTex(128, 128, x => {
@@ -816,8 +818,8 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
     new THREE.MeshStandardMaterial({ color, roughness: 0.88, emissive: color, emissiveIntensity: 0.12, side: THREE.DoubleSide, ...o });
   const silkTex = (kind === 'xia' ? cloudSilkTex : plumSilkTex).clone();
   silkTex.repeat.set(2.5, 2.5); silkTex.needsUpdate = true;
-  const robe = themed ? makeThemedSilkMat(robeSpec!, 2.6, 1.9) : cloth(0x4a5e2a, { map: silkTex });
-  const trimCol = themed ? (robeSpec!.secondaryGlow ?? robeSpec!.accent ?? robeSpec!.mantle) : (kind === 'xia' ? 0xd8a630 : 0xe4573d);
+  const robe = themed ? makeThemedSilkMat(robeSpec!, 2.6, 1.9) : cloth(robeSpec?.linen ?? 0x4a5e2a, { map: silkTex });
+  const trimCol = themed ? (robeSpec!.secondaryGlow ?? robeSpec!.accent ?? robeSpec!.mantle) : (robeSpec?.sash ?? (kind === 'xia' ? 0xd8a630 : 0xe4573d));
   const trim = cloth(trimCol, {
     roughness: themed && isNeonLike ? 0.22 : 0.6,
     emissive: themed ? (robeSpec!.secondaryGlow ?? robeSpec!.glowHalo ?? trimCol) : trimCol,
@@ -834,7 +836,14 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
     textile(robe,kind);
     textile(trim,kind);
   }
-  if (!themed) { robe.userData.role = 'cloth'; trim.userData.role = 'lacquer'; }
+  if (!robeSpec) {
+    if (id === XIA) {
+      robe.map = jacketMap(whiteSilk);
+      robe.color.setHex(0xd9e3ee);
+      robe.emissive.setHex(0xd5dfe9);
+    } else robe.userData.role = 'cloth';
+    trim.userData.role = 'lacquer';
+  }
   const accentCol = robeSpec?.accent ?? 0xe0b450;
   const gilt = new THREE.MeshStandardMaterial({
     color: accentCol,
@@ -889,11 +898,30 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
       if (mat === neon[1]) glows.push(b);
     }
   }
-  neonMark(body, neon, glows, kind === 'xia' ? 0.06 : 0.1);
+  if (id !== XIA) neonMark(body, neon, glows, kind === 'xia' ? 0.06 : 0.1);
   overlay(id, rigChest, body);
 
   const waist = new THREE.Group(); waist.name = `${id}-sash`;
-  if (kind === 'xia') {
+  if (id === XIA) {
+    const sash = new THREE.Mesh(new THREE.CylinderGeometry(.208,.214,.12,48,1,true),trim);
+    sash.scale.z=.83;
+    waist.add(sash);
+    const cord = cloth(0x334b72);
+    textile(cord,'xia');
+    for (const side of [-1,1]) {
+      for (const y of [-.016,.004,.024]) {
+        const tie = new THREE.Mesh(new THREE.TorusGeometry(.216,.008,6,56),cord);
+        tie.rotation.x=Math.PI/2+side*.13;
+        tie.position.y=y;
+        tie.scale.y=.84;
+        waist.add(tie);
+      }
+      tube([new V(0,0,.186),new V(side*.054,-.041,.198),new V(side*.11,-.14,.21)],.012,cord,waist);
+    }
+    const knot=new THREE.Mesh(new THREE.TorusKnotGeometry(.02,.009,36,8),cord);
+    knot.position.set(0,0,.19);
+    waist.add(knot);
+  } else if (kind === 'xia') {
     // the wide sash, a gilded edge top and bottom, a band of jade neon, and the jade bi disc with its tassel
     const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.198, 0.095, 32, 1, true), trim);
     sash.scale.z = 0.78; waist.add(sash);
@@ -914,7 +942,8 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
     const cord = themed
       ? cloth(robeSpec!.secondaryGlow ?? robeSpec!.accent ?? 0xb3241c, { emissive: robeSpec!.secondaryGlow ?? robeSpec!.glowHalo ?? 0xb3241c, emissiveIntensity: isNeonLike ? 1.4 : 0.65 })
       : new THREE.MeshStandardMaterial({ color: 0xb3241c, roughness: 0.7, side: THREE.DoubleSide });
-    const hang = new THREE.Group(); hang.position.set(0.11, -0.05, 0.15); waist.add(hang);
+    const hang = new THREE.Group(); hang.position.set(0.11, -0.05, 0.15);
+    waist.add(hang);
     const string = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.07, 5), cord); string.position.y = -0.02; hang.add(string);
     const bi = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.012, 8, 24), jade); bi.position.y = -0.07; hang.add(bi);
     const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.08, 10, 1, true), cord); tassel.position.y = -0.13; hang.add(tassel);
@@ -924,6 +953,8 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
   }
   overlay(id, rigWaist, waist);
 
+  for (const g of glows) g.castShadow = g.receiveShadow = false;
+  if (id === XIA) return;
   for (const side of ['Left', 'Right']) {
     const shoulder = P(side + 'Arm'), elbow = P(side + 'ForeArm');
     const sleeve = new THREE.Group(); sleeve.name = `${id}-sleeve-${side}`;
@@ -935,15 +966,21 @@ function buildSwordsman(id: string, kind: 'xia' | 'hwarang', robeSpec?: RobeSpec
     sleeve.quaternion.setFromUnitVectors(new V(0, 1, 0), shoulder.clone().sub(elbow).normalize());
     hang(id, side + 'Arm', sleeve);
   }
-  for (const g of glows) g.castShadow = g.receiveShadow = false;
 }
-const travel = xiaKimono();
-if (rigChest && rigWaist) {
-  sets.set(XIA, []);
-  overlay(XIA, rigChest, travel.chest);
-  overlay(XIA, rigWaist, travel.waist);
-  root.add(finish(travel.sleeves));
-  sets.get(XIA)!.push(travel.sleeves);
+buildSwordsman(XIA, 'xia');
+const kosode = kimonoSleeves(whiteSilk,brocade);
+if (sets.has(XIA)) {
+  const collar = gorget('xia',P('LeftArm').distanceTo(P('RightArm'))*.5,whiteSilk);
+  collar.position.copy(P('Neck'));
+  hang(XIA,'Spine2',collar);
+  root.add(finish(kosode.group));
+  sets.get(XIA)!.push(kosode.group);
+}
+const saya = xiaScabbards();
+const XIA_SAYA = 'xia-saya';
+if (rigWaist) {
+  sets.set(XIA_SAYA, []);
+  overlay(XIA_SAYA, rigWaist, saya.waist);
 }
 buildSwordsman(HWARANG, 'hwarang');
 
@@ -992,10 +1029,6 @@ if (faceMount) {
   for (const part of [...faceMount.children]) if (part.userData.part !== 'mask') faceMount.remove(part);
   for (const id of ['ronin', 'sohei', 'xia', 'hwarang'] as const) {
     const face = warriorFace(id);
-    if (id === 'xia') {
-      face.scale.multiplyScalar(1.18);
-      face.position.y = .11;
-    }
     face.userData.portrait = id;
     faceMount.add(finish(face));
   }
@@ -1077,8 +1110,10 @@ export function dressUp(cur = armor(), capePreview?: string) {
   guardianSuit?.remove();
   guardianSuit = undefined;
   const xia = state.cls === 'xia';
+  const startingKimono = xia && cur.id === 'kimono';
   const plainKimono = xia && (cur.id === 'kimono' || (cur.id.startsWith('xia-') && !!cur.robe));
-  const skirt = xia && !plainKimono ? ensureXiaSkirt(cur) : undefined;
+  const samuraiArmor = xia && cur.id.startsWith('xia-') && !!cur.look;
+  const skirt = xia && (samuraiArmor || !cur.look && !plainKimono) ? ensureXiaSkirt(cur) : undefined;
   const guardian = cur.fullSuit;
   if (guardian) cur = ARMORS[0];
   const aura = state.cls === 'jinwoo' ? cur.hero?.aura : undefined;
@@ -1091,7 +1126,6 @@ export function dressUp(cur = armor(), capePreview?: string) {
   if (state.cls === 'jinwoo') setCape(capePreview ?? state.cape);
   root.userData.previewCape = !!capePreview;
   applyLook(root);
-  if (plainKimono) travel.dye(cur.robe?.linen ?? opt('cloth').c, cur.robe?.sash ?? opt('lacquer').c);
   dressRoninArt();
   const fixedHero = isEpic(state.cls);
   // every class but the ronin wears its own garb when it has no armour of its own on, its own culturally
@@ -1108,8 +1142,8 @@ export function dressUp(cur = armor(), capePreview?: string) {
     setHeroDye(hero, mine?.hero?.dye, mine?.hero?.metal, mine ? armorLevel(mine.id) : 0);
     if (extra) setHeroArmorGlow(sets.get(extra)!, armorLevel(cur.id));
   }
-  else if (own && cur.robe?.theme) worn = ensureClassRobe(state.cls as NewClassId, cur);
-  else if (xia && cur.look) {
+  else if (own && (cur.robe?.theme || (plainKimono && cur.robe))) worn = ensureClassRobe(state.cls as NewClassId, cur);
+  else if (samuraiArmor) {
     if (!sets.has(cur.id)) build(cur);
     worn = cur.id;
   }
@@ -1117,8 +1151,8 @@ export function dressUp(cur = armor(), capePreview?: string) {
   else if (own && !sets.has(cur.id)) worn = own;
   else worn = cur.id;
   for (const [id, list] of sets) for (const o of list) o.visible =
-    id === skirt || id === extra || (id === worn && !(xia && o.name === 'skirt-' + worn));
-  if(!fixedHero && !guardian && !plainKimono) {
+    id === skirt || id === extra || id === worn || (plainKimono && id === XIA_SAYA);
+  if(!fixedHero && !guardian && !startingKimono) {
     for(const part of ['-collar',cur.look?'-guards':'-sleeve']) {
       for (const o of sets.get(state.cls+part) ?? []) o.visible=true;
     }
@@ -1137,19 +1171,19 @@ export function dressUp(cur = armor(), capePreview?: string) {
   const helmet = !fixedHero && !!cur.look?.helmet && !own;
   const garbed = worn === own, dressed = sets.has(worn), monk = dressed && !fixedHero && (!!cur.robe || garbed);
   sam.fitOutfit?.(dressed || state.cls === 'ronin', fixedHero);
-  roninRobe.uRoninOutfit.value = plainKimono ? 5 : fixedHero ? 3 : monk ? 2 : dressed ? 1 : 0;
-  const habit = garbed && !fixedHero ? (plainKimono ? cur.robe?.linen : undefined) ?? opt('cloth').c : undefined;
+  roninRobe.uRoninOutfit.value = startingKimono ? 5 : fixedHero ? 3 : monk ? 2 : dressed ? 1 : 0;
+  const habit = startingKimono ? 0x969ead : garbed && !fixedHero ? (plainKimono ? cur.robe?.linen : undefined) ?? opt('cloth').c : undefined;
   if (dressed && !fixedHero) roninRobe.uRoninLinen.value.set(habit ?? cur.robe?.linen ?? cur.look!.lame);
   for (const o of baseLayers) {
     const layer = o.userData.equipmentLayer;
     if (layer === 'shoulder' && sets.has('ronin-sleeve')) { o.visible=false; continue; }
-    if (layer === 'footwrap') { o.visible = !fixedHero; continue; }
+    if (layer === 'footwrap') { o.visible = !fixedHero && !startingKimono; continue; }
     if (fixedHero) {
       o.visible = false;
     } else {
       // the long cloth robe stays under every set (a long hakama under the armour, the monk's habit);
       // the hanging kimono sleeves only show without plates on the arms
-      o.visible = layer === 'robe' ? true : layer === 'sleeves' ? !plainKimono && (!dressed || monk)
+      o.visible = layer === 'robe' ? true : layer === 'sleeves' ? !startingKimono && (!dressed || monk)
         : layer === 'scarf' || layer === 'wrapping' ? !monk && !own : !dressed;
     }
   }
@@ -1162,8 +1196,8 @@ export function dressUp(cur = armor(), capePreview?: string) {
     }
     dye.lerp(new THREE.Color(0x615851), 0.12);
     const motif = cur.robe?.theme ? specialRobeMaps(cur.robe.theme).emissive : undefined;
-    robeMat.map = xia ? travel.pleats : embroideredHem(state.cls, dye, motif);
-    robeMesh!.userData.hakama = xia;
+    robeMesh!.userData.hakama = startingKimono;
+    robeMat.map = startingKimono ? hakamaMap(damask,opt('cloth').c) : embroideredHem(state.cls, dye, motif);
     robeMat.color.setHex(0xffffff);
     robeMat.normalMap = brocade;
     robeMat.normalScale.setScalar(0.48);
@@ -1175,7 +1209,12 @@ export function dressUp(cur = armor(), capePreview?: string) {
     const part = o.userData.part;
     if (part === 'body-lumen' || part === 'body-jinwoo' || part === 'body-igris') o.visible = part === 'body-' + state.cls;
     if (o.userData.portrait) o.visible = o.userData.portrait === state.cls;
-    if (part === 'portrait-hair') o.visible = !headwear && !helmet;
+    if (part === 'portrait-hair') {
+      const underKasa = headwear === 'kasa' && o.parent?.userData.portrait === 'xia';
+      o.visible = underKasa || (!headwear && !helmet);
+      if (o.parent?.userData.portrait === 'xia') o.scale.y = underKasa ? .86 : 1;
+    }
+    if (part === 'xia-hairpin') o.visible = !headwear;
     if (part === 'head-default') o.visible = !fixedHero;
     if (part === 'hat') o.visible = !helmet && !monk && !own && !opt('hat').hidden;
     if ((monk || own) && part === 'mask') o.visible = false;
@@ -1193,7 +1232,8 @@ dressUp();
 const tmpHip = new V(), tmpKneeL = new V(), tmpKneeR = new V();
 /** every frame: swing hinged kusazuri skirt panels ahead of striding legs and animate the auras */
 export function updateOutfit(dt = 0) {
-  if (travel.sleeves.visible && travel.sleeves.parent) travel.drape(bones, displayedWeapon().form === 'dual');
+  kosode.update(bones,dt,state.time);
+  if (saya.waist.visible) saya.shortHilt.visible = !sam.offhand.visible;
   if (state.dead) {
     mist.hide();
     eyelid.value = 1;

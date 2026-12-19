@@ -20,6 +20,7 @@ export class KatanaAnimation {
   shift = 0;
   bank = 0;
   started = false;
+  private drawing = false;
   private combo = -1;
   private progress = 1;
   private entry = [pose(), pose()];
@@ -32,16 +33,25 @@ export class KatanaAnimation {
   update(dt: number, input: AvatarInput, move: Attack | undefined, weapon: THREE.Object3D, offhand: THREE.Object3D) {
     const attack = input.showWeapon ? null : input.attack;
     const p = THREE.MathUtils.clamp(attack?.p ?? 0, 0, 1);
+    // Exchange the hilt at the belt for the live blade while the wrist
+    // passes the scabbard. Cancels, the shop and death also put it away.
+    if (offhand.userData.xiaSidearm) offhand.visible = !!attack?.draw && p >= .11 && p < .9;
     this.started = !!attack && (attack.combo !== this.combo || p < this.progress);
     if (this.started) {
       this.entry[0].pos.copy(weapon.position);
       this.entry[0].q.copy(weapon.quaternion);
-      this.entry[1].pos.copy(offhand.position);
-      this.entry[1].q.copy(offhand.quaternion);
+      // When releasing a two-handed grip, start at the rear palm. The
+      // hidden offhand can still be parked at the end of an earlier cut.
+      const release = attack?.draw && !this.drawing;
+      const source = release ? weapon : offhand;
+      this.entry[1].pos.copy(source.position);
+      this.entry[1].q.copy(source.quaternion);
+      if (release) this.entry[1].pos.add(this.restPosition.set(0, 0, -.07).applyQuaternion(source.quaternion));
       this.entryTwist = this.twist;
       this.entryLean = this.lean;
       this.entrySpin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin));
     }
+    this.drawing = !!attack?.draw;
     this.combo = attack?.combo ?? -1;
     this.progress = p;
     this.recoveryFrom = move?.keys[move.keys.length - 2][0] ?? 0.78;
@@ -83,8 +93,11 @@ export class KatanaAnimation {
     if (!input.attack || input.showWeapon) return;
     const entry = this.entry[left ? 1 : 0];
     const blend = smoothstep(input.attack.p, 0, 0.18);
-    this.restPosition.copy(rest.pos);
-    this.restPosition.y *= heightScale;
+    if (left && input.attack.draw) {
+      this.restPosition.set(0, 0, input.weaponForm === 'katana' ? -.065 : -.11)
+        .applyQuaternion(rest.q).add(rest.pos);
+    } else this.restPosition.copy(rest.pos);
+    this.restPosition.y += rest.pos.y * (heightScale - 1);
     const recovery = smoothstep(input.attack.p, this.recoveryFrom, 1);
     position.lerp(this.restPosition, recovery).lerp(entry.pos, 1 - blend);
     rotation.slerp(rest.q, recovery).slerp(entry.q, 1 - blend);

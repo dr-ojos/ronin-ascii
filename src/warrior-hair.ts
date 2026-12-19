@@ -240,8 +240,8 @@ function groom(style: Style) {
         z = -cos(a),
         w = jitter(),
         bend = jitter();
-      const length = ronin ? 0.94 : elf ? 2.28 : xia ? .48 : 2.71;
-      const spread = (elf ? 0.89 : xia ? .37 : tied ? 1.29 : 0.52) * x,
+      const length = ronin ? 0.94 : elf ? 2.28 : xia ? 3.09 : 2.71;
+      const spread = (elf ? 0.89 : tied ? 1.29 : 0.52) * x,
         wave = elf ? 0.33 : ronin ? 0.24 : 0.18;
       const path: Point[] = [
         [s * x * 0.64, 3.86, z * 0.96 - 0.51],
@@ -537,16 +537,6 @@ export function warriorHair(style: Style) {
           0.158,
         );
       }
-  }
-  if (xia) {
-    // Short, windblown tufts escaping the knot, swept towards the nape.
-    for(const s of [-1,1]) for(let i=0;i<38;i++){
-      const t=i/37, h=1.63+t*2.32, w=jitter(), end=1.5+1.42*rand();
-      lock([[s*.61,h,-.75],[s*1.34,h+.2,-1.3],[s*(1.64+.24*w),h+.36,-1.97],
-        [s*end,h+.42+.51*w,-2.6-.52*rand()]],.073+.114*rand(),.38,.91);
-    }
-    for(let i=0;i<18;i++)lock([[.27*jitter(),4.02,-.46],[.66*jitter(),4.38,-.84],
-      [1.36*jitter(),4.75+.36*jitter(),-1.29],[1.6*jitter(),5+.52*jitter(),-1.86]],.104,.18);
   }
   const mesh = finish();
   if (style === 'hwarang') {

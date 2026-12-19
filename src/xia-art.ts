@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { distress } from './jin-engraving';
 import { cuts } from './xia-gear';
 import type { Armor } from './armor';
 
@@ -19,10 +20,10 @@ export function xiaKasa() {
   hat.name = 'xia-kasa';
   hat.userData.part = 'kasa';
   hat.position.z = -.009;
-  hat.rotation.x = -.125;
+  hat.rotation.x = -.135;
   const brim = new T.Group();
   brim.scale.set(.74,.88,.74);
-  brim.position.y = .022;
+  brim.position.y = -.018;
   hat.add(brim);
   const straw = texture(1024, 192, x => {
     x.fillStyle = '#b78b50'; x.fillRect(0,0,1024,192);
@@ -42,7 +43,8 @@ export function xiaKasa() {
   });
   const weave = new T.MeshStandardMaterial({map: straw, bumpMap: straw, bumpScale: .002, roughness: .86, side: T.DoubleSide});
   weave.userData.illustrated = true;
-  const ink = new T.MeshStandardMaterial({color:0x211720, roughness:.42});
+  const ink = new T.MeshStandardMaterial({color:0x211720, roughness:.82, metalness:0});
+  ink.userData.illustrated = true;
   const cord = new T.MeshStandardMaterial({color:0x8e1d14, roughness:.73});
   cord.userData.role='scarf';
   const gilt = new T.MeshStandardMaterial({color:0xe5b665, metalness:.68, roughness:.33});
@@ -55,10 +57,16 @@ export function xiaKasa() {
   band(.302,.026,.006,ink); band(.298,.036,.002,gilt);
   band(.245,.06,.006,cord); band(.235,.064,.002,gilt);
   band(.063,.128,.005,ink); band(.051,.13,.0025,gilt);
-  band(.119,.062,.009,ink);
+  // The inner band follows the forehead and meets the underside of the straw.
+  const lining = new T.Mesh(new T.LatheGeometry([
+    new T.Vector2(.068,.083), new T.Vector2(.072,.035),
+    new T.Vector2(.075,.035), new T.Vector2(.072,.083)
+  ],48),ink);
+  lining.scale.z = 1.1;
+  hat.add(lining);
   for(const s of [-1,1]){
-    const path = new T.CatmullRomCurve3([new T.Vector3(s*.097,.103,0), new T.Vector3(s*.094,-.019,.053),
-      new T.Vector3(s*.052,-.101,.075), new T.Vector3(0,-.121,.071)]);
+    const path = new T.CatmullRomCurve3([new T.Vector3(s*.073,.042,0), new T.Vector3(s*.071,-.019,.053),
+      new T.Vector3(s*.043,-.093,.066), new T.Vector3(0,-.113,.062)]);
     hat.add(new T.Mesh(new T.TubeGeometry(path,14,.003,6),cord));
   }
   return hat;
@@ -138,98 +146,19 @@ export function xiaSkirt(a: Armor) {
   return {group,panels};
 }
 
-// Everyday dress: the loose kosode and the pleated hakama share the player's
-// existing cloth simulation. The lapels are cut along the same profile as the chest.
-export function xiaKimono() {
-  const V=T.Vector3, chest=new T.Group(), waist=new T.Group();
-  const silk = new T.MeshStandardMaterial({color:0x254055,roughness:.9,side:T.DoubleSide});
-  silk.userData.role='cloth';
-  const binding = new T.MeshStandardMaterial({color:0x12121f,roughness:.8,side:T.DoubleSide});
+// The sheaths follow the original sash, leaving both arms free to animate.
+export function xiaScabbards() {
+  const V=T.Vector3, waist=new T.Group();
+  const binding=new T.MeshStandardMaterial({color:0x12121f,roughness:.8});
+  const lining=new T.MeshStandardMaterial({color:0x465870,roughness:.84});
   binding.userData.role='lacquer';
-  const lining = new T.MeshStandardMaterial({color:0x465870,roughness:.84,side:T.DoubleSide});
-  const skin = new T.MeshStandardMaterial({color:0xc28e70,vertexColors:true,roughness:.86,side:T.DoubleSide});
-  skin.userData.asciiSkin=true;
-  skin.userData.illustratedFace=true;
-  const grain=texture(512,512,x=>{
-    x.fillStyle='#dedfe2';x.fillRect(0,0,512,512);
-    for(let i=0;i<512;i++){
-      x.fillStyle=i%3?'#191c2919':'#ffffff26';x.fillRect(0,i,512,1);
-      x.fillStyle=i%2?'#11112110':'#ffffff20';x.fillRect(i,0,1,512);
-    }
-    for(let i=0;i<17;i++){
-      x.beginPath();x.moveTo(30*i,-4);x.bezierCurveTo(30*i+40,180,30*i-51,328,30*i,513);
-      x.strokeStyle='#08122825';x.lineWidth=6+i%4;x.stroke();
-    }
-  });
-  silk.map=grain;
-  for(const mat of [silk,lining,binding]){mat.userData.illustrated=true;mat.emissiveIntensity=.055}
-  // Paint the shadow cast by the chin and the two overlapping lapels.
-  function shadeSkin(geo:T.BufferGeometry, neck=false){
-    const uv=geo.attributes.uv, colors=[];
-    for(let i=0;i<uv.count;i++){
-      const u=uv.getX(i), v=uv.getY(i);
-      const light=neck ? .52-.29*v+.09*Math.cos(tau*(u-.5))
-        : (.36+.64*Math.sin(Math.PI*u))*(.53+.49*Math.sin(Math.PI*v))*(.78+.26*u);
-      colors.push(light, light*.93, light*.95);
-    }
-    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    return geo;
-  }
-  const profile = new T.CatmullRomCurve3([[.19,-.298,.149],[.221,-.19,.16],[.238,-.055,.183],
-    [.254,.095,.18],[.237,.194,.144],[.18,.247,.103],[.084,.294,.081]].map(p=>new V(...p)));
-  const torso = new T.PlaneGeometry(1,1,72,38);
-  const p=torso.attributes.position;
-  function point(a:number,t:number,offset=0) {
-    const axis=profile.getPoint(t);
-    const fold=(Math.sin(13*a+t*4)+.56*Math.sin(19*a-t*6))*(.004+.007*Math.sin(t*Math.PI));
-    return new V(Math.sin(a)*(axis.x+fold+offset),axis.y,Math.cos(a)*(axis.z+fold+offset));
-  }
-  for(let i=0;i<p.count;i++){
-    const t=torso.attributes.uv.getY(i),a=tau*(torso.attributes.uv.getX(i)-.5);
-    const v=point(a,t);p.setXYZ(i,v.x,v.y,v.z);
-  }
-  torso.computeVertexNormals();
-  chest.add(new T.Mesh(torso,silk));
-  function strip(y0:number,y1:number,from:(t:number)=>number,to:(t:number)=>number,offset:number,mat:T.Material){
-    const geo=new T.PlaneGeometry(1,1,12,32),uv=geo.attributes.uv, pos=geo.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      const t=T.MathUtils.lerp(y0,y1,uv.getY(i)),a=T.MathUtils.lerp(from(t),to(t),uv.getX(i));
-      const v=point(a,t,offset);pos.setXYZ(i,v.x,v.y,v.z);
-    }
-    if(mat===skin)shadeSkin(geo);
-    geo.computeVertexNormals();chest.add(new T.Mesh(geo,mat));
-  }
-  const lapel=(t:number)=>.92*(t-.48)+.28*Math.pow(t,9);
-  strip(.49,1,t=>-lapel(t),lapel,.009,skin);
-  // Fit the neck to the opening in the robe, tapering towards the jaw.
-  const neck = new T.PlaneGeometry(1,1,72,8);
-  for(let i=0;i<neck.attributes.position.count;i++){
-    const u=neck.attributes.uv.getX(i),t=neck.attributes.uv.getY(i),a=tau*(u-.5);
-    const v=point(a,1,Math.abs(a)<lapel(1) ? .009 : 0);
-    v.lerp(new V(.048*Math.sin(a),.404,.026+.049*Math.cos(a)),Math.sqrt(t));
-    v.y=.293+.111*t;
-    neck.attributes.position.setXYZ(i,v.x,v.y,v.z);
-  }
-  neck.computeVertexNormals();
-  chest.add(new T.Mesh(shadeSkin(neck,true),skin));
-  for(const s of [-1,1]){
-    const low=s<0?.44:.03;
-    strip(low,1,t=>s*(lapel(t)-.025),t=>s*(lapel(t)+.196),s<0?.014:.019,lining);
-    strip(low,1,t=>s*lapel(t),t=>s*(lapel(t)+.18),s<0?.018:.023,silk);
-  }
-  const obi=new T.Mesh(new T.CylinderGeometry(.207,.222,.135,48),binding);
-  obi.position.y=.035;obi.scale.z=.825;waist.add(obi);
-  for(const y of [-.018,.009,.074]){
-    const cord=new T.Mesh(new T.TorusGeometry(.22-y*.09,.007,6,48),lining);
-    cord.rotation.x=Math.PI/2+.064;cord.scale.y=.84;cord.position.y=y;waist.add(cord);
-  }
   const wood=new T.MeshStandardMaterial({color:0x21171c,roughness:.39,metalness:.23});
   const nickel=new T.MeshStandardMaterial({color:0xa19688,metalness:.76,roughness:.42});
   const shortHilt=new T.Group();
   for(const short of [true,false]){
     const saya=new T.Group(),len=short?.56:.82;
-    saya.position.set(short?.219:.246,short?.015:.086,.166);
-    saya.rotation.set(short?-.26:-.56,short?-.48:-.38,.08);
+    saya.position.set(short?.235:.246,short?-.018:.068,.123);
+    saya.rotation.set(short?-.19:-.56,short?-.21:-.38,.08);
     waist.add(saya);
     const line=new T.QuadraticBezierCurve3(new V(),new V(0,.006,-len*.52),new V(0,.072,-len));
     const sheath=new T.Mesh(new T.TubeGeometry(line,28,.024,12),wood);
@@ -250,60 +179,184 @@ export function xiaKimono() {
       }
     }
   }
-  // Each cross section follows the actual shoulder, elbow and wrist. The
-  // underside drops under gravity even while the sword arm turns over.
-  const sleeves=new T.Group(),arms=[-1,1].map(s=>{
-    const g=new T.PlaneGeometry(1,1,24,18);
-    const m=new T.Mesh(g,silk);m.frustumCulled=false;sleeves.add(m);
-    const inner=new T.Mesh(new T.CylinderGeometry(.057,.086,1,18,1,true),binding);
-    sleeves.add(inner);
-    return {g,inner,side:s<0?'Right':'Left',s};
+  return {waist,shortHilt};
+}
+
+// The ten pressed folds line up with the 30 columns of the moving robe.
+// Use the same weave and embroidered border as the other travelling clothes.
+let lastHakama: { dye: number; map: T.CanvasTexture } | undefined;
+export function hakamaMap(silk: T.Texture, dye: number) {
+  if (lastHakama?.dye === dye) return lastHakama.map;
+  lastHakama?.map.dispose();
+  const map=texture(1200,768,c=>{
+    for(let k=0;k<2;k++) c.drawImage(silk.image,k*600,0,600,768);
+    c.globalCompositeOperation='multiply';
+    c.fillStyle='#'+new T.Color(dye).multiplyScalar(1.55).getHexString(); c.fillRect(0,0,1200,768);
+    c.globalCompositeOperation='source-over';
+    const fade=c.createLinearGradient(0,0,0,768);
+    fade.addColorStop(0,'#030c26d9');fade.addColorStop(.23,'#030c2600');
+    fade.addColorStop(.83,'#34599f05');fade.addColorStop(1,'#07122cd0');
+    c.fillStyle=fade;c.fillRect(0,0,1200,768);
+    for(let i=0;i<1200;i+=6){
+      c.fillStyle=i%24===0?'#cfdef022':'#182c542e';
+      c.fillRect(i,0,1,768);
+    }
+    // Indigo-on-indigo overlapping wave embroidery above a double stitched hem.
+    waves(c,1200,743,3,'#98bbdf8a');
+    for(const y of [690,751,758]){ c.fillStyle='#dec68fbd'; c.fillRect(0,y,1200,2); }
+    c.save();
+    c.globalCompositeOperation='multiply';
+    const fold=c.createLinearGradient(0,0,120,0);
+    for(const [u,ink] of [[0,'#47516b'],[.08,'#76859f'],[.33,'#f5f6f8'],[.62,'#bdcbe0'],
+      [.67,'#ffffff'],[.71,'#72829b'],[.98,'#495775'],[1,'#47516b']] as const) fold.addColorStop(u,ink);
+    c.fillStyle=fold;
+    for(let i=0;i<10;i++){ c.fillRect(0,0,120,768); c.translate(120,0); }
+    c.restore();
+    c.globalAlpha=.58; distress(c,true);
   });
-  const inv=new T.Matrix4(), a=new V(),b=new V(),c=new V(),axis=new V(),x=new V(),y=new V(),mid=new V(),v=new V();
-  function drape(bones:Record<string,T.Object3D>, dual:boolean){
-    shortHilt.visible=!dual;
-    if(!sleeves.visible || !bones.LeftHand)return;
-    inv.copy(sleeves.parent!.matrixWorld).invert();
-    for(const {g,inner,side,s} of arms){
+  lastHakama={dye,map};
+  return map;
+}
+
+function waves(c:CanvasRenderingContext2D,width:number,y:number,rows:number,color:string){
+  c.strokeStyle=color; c.lineWidth=1.65;
+  for(let j=0;j<rows;j++) for(let i=-1;i<=width/40;i++) for(const r of [5,10,15,20]){
+    c.beginPath();c.arc(40*i+20*(j%2),y-j*14,r,Math.PI,2*Math.PI);c.stroke();
+  }
+}
+
+// Paired highlight and occlusion along curved creases, baked in cloth UVs.
+export function whiteWeave(silk:T.Texture) {
+  return texture(800,768,c=>{
+    c.drawImage(silk.image,0,0,800,768);
+    for(let i=0;i<23;i++){
+      const x=17+i*35, y=64+64*Math.cos(i*7), len=470+198*Math.sin(i*9);
+      c.save();c.translate(x,y);c.rotate(.11*Math.sin(i*3.4));
+      for(const [offset,w,col] of [[0,26,'#23345119'],[0,9,'#2a3e6038'],[8,7,'#fffff751']] as const){
+        c.beginPath(); c.moveTo(offset,0);
+        c.bezierCurveTo(offset+36,len*.31,offset-53,len*.83,offset-16,len);
+        c.lineWidth=w;c.strokeStyle=col;c.lineCap='round';c.stroke();
+      }
+      c.restore();
+    }
+    const shade=c.createLinearGradient(0,0,0,768);
+    shade.addColorStop(0,'#38486670');shade.addColorStop(.19,'#ffffff14');
+    shade.addColorStop(.61,'#2538581c');shade.addColorStop(1,'#28355493');
+    c.fillStyle=shade;c.fillRect(0,0,800,768);
+    c.globalAlpha=.55; distress(c,true);
+  });
+}
+
+export function jacketMap(silk:T.Texture) {
+  return texture(800,768,c=>{
+    c.drawImage(silk.image,0,0);
+    c.globalAlpha=.84;
+    mon(c,400,252,34);
+  });
+}
+
+function mon(c:CanvasRenderingContext2D,x:number,y:number,r:number){
+  c.save();
+  c.translate(x,y);
+  c.scale(r,r);
+  c.strokeStyle='#122948';c.lineWidth=.082;
+  c.beginPath();c.arc(0,0,.96,0,tau);c.stroke();
+  c.fillStyle='#223657';
+  for(let i=0;i<8;i++){
+    c.rotate(tau/8);
+    c.beginPath();c.moveTo(0,-.15);
+    c.bezierCurveTo(-.33,-.61,-.09,-.72,0,-.84);
+    c.bezierCurveTo(.09,-.72,.33,-.61,0,-.15);
+    c.fill();
+  }
+  c.restore();
+}
+
+// The broad sleeves hang from the original shoulder and elbow. The lower
+// seam drops with gravity while the upper edge clears the sword hand.
+export function kimonoSleeves(silk: T.Texture, brocade: T.Texture) {
+  const map=texture(800,768,c=>{
+    c.drawImage(silk.image,0,0);
+    mon(c,400,252,38);
+    waves(c,800,709,2,'#1d3869c0');
+    for(const [y,h,color] of [[714,3,'#1a3257'],[724,44,'#182d50'],[728,3,'#e0be7b'],[758,3,'#c1a574']] as const){
+      c.fillStyle=color; c.fillRect(0,y,800,h);
+    }
+    c.strokeStyle='#d3dceb';c.lineWidth=2;
+    for(let i=0;i<40;i++){
+      c.beginPath();c.moveTo(i*20,744);c.lineTo(i*20+10,737);c.lineTo(i*20+20,744);
+      c.lineTo(i*20+10,751);c.closePath();c.stroke();
+    }
+  });
+  const mat=new T.MeshStandardMaterial({map,color:0xe2e9f4,normalMap:brocade,roughness:.93,side:T.DoubleSide});
+  mat.normalScale.setScalar(.87);
+  mat.userData.illustrated=true;
+  const group=new T.Group(), cols=40, rows=24;
+  const arms=['Left','Right'].map((side,i)=>{
+    const geometry=new T.PlaneGeometry(1,1,cols,rows);
+    const mesh=new T.Mesh(geometry,mat);
+    mesh.frustumCulled=false;
+    group.add(mesh);
+    return {side,sign:i===0?1:-1,geometry,held:new T.Vector3(),velocity:new T.Vector3(),ready:false};
+  });
+  const inv=new T.Matrix4(), a=new T.Vector3(),b=a.clone(),h=a.clone(),p=a.clone();
+  const arm=a.clone(),fore=a.clone(),axis=a.clone(),x=a.clone(),z=a.clone(),v=a.clone();
+  const anchor=a.clone(), lag=a.clone(), force=a.clone(), across=a.clone();
+  function update(bones:Record<string,T.Object3D>,dt:number,time:number){
+    if(!group.visible || !bones.LeftHand){
+      for(const sleeve of arms)sleeve.ready=false;
+      return;
+    }
+    group.updateWorldMatrix(true,false);
+    inv.copy(group.matrixWorld).invert();
+    bones.LeftArm.getWorldPosition(across).sub(bones.RightArm.getWorldPosition(v)).transformDirection(inv);
+    for (const sleeve of arms) {
+      const {side,sign,geometry,held,velocity}=sleeve;
       bones[side+'Arm'].getWorldPosition(a).applyMatrix4(inv);
       bones[side+'ForeArm'].getWorldPosition(b).applyMatrix4(inv);
-      bones[side+'Hand'].getWorldPosition(c).applyMatrix4(inv);
-      inner.position.lerpVectors(b,c,.46);
-      inner.scale.y=b.distanceTo(c)*1.04;
-      inner.quaternion.setFromUnitVectors(y.set(0,1,0),axis.subVectors(c,b).normalize());
-      const pos=g.attributes.position;
-      for(let j=0;j<=18;j++){
-        const t=j/18,f=T.MathUtils.smoothstep(t,.48,.77);
-        mid.lerpVectors(a,b,Math.min(1,t*1.55)).addScaledVector(axis.subVectors(c,b),Math.max(0,t-.645)*1.30);
-        axis.subVectors(b,a).lerp(x.subVectors(c,b),f).normalize();
-        x.set(s,0,0).addScaledVector(axis,-s*axis.x);
-        if(x.lengthSq()<.01)x.set(0,0,1);
-        x.normalize();y.crossVectors(axis,x).normalize();
-        const flare=T.MathUtils.smoothstep(t,0,.24),r=.106+.014*flare-.015*t;
-        mid.y+=.042*(1-flare);mid.x-=s*.052*(1-flare);
-        for(let i=0;i<=24;i++){
-          const u=tau*i/24,w=r+.011*Math.sin(7*u+3*t)+.007*Math.sin(4*u-6*t);
-          v.copy(mid).addScaledVector(x,w*Math.cos(u)).addScaledVector(y,w*Math.sin(u));
-          const drop=T.MathUtils.clamp(.5+(mid.y-v.y)*4,0,1)*flare;
-          v.y-=.22*drop*t;v.x+=s*(.025*flare+.056*t*drop);
-          pos.setXYZ(j*25+i,v.x,v.y,v.z);
+      bones[side+'Hand'].getWorldPosition(h).applyMatrix4(inv);
+      arm.subVectors(b,a).normalize(); fore.subVectors(h,b).normalize();
+      // The hanging pocket trails the bent elbow in world space. Keep it
+      // bounded during fast slashes and reset when entering the shop.
+      anchor.lerpVectors(b,h,.28).applyMatrix4(group.matrixWorld);
+      if(!sleeve.ready || held.distanceToSquared(anchor)>1.5){
+        held.copy(anchor);velocity.set(0,0,0);sleeve.ready=true;
+      }
+      for(let remaining=Math.min(dt,.05);remaining>0;){
+        const step=Math.min(remaining,1/120);
+        force.subVectors(anchor,held).multiplyScalar(118).addScaledVector(velocity,-13);
+        velocity.addScaledVector(force,step);held.addScaledVector(velocity,step);remaining-=step;
+      }
+      lag.copy(held).applyMatrix4(inv).sub(anchor.applyMatrix4(inv)).clampLength(0,.125);
+      lag.z+=.011*Math.sin(time*2.7+sign);
+      const pos=geometry.attributes.position;
+      x.copy(across).multiplyScalar(sign).projectOnPlane(arm);
+      if(x.lengthSq()<.04)x.set(0,1,0).projectOnPlane(arm);
+      x.normalize();
+      for(let j=0;j<=rows;j++){
+        const t=j/rows, top=T.MathUtils.smoothstep(t,0,.33);
+        const turn=T.MathUtils.smoothstep(t,.50,.93);
+        p.lerpVectors(a,b,Math.min(1,t/.675)).addScaledVector(arm,-.022*(1-top));
+        p.addScaledVector(fore,h.distanceTo(b)*Math.max(0,t-.675)*1.11);
+        axis.lerpVectors(arm,fore,turn).normalize();
+        x.projectOnPlane(axis).normalize();
+        z.crossVectors(axis,x).normalize();
+        p.addScaledVector(across,-sign*.048*(1-top));
+        p.y+=.032*(1-top);
+        const radius=.066+.029*top+.026*t;
+        for(let i=0;i<=cols;i++){
+          const u=tau*i/cols;
+          const r=radius+.009*Math.cos(6*u+3*t)+.006*Math.cos(9*u-5*t)+.004*Math.sin(18*t+4*u);
+          v.copy(p).addScaledVector(x,r*Math.cos(u)).addScaledVector(z,r*Math.sin(u));
+          const drop=T.MathUtils.smoothstep(p.y-v.y,-.07,.09);
+          v.y-=.184*drop*t*t;
+          v.addScaledVector(across,sign*top*(.013+.072*t*drop));
+          v.addScaledVector(lag,t*t*(.22+.78*drop));
+          pos.setXYZ(j*(cols+1)+i,v.x,v.y,v.z);
         }
       }
-      pos.needsUpdate=true;g.computeVertexNormals();
+      pos.needsUpdate=true; geometry.computeVertexNormals();
     }
   }
-  const pleats=texture(512,256,x=>{
-    for(let i=0;i<512;i++){
-      const a=tau*i/512,k=.68+.29*Math.cos(a*12)+.12*Math.sin(a*24)+.09*Math.sin(a*7);
-      x.fillStyle=`rgb(${37*k},${36*k},${52*k})`;x.fillRect(i,0,1,256);
-    }
-    x.fillStyle='#0c0b18';x.fillRect(0,248,512,6);
-    x.fillStyle='#565366';x.fillRect(0,250,512,1);
-  });
-  function dye(cloth:number,sash:number) {
-    silk.color.setHex(cloth);binding.color.setHex(sash);
-    silk.emissive.copy(silk.color);binding.emissive.copy(binding.color);
-    lining.color.copy(silk.color).multiplyScalar(1.7);
-  }
-  return {chest,waist,sleeves,drape,pleats,dye};
+  return {group,update};
 }
