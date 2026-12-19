@@ -18,3 +18,4 @@
 #menu[data-menu="traveler"] .mv { font-variant-numeric: tabular-nums }
 #menu[data-menu="traveler"] .mh { color: #e5ba72; border-color: #5a4733; padding-bottom: 4px }
 #menu[data-menu="traveler"] .mf { color: #aeb6c7 }
+#menu[data-menu="traveler"] .mr:has(img) .ml { white-space: normal; display: block; margin-left: 79px }

@@ -46,6 +46,7 @@ export const state = {
   parts: {} as Record<string, number>,
   // armour tempering at Masa's forge (armor.ts): level (+0..+10) per armour id
   armorLevels: {} as Record<string, number>,
+  maxTravelerGear: [] as string[],
   newWeapons: [] as string[],
   legendWins: {} as Record<string, number>,
   // inside Masa's shop (the shrine at the start): its roof hides and the camera comes closer

@@ -80,3 +80,26 @@ export function travelerStock(index: number) {
   };
   return {traveler, goods, weapon, armor};
 }
+
+// One draw per class vault. Keep each offer at a different merchant and skip
+// equipment acquired before these offers existed. Never refill a purchased slot.
+export function drawMaxGear(routes:readonly {stock:ReturnType<typeof travelerStock>}[],
+    owned:readonly string[], random=Math.random):string[] {
+  const taken=new Set(owned);
+  const sellers=routes.map(r=>r.stock);
+  const selected:string[]=[];
+  for (let i=0;i<4;i++) {
+    for (const kind of ['weapon','armor'] as const) {
+      const other=kind==='weapon'?'armor':'weapon';
+      const available=sellers.filter(s=>!taken.has(s[kind].id));
+      if (!available.length) continue;
+      // Use sellers with only this item left first, leaving choices for the other kind.
+      const single=available.filter(s=>taken.has(s[other].id));
+      const pool=single.length ? single : available;
+      const seller=pool[Math.floor(random()*pool.length)];
+      selected.push(seller[kind].id);
+      sellers.splice(sellers.indexOf(seller),1);
+    }
+  }
+  return selected;
+}

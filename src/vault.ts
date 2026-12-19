@@ -36,6 +36,8 @@ export interface Vault {
   weapon?: string; armor?: string; technique?: TechniqueId; technique2?: TechniqueId;
   weaponLevels?: Record<string, number>; weaponXp?: Record<string, number>;
   armorLevels?: Record<string, number>;
+  /** Missing on legacy saves. An empty draw is valid when everything is already owned. */
+  maxTravelerGear?: string[];
   /** refinement ranks bought for each weapon (weapon-mods.ts): "weaponId.modId" → rank */
   learnedRunes?: string[];
   activeRunes?: Record<string, number>; // 1-based, zero is filtered by numMap
@@ -86,6 +88,7 @@ export function parseVault(raw: string | null): Vault {
       technique2: str(v.technique2) as TechniqueId | undefined,
       newWeapons: strings(v.newWeapons),
       legendWins: numMap(v.legendWins),
+      maxTravelerGear: Array.isArray(v.maxTravelerGear) ? strings(v.maxTravelerGear) : undefined,
       weaponLevels: numMap(v.weaponLevels), weaponXp: numMap(v.weaponXp), armorLevels: numMap(v.armorLevels),
       learnedRunes: strings(v.learnedRunes), activeRunes: numMap(v.activeRunes),
       weaponMods: numMap(v.weaponMods),
@@ -144,6 +147,8 @@ export function mergeVaults(a: Vault, b: Vault): Vault {
   const defeatedBosses = union((a.defeatedBosses ?? []).filter(k => !recent.includes(k)), recent);
   const keepElements = a.firstElement && !b.firstElement;
   return {
+    // Keep one assortment, never multiply offers by pooling two devices.
+    maxTravelerGear: b.maxTravelerGear ?? a.maxTravelerGear,
     newWeapons: mergeNewWeapons(a, b), legendWins, armorLevels, weaponMods,
     learnedRunes: union(a.learnedRunes ?? [], b.learnedRunes ?? []),
     activeRunes: { ...a.activeRunes, ...b.activeRunes },
@@ -183,7 +188,7 @@ export function saveVault() {
     state.jade, state.mon, equippedElementId ?? '',
     state.learnedRunes, JSON.stringify(state.activeRunes),
     JSON.stringify(state.legendWins), JSON.stringify(state.weaponLevels), JSON.stringify(state.weaponXp),
-    JSON.stringify(state.armorLevels), JSON.stringify(state.parts), JSON.stringify(state.weaponMods)
+    state.maxTravelerGear, JSON.stringify(state.armorLevels), JSON.stringify(state.parts), JSON.stringify(state.weaponMods)
   ].join('|');
   if (sig === lastSig) return;
   lastSig = sig;
@@ -200,6 +205,7 @@ export function saveVault() {
     shadowFallsById: { ...state.shadowFallsById }, fadedShadows: state.fadedShadows.slice(),
     weapon: state.weapon, armor: state.armor, technique: state.technique, technique2: state.technique2,
     newWeapons: state.newWeapons.slice(), legendWins: { ...state.legendWins },
+    maxTravelerGear: state.maxTravelerGear.slice(),
     weaponLevels: { ...state.weaponLevels }, weaponXp: { ...state.weaponXp }, armorLevels: { ...state.armorLevels },
     learnedRunes: state.learnedRunes.slice(), activeRunes: { ...state.activeRunes },
     weaponMods: { ...state.weaponMods },

@@ -32,3 +32,8 @@ body:is([data-title],[data-menu],[data-defeat]) #traveler-map { display: none }
 #traveler-tip div { display: flex; align-items: center; gap: 10px; padding-top: 7px; margin-top: 7px; border-top: 1px solid #ffce731f }
 #traveler-tip img { width: 38px; height: 38px; background: #090b12; border: 1px solid #896638; border-radius: 4px }
 #traveler-tip span small { display: block; color: #c1c6d4; font-size: 12px; margin-top: 2px }
+.traveler-coin.max-stock::after {
+  content: '✦'; position: absolute; top: -9px; right: -7px; pointer-events: none;
+  font: bold 15px/1 Georgia,serif; color: #fff7c0;
+  text-shadow: 0 0 2px #2b1304, 0 0 3px #2b1304, 0 0 7px #ffa423;
+}

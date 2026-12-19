@@ -1,6 +1,6 @@
 import { player, state } from './state';
 import { MAP_DESTINATIONS } from './map';
-import { forEachTraveler } from './travelers';
+import { forEachTraveler, travelerOffer } from './travelers';
 import { travelerIcon } from './traveler-icons';
 import { placeCoin, type Barrier, type Point } from './traveler-pins';
 import type { travelerStock } from './traveler-gear';
@@ -52,13 +52,14 @@ function makeCoin(stock:Stock, weaponType:string) {
   coin.setAttribute('aria-label',traveler+' · '+weapon.name+' · '+armor.name);
   coin.onmouseenter=()=>{
     hovered=coin;
-    const entry=(item:typeof weapon|typeof armor, type:string, owned:boolean)=>{
+    const entry=(item:typeof weapon|typeof armor, type:string)=>{
+      const {owned,label}=travelerOffer(item);
       const cost=owned ? 'En tu poder' : item.price.toLocaleString('es-CL')+' mon';
-      return `<div><img alt="" src="${travelerIcon(item)}"><span><b>${item.name}</b><small>${type} · ${cost}</small></span></div>`;
+      return `<div><img alt="" src="${travelerIcon(item)}"><span><b>${label}</b><small>${type} · ${cost}</small></span></div>`;
     };
     tip.innerHTML=`<strong>${traveler}</strong><small>Legendarias exclusivas</small>`+
-      entry(weapon,weaponType,state.owned.includes(weapon.id))+
-      entry(armor,'Armadura',state.ownedArmor.includes(armor.id));
+      entry(weapon,weaponType)+
+      entry(armor,'Armadura');
     tip.hidden=false;
     tipWidth=tip.offsetWidth;
     tipHeight=tip.offsetHeight;
@@ -112,6 +113,9 @@ export function drawTravelerMap(ctx:CanvasRenderingContext2D, project:Project, w
       ctx.lineWidth=1.2;ctx.strokeStyle='#f4bb53';ctx.stroke();
     }
     const coin=coins.get(stock) ?? makeCoin(stock,weaponType);
+    const rare=state.maxTravelerGear.includes(stock.weapon.id) && !state.owned.includes(stock.weapon.id)
+      || state.maxTravelerGear.includes(stock.armor.id) && !state.ownedArmor.includes(stock.armor.id);
+    coin.classList.toggle('max-stock',rare);
     const cx=left+pin.x, cy=top+pin.y;
     coin.style.transform=`translate(${cx}px,${cy}px) translate(-50%,-50%)`;
     if (hovered===coin) positionTip(cx,cy);

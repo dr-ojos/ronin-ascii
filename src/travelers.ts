@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { ACTOR_LAYER } from './ascii';
 import './travelers.css';
-import { grantArmor, ownsArmor, type Armor } from './armor';
+import { MAX_WEAPON_LEVEL, weaponLevel, weaponDmg, weaponHeal } from './weapon-upgrades';
+import { armorLevel, armorHp, armorGuardOf, armorRegen, grantArmor, MAX_ARMOR_LEVEL, ownsArmor, type Armor } from './armor';
 import { grantWeapon, owns, type Weapon } from './weapons';
 import { itemImage } from './equipment-ui';
 import { trades, armStroke, type Trade } from './traveler-combat';
@@ -259,6 +260,17 @@ export function updateTravelers(dt:number) {
 
 const tradePrompt = (v: Traveler) => `[ E ] ${v.stock.traveler} · Objetos raros y legendarios`;
 const mon = (n:number) => n.toLocaleString('es-CL')+' mon';
+// Map and merchant quote the same item. Previewing never mutates mastery or equipped stats.
+export function travelerOffer(item:Weapon|Armor) {
+  const blade='dmg' in item;
+  const owned=blade ? owns(item.id) : ownsArmor(item.id);
+  const max=blade ? MAX_WEAPON_LEVEL : MAX_ARMOR_LEVEL;
+  const level=owned ? (blade ? weaponLevel(item.id) : armorLevel(item.id))
+    : state.maxTravelerGear.includes(item.id) ? max : 0;
+  const label=item.name+(level ? ' +'+level : '')+(level===max ? ' MÁX' : '');
+  return {owned,level,label};
+}
+
 export function tryTrade() {
   const v=merchant;
   if (!v?.art || state.prompt!==tradePrompt(v) || !state.playing || state.dead || state.photo || state.inDungeon
@@ -274,12 +286,14 @@ export function tryTrade() {
   const {weapon,armor,goods,traveler}=v.stock, {trade}=v;
   function gearRow(item:Weapon|Armor) {
     const blade='dmg' in item;
-    const owned=blade ? owns(item.id) : ownsArmor(item.id);
-    const stats=blade ? trade.weapon+' · Daño ×'+item.dmg.toFixed(2).replace('.',',')
-      : 'Armadura · Vida +'+item.hp+' · Defensa '+Math.round(item.guard*100)+'%';
+    const {owned,level,label}=travelerOffer(item);
+    const stats=blade ? trade.weapon+' · Daño ×'+weaponDmg(item,level).toFixed(2).replace('.',',')
+      : 'Armadura · Vida +'+armorHp(item,level)+' · Defensa '+Math.round(armorGuardOf(item,level)*100)+'%';
+    const effect=blade && item.heal ? 'cura '+weaponHeal(item,level)+' por golpe'+(item.charge?' y carga la técnica':'')
+      : !blade && item.regen ? 'regenera '+armorRegen(item,level).toLocaleString('es-CL')+' de vida/s' : item.desc;
     return {
-      label:item.name, image:itemImage(blade?'armas':'armaduras',item.id),
-      value:owned?'En tu poder':mon(item.price), note:stats+' · '+item.desc,
+      label, image:itemImage(blade?'armas':'armaduras',item.id),
+      value:owned?'En tu poder':mon(item.price), note:stats+' · '+effect,
       disabled:owned, cls:owned?'b':state.mon>=item.price?'y':'r',
       confirmCta:!owned && state.mon>=item.price ? '¿Comprar por '+mon(item.price)+'?' : undefined,
       act() {
@@ -292,7 +306,7 @@ export function tryTrade() {
           return menuStatus('No se pudo adquirir la pieza.');
         }
         sfx.chime(true);
-        menuStatus(item.name+' · Pulsa I para equipar');
+        menuStatus(label+' · Pulsa I para equipar');
       }
     };
   }

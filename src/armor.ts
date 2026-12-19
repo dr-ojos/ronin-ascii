@@ -272,7 +272,10 @@ export function buyArmor(a: Armor): 'ok' | 'poor' | 'owned' | 'locked' {
 export function grantArmor(id: string, autoEquip = true): Armor | null {
   const a = byId.get(id);
   if (!a || !canWear(a)) return null;
-  if (!ownsArmor(a.id)) state.ownedArmor.push(a.id);
+  if (!ownsArmor(a.id)) {
+    if (a.traveler && state.maxTravelerGear.includes(a.id)) state.armorLevels[a.id] = MAX_ARMOR_LEVEL;
+    state.ownedArmor.push(a.id);
+  }
   if (autoEquip) wearArmor(a.id, true);
   saveVault();
   return a;

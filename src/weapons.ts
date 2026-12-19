@@ -1,6 +1,7 @@
 // Blades sold by Masa, the smith of Kiri (shop.ts). Each one cuts differently: damage, reach, speed and
 // a gift of its own. The sōhei's staves are here too: each class only wields its own forms (classes.ts). Bought with mon, which are kept in the vault from run to run (vault.ts).
 // player.ts reads the current blade through the helpers below; applyWeapon() reshapes the katana mesh.
+import { drawMaxGear } from './traveler-gear';
 import { travelerRoutes } from './traveler-routes';
 import { CORES, FAMILIES, RUNES, commission, quoteDesign, designId, type Design } from './dawn-catalogue';
 import { resonance } from './dawn-effects';
@@ -24,7 +25,7 @@ import { stockProfile } from './arsenal-art';
 import { CLASS_ARSENAL } from './arsenal';
 import { LEVEL_REQ, level, levelOk } from './progression';
 import { readVault, saveVault, vaultReady } from './vault';
-import { weaponDmg, weaponLevel, weaponReach, weaponSpeed } from './weapon-upgrades';
+import { MAX_WEAPON_LEVEL, weaponDmg, weaponLevel, weaponReach, weaponSpeed } from './weapon-upgrades';
 
 export interface Weapon {
   id: string; name: string; desc: string; price: number; tier: number;
@@ -264,6 +265,10 @@ export function grantWeapon(id: string, autoEquip = true): Weapon | null {
   const w = byId.get(id);
   if (!w || w.design) return null;
   if (!owns(w.id)) {
+    if (w.traveler && state.maxTravelerGear.includes(w.id)) {
+      state.weaponLevels[w.id] = MAX_WEAPON_LEVEL;
+      state.weaponXp[w.id] = 0;
+    }
     acquireWeapon(w, autoEquip);
     weaponNotices.enqueue(w.id);
   } else if (autoEquip) {
@@ -317,6 +322,7 @@ export function resetWeapons() {
     const rune = RUNES[pick] && state.learnedRunes.includes(runeKey(w.id,pick)) ? pick : 0;
     Object.assign(w, commission(family,core,rune));
   }
+  state.maxTravelerGear = v.maxTravelerGear ?? drawMaxGear(travelerRoutes, [...v.weapons, ...v.armors]);
   state.weaponLevels = { ...(v.weaponLevels ?? {}) };
   state.weaponXp = { ...(v.weaponXp ?? {}) };
   state.weaponMods = { ...(v.weaponMods ?? {}) };

@@ -42,11 +42,11 @@ export const MAX_WEAPON_DMG = 16;
 const dmgCap = (w: Weapon) => w.maxDmg ?? MAX_WEAPON_DMG;
 const dmgAt = (w: Weapon, lv: number) => Math.min(dmgCap(w), w.dmg * (1 + dmgBonus(w, lv)) * modDmg(w));
 // Effective combat stats including weapon upgrade level
-export const weaponDmg = (w: Weapon) => dmgAt(w, weaponLevel(w.id));
+export const weaponDmg = (w: Weapon, lv = weaponLevel(w.id)) => dmgAt(w, lv);
 // Aim, contact and equipment share the same elemental extension.
 export const weaponReach = (w: Weapon) => projectedReach(w.reach) + 0.04 * weaponLevel(w.id) + modReach(w);
 export const weaponSpeed = (w: Weapon) => w.speed * Math.max(0.78, 1 - 0.015 * weaponLevel(w.id)) * modSpeed(w);
-export const weaponHeal = (w: Weapon) => (w.heal ? w.heal + Math.floor(weaponLevel(w.id) / 5) : 0);
+export const weaponHeal = (w: Weapon, lv = weaponLevel(w.id)) => (w.heal ? w.heal + Math.floor(lv / 5) : 0);
 export const weaponCharge = (w: Weapon) => (w.charge ? w.charge * (1 + 0.05 * weaponLevel(w.id)) : 0);
 export const weaponDaze = (w: Weapon) => (w.daze ?? 1) * (1 + 0.05 * weaponLevel(w.id));
 
