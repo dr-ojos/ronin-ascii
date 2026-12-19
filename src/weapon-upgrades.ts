@@ -35,12 +35,12 @@ export function weaponUpgradeCost(w: Weapon) {
   return forgePrice(w, weaponLevel(w.id));
 }
 
-/** damage bonus of a level: +6% per temper up to +15, +8% per awakened level beyond */
-export const dmgBonus = (lv: number) => 0.06 * Math.min(lv, MASTERY_MAX) + 0.08 * Math.max(0, lv - MASTERY_MAX);
+/** damage bonus of a level: +6% per temper up to +15, +8% per awakened level beyond, times the weapon's own `growth` */
+export const dmgBonus = (w: Weapon, lv: number) => (w.growth ?? 1) * (0.06 * Math.min(lv, MASTERY_MAX) + 0.08 * Math.max(0, lv - MASTERY_MAX));
 /** no weapon hits harder than this, however far it is tempered, awakened or refined, unless it sets its own `maxDmg` */
 export const MAX_WEAPON_DMG = 16;
 const dmgCap = (w: Weapon) => w.maxDmg ?? MAX_WEAPON_DMG;
-const dmgAt = (w: Weapon, lv: number) => Math.min(dmgCap(w), w.dmg * (1 + dmgBonus(lv)) * modDmg(w));
+const dmgAt = (w: Weapon, lv: number) => Math.min(dmgCap(w), w.dmg * (1 + dmgBonus(w, lv)) * modDmg(w));
 // Effective combat stats including weapon upgrade level
 export const weaponDmg = (w: Weapon) => dmgAt(w, weaponLevel(w.id));
 // Aim, contact and equipment share the same elemental extension.
@@ -68,7 +68,7 @@ export function weaponNextBonusText(w: Weapon) {
   if (lv >= MAX_WEAPON_LEVEL) return 'temple máximo alcanzado';
   const nextLv = lv + 1;
   const capped = dmgAt(w, nextLv) >= dmgCap(w);
-  const parts = [capped ? `daño ×${dmgCap(w)} (tope)` : `daño +${Math.round(dmgBonus(nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(22, nextLv * 1.5))}%`];
+  const parts = [capped ? `daño ×${dmgCap(w)} (tope)` : `daño +${Math.round(dmgBonus(w, nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(22, nextLv * 1.5))}%`];
   if (w.heal && nextLv % 5 === 0) parts.push(`cura +1`);
   return `al +${nextLv}: ${parts.join(' · ')}`;
 }
@@ -98,7 +98,7 @@ export function gainWeaponXp(amount: number, w: Weapon, onLevelUp?: () => void):
     burst(at, 0xffd27a, 24, 4.5, 0.12);
     impactRing(player.pos, w.glow, 3.6);
     sfx.chime(true);
-    showMastery(w, lv, Math.round(dmgBonus(lv) * 100), lv >= MASTERY_MAX);
+    showMastery(w, lv, Math.round(dmgBonus(w, lv) * 100), lv >= MASTERY_MAX);
   }
   return leveled;
 }

@@ -18,6 +18,16 @@ test('Lycaon draws one exclusive weapon, with equal odds on the first victory', 
   }
 });
 
+test('Both Lycaon weapons start modest and reach x20.5 only when fully improved', () => {
+  // +20 is worth 1.3 and ten ranks of edge 1.5 (weapon-upgrades.ts, weapon-mods.ts)
+  for (const w of LYCAON_BLADES) {
+    assert.equal(w.maxDmg, 20.5);
+    assert.ok(w.dmg < 5);
+    const full = w.dmg * (1 + 1.3 * w.growth) * 1.5;
+    assert.ok(full >= 20.5 && full < 20.7, `${w.id}: ${full}`);
+  }
+});
+
 test('Lycaon excludes owned weapons and drops still waiting on the ground', () => {
   for (const taken of LYCAON_BLADES) {
     for (const roll of [0, .51, .9999]) {

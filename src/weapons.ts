@@ -47,6 +47,8 @@ export interface Weapon {
   dmg: number; reach: number; speed: number;
   /** its own damage ceiling, in place of MAX_WEAPON_DMG (weapon-upgrades.ts) */
   maxDmg?: number;
+  /** how much more damage each temper adds than on an ordinary weapon (1 = the same) */
+  growth?: number;
   /** blade length multiplier, optional width multiplier, glow and steel colours */
   len: number; width?: number; glow: number; steel: number;
   /** life healed per oni struck, lightning charge per oni struck */
