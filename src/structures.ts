@@ -17,7 +17,7 @@ import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY, lakeLevel } from './terrain';
 import { roadPuddles } from './road-puddles';
-import { riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
+import { buildDrift, riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
 import { KURO, stoneSections, vnoise, ALL_ROADS, ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
 import { reclaimYard } from './kuro-yard';
@@ -429,7 +429,9 @@ function buildWater() {
   });
 
   // the river: a dark ribbon following the valley. Shallow enough to wade (water.ts), or cross dry over the bridges
-  ribbon(RIVER, RIVER.width + RIVER_BANK_PAD * 2, MT.river, 0.12, undefined, 4);
+  const riverWidth = RIVER.width + RIVER_BANK_PAD * 2, columns = 4;
+  const river = ribbon(RIVER, riverWidth, MT.river, 0.12, undefined, columns);
+  buildDrift(river.geometry, riverWidth, columns);
   // reeds along the irregular banks
   const reeds = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.07, 1.6, 4).translate(0, 0.8, 0), MT.reed, 2400);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); let n = 0, along = 0;

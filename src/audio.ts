@@ -502,20 +502,20 @@ export function createAudio() {
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.1);
     const og = ctx.createGain(); env(og, t, 0.003, 0.22 * p, 0.12); o.connect(og); out(og, { wet: 0.08 }); o.start(t); o.stop(t + 0.15);
   }
-  function splash({ power = 1, pan = 0, depth = 1 }: { power?: number; pan?: number; depth?: number } = {}) {
+  function splash({ power = 1, pan = 0, depth = 1, gain = 1 }: { power?: number; pan?: number; depth?: number; gain?: number } = {}) {
     if (!ok()) return;
     // Brief slap on the road, longer and lower as more water is displaced.
     const rate = 1.08 - .2 * depth - .09 * power;
-    if (playSample(depth <= .15 ? 'puddle' : 'wade', { gain: power, rate, pan })) return;
+    if (playSample(depth <= .15 ? 'puddle' : 'wade', { gain: power * gain, rate, pan })) return;
     const t = ctx.currentTime, len = .22 + depth * .09 + power * .15;
     // the slosh: band-passed noise falling in pitch, then a hiss of droplets
     const n = noiseSrc(t, len), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4;
     bp.frequency.setValueAtTime(1800, t); bp.frequency.exponentialRampToValueAtTime(420, t + len);
-    const g = ctx.createGain(); env(g, t, 0.012, 0.32 * power, len); n.connect(bp).connect(g); out(g, { wet: 0.25, pan });
+    const g = ctx.createGain(); env(g, t, 0.012, 0.32 * power, len); n.connect(bp).connect(g); out(g, { gain, wet: 0.25, pan });
     const n2 = noiseSrc(t + 0.05, len), hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4200;
-    const g2 = ctx.createGain(); env(g2, t + 0.05, 0.02, 0.09 * power, len * 0.9); n2.connect(hp).connect(g2); out(g2, { wet: 0.35, pan: pan * 1.3 });
+    const g2 = ctx.createGain(); env(g2, t + 0.05, 0.02, 0.09 * power, len * 0.9); n2.connect(hp).connect(g2); out(g2, { gain, wet: 0.35, pan: pan * 1.3 });
     const n3 = noiseSrc(t, 0.25, 0.5), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300;
-    const g3 = ctx.createGain(); env(g3, t, 0.005, 0.4 * power, 0.18); n3.connect(lp).connect(g3); out(g3, { wet: 0.1, pan: pan * 0.5 });
+    const g3 = ctx.createGain(); env(g3, t, 0.005, 0.4 * power, 0.18); n3.connect(lp).connect(g3); out(g3, { gain, wet: 0.1, pan: pan * 0.5 });
   }
   function warn(pan = 0) { // oni wind-up: a short rising growl
     if (!ok()) return;

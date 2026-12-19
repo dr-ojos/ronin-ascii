@@ -33,7 +33,7 @@ import { sfx, panOf } from './sfx';
 import { collide, meetsEave, roofBelow } from './physics';
 import { groundY } from './terrain';
 import { roadPuddleAt, surfaceY, wadeDepth } from './structures';
-import { ripple, splash, playerWake, WADE_SINK } from './water';
+import { ripple, wadeSplash, playerWake, WADE_SINK } from './water';
 import { rimLight } from './world';
 import { player, state, keys } from './state';
 import { angDiff } from './utils';
@@ -70,7 +70,7 @@ function doJump(groundBase: number, now = performance.now()) {
   player.airDashUsed = false;
   sfx.jump();
   if (depth > 0.1) {
-    splash(player.pos.x, groundBase + depth * WADE_SINK, player.pos.z, 0.75);
+    wadeSplash(player.pos.x, groundBase + depth * WADE_SINK, player.pos.z, 0.75);
     ripple(player.pos.x, player.pos.z, 1.0);
   } else {
     burst(new THREE.Vector3(player.pos.x, groundBase + 0.08, player.pos.z), 0xc9b38a, 10, 2.4, 0.1);
@@ -229,7 +229,7 @@ export function tryDash() {
   player.face = Math.atan2(mv.x, mv.z);
   dashRing(player.pos, dashColor());
   sfx.dash();
-  if (!airborne && depth > 0.1) splash(player.pos.x, player.pos.y + depth * WADE_SINK, player.pos.z, 0.9);
+  if (!airborne && depth > 0.1) wadeSplash(player.pos.x, player.pos.y + depth * WADE_SINK, player.pos.z, 0.9);
 }
 export function moveInput() {
   const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), iz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
@@ -366,9 +366,9 @@ export function updatePlayer(dt: number) {
       landed = true;
       sfx.land(impact);
       if (puddle) {
-        splash(player.pos.x, surface, player.pos.z, .38 + impact * .22, waterContact);
+        wadeSplash(player.pos.x, surface, player.pos.z, .38 + impact * .22, waterContact);
       } else if (waterContact) {
-        splash(player.pos.x, groundBase + depth * WADE_SINK, player.pos.z, 0.65 + impact * 0.45);
+        wadeSplash(player.pos.x, groundBase + depth * WADE_SINK, player.pos.z, 0.65 + impact * 0.45);
         ripple(player.pos.x, player.pos.z, 0.9 + impact * 0.4);
       } else {
         burst(new THREE.Vector3(player.pos.x, groundBase + 0.08, player.pos.z), 0xc9b38a, Math.round(10 + impact * 10), 2.5 + impact * 1.5, 0.11);

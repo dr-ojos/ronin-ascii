@@ -34,7 +34,7 @@ import { dungeonElev, player, state } from './state';
 import { rnd } from './utils';
 import { kuroOpeningLightWeight } from './kuro-castle';
 import { sfx } from './sfx';
-import { waterMaterial, buildDrift, updateDrift, weatherUniforms, updateWaterWeather } from './water';
+import { waterMaterial, updateDrift, weatherUniforms, updateWaterWeather } from './water';
 
 /** objects of the clearing the camera pulls in front of (the rest of the world: structures.ts / chunks.ts) */
 const camBlockers: THREE.Object3D[] = [];
@@ -465,7 +465,6 @@ await yieldToMenu();
 await buildLandmarks();   // oni camps and corners of the wilds
 buildTempleLanterns();
 await buildRoadsideHouses();
-buildDrift();       // leaves riding the river, petals on the lake
 prepareSanctums();
 await yieldToMenu();
 scene.add(court);

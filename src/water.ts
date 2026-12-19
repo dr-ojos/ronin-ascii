@@ -6,14 +6,15 @@
 // Also: the leaves and petals that drift down the river and across the lake.
 import * as THREE from 'three';
 import { wakePath, WAKE_GLSL, kickWater, traceWater, updateDrops } from './water-trail';
+import { floatingLeaves, riverSurface } from './river-leaves';
 import { waterSteps } from './water-steps';
 import { riverBounds } from './path-queries';
-import { RIVER, LAKES, lakeRadius, inLake, lineDist } from './map';
+import { RIVER, riverBankOffset, LAKES, lakeRadius, inLake, lineDist } from './map';
 import { wind } from './nature';
 import { burst } from './fx';
 import { sfx, panOf } from './sfx';
 import { CLS, tagMat } from './materials';
-import { TERRAIN_GLSL, terrainUniforms, groundY, lakeLevel } from './terrain';
+import { TERRAIN_GLSL, terrainUniforms, lakeLevel } from './terrain';
 import { scene } from './renderer';
 import { player, state } from './state';
 
@@ -50,11 +51,18 @@ export const WADE_SINK = 0.5;
 /** the river's current, m/s (the shader's foam streaks and the drifting leaves share it) */
 export const RIVER_FLOW = 0.85;
 
+// Keep the strength of the wake and the pitch of each step independent of its volume.
+const WADE_GAIN = .22;
+
 /** spray of droplets, a big ring and a splash sound */
-export function splash(x: number, y: number, z: number, power = 1, depth = 1) {
+export function splash(x: number, y: number, z: number, power = 1, depth = 1, gain = 1) {
   ripple(x, z, 1.4 * power);
   burst(new THREE.Vector3(x, y + 0.15, z), 0x9fd2ff, Math.round(26 * power), 3.2 + power * 1.6, 0.11);
-  sfx.splash({ power, depth, pan: panOf(x, z) });
+  sfx.splash({ power, depth, gain, pan: panOf(x, z) });
+}
+
+export function wadeSplash(x: number, y: number, z: number, power: number, depth = 1) {
+  splash(x, y, z, power, depth, WADE_GAIN);
 }
 
 const footfall = waterSteps();
@@ -71,7 +79,7 @@ export function playerWake(dt: number, dx: number, dz: number, level: number, de
   const fx = x + dz * side * .135, fz = z - dx * side * .135;
   ripple(fx, fz, power * .78);
   kickWater(scene, fx, level, fz, dx, dz, power);
-  sfx.splash({ depth, power, pan: panOf(fx, fz) * 5 });
+  sfx.splash({ depth, power, gain: WADE_GAIN, pan: panOf(fx, fz) * 5 });
 }
 
 /** per-walker bookkeeping: emits ripples while it wades, a splash when it steps in */
@@ -79,7 +87,7 @@ export function wader() {
   let gap = 0, was = 0;
   return function step(dt: number, x: number, y: number, z: number, depth: number, moving: number, fast = false) {
     if (depth <= 0.02) { was = 0; return; }
-    if (was <= 0.02 && moving > 0.3) splash(x, y, z, 0.7);
+    if (was <= 0.02 && moving > 0.3) wadeSplash(x, y, z, 0.7);
     was = depth;
     gap -= dt;
     if (gap > 0) return;
@@ -270,21 +278,28 @@ export const lakeWater = () => waterMaterial({
 
 // ------------------------------------------------------------ drifting leaves and petals
 const DRIFT = 90, DRIFT_R = 46;
-interface Drift { live: boolean; river: boolean; seg: number; t: number; off: number; x: number; z: number; spin: number; rot: number; sp: number; ph: number }
-let drift: { mesh: THREE.InstancedMesh; d: Drift[] } | null = null;
+interface Drift {
+  live: boolean; river: boolean; seg: number; t: number; off: number; x: number; z: number;
+  spin: number; rot: number; sp: number; ph: number; size: number; push: number; age: number;
+}
+let drift: { mesh: THREE.InstancedMesh; d: Drift[]; surface: ReturnType<typeof riverSurface>; along: number[] } | null = null;
 
-export function buildDrift() {
-  const geo = new THREE.CircleGeometry(0.16, 6).scale(1, 1.6, 1).rotateX(-Math.PI / 2);
-  const mat = tagMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide }), CLS.foliage);
-  const mesh = new THREE.InstancedMesh(geo, mat, DRIFT);
-  const cols = [0xf2b4c8, 0xf7c6d6, 0xd9a441, 0xb9692e, 0x8a5a2b, 0xe9d6a0].map(c => new THREE.Color(c));
-  for (let i = 0; i < DRIFT; i++) mesh.setColorAt(i, cols[i % cols.length]);
-  mesh.frustumCulled = false; mesh.count = DRIFT; scene.add(mesh);
-  drift = { mesh, d: Array.from({ length: DRIFT }, () => ({ live: false, river: true, seg: 0, t: 0, off: 0, x: 0, z: 0, spin: 0, rot: 0, sp: 1, ph: 0 })) };
+export function buildDrift(ribbon: THREE.BufferGeometry, width: number, columns: number) {
+  const mesh = floatingLeaves(DRIFT);
+  const uv = ribbon.getAttribute('uv');
+  const along = RIVER.pts.map((_, i) => uv.getY(i * (columns + 1)) * width);
+  scene.add(mesh);
+  drift = { mesh, surface: riverSurface(ribbon, width, columns), along,
+    d: Array.from({ length: DRIFT }, () => ({
+      live: false, river: true, seg: 0, t: 0, off: 0, x: 0, z: 0,
+      spin: 0, rot: 0, sp: 1, ph: 0, size: 1, push: 0, age: 0
+    }))
+  };
 }
 
-const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), pos = new THREE.Vector3();
+const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), tilt = new THREE.Quaternion(), scale = new THREE.Vector3();
+const hidden = new THREE.Matrix4().makeTranslation(0, -10000, 0);
 function nearestSeg(x: number, z: number) {
   let best = 0, bd = Infinity; const P = RIVER.pts;
   for (let i = 0; i < P.length; i += 2) { const d = (P[i][0] - x) ** 2 + (P[i][1] - z) ** 2; if (d < bd) { bd = d; best = i; } }
@@ -296,45 +311,79 @@ export function updateDrift(dt: number) {
   if (!drift) return;
   const t = wind.uTime.value, px = player.pos.x, pz = player.pos.z, P = RIVER.pts, half = RIVER.width / 2;
   const near = nearestSeg(px, pz), lake = LAKES.find(l => Math.hypot(l.x - px, l.z - pz) < l.R + DRIFT_R);
+  const { mesh, surface, along } = drift;
+  mesh.visible = !state.indoors && (!!lake || near.dist < DRIFT_R + 10);
+  if (!mesh.visible) return;
   const wa = 0.34 + 0.32 * Math.sin(t * 0.045), wx = Math.cos(wa) * 0.12, wz = Math.sin(wa) * 0.12;
+  const wake = wakePath.value[0];
+  const active = wake.w > 0 && t >= wake.z && t - wake.z < .15;
+  const spawnChance = 1 - Math.exp(-6 * dt);
+  mesh.count = DRIFT;
   drift.d.forEach((d, i) => {
-    if (d.live && (Math.hypot(d.x - px, d.z - pz) > DRIFT_R || (!d.river && !inLake(d.x, d.z, -1.5)))) d.live = false;
-    if (!d.live && Math.random() < 0.08) {             // respawn somewhere on the nearby water
-      if (near.dist < DRIFT_R + 10 && (!lake || Math.random() < 0.6)) {
-        d.river = true; d.seg = Math.min(P.length - 2, Math.max(0, near.seg + Math.floor((Math.random() - 0.5) * 22)));
-        d.t = Math.random(); d.off = (Math.random() * 2 - 1) * (half - 0.9); d.live = true;
+    mesh.setMatrixAt(i, hidden);
+    if (d.live && !d.river && (!lake || !inLake(d.x, d.z, -1.5))) d.live = false;
+    if (!d.live) {
+      // At the edge of the visible area most candidates are out of range.
+      if (Math.random() >= spawnChance) return;
+      d.river = !lake || (near.dist < DRIFT_R + 10 && Math.random() < .6);
+      if (d.river) {
+        d.seg = near.seg + Math.floor((Math.random() - .5) * 22);
+        if (d.seg < 0 || d.seg >= P.length - 1 || along[d.seg + 1] - along[d.seg] > 8) return;
+        d.t = Math.random(); d.off = (Math.random() * 2 - 1) * (half - 1);
       } else if (lake) {
-        const a = Math.random() * Math.PI * 2, r = lakeRadius(lake, a) * Math.sqrt(Math.random()) * 0.9;
-        d.river = false; d.x = lake.x + Math.cos(a) * r; d.z = lake.z + Math.sin(a) * r; d.live = true;
+        const a = Math.random() * Math.PI * 2, r = lakeRadius(lake, a) * Math.sqrt(Math.random()) * .9;
+        d.x = lake.x + Math.cos(a) * r; d.z = lake.z + Math.sin(a) * r;
       }
-      d.rot = Math.random() * 6.3; d.spin = (Math.random() - 0.5) * 0.6; d.sp = 0.8 + Math.random() * 0.5; d.ph = Math.random() * 9;
+      d.rot = Math.random() * 6.3; d.spin = (Math.random() - .5) * .6;
+      d.sp = .8 + Math.random() * .5; d.ph = Math.random() * 9;
+      d.size = (.32 + Math.random() * .24) * (i % 4 === 3 ? .64 : 1);
+      d.push = 0; d.age = 0; d.live = true;
     }
-    if (!d.live) { drift!.mesh.setMatrixAt(i, hidden); return; }
-    let y: number;
+    d.age += dt;
+    const wave = Math.sin(t * 1.3 + d.ph);
     if (d.river) {
-      const a = P[d.seg], b = P[d.seg + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
-      if (L > 8) { d.live = false; drift!.mesh.setMatrixAt(i, hidden); return; }   // the gap where the river runs through the lake
       const centre = 1 - Math.abs(d.off) / half;
-      d.t += RIVER_FLOW * d.sp * (0.7 + 0.6 * centre) * dt / L;
-      d.off += Math.sin(t * 0.4 + d.ph) * 0.15 * dt;
-      d.off = THREE.MathUtils.clamp(d.off, -half + 0.7, half - 0.7);
-      if (d.t >= 1) { d.t -= 1; d.seg++; if (d.seg >= P.length - 1) { d.live = false; drift!.mesh.setMatrixAt(i, hidden); return; } }
-      const nx = -dz / L, nz = dx / L;
-      const cx = a[0] + dx * d.t, cz = a[1] + dz * d.t;
-      d.x = cx + nx * d.off; d.z = cz + nz * d.off;
-      // the ribbon's surface: each bank's ground + 0.12, interpolated across
-      const yl = groundY(cx - nx * half, cz - nz * half), yr = groundY(cx + nx * half, cz + nz * half);
-      y = yl + (yr - yl) * (d.off / RIVER.width + 0.5) + 0.14;
-      d.rot += d.spin * dt;
+      const length = along[d.seg + 1] - along[d.seg];
+      const travel = d.t * length + RIVER_FLOW * d.sp * (.48 + .75 * centre + .08 * wave) * dt;
+      if (travel >= length) {
+        d.seg++;
+        if (d.seg >= P.length - 1) { d.live = false; return; }
+        const next = along[d.seg + 1] - along[d.seg];
+        if (next > 8) { d.live = false; return; }
+        d.t = (travel - length) / next;
+      } else d.t = travel / length;
+      // The bow wave pushes nearby leaves apart. Carry the impulse for a
+      // moment after the foot passes, then let them settle back into the flow.
+      if (active && d.age > dt) {
+        const x = d.x - wake.x, z = d.z - wake.y, dist = Math.hypot(x, z);
+        if (dist < 1.35) {
+          const a = P[d.seg], b = P[d.seg + 1];
+          const side = Math.sign(z * (b[0] - a[0]) - x * (b[1] - a[1])) || 1;
+          d.push += side * (1 - dist / 1.35) * wake.w * 14 * dt;
+        }
+      }
+      d.push *= Math.exp(-3.4 * dt);
+      d.off += (Math.sin(t * .55 + d.ph) * .17 + wave * .06 + d.push) * dt;
+      d.off = THREE.MathUtils.clamp(d.off, 1 - half, half - 1);
+      const s = THREE.MathUtils.lerp(along[d.seg], along[d.seg + 1], d.t);
+      const offset = d.off * (1 + riverBankOffset(s, d.off) / (half - 1));
+      surface(d.seg, d.t, offset, pos, normal);
+      d.x = pos.x; d.z = pos.z;
+      d.rot += (d.spin + wave * .24 + d.push * 1.6) * dt;
     } else {
-      d.x += (wx + Math.sin(t * 0.3 + d.ph) * 0.05) * dt; d.z += (wz + Math.cos(t * 0.27 + d.ph) * 0.05) * dt;
-      y = lakeLevel[LAKES.indexOf(lake ?? LAKES[0])] - 0.13;
-      d.rot += d.spin * 0.3 * dt;
+      d.x += (wx + Math.sin(t * .3 + d.ph) * .05) * dt; d.z += (wz + Math.cos(t * .27 + d.ph) * .05) * dt;
+      pos.set(d.x, lakeLevel[LAKES.indexOf(lake ?? LAKES[0])] - .15, d.z);
+      normal.copy(up);
+      d.rot += d.spin * .3 * dt;
     }
-    const bob = Math.sin(t * 1.7 + d.ph) * 0.012;
-    eu.set(Math.sin(t * 1.3 + d.ph) * 0.12, d.rot, Math.cos(t * 1.1 + d.ph) * 0.12); qt.setFromEuler(eu);
-    drift!.mesh.setMatrixAt(i, m4.compose(pos.set(d.x, y + bob, d.z), qt, one));
+    const distance = Math.hypot(d.x - px, d.z - pz);
+    if (distance >= DRIFT_R) { d.live = false; return; }
+    const fade = THREE.MathUtils.smoothstep(d.age, 0, .55) * THREE.MathUtils.smoothstep(DRIFT_R - distance, 0, 5);
+    const size = d.size * fade;
+    pos.y += .018 + .004 * wave;
+    eu.set(wave * .045, d.rot, Math.cos(t * 1.1 + d.ph) * .04, 'YXZ');
+    qt.setFromEuler(eu).premultiply(tilt.setFromUnitVectors(up, normal));
+    mesh.setMatrixAt(i, m4.compose(pos, qt, scale.set(size, 1, size)));
   });
-  drift.mesh.instanceMatrix.needsUpdate = true;
-  drift.mesh.visible = !state.indoors;
+  mesh.instanceMatrix.needsUpdate = true;
 }
