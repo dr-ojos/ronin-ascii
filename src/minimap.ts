@@ -8,7 +8,7 @@ import { provinces, inNorth, southernRegions, TOP, DEPTH } from './frontier';
 // Both maps are drawn at the screen's device pixel ratio so the characters stay crisp.
 // Also announces each place as you walk into it (the first time, it counts as discovered and gives points).
 // What you uncover stays uncovered from one run to the next (and across reloads): map-memory.ts keeps it.
-import { drawTravelerMap, hideTravelerMap } from './traveler-map';
+import { drawTravelerMinimap, hideTravelerMap } from './traveler-map';
 import { drawTravelMap, drawNearbyGates, hideTravelMap } from './map-travel';
 import { drawAtlas, compass } from './atlas';
 import { inValley } from './eclipse-valley';
@@ -350,11 +350,10 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
     ctx.fillStyle = c.kind === 'eclipse' ? '#c650ff' : c.kind === 'guardian' ? (c.state === 'sealed' ? '#7a5a9a' : '#d0a0ff') : c.state === 'sealed' ? '#8a7440' : '#ffd060';
     text('$', c.x, c.z);
   }
-  for (const m of MARKETS) {
+  // Individual vendors belong on the minimap. The atlas keeps the settlement itself.
+  if (!isBig) for (const m of MARKETS) {
     if (m === REFUGE && !refugeKnown()) continue;
     const sx=m.x+smithPos.x, sz=m.z+smithPos.z, fx=m.x+eiraPos.x, fz=m.z+eiraPos.z;
-    // At atlas scale the crossed hammers stand for both counters.
-    if (m === REFUGE && isBig && Math.abs(proj(sx,sz)[1]-proj(m.x,m.z-11)[1]) < fs) continue;
     if (near(sx,sz,400) && fogAt(sx,sz)>=128) { ctx.fillStyle='#8fb4ff'; text('†',sx,sz); }
     if (near(fx,fz,400) && fogAt(fx,fz)>=128) {
       const [x,z]=proj(fx,fz), [u,v]=proj(sx,sz);
@@ -558,7 +557,7 @@ function drawMinimap() {
   drawHighway(ctx, proj, 1/MINI_PX, mapYaw, half);
   drawNearbyGates(ctx,proj);
   stamp(ctx, proj, 12, false, mapYaw);
-  drawTravelerMap(ctx,proj,W,H,false,(x,z)=>sameChart(x,z) && fogAt(x,z)>=128);
+  drawTravelerMinimap(ctx,proj,W,H,(x,z)=>sameChart(x,z) && fogAt(x,z)>=128);
   // if a colossal world event is outside the minimap frame, pin a pulsing directional indicator on the rim
   const ev = villageRaidStatus() ?? activeWorldEvent();
   if (ev && (state.eclipseOpen||sameChart(ev.x,ev.z))) {
@@ -799,7 +798,6 @@ function drawBigMap() {
   bigX.save(); bigX.beginPath(); bigX.rect(0, 0, V.side, V.side); bigX.clip();
   stamp(bigX, bigProj(V), Math.round(V.cell * 1.9), true);
   drawTravelMap(bigX,V.side,bigProj(V));
-  drawTravelerMap(bigX,bigProj(V),V.side,V.side,true,(x,z)=>(V.second || sameChart(x,z)) && fogAt(x,z)>=128);
   bigX.restore();
 }
 
@@ -853,7 +851,7 @@ export function saveMinimap() {
 addEventListener('beforeunload', saveMinimap);
 addEventListener('visibilitychange', () => { if (document.hidden) saveMinimap(); });
 export function updateMinimap(dt: number) {
-  if (state.inDungeon || state.menu || state.photo || state.dead || !state.playing) hideTravelerMap();
+  if (state.bigMap || state.inDungeon || state.menu || state.photo || state.dead || !state.playing) hideTravelerMap();
   if (!state.bigMap || state.inDungeon || state.menu || state.dead || !state.playing) hideTravelMap();
   t -= dt; placeT -= dt; saveT -= dt;
   if (panBigMap(dt)) t = 0;   // redraw every frame while the map slides

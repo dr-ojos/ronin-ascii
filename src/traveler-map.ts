@@ -20,7 +20,6 @@ document.body.append(layer);
 const coins=new Map<Stock,HTMLElement>();
 let hovered:HTMLElement | undefined;
 let miniLeft=0, tipWidth=0, tipHeight=0;
-let labels:DOMRect[]=[];
 function dismiss() {
   hovered=undefined;
   tip.hidden=true;
@@ -32,15 +31,10 @@ export function hideTravelerMap() {
 }
 
 function positionTip(x:number,y:number) {
-  const bottom=innerHeight-(state.bigMap ? 82 : 8);
-  const top=Math.max(state.bigMap ? 40 : 8,Math.min(bottom-tipHeight,y-tipHeight/2));
-  // Keep the entire minimap readable. On the big map prefer the side clear of torii labels.
-  const left=x-tipWidth-17, right=x+17;
-  const fits=(a:number)=>a>=8 && a+tipWidth<=innerWidth-8;
-  const clear=(a:number)=>!labels.some(b=>a+tipWidth>b.left && a<b.right && top+tipHeight>b.top && top<b.bottom);
-  const choices=state.bigMap ? [right,left] : [miniLeft-tipWidth-12,left];
-  const best=choices.find(a=>fits(a) && clear(a)) ?? choices.find(fits) ?? 8;
-  tip.style.left=best+'px';
+  const top=Math.max(8,Math.min(innerHeight-tipHeight-8,y-tipHeight/2));
+  // Place the card beside the minimap, falling back to the left of the coin.
+  const left=miniLeft-tipWidth-12;
+  tip.style.left=Math.max(8,left>=8 ? left : x-tipWidth-17)+'px';
   tip.style.top=top+'px';
 }
 
@@ -72,29 +66,18 @@ function makeCoin(stock:Stock, weaponType:string) {
   return coin;
 }
 
-export function drawTravelerMap(ctx:CanvasRenderingContext2D, project:Project, width:number, height:number,
-    big:boolean, visible:(x:number,z:number)=>boolean) {
-  if (!state.playing || state.menu || state.dead || state.inDungeon || state.photo || big!==state.bigMap) return;
-  const radius=big ? 9 : 8;
-  const canvas=ctx.canvas;
-  const rect=big ? null : canvas.getBoundingClientRect();
-  const left=rect ? rect.left+canvas.clientLeft : (innerWidth-width)/2;
-  const top=rect ? rect.top+canvas.clientTop : (innerHeight-height)/2;
+export function drawTravelerMinimap(ctx:CanvasRenderingContext2D, project:Project, width:number, height:number,
+    visible:(x:number,z:number)=>boolean) {
+  if (state.bigMap || !state.playing || state.menu || state.dead || state.inDungeon || state.photo) return;
+  const radius=8;
+  const canvas=ctx.canvas, rect=canvas.getBoundingClientRect();
+  const left=rect.left+canvas.clientLeft, top=rect.top+canvas.clientTop;
   const blocked:Barrier[]=[];
-  function reserve(x:number,z:number,r:number) {
-    const [cx,cy]=project(x,z);
-    blocked.push({left:cx-r,right:cx+r,top:cy-r,bottom:cy+r});
+  for (const pos of [player.pos, ...MAP_DESTINATIONS]) {
+    const [cx,cy]=project(pos.x,pos.z);
+    blocked.push({left:cx-9,right:cx+9,top:cy-9,bottom:cy+9});
   }
-  reserve(player.pos.x,player.pos.z,9);
-  for (const gate of MAP_DESTINATIONS) reserve(gate.x,gate.z,big?13:9);
-  labels=[];
-  if (big) {
-    for (const label of document.querySelectorAll<HTMLElement>('#map-travel .travel-pin:not([hidden])')) {
-      const box=label.getBoundingClientRect();
-      labels.push(box);
-      blocked.push({left:box.left-left,right:box.right-left,top:box.top-top,bottom:box.bottom-top});
-    }
-  } else miniLeft=left;
+  miniLeft=left;
   layer.hidden=false;
   layer.style.setProperty('--coin-size',radius*2+'px');
   const placed:Point[]=[], shown=new Set<Stock>();
