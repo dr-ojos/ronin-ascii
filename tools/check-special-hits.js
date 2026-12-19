@@ -1,5 +1,6 @@
 // node tools/capture.mjs 'http://127.0.0.1:5248/?seed=7' "import('/tools/check-special-hits.js').then(m => m.default())"
 import { TECHNIQUES } from '../src/techniques';
+import { templeBases } from '../src/fusion-techniques';
 import { trySpecial, updateSpecial, clearSpecialEffects } from '../src/special';
 import { absorbHit } from '../src/sutra-shield';
 import { spawnEnemy } from '../src/enemies';
@@ -40,5 +41,8 @@ export default async function checkSpecialHits() {
     if (!(result.damage[id] > 0)) throw Error(JSON.stringify(result));
   }
   if (result.damage.agua < 5 * result.weapon - .01) throw Error('Lunar wave lost weapon scaling');
+  for (const [id,base] of Object.entries(templeBases)) {
+    if (result.damage[id]<2*result.damage[base]) throw Error(id+' lost its damage advantage over '+base);
+  }
   return result;
 }

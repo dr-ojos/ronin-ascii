@@ -37,6 +37,59 @@ export function specialGeometry(id: RibbonId) {
     for (let i = 0; i < n; i++) draw(i*tau/n, variation(i+1), i);
   }
   switch (id) {
+    case 'siega': // hooked blades cut across a counter-rotating inner wheel
+      around(6,(a,v) => {
+        stroke(42,(t,s) => polar(a+t*.97+s*.065,.36+.76*sin(t*1.93)+s*.085,1.5*sin(5*t)+s*.54));
+        for (const edge of [-1,1]) stroke(40,(t,s) =>
+          polar(a+.96*t-.35,.86+.18*t+.045*edge+s*.02,1.34*sin(4*t-1.7)+edge*.22+s*.13));
+        stroke(24,(t,s) => polar(a+.78*t,.22+.46*t+.035*s,.14+v+2.2*t*t));
+      });
+      break;
+    case 'gemelos': // curling spine, swept fins and long streamers along each mirrored jet
+      around(7,(a,v) => stroke(70,(t,s) => {
+        const r = (.16+t)*(.93+v*.5), twist = a+12*t;
+        return [(.4+t*5.1)*sin(t*8.46)+r*(cos(twist)+s*.43),
+          .4+1.24*sin(8*t)+r*(sin(twist)+.4*s)+t*t*2.2, .5+15.2*t];
+      }));
+      for (let i=0;i<9;i++) stroke(34,(t,s) => {
+        const f = i/8;
+        return [(2.2+f*6.2)*t+.54*sin(13*t+f)+s*(.12+t*.24),
+          .5+t*t*(3+2*sin(i*4))+.6*sin(13*t+f*3)+s*.37, .3+t*(15.2-f*f*2.8)];
+      });
+      break;
+    case 'leviatan': // a curling breaker surrounding a twisting column of water
+      around(19,(a,v,i) => {
+        stroke(44,(t,s) => polar(a+1.36*t+s*.127,.18+.78*t+.065*s,
+          .14+(i%2 ? 4.6 : 2.5+v)*sin(PI*t)+.48*s));
+        stroke(32,(t,s) => polar(a+.6*t+.14*s,.9+.11*sin(4.5*t)+s*.028,
+          .12+t*(1.8+v)+.66*sin(t*PI)));
+      });
+      around(7,a => stroke(58,(t,s) =>
+        polar(a+9*t+s*.27,.09+.26*(1-t)**2+.12*t**3+.03*s, .1+t*7+.46*s)));
+      break;
+    case 'juicio': // a suspended pair of hexagrams with six lightning rods
+      around(6,a => {
+        for (const y of [.22,3.26]) stroke(20,(t,s) => {
+          const b = a+2*PI/3, r = 2.05;
+          return [r*((1-t)*sin(a)+t*sin(b))+.16*s*sin(a+PI/3), y+.14*s,
+            r*((1-t)*cos(a)+t*cos(b))+.16*s*cos(a+PI/3)];
+        });
+        stroke(22,(t,s) => polar(a+.08*sin(16*t)+.05*s,2-.8*sin(t*PI)+.11*s,t*4.5));
+      });
+      break;
+    case 'catedral': // faceted spires joined by pointed arches and ribs of an ice vault
+      around(10,(a,_,i) => {
+        const peak = i%2 ? 4.7 : 6.8;
+        for (const sign of [-1,1]) {
+          stroke(26,(t,s) => polar(a+(sign+s)*.045*sin(PI*t),.96+.055*s-.06*t,peak*t));
+          stroke(36,(t,s) => polar(a+sign*PI/10*(1-cos(t*PI/2))+.021*s,.96+.023*s,
+            4.4*t**.8+.27*s));
+        }
+        stroke(42,(t,s) => polar(a+.15*t+.035*s,.94*(1-t*t)+.017*s,
+          3.6+3.8*t+.25*s));
+        stroke(24,(t,s) => polar(a+t*.63,.95+.021*s,.6+.58*sin(PI*t)+.16*s));
+      });
+      break;
     case 'guadanas': // three swept blades and split wakes
       around(3,a => {
         stroke(44,(t,s) => polar(a+1.91*t,.75+.25*t+s*.11,.95+.48*sin(5*t+a)+.31*s));

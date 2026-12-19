@@ -43,7 +43,8 @@ import { availableCompanion, recruitSoldier, upgradeSkeletons, COMPANION_IDS, CO
 import { player, state } from './state';
 import { saveVault } from './vault';
 import { buyPotion, POTION_PRICE, potionsFull } from './potion';
-import { fusionIds, learnFusion, mixtures } from './fusion-techniques';
+import { fusionBase, fusionIds, learnFusion, mixtures } from './fusion-techniques';
+import { TEMPLES } from './map';
 import { TECHNIQUES } from './techniques';
 import { POTION_IMAGE, techniqueImage } from './skill-icons';
 import { rules } from './difficulty';
@@ -593,17 +594,24 @@ function shopRows(): MenuRow[] {
     rows.push({ label: 'Técnicas de fusión', short: 'Técnicas', icon: 'fusion', group: SMITHY, head: true });
     for (const id of fusionIds) {
       const move = TECHNIQUES[id], recipe = mixtures[id];
+      const base = fusionBase(id), locked = base && !state.learnedTechniques.includes(base);
+      const source = base && TECHNIQUES[base];
+      const temple = locked && TEMPLES.find(t => t.lessons?.includes(base));
       const known = state.learnedTechniques.includes(id);
       const missing = recipe.filter(key => !partCount(key));
       const cost = recipe.map(key => RARES[key].short).join(' + ');
       rows.push({
         key: 'tecnica:' + id, label: move.name, image: techniqueImage(id), accent: hex(move.color),
-        tag: recipe.length === 3 ? 'Fusión suprema' : 'Fusión rara', rare: true,
-        sub: cost, desc: move.description,
-        chips: recipe.map(key => partCount(key) + '/1 ' + RARES[key].name + (partCount(key) ? ' ✓' : '')),
+        tag: source ? 'Fusión de templo' : recipe.length === 3 ? 'Fusión suprema' : 'Fusión rara', rare: true,
+        sub: source ? source.short + ' · ' + cost : cost, desc: move.description,
+        chips: [...(source ? [source.name + (locked ? '' : ' ✓')] : []),
+          ...recipe.map(key => partCount(key) + '/1 ' + RARES[key].name + (partCount(key) ? ' ✓' : ''))],
         note: known ? 'Equípala en O o P desde Inventario · Técnicas.'
+          : temple && source ? temple.name + ' · ' + temple.master + ' te enseña ' + source.name + ' por ' + source.cost + ' sellos de jade.'
+          : source ? 'Conservas ' + source.name + '. Solo gastas una unidad de cada material.'
           : 'Gastas una unidad de cada material y aprendes la técnica para siempre con esta clase. Los grandes jefes pueden soltar estos materiales.',
         ...known ? { status: 'owned' as const, value: 'Aprendida', cls: 'eq', disabled: true, cta: 'Técnica aprendida' }
+          : locked && source ? { status: 'poor' as const, value: 'Falta técnica', cls: 'r', disabled: true, cta: 'Aprende ' + source.name }
           : missing.length ? { status: 'poor' as const, value: 'Faltan piezas', cls: 'r', disabled: true, cta: 'Falta ' + missing.map(key => RARES[key].short).join(' + ') }
           : { status: 'ready' as const, value: 'Crear', cls: 'y', cta: 'Aprender técnica', confirmCta: 'Gastar ' + cost },
         preview: restoreGear,

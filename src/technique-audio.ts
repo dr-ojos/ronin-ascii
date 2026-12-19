@@ -5,6 +5,7 @@ type Output = (node: AudioNode, options: { wet: number; pan: number; gain: numbe
 
 // Tune the charge to the material of the release. Related techniques share a tonal centre.
 const pitch: Record<TechniqueId, number> = {
+  siega: 247, gemelos: 65, leviatan: 110, juicio: 164, catedral: 392,
   guadanas: 220, aliento: 73, geiser: 185, cadena: 146, prision: 370,
   fenix: 174, caldera: 55, corona: 330, solNegro: 49,
   rayo: 110, viento: 196, tornado: 98, fuego: 87, cuatroLlamas: 131, meteoro: 65,
@@ -25,6 +26,7 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
     const finish = cue === 'finish', hit = cue === 'strike';
     out(bus, { wet: hit ? .15 : .32, pan: pan * .72, gain: level * (interval < .18 ? .72 : 1) });
     const root = pitch[id];
+    const thunder = id === 'rayo' || id === 'cadena' || id === 'juicio';
 
     function envelope(src: AudioNode, t: number, attack: number, decay: number, volume: number) {
       const gain = ctx.createGain();
@@ -62,10 +64,11 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
     if (cue === 'gather') {
       air(root * 1.6, root * 9, .18, .14, 0, .204, 1.7);
       tone(root, .044, .23, .012, root * 1.003, .195);
-      if (id === 'rayo' || id === 'cadena') for (const t of [.095, .156, .205]) air(2700 * vary(), 870, .085, .05, t, .002);
+      if (thunder) for (const t of [.095, .156, .205]) air(2700 * vary(), 870, .085, .05, t, .002);
       return;
     }
-    if (id === 'rayo' || id === 'cadena') {
+    if (thunder) {
+      if (id === 'juicio') chime(finish ? root : root*3*vary(),finish ? .08 : .024,finish ? 2.2 : .45);
       // Short, uneven leaders, a mid-frequency snap and a rolling low tail only on accented strokes.
       const strength = finish ? 1 : .58;
       air(2350 * vary(), 530, .28 * strength, .136, 0, .002);
@@ -76,6 +79,23 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
         air(195, 54, 1.2, 1.95, .038, .081, .58);
         air(136, 65, .81, 1.65, .31 * vary(), .18);
         air(98, 42, .68, 1.5, .73 * vary(), .2);
+      }
+      return;
+    }
+    if (id === 'siega') {
+      air(430*vary(),2400,.32,.37,0,.085,1.64);
+      tone(780*vary(),.034,.42,.06,184);
+      if (finish) { thud(1.2); chime(root*2,.072,1.36); }
+      return;
+    }
+    if (id === 'leviatan' || id === 'gemelos' || id === 'catedral') {
+      const ice = id === 'catedral', fire = id === 'gemelos';
+      air(ice ? 3200 : fire ? 840 : 1760,fire ? 96 : 350,hit ? .28 : .61,hit ? .45 : 1.4);
+      if (ice) chime(root*(finish ? 1 : 2)*vary(),.038,1.06);
+      else tone(root*(fire ? 2 : 1),.067,.58,.025,fire ? 43 : 232);
+      if (finish) {
+        thud(1.2);
+        for (let i=0;i<6;i++) air(ice ? 4050 : 990,134,.27,.46,i*.086,.006);
       }
       return;
     }

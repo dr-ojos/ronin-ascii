@@ -9,7 +9,7 @@ import { WEAPONS } from './weapons';
 import { ARMORS } from './armor';
 import { canWield } from './classes';
 import { COMPANIONS, trainableShadows } from './companions';
-import { TECHNIQUES, type TechniqueId } from './techniques';
+import { SLOT_KEY, slotOf, TECHNIQUES, type TechniqueId } from './techniques';
 import {
   freePoints, LEVEL_REQ, level, MAX_LEVEL, PERKS, respec, respecCost, spendPoint, stat, STAT_CAP, STAT_IDS, STATS, type StatId,
   totalXp, xp, xpFrac, xpNeed, hasPerk, critChance, secondWindIn,
@@ -51,11 +51,11 @@ function techniqueRow(id: TechniqueId, image?: (id: TechniqueId) => string): Men
   const t = TECHNIQUES[id], k = rank(id), top = k >= MAX_RANK, cost = rankCost(k), free = freePoints();
   const now = k > 1 ? `daño ${pctUp(rankPower(k))} · carga ${pctUp(rankCharge(k))}` : 'rango base';
   const next = top ? 'rango máximo' : `siguiente (${ROMAN[k + 1]}): daño ${pctUp(rankPower(k + 1))} · carga ${pctUp(rankCharge(k + 1))}`;
-  const upgrade = upgradeAction(id);
+  const upgrade = upgradeAction(id), slot = slotOf(id);
   return {
     label: `${t.name} · ${ROMAN[k]}`, image: image?.(id),
     value: top ? 'máximo' : `mejorar · ${cost} pts`, cls: top ? 'y' : free >= cost ? 'y' : 'd',
-    note: `${'◆'.repeat(k)}${'◇'.repeat(MAX_RANK - k)} ${now} · ${next}${state.technique === id ? ' · en P' : state.technique2 === id ? ' · en J' : ''}`,
+    note: `${'◆'.repeat(k)}${'◇'.repeat(MAX_RANK - k)} ${now} · ${next}${slot ? ' · en ' + SLOT_KEY[slot] : ''}`,
     act: upgrade, right: upgrade
   };
 }

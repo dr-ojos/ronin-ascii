@@ -80,6 +80,16 @@ En **Herrería → Técnicas**, con Masa o en la Fragua del Alba, elige una rece
 | Corona de la Tempestad | Pluma de tengu y escama de dragón | Seis descargas en 5 s sobre hasta seis enemigos a tu alrededor. |
 | Sol Negro | Los tres materiales | Atrae enemigos en 9 m durante 5 s y remata con una supernova. |
 
+Para las cinco fusiones de templo debes conocer la técnica original. La herrería indica qué maestro te la enseña y cuánto jade cuesta. Al confirmar, conservas la técnica original y gastas una unidad de cada material indicado.
+
+| Fusión | Técnica del templo | Materiales raros | Efecto |
+| --- | --- | --- | --- |
+| Siega del Firmamento | Guadañas del Céfiro | Pluma y meteorito | Ocho barridos atraen a los enemigos y el noveno los expulsa. |
+| Dragones Gemelos | Aliento del Dragón | Escama y meteorito | Doce llamaradas dirigibles de fuego azul y dorado seguidas de una explosión. |
+| Marea del Leviatán | Géiseres de Nácar | Escama y pluma | Seis surtidores recuperan hasta 36 de vida. Una ola remata la última erupción. |
+| Juicio de los Cielos | Cadena del Trueno | Los tres materiales | Cinco cadenas de hasta ocho objetivos. El último rayo recorre el camino de vuelta. |
+| Catedral de Hielo | Prisión de Escarcha | Los tres materiales | Seis pulsos de atracción y un derrumbe de 11 m al sexto segundo. |
+
 [Créditos de los efectos](public/textures/techniques/CREDITS.md)
 
 ## Golpes de cada arma

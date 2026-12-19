@@ -15,6 +15,8 @@ const bronze = { kind: 'ember', tint: 0xff8a24, gravity: 1, life: .95 } as const
 const flame = { kind: 'streak', tint: 0xff3806, gravity: 10, life: .64 } as const;
 const leaves = { kind: 'petal', tint: 0x38c679, gravity: 2, life: 1.25, spin: 9 } as const;
 const finish: Record<TechniqueId, Finish> = {
+  siega: { ...leaves, tint: 0xffda52 }, gemelos: flame, leviatan: { ...steel, tint: 0x1056ef },
+  juicio: { ...steel, tint: 0xab29fa }, catedral: { ...steel, tint: 0x607fff, gravity: 7 },
   guadanas: leaves, aliento: flame, geiser: { ...steel, tint: 0x10befc, gravity: 18 },
   cadena: { ...steel, tint: 0x963dff }, prision: { ...steel, tint: 0x52baff, gravity: 9 },
   fenix: flame, caldera: { ...flame, tint: 0xdb0821 }, corona: { ...steel, tint: 0x02d7c9 },
@@ -31,6 +33,8 @@ const finish: Record<TechniqueId, Finish> = {
 // Shape the instant of release. The individual techniques own their lasting
 // effects, hit times, directions and range.
 const releases: Record<TechniqueId, [CastPattern,ElementInk['id'],number]> = {
+  siega:['spiral','viento',3.7], gemelos:['plume','fuego',4.2], leviatan:['blast','agua',4.1],
+  juicio:['cross','rayo',4.3], catedral:['bloom','hielo',4.6],
   guadanas:['spiral','viento',2.6], aliento:['plume','fuego',2.3], geiser:['spire','agua',2.4],
   cadena:['cross','rayo',2.6], prision:['bloom','hielo',3.1],
   fenix:['bloom','fuego',3.4], caldera:['plume','fuego',3.1], corona:['spire','viento',3.2],

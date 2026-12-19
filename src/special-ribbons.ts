@@ -7,6 +7,11 @@ import { specialGeometry, type RibbonId } from './special-geometry';
 import { addVfxProp } from './vfx-art';
 
 const palette: Record<RibbonId, [number, number, number]> = {
+  siega: [0x005056,0x11e694,0xffec88],
+  gemelos: [0x8b0028,0xff4818,0xfff7a4],
+  leviatan: [0x1038b8,0x04ccd2,0xceffef],
+  juicio: [0x5105c3,0xf544fc,0xfff6c2],
+  catedral: [0x242998,0x589aff,0xbcffff],
   guadanas: [0x075348,0x2cd798,0xebffb2],
   aliento: [0x78002b,0xff4510,0xffec8c],
   geiser: [0x073eab,0x00d5ed,0xf0ffff],

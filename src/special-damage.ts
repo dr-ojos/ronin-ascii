@@ -11,6 +11,7 @@ import type { Enemy } from './types';
 // Scale raw damage once, before the per-target ceiling. Sustained attacks
 // also gain extra hits, while the shorter, single-hit arts get more force.
 const potency: Record<TechniqueId, number> = {
+  siega: 1, gemelos: 1, leviatan: 1, juicio: 1, catedral: 1,
   guadanas: 1, aliento: 1, geiser: 1, cadena: 1, prision: 1,
   fenix: 1, caldera: 1, corona: 1, solNegro: 1,
   tajos: 1.45, iai: 1.28, feijian: 1.2, espectros: 1.15,
