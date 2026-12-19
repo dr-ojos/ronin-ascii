@@ -57,3 +57,11 @@ export const LEGEND_CHANCE = 0.2;
 export const GUARANTEED_WIN = 3;
 export const legendChance = (wins = 0) => wins >= GUARANTEED_WIN - 1 ? 1 : LEGEND_CHANCE;
 export const calamityPrize = (kind: EnemyKind) => LEGENDS.find(w => w.boss === kind);
+
+const VILLAGE_LEGEND_CHANCE = 0.05;
+export function villageLegend(owned: readonly string[], roll: number): LegendaryWeapon | undefined {
+  if (roll >= VILLAGE_LEGEND_CHANCE) return;
+  // Split the winning range evenly among missing weapons, keeping calamity relics exclusive.
+  const pool = LEGENDS.filter(w => !w.bossDrop && !owned.includes(w.id));
+  return pool[Math.floor(roll / VILLAGE_LEGEND_CHANCE * pool.length)];
+}

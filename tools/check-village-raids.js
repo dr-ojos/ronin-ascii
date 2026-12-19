@@ -128,8 +128,19 @@
   const extra = dropVillageChest(target.x,target.z);
   player.pos.set(target.x,surfaceY(target.x,target.z),target.z);
   updateLoot(.01);
-  hitChests(extra.x,extra.z,0,.1,true);
+  const owned = new Set(state.owned), equipped = state.weapon;
+  const random = Math.random;
+  try {
+    Math.random = () => .01; // Force the bonus on the strike, even if E already won a weapon.
+    hitChests(extra.x,extra.z,0,.1,true);
+    hitChests(extra.x,extra.z,0,.1,true);
+  } finally { Math.random = random; }
   check(extra.state==='open' && rareCount()===rare+2,'Opening with a strike');
+  const added = state.owned.filter(id => !owned.has(id));
+  check(added.length===1 && ['loto-de-medianoche','mil-grullas'].includes(added[0]),'Missing or duplicate legendary weapon');
+  const vault = readVault();
+  check(state.weapon===equipped && vault.weapons.includes(added[0]) && vault.newWeapons.includes(added[0]),'Weapon not saved as new or changed equipment');
+  check(vault.jade===jade+10 && vault.parts.alma===souls+4,'Weapon replaced guaranteed rewards');
   reset();
   check(!prizes().length, 'Prize after reset');
   tick(101); tick(30);
@@ -147,5 +158,5 @@
   check(!status() && !actors().length && !camp() && !prizes().length,'Retreat');
   reset(); tick(101); reset();
   check(!status() && !camp(),'Reset');
-  return {target:target.name,sites:sites.length,sizes,bosses:bosses.map(b=>b.kind),victory:true,legendaryChest:true,expiry:true,retreat:true};
+  return {target:target.name,sites:sites.length,sizes,bosses:bosses.map(b=>b.kind),victory:true,legendaryChest:true,bonus:added[0],expiry:true,retreat:true};
 })()

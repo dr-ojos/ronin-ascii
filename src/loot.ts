@@ -17,7 +17,7 @@ import { fightingDungeonHorde } from './battle';
 import { addPoints, monOf } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
 import { addPotions, potionsFull } from './potion';
-import { LEGENDS, legendChance, GUARANTEED_WIN } from './legendary';
+import { LEGENDS, legendChance, GUARANTEED_WIN, villageLegend } from './legendary';
 import { fallingWeapon } from './weapon-drop';
 import { shidenBlade, shidenPlate, shidenTreasure } from './shiden-relics';
 import { grantWeapon, owns, weaponById } from './weapons';
@@ -122,7 +122,9 @@ function openVillageChest(c: Chest) {
   addPart('alma', 2);
   addPart(rare);
   player.hp = player.maxHp;
-  saveVault();
+  const bonus = villageLegend(state.owned, Math.random());
+  if (bonus) grantWeapon(bonus.id, false); // Saves all loot and queues the weapon card.
+  else saveVault();
   const at = new THREE.Vector3(c.x, surfaceY(c.x, c.z) + 1.2, c.z);
   burst(at, 0xffcf52, 110, 6, .15);
   burst(at, PARTS[rare].color, 55, 4, .12);

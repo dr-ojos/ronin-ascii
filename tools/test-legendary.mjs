@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LEGENDS, calamityPrize, legendChance } from '../src/legendary.ts';
+import { LEGENDS, calamityPrize, legendChance, villageLegend } from '../src/legendary.ts';
 import { moves } from '../src/combat-moves.ts';
 import { createWeaponNotices, mergeNewWeapons } from '../src/weapon-rewards.ts';
 
@@ -23,6 +23,18 @@ test('Masa offers two endgame legends, separate from calamity drops', () => {
   const stock = LEGENDS.filter(w => !w.bossDrop);
   assert.deepEqual(stock.map(w => [w.lv, w.price]), [[80,68000],[100,98000]]);
   assert.ok(stock.every(w => !w.boss));
+});
+
+test('Village chests split a single 5% chance among missing non-boss legends', () => {
+  const lotus = 'loto-de-medianoche', crane = 'mil-grullas';
+  assert.equal(villageLegend([], 0)?.id, lotus);
+  assert.equal(villageLegend([], .025)?.id, crane);
+  assert.equal(villageLegend([], .049999)?.id, crane);
+  assert.equal(villageLegend([], .05), undefined);
+  assert.equal(villageLegend([lotus], 0)?.id, crane);
+  assert.equal(villageLegend([crane], .049999)?.id, lotus);
+  assert.equal(villageLegend([lotus], .05), undefined);
+  assert.equal(villageLegend([lotus, crane], 0), undefined);
 });
 
 test('Distinct models, inventory portraits and compatible attack chains', () => {
