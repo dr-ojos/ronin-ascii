@@ -1,13 +1,15 @@
-// Healing potions (X): you start each run with a few, chests give more. One sip heals part of your life at once
+// Healing potions (X): restock at Masa's shop, in chests or from fallen enemies. One sip heals part of your life at once
 // and the rest over a moment; a short pause keeps them from being chugged one after another.
 import * as THREE from 'three';
 import { burst, impactRing } from './fx';
 import { showMsg } from './hud';
 import { sfx } from './sfx';
 import { player, state } from './state';
-
 import { rules } from './difficulty';
+import { saveVault } from './vault';
 
+export const POTION_PRICE = 100;
+export const potionsFull = () => state.potions >= rules().capacity;
 const HEAL = 0.4;          // share of max life a potion restores
 const INSTANT = 0.6;       // ...of which this much right away, the rest over REGEN seconds
 const REGEN = 1.5;
@@ -21,7 +23,7 @@ export const potionCooldown = () => cd;
 export function tryDrinkPotion() {
   if (!state.playing || state.dead || state.menu || state.photo) return;
   if (cd > 0) return;
-  if (state.potions <= 0) { showMsg('no te quedan pociones · los cofres guardan más', 1.6); return; }
+  if (state.potions <= 0) { showMsg('Sin pociones · visita a Masa, abre cofres o derrota enemigos', 2.2); return; }
   if (player.hp >= player.maxHp) { showMsg('ya tienes la vida llena', 1.2); return; }
   state.potions--; cd = COOLDOWN;
   if (rules().fullHeal) {
@@ -39,11 +41,18 @@ export function tryDrinkPotion() {
   showMsg(`+ POCIÓN DE CURACIÓN · quedan ${state.potions}`, 1.4);
 }
 
-/** a chest's potions; returns how many you could carry */
+/** Return how many potions actually fit. */
 export function addPotions(n: number) {
   const got = Math.max(0, Math.min(n, rules().capacity - state.potions));
   state.potions += got;
   return got;
+}
+
+export function buyPotion() {
+  if (state.mon < POTION_PRICE || !addPotions(1)) return false;
+  state.mon -= POTION_PRICE;
+  saveVault();
+  return true;
 }
 
 export function updatePotion(dt: number) {

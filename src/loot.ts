@@ -1,6 +1,6 @@
 // Rewards. Chests: one in every camp (sealed with an ofuda until the camp is cleared), a crowned one
 // where a giant lives, a violet one watched by a sub-boss (always an upgrade inside), and plain ones hidden near the corners of the wilds. Walk up and press E:
-// (or cut it open with the katana): mon (points), healing and often an upgrade (upgrades.ts). Slain oni also drop mon and onigiri.
+// (or cut it open with the katana): mon (points), healing and often an upgrade (upgrades.ts). Slain oni also drop mon, onigiri and potions.
 import * as THREE from 'three';
 import { chestModel } from './chest-art';
 import { scene, camera } from './renderer';
@@ -14,7 +14,7 @@ import { showMsg } from './hud';
 import { fightingDungeonHorde } from './battle';
 import { addPoints, monOf } from './score';
 import { UPGRADES, grant, lvl, roman, rollUpgrade } from './upgrades';
-import { addPotions } from './potion';
+import { addPotions, potionsFull } from './potion';
 import { LEGENDS, legendChance, GUARANTEED_WIN } from './legendary';
 import { legendModel } from './legendary-art';
 import { grantWeapon, owns, weaponById } from './weapons';
@@ -122,11 +122,19 @@ function openChest(c: Chest) {
 
 // ------------------------------------------------------------ drops: mon, onigiri and boss relics
 const PM = {
+  potion: tagMat(M(0xc9082a, { emissive: 0xf50b22, emissiveIntensity: 1.15, roughness: 0.14 }), CLS.light),
+  cork: tagMat(M(0x874324, { roughness: 0.85 }), CLS.wood),
   coin: tagMat(M(0xffd060, { emissive: 0xc08a10, emissiveIntensity: 1.4, metalness: 0.8, roughness: 0.25 }), CLS.light),
   rice: tagMat(M(0xf4f0e6, { roughness: 0.9, emissive: 0x302c28 }), CLS.wood),
   nori: tagMat(M(0x101418, { roughness: 0.8 }), CLS.wood)
 };
 const COIN = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12), RICE = new THREE.ConeGeometry(0.28, 0.42, 3);
+const FLASK = new THREE.LatheGeometry([
+  [0, -.24], [.13, -.24], [.2, -.18], [.24, -.07], [.23, .03], [.19, .11],
+  [.09, .19], [.09, .29], [0, .29]
+].map(([x, y]) => new THREE.Vector2(x, y)), 16);
+const COLLAR = new THREE.CylinderGeometry(.13, .12, .08, 16);
+const STOPPER = new THREE.CylinderGeometry(.083, .073, .09, 10);
 const RELIC_BEAM = new THREE.CylinderGeometry(0.14, 0.34, 3.6, 12, 1, true);
 const RELIC_RING = new THREE.TorusGeometry(0.42, 0.028, 8, 28);
 const RELIC_BLADE = new THREE.BoxGeometry(0.06, 0.92, 0.022);
@@ -155,7 +163,7 @@ for (const w of LEGENDS) if (w.boss) BOSS_RELICS[w.boss] = { kind: 'weapon', id:
 
 interface Pickup {
   m: THREE.Object3D;
-  kind: 'mon' | 'onigiri' | 'weapon' | 'armor' | 'part';
+  kind: 'mon' | 'onigiri' | 'potion' | 'weapon' | 'armor' | 'part';
   value: number;
   itemId?: string;
   part?: PartId;
@@ -168,9 +176,10 @@ interface Pickup {
 }
 // a floating label over every drop still on the ground, so you know what it is before you walk over it
 const tagLayer = document.getElementById('tags')!;
-const TAG_TEXT: Record<'mon' | 'onigiri', (v: number) => string> = {
-  mon: v => `<b>MON</b> <span class="y">+${monOf(v, 1)}</span><i>monedas · puntos y compras con Masa</i>`,
-  onigiri: v => `<b>ONIGIRI</b> <span class="g">+${v} vida</span><i>bola de arroz · cura al comerla</i>`
+const TAG_TEXT = {
+  potion: () => '<b style="color:#ff7777">POCIÓN DE VIDA</b> <span class="y">+1</span><i>Reserva llena</i>',
+  mon: (v: number) => `<b>MON</b> <span class="y">+${monOf(v, 1)}</span><i>monedas · puntos y compras con Masa</i>`,
+  onigiri: (v: number) => `<b>ONIGIRI</b> <span class="g">+${v} vida</span><i>bola de arroz · cura al comerla</i>`
 };
 function removePickup(i: number) {
   const p = pickups[i];
@@ -180,9 +189,14 @@ function removePickup(i: number) {
   pickups.splice(i, 1);
 }
 const pickups: Pickup[] = [];
-function addPickup(kind: 'mon' | 'onigiri', value: number, x: number, z: number) {
+function addPickup(kind: keyof typeof TAG_TEXT, value: number, x: number, z: number) {
   const m = new THREE.Group();
-  if (kind === 'mon') for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(COIN, PM.coin); c.position.set(rnd(-0.12, 0.12), i * 0.07, rnd(-0.12, 0.12)); m.add(c); }
+  if (kind === 'potion') {
+    const collar = new THREE.Mesh(COLLAR, PM.coin), cork = new THREE.Mesh(STOPPER, PM.cork);
+    collar.position.y = .26; cork.position.y = .34;
+    m.add(new THREE.Mesh(FLASK, PM.potion), collar, cork);
+  }
+  else if (kind === 'mon') for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(COIN, PM.coin); c.position.set(rnd(-0.12, 0.12), i * 0.07, rnd(-0.12, 0.12)); m.add(c); }
   else { const r = new THREE.Mesh(RICE, PM.rice); r.rotation.x = Math.PI / 2; r.rotation.z = Math.PI / 6; m.add(r); const n = new THREE.Mesh(pickupBox, PM.nori); n.scale.set(0.2, 0.18, 0.12); n.position.y = -0.1; m.add(n); }
   const y = surfaceY(x, z);
   m.position.set(x, y + 0.6, z); scene.add(m);
@@ -356,6 +370,11 @@ export function dropHealing(x: number, z: number, value: number, n: number) {
   for (let i = 0; i < n; i++) addPickup('onigiri', value, x + rnd(-1.4, 1.4), z + rnd(-1.4, 1.4));
 }
 
+/** One roll per kill, independent of the extra loot showers from world events. */
+export function dropPotion(x: number, z: number, big: boolean) {
+  if (Math.random() < (big ? .25 : .08)) addPickup('potion', 1, x + rnd(-1, 1), z + rnd(-1, 1));
+}
+
 /** what a slain oni leaves behind */
 export function dropLoot(x: number, z: number, tier: number, big: boolean) {
   const mon = Math.round((big ? 70 : rnd(10, 30)) * (1 + tier) / 5) * 5;
@@ -393,13 +412,21 @@ export function updateLoot(dt: number) {
     const p = pickups[i], m = p.m;
     p.life -= dt;
     const dx = player.pos.x - m.position.x, dz = player.pos.z - m.position.z, d = Math.hypot(dx, dz);
-    if (d < 4.5 && d > 1e-3 && !state.dead) { const k = Math.min(d, 9 * dt); m.position.x += dx / d * k; m.position.z += dz / d * k; p.y = surfaceY(m.position.x, m.position.z); }
+    // Let the flask rise into view, and leave it on the ground until there is room.
+    const canTake = !state.dead && (p.kind !== 'potion' || (p.vy <= 0 && !potionsFull()));
+    if (d < 4.5 && d > 1e-3 && canTake) { const k = Math.min(d, 9 * dt); m.position.x += dx / d * k; m.position.z += dz / d * k; p.y = surfaceY(m.position.x, m.position.z); }
     p.vy -= 14 * dt; m.position.y = Math.max(p.y + 0.45 + Math.sin(state.time * 4 + i) * 0.08, m.position.y + p.vy * dt);
     m.rotation.y += dt * (p.itemId ? 1.8 : 2.5);
     if (p.light) { p.light.x = m.position.x; p.light.y = m.position.y + 0.8; p.light.z = m.position.z; }
     m.visible = p.life > 5 || Math.floor(p.life * 6) % 2 === 0;
-    if (d < (p.itemId ? 1.3 : 1.1) && !state.dead) {
+    if (d < (p.itemId ? 1.3 : 1.1) && canTake) {
       if (p.kind === 'mon') { addPoints(p.value, 'mon', false, 1); sfx.coin(); }
+      else if (p.kind === 'potion') {
+        addPotions(1);
+        state.gain = `+1 poción de vida · llevas ${state.potions}`; state.gainT = 2.2;
+        burst(m.position, 0xff334f, 18, 2.5, .09);
+        sfx.coin(true);
+      }
       else if (p.kind === 'part' && p.part) {
         addPart(p.part, p.value); saveVault();
         const P = PARTS[p.part];
@@ -451,6 +478,7 @@ export function updatePickupTags() {
   for (const s of shown) {
     if (fighting && !s.p.itemId && ++ordinary > 2) { s.p.tag.style.display = 'none'; continue; }
     s.p.tag.style.display = 'block';
+    if (s.p.kind === 'potion') (s.p.tag.lastElementChild as HTMLElement).style.display = potionsFull() ? 'block' : 'none';
     const w = s.p.tag.offsetWidth + 4, h = s.p.tag.offsetHeight + 3;
     let y = s.y;
     s.x = Math.min(innerWidth - w / 2, Math.max(w / 2, s.x));   // never cut off by the screen edge

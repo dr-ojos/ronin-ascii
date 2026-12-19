@@ -37,6 +37,9 @@ import { MAX_SKELETONS, SKELETON_TIERS, nextSkeletonTier } from './skeleton-upgr
 import { CAPES, SOLDIER_PRICES, MAX_SOLDIERS } from './jin-gear';
 import { availableCompanion, recruitSoldier, upgradeSkeletons, COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
 import { player, state } from './state';
+import { buyPotion, POTION_PRICE, potionsFull } from './potion';
+import { POTION_IMAGE } from './skill-icons';
+import { rules } from './difficulty';
 import { level, levelReq, threatLabel } from './progression';
 import {
   armorChips, armorStatBars, cap, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
@@ -326,6 +329,24 @@ function retailRows(): MenuRow[] {
       }
     });
   }
+  const { capacity, fullHeal } = rules();
+  rows.push({ label: 'Pociones', kanji: '✚', head: true });
+  rows.push({
+    label: 'Poción de vida', image: POTION_IMAGE, accent: '#ff6868',
+    sub: `Llevas ${state.potions} de ${capacity}`,
+    desc: fullHeal ? 'Recupera toda tu vida al instante.' : 'Recupera el 40 % de tu vida máxima en 1,5 segundos. La primera parte se aplica al instante.',
+    chips: ['X para beber', '2 s entre usos'],
+    note: 'Para esta partida. También puedes encontrarla en cofres y al derrotar enemigos.',
+    stats: [{ label: 'Pociones', value: state.potions / capacity, text: `${state.potions}/${capacity}` }],
+    ...potionsFull() ? { cost: POTION_PRICE, value: 'Máx.', cls: 'eq', disabled: true, cta: 'Reserva llena' }
+      : offer(POTION_PRICE, 'Comprar 1 poción'),
+    preview: restoreGear,
+    act() {
+      if (!buyPotion()) return menuStatus('No se pudo comprar la poción.');
+      sfx.chime(false);
+      menuStatus(`+1 poción de vida · ${state.potions}/${capacity}`);
+    }
+  });
   rows.push(...workshopRows());
   {
     const hero = hasFixedArmor();

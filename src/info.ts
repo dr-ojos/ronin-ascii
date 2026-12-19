@@ -59,6 +59,7 @@ const SECTIONS: [string, [string, string][]][] = [
 
 const TIPS = [
   'Los cofres dan mon y sellos de jade.',
+  'Compra pociones de vida en la tienda de Masa o recoge las que dejan los enemigos y los cofres.',
   'Cada jefe reclutable aporta una sola sombra. Las calamidades no dejan sombra.',
   `Rōnin Maldito, Hannya, Yama-uba, Gōriki y Shiden de Neón tienen un ${HUNTER_SHADOW_CHANCE * 100} % de probabilidad de dejar sombra al caer.`,
   'Con los sellos aprendes técnicas en los templos ◆ del mapa.',
