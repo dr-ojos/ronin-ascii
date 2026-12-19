@@ -101,7 +101,7 @@ export function fineAura(root: T.Object3D, radius: number, height: number, compa
   function hide() { points.visible = false; path.clear(); geo.setDrawRange(0, 0); }
   return {
     hide,
-    update(time: number, palette: AuraPalette, moving: boolean, energy: number, electric = false) {
+    update(time: number, palette: AuraPalette, moving: boolean, energy: number, electric = false, trailOnly = false) {
       if (!u.glow.value.equals(palette.glow) || !u.edge.value.equals(palette.edge)) path.clear();
       u.glow.value.copy(palette.glow); u.edge.value.copy(palette.edge);
       u.clock.value = time; u.energy.value = energy; u.electric.value = electric;
@@ -118,9 +118,10 @@ export function fineAura(root: T.Object3D, radius: number, height: number, compa
         history.addUpdateRange(around * 4, (n-around) * 4);
         history.needsUpdate = true;
       }
-      // Always draw the body. Only the trailing samples depend on movement.
-      geo.setDrawRange(0, n);
-      points.visible = true;
+      // Jin has a separate flame silhouette. Keep his wake in the same world-space buffer.
+      const start = trailOnly ? around : 0;
+      geo.setDrawRange(start, n - start);
+      points.visible = n > start;
     },
     dispose() { root.remove(points); geo.dispose(); mat.dispose(); }
   };

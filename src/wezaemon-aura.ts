@@ -16,21 +16,6 @@ export function markEclipseBody(body: T.Group, hilt: T.Group) {
 // Trace short, curved paths back to visible armour. Only the hot parts of
 // the rising flow emit light, so the fire has gaps even at its roots.
 export const eclipseFire = /* glsl */`
-  uniform float uTime;
-  uniform vec2 uOrigin;
-
-  float hash(vec2 p) {
-    vec3 q = fract(p.xyx * vec3(.1031,.103,.0973));
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-  }
-  float noiseAt(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f*f*(3.-2.*f);
-    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
-               mix(hash(i+vec2(0,1)), hash(i+vec2(1)), f.x), f.y);
-  }
-
   vec4 burningEdge(float limit) {
     vec2 p = (vUv - uOrigin) / uPixel;
     vec2 flow = p * vec2(.16,.068) - vec2(0.,uTime*3.6);

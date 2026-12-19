@@ -9,7 +9,7 @@ import { cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } fro
 import { animSamurai, sam } from './avatar';
 import { renderWarriorStage } from './warrior-stage';
 import { renderEclipseAura, renderJinOutline } from './jin-outline';
-import { updateOutfit } from './outfit';
+import { jinFlamePalette, updateOutfit } from './outfit';
 import { updateSparks, updateWeaponJewels } from './katana-fx';
 import { clearInspection, frameDesign } from './dawn-stage';
 import { displayedWeapon } from './weapons';
@@ -90,7 +90,7 @@ function frame() {
   updateOutfit(dt);
   if (state.showcase && !state.menu && overlay.dataset.step === 'pick' && innerWidth > 820) {
     updateWeaponJewels(weapon);
-    renderWarriorStage(sam.root);
+    renderWarriorStage(sam, jinFlamePalette());
     if (import.meta.env.DEV) devHooks.after();
     return;
   }
@@ -126,7 +126,7 @@ function frame() {
   });
   const depth = hybrid ? asciiSceneDepth : worldSceneDepth;
   renderEclipseAura(enemies, depth, state.time);
-  if (state.cls === 'jinwoo' && !state.dead && (player.dashT > 0 || player.attackT >= 0)) renderJinOutline(sam, depth);
+  if (state.cls === 'jinwoo' && !state.dead) renderJinOutline(sam, depth, state.time, jinFlamePalette());
   if (import.meta.env.DEV) devHooks.after();
 }
 

@@ -17,11 +17,10 @@ import { buildHero, heroBodies, heroes, isEpic } from './epic-heroes';
 import { buildHeroArmor, profileBody, setHeroArmorGlow } from './hero-armor';
 import { setCape } from './jin-cape';
 import { AURA_COLORS } from './jin-gear';
-import { elementalStreams } from './companion-aura';
 import { setHeroDye } from './hero-skin';
 import { sam } from './avatar';
 import { ACTOR_LAYER } from './ascii';
-import { CLS, markCombatFx, tagMat, tagTree } from './materials';
+import { CLS, tagMat, tagTree } from './materials';
 import { updateHair } from './warrior-hair';
 import { eyelid, warriorFace } from './hero-portrait';
 import { applyLook, opt, look } from './look';
@@ -1036,17 +1035,12 @@ const shadowTone = pair(0x06ceff, 0x70faff), focusTone = pair(0x3d8bff, 0x9fe8ff
 let wornAura: AuraPalette | undefined;
 
 let activeSkirt: HingedPanel[] | undefined;
-// Independent from the companion element. Two layers follow the legs and shoulders.
-const jinPalette = { style: { value: 0 }, glow: new THREE.Color(), edge: new THREE.Color() };
-const jinStreams = [0, 1].map(i => {
-  const fx = elementalStreams(i ? .52 : .43, i ? 1.07 : 1.32, false, i * 2.3, jinPalette);
-  fx.mesh.position.y = i ? .68 : -.04;
-  fx.mesh.visible = false;
-  // The aura shader turns strip coordinates into flames or sparks. A body
-  // mask would render the raw strips as rectangles around Jin instead.
-  root.add(markCombatFx(fx.mesh));
-  return fx;
-});
+// The outline uses the actual preview armour, which can differ from the equipped one.
+const jinPalette = pair(0, 0);
+let electricJin = false;
+export function jinFlamePalette() {
+  return wornAura === jinPalette ? jinPalette : shadowTone;
+}
 const guardianSuits: Partial<Record<'wetzermon' | 'wetzermonOscuro', ReturnType<typeof createWetzermonSuit>>> = {};
 let guardianSuit: ReturnType<typeof createWetzermonSuit> | undefined;
 export function dressUp(cur = armor(), capePreview?: string) {
@@ -1054,10 +1048,9 @@ export function dressUp(cur = armor(), capePreview?: string) {
   const guardian = cur.fullSuit;
   if (guardian) cur = ARMORS[0];
   const aura = state.cls === 'jinwoo' ? cur.hero?.aura : undefined;
-  for (const fx of jinStreams) fx.mesh.visible = !!aura;
+  electricJin = aura === 'rayo';
   if (aura) {
     const [glow, edge] = AURA_COLORS[aura];
-    jinPalette.style.value = aura === 'rayo' ? 2 : 0;
     jinPalette.glow.setHex(glow);
     jinPalette.edge.setHex(edge);
   }
@@ -1163,7 +1156,6 @@ export function updateOutfit(dt = 0) {
     mist.hide();
     eyelid.value = 1;
     if (activeAura) activeAura.visible = false;
-    for (const fx of jinStreams) fx.mesh.visible = false;
     updateHeroMotion(dt);
     return;
   }
@@ -1173,10 +1165,6 @@ export function updateOutfit(dt = 0) {
   eyelid.value = THREE.MathUtils.smoothstep(blink, 3.61, 3.68) * (1 - THREE.MathUtils.smoothstep(blink, 3.7, 3.82));
   armorElemFX.uElemTime.value = state.time;
   const mixed = state.viewMode === 'hybrid';
-  for (const fx of jinStreams) {
-    fx.mesh.visible = !mixed && wornAura === jinPalette;
-    if (fx.mesh.visible) fx.clock.value = state.time;
-  }
   const playing = state.playing && !state.menu && !state.showcase;
   const power = playing && state.kiT > 0;
   const focus = playing && (state.kiCharging || (!wornAura && state.ki >= 1));
@@ -1185,8 +1173,9 @@ export function updateOutfit(dt = 0) {
     const moving = playing && !state.photo && player.dashT <= 0 && !player.rushing &&
       player.attackT < 0 && player.moving > .1;
     const energy = power || focus ? .26 + 1.8 * kiAuraLight() : 1;
-    const electric = tint === tones.lightning || (tint === jinPalette && jinPalette.style.value === 2);
-    mist.update(state.time, tint, moving, energy, electric);
+    const electric = tint === tones.lightning || (tint === jinPalette && electricJin);
+    const trailOnly = state.cls === 'jinwoo' && tint === wornAura;
+    mist.update(state.time, tint, moving, energy, electric, trailOnly);
   } else mist.hide();
   updateRoninArt(dt);
   guardianSuit?.update(state.time, player.moving, player.attackT >= 0, displayedWeapon().form === 'dual');
@@ -1315,7 +1304,7 @@ function updateHeroMotion(dt: number) {
   if (!live || dt <= 0 || (!shadow && !state.playing)) return;
   const dash = player.dashT > 0, landing = player.landT > 0.11;
   const active = dash || landing || player.moving > 0.55;
-  if (!shadow && !active) return;
+  if (!active || (shadow && !dash && !landing)) return;
   moteClock -= dt;
   if (moteClock > 0) return;
   moteClock += dash ? 0.03 : active ? 0.07 : 0.14;

@@ -3,9 +3,12 @@
 import * as THREE from 'three';
 import { renderer, scene } from './renderer';
 import { COMBAT_FX_LAYER } from './materials';
-import { fitActorGrid, renderHybrid } from './ascii';
+import { asciiSceneDepth, fitActorGrid, renderHybrid } from './ascii';
 import { fitGlyphs, setActorAscii } from './surface-glyphs';
 import { state } from './state';
+import { renderJinOutline } from './jin-outline';
+import type { Avatar } from './types';
+import type { AuraPalette } from './fine-aura';
 import hallUrl from './eclipse-hall.jpg';
 
 const stage = new THREE.Scene();
@@ -35,7 +38,8 @@ shadow.rotation.x = -Math.PI / 2;
 lights.add(shadow);
 
 const target = new THREE.Vector3();
-export function renderWarriorStage(hero: THREE.Object3D) {
+export function renderWarriorStage(avatar: Avatar, palette: AuraPalette) {
+  const hero = avatar.root;
   if (!stage.background) {
     const map = new THREE.TextureLoader().load(hallUrl);
     map.colorSpace = THREE.SRGBColorSpace;
@@ -68,6 +72,9 @@ export function renderWarriorStage(hero: THREE.Object3D) {
       renderer.toneMappingExposure = .72;
       renderer.setRenderTarget(null);
       renderer.render(stage, lens);
+    }
+    if (state.cls === 'jinwoo') {
+      renderJinOutline(avatar, hybrid ? asciiSceneDepth : null, state.time, palette, lens);
     }
   } finally {
     renderer.toneMappingExposure = exposure;
