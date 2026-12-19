@@ -38,7 +38,7 @@ import { navTarget } from './navigation';
 import { wader, splash, WADE_SINK } from './water';
 import { addPoints, MON_RATE, POINTS } from './score';
 import { saveVault } from './vault';
-import { dropBossRelic, dropLoot, dropParts, dropPotion, unseal } from './loot';
+import { dropVillageChest, dropBossRelic, dropLoot, dropParts, dropPotion, unseal } from './loot';
 import { lifesteal } from './upgrades';
 import { foeRecovery, foeRecoveryAt, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
@@ -1239,8 +1239,9 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
     const bonus = POINTS.camp * camp.size + 2 * POINTS.bossCamp;
     addPoints(bonus, 'aldea defendida');
     player.hp = Math.min(player.maxHp, player.hp + 20);
+    dropVillageChest(camp.x, camp.z);
     sfx.chime(true);
-    showMsg(`✦ ${camp.name} A SALVO ✦\n+${bonus} puntos · +20 vida${relicName ? '\n✦ ' + relicName : ''}`, 3);
+    showMsg(`✦ ${camp.name} A SALVO ✦\nCofre legendario en la plaza · E para abrir\n+${bonus} puntos · +20 vida${relicName ? '\n✦ ' + relicName : ''}`, 3);
     return;
   }
   const bonus = camp.massAttack ? POINTS.camp * camp.size + POINTS.bossCamp : camp.boss ? POINTS.bossCamp : eliteLast || hunterLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;

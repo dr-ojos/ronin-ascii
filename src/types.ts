@@ -243,7 +243,7 @@ export interface Camp {
 /** a chest in the world (loot.ts) */
 export interface Chest {
   x: number; z: number; ry: number;
-  kind: 'guarida' | 'jefe' | 'oculto' | 'guardian' | 'eclipse' | 'shiden';
+  kind: 'guarida' | 'jefe' | 'oculto' | 'guardian' | 'eclipse' | 'shiden' | 'legendario';
   treasure?: { armor: boolean; blade: boolean };
   tier: number;
   state: 'sealed' | 'closed' | 'open';

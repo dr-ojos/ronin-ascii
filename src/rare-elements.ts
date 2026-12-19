@@ -9,7 +9,7 @@ export interface RareDef {
   /** the attribute it takes to the maximum (the same three Masa refines) */
   attr: ModId;
 }
-const FROM = 'grandes jefes y, muy rara vez, subjefes y cofres';
+const FROM = 'defensa de aldeas, grandes jefes y, rara vez, subjefes y otros cofres';
 export const RARES: Record<RareId, RareDef> = {
   meteorito: { name: 'corazón de meteorito', plural: 'corazones de meteorito', short: 'Meteorito', color: 0xff5a36, from: FROM, attr: 'filo' },
   pluma:     { name: 'pluma de tengu',       plural: 'plumas de tengu',        short: 'Pluma',     color: 0x5cf2d6, from: FROM, attr: 'ritmo' },

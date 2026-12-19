@@ -348,7 +348,21 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
     // in a world this big, the full map only shows the chests of lairs you have found (and those around you)
     if (isBig && dist(c.x, c.z) > 300 && !seenChests.has(c)) continue;
     ctx.fillStyle = c.kind === 'eclipse' ? '#c650ff' : c.kind === 'guardian' ? (c.state === 'sealed' ? '#7a5a9a' : '#d0a0ff') : c.state === 'sealed' ? '#8a7440' : '#ffd060';
-    text('$', c.x, c.z);
+    if (c.kind === 'legendario') {
+      ctx.save();
+      ctx.font = `bold ${Math.max(16, fs * 1.4)}px ${FONT}`;
+      ctx.fillStyle = '#ffdf70';
+      ctx.strokeStyle = '#39210b';
+      ctx.lineWidth = 3;
+      // The player arrow would cover the prize at a normal plaza distance.
+      const [x,y] = proj(c.x,c.z), [px,py] = proj(player.pos.x,player.pos.z);
+      const d = Math.hypot(x-px,y-py);
+      const scale = !isBig && d > 0 ? Math.max(1, 17/d) : 1;
+      const sx = px+(x-px)*scale, sy = py+(y-py)*scale;
+      ctx.strokeText('✦',sx,sy);
+      ctx.fillText('✦',sx,sy);
+      ctx.restore();
+    } else text('$', c.x, c.z);
   }
   // Individual vendors belong on the minimap. The atlas keeps the settlement itself.
   if (!isBig) for (const m of MARKETS) {

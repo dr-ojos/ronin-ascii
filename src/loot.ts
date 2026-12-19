@@ -5,11 +5,12 @@ import * as THREE from 'three';
 import { chestModel } from './chest-art';
 import { scene, camera } from './renderer';
 import { M, CLS, tagMat } from './materials';
-import { addCollider, collide, GLOBAL, removeColliders } from './physics';
+import { clearLane } from './companion-path';
+import { addCollider, collide, GLOBAL, obstacleTop, removeColliders } from './physics';
 import { addLight, removeLights, type LightAnchor } from './lights';
 import { shrinePavingLift } from './world';
 import { surfaceY } from './structures';
-import { burst } from './fx';
+import { burst, impactRing } from './fx';
 import { sfx } from './sfx';
 import { showMsg } from './hud';
 import { fightingDungeonHorde } from './battle';
@@ -28,17 +29,17 @@ import { wetzermonArmorPickup } from './wezaemon-art';
 import { dressUp } from './outfit';
 import { saveVault } from './vault';
 import { PARTS, addPart, partCount, partsDropped, type MaterialId } from './forge-parts';
-import { isRare, rollRare } from './rare-elements';
+import { isRare, rollRare, RARE_IDS } from './rare-elements';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { Chest, EnemyKind } from './types';
 
 export const chests: Chest[] = [];
-const isCache = (kind: Chest['kind']) => kind === 'eclipse' || kind === 'shiden';
+const isCache = (kind: Chest['kind']) => kind === 'eclipse' || kind === 'shiden' || kind === 'legendario';
 const chestColor = (c: Chest) => c.kind === 'shiden' ? shidenBlade.glow : c.kind === 'eclipse' ? 0xbd4dff : 0xffc050;
 export function makeChest(x: number, z: number, ry: number, kind: Chest['kind'], tier: number, sealed: boolean, owner: unknown = GLOBAL): Chest {
   const c: Chest = { x, z, ry, kind, tier, state: sealed ? 'sealed' : 'closed', openT: 0 };
-  addCollider({ x, z, r: kind === 'jefe' || isCache(kind) ? 0.9 : kind === 'guardian' ? 0.8 : 0.7 }, isCache(kind) ? c : owner);
+  addCollider({ x, z, r: kind === 'legendario' ? 1.1 : kind === 'jefe' || isCache(kind) ? 0.9 : kind === 'guardian' ? 0.8 : 0.7 }, isCache(kind) ? c : owner);
   chests.push(c);
   return c;
 }
@@ -88,11 +89,53 @@ export function resetChests() {
   while (pickups.length) removePickup(pickups.length - 1);
 }
 
+/** Place the prize off the fast-travel landing, with an open path from the plaza.
+ * Unclaimed chests keep their own collider even after the raid camp is gone. */
+export function dropVillageChest(x: number, z: number) {
+  const terrain = { top: obstacleTop, ground: surfaceY };
+  const origin = { x, z };
+  const height = surfaceY(x, z);
+  const findSpot = () => {
+    for (const radius of [4.6, 6.5, 8.5, 11]) {
+      for (let i = 0; i < 24; i++) {
+        const a = state.yaw + Math.PI + (i + 2) * Math.PI / 12;
+        const p = { x: x + radius * Math.sin(a), z: z + radius * Math.cos(a) };
+        if (Math.hypot(player.pos.x-p.x, player.pos.z-p.z) < 2.6) continue;
+        if (obstacleTop(p.x,p.z,1.55) > -Infinity || Math.abs(surfaceY(p.x,p.z)-height) > .5) continue;
+        if (clearLane(terrain, origin, p, .6)) return p;
+      }
+    }
+    return beside(x,z);
+  };
+  const spot = findSpot();
+  const c = makeChest(spot.x, spot.z, Math.atan2(x-spot.x,z-spot.z), 'legendario', 1, false);
+  const at = new THREE.Vector3(c.x, surfaceY(c.x,c.z), c.z);
+  impactRing(at, 0xffcb54, 3, 'world');
+  burst(at.setY(at.y+1.2), 0xffda72, 90, 5, .12);
+  return c;
+}
+
+function openVillageChest(c: Chest) {
+  const rare = RARE_IDS[Math.floor(Math.random() * RARE_IDS.length)];
+  const coins = addPoints(2000, 'cofre legendario', false, 1);
+  state.jade += 5;
+  addPart('alma', 2);
+  addPart(rare);
+  player.hp = player.maxHp;
+  saveVault();
+  const at = new THREE.Vector3(c.x, surfaceY(c.x, c.z) + 1.2, c.z);
+  burst(at, 0xffcf52, 110, 6, .15);
+  burst(at, PARTS[rare].color, 55, 4, .12);
+  sfx.chime(true);
+  showMsg(`✦ COFRE LEGENDARIO ✦\n${PARTS[rare].name} · 2 almas de jefe\n+${coins} mon · +5 jade · Vida al máximo`, 2.35, 'upgrade');
+}
+
 function openChest(c: Chest) {
   if (c.state !== 'closed') return;
   const eclipse = c.kind === 'eclipse', boss = isCache(c.kind) || c.kind === 'jefe';
   c.state = 'open'; c.openT = 0.0001; removeLights(c);
   state.chests++;
+  if (c.kind === 'legendario') return openVillageChest(c);
   const treasure = c.treasure;
   c.treasure = undefined;
   if (treasure?.blade && !owns(shidenBlade.id)) {
@@ -401,8 +444,13 @@ const OPEN_R = 2.3;
 export function updateLoot(dt: number) {
   state.prompt = '';
   let near: Chest | null = null, nd = OPEN_R;
-  for (const c of chests) {
+  for (let i = chests.length - 1; i >= 0; i--) {
+    const c = chests[i];
     const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z);
+    if (c.kind === 'legendario' && c.state === 'open' && d > 16) {
+      removeChest(c);
+      continue;
+    }
     if (!c.g && d < 120) buildChest(c); else if (c.g && d > 170) dropChest(c);
     if (!c.g) continue;
     if (c.openT > 0 && c.openT < 1) {
@@ -419,6 +467,7 @@ export function updateLoot(dt: number) {
     if (c.state !== 'open' && d < nd) { nd = d; near = c; }
   }
   if (near && !state.dead) state.prompt = near.state === 'sealed' ? (near.kind === 'guardian' ? 'sellado con un ofuda · vence a su guardián para abrirlo' : 'sellado con un ofuda · limpia la guarida para abrirlo')
+    : near.kind === 'legendario' ? '[ E ] o un tajo para abrir el cofre legendario'
     : near.kind === 'shiden' ? '[ E ] o un tajo para abrir el cofre de Shiden'
     : near.kind === 'eclipse' ? '[ E ] o un tajo para abrir el cofre negro' : '[ E ] o un tajo para abrir el cofre';
   nearest = near;
@@ -483,7 +532,7 @@ function weaponInReach() {
   return best;
 }
 export function nearRelic() {
-  return !!weaponInReach() || (nearest?.kind === 'shiden' && nearest.state === 'closed');
+  return !!weaponInReach() || (nearest?.state === 'closed' && (nearest.kind === 'shiden' || nearest.kind === 'legendario'));
 }
 
 /** place the drops' labels on screen (after the camera has moved this frame) */

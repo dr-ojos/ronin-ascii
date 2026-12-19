@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CLS, M, tagMat } from './materials';
+import { makeEnergyPillarMat } from './vfx-art';
 import { agedOak, forged } from './chest-finishes';
 import { seeded } from './map';
 import type { Chest } from './types';
@@ -14,6 +15,7 @@ const styles = {
   guardian: { wood: 0x684280, band: 0x53637b, rim: 0xd4d9e3, jewel: 0xc276ff, rise: 0.342, ribs: 3 },
   shiden: { wood: 0x0a1433, band: 0x253968, rim: 0x8accfb, jewel: 0x00f5ff, rise: 0.383, ribs: 5 },
   eclipse: { wood: 0x0b0a10, band: 0x201e2a, rim: 0x877796, jewel: 0xbd4dff, rise: 0.383, ribs: 5 },
+  legendario: { wood: 0x093d3d, band: 0xc07a22, rim: 0xffdf86, jewel: 0x46ffcb, rise: 0.41, ribs: 5 },
   jefe: { wood: 0x58282a, band: 0xa36431, rim: 0xffc667, jewel: 0xff3012, rise: 0.383, ribs: 5 }
 };
 const box = new THREE.BoxGeometry(),
@@ -83,9 +85,9 @@ function template(kind: Chest['kind']) {
   const cached = templates.get(kind);
   if (cached) return cached;
   const style = styles[kind],
-    boss = kind === 'jefe' || kind === 'eclipse' || kind === 'shiden',
+    boss = kind === 'legendario' || kind === 'jefe' || kind === 'eclipse' || kind === 'shiden',
     rare = boss || kind === 'guardian';
-  const wood = kind === 'eclipse' || kind === 'shiden' ? forged(style.wood) : agedOak(style.wood),
+  const wood = kind === 'legendario' || kind === 'eclipse' || kind === 'shiden' ? forged(style.wood) : agedOak(style.wood),
     metal = forged(style.band),
     rim = forged(style.rim, true);
   const crystal = tagMat(
@@ -289,6 +291,23 @@ function template(kind: Chest['kind']) {
     put(lid, ring, rim, 0, rise + 0.084, zc, 0.103, 0.104, 0.105, Math.PI / 2);
     put(lid, jewel, crystal, 0, rise + 0.087, zc, 0.062, 0.036, 0.073);
   }
+  if (kind === 'legendario') {
+    // A rising sun between two fans of hammered gold, hinged with the lid.
+    const y = rise + .235;
+    put(lid, ring, rim, 0, y, zc, .165, .165, .16);
+    put(lid, jewel, crystal, 0, y, zc, .092, .14, .076);
+    for (let i = -3; i <= 3; i++) {
+      const a = i * Math.PI / 7;
+      put(lid, jewel, rim, Math.sin(a)*.205, y+Math.cos(a)*.205, zc, .033, i%2 ? .079 : .125, .036, 0, 0, -a);
+    }
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const x = s*(.32+i*.086), h = rise+.14-i*.031;
+        put(lid, jewel, rim, x,h,zc, .053,.237,.09, 0,0,-s*(.73+i*.13));
+        put(lid, jewel, metal, x,h,zc, .021,.18,.094, 0,0,-s*(.73+i*.13));
+      }
+    }
+  }
   put(lid, box, metal, 0, 0.024, depth + 0.048, 0.13, 0.121, 0.033);
   put(lid, stud, rim, 0, 0.032, depth + 0.072, 0.029, 0.029, 0.017);
   for (let i = 0; i < 68; i++) {
@@ -310,6 +329,14 @@ function template(kind: Chest['kind']) {
     );
   }
   const result = { body: merged(body), lid: merged(lid), loot: merged(loot) };
+  if (kind === 'legendario') {
+    // The beacon shares the coins' opening animation and cached resources.
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(.14, .42, 4.6, 20, 1, true),
+      makeEnergyPillarMat(0xfff5ba, 0xffa51c, .76));
+    beacon.name = 'luz-legendaria';
+    beacon.position.y = 3.1;
+    result.loot.add(beacon);
+  }
   templates.set(kind, result);
   return result;
 }
@@ -389,6 +416,6 @@ export function chestModel(kind: Chest['kind'], state: Chest['state']) {
   glow.name = 'glow';
   glow.position.y = hinge;
   g.add(lid, loot, glow);
-  g.scale.setScalar(kind === 'jefe' || kind === 'eclipse' || kind === 'shiden' ? 1.35 : kind === 'guardian' ? 1.18 : 1);
+  g.scale.setScalar(kind === 'legendario' ? 1.6 : kind === 'jefe' || kind === 'eclipse' || kind === 'shiden' ? 1.35 : kind === 'guardian' ? 1.18 : 1);
   return { g, lid };
 }
