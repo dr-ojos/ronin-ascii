@@ -5,8 +5,9 @@ import './assets';
 import { renderer, scene, camera } from './renderer';
 import { createCrowd } from './crowd';
 import { renderWorld, worldSceneDepth } from './world-effects';
-import { cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
+import { ACTOR_LAYER, cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
+import { renderRiverReflection } from './water';
 import { renderWarriorStage } from './warrior-stage';
 import { renderEclipseAura, renderErrantAura, renderJinOutline } from './jin-outline';
 import { jinFlamePalette, updateOutfit } from './outfit';
@@ -133,6 +134,7 @@ function frame() {
   _a.set(fr.x, fr.y, fr.z).project(camera); _b.set(fr.x, fr.y + 1.8, fr.z).project(camera);
   const tall = Math.abs(_b.y - _a.y) * 0.5 * renderer.domElement.height;
   fitGlyphs(tall);
+  renderRiverReflection(sam.root, ACTOR_LAYER);
   drawCrowd(scene, enemies, () => {
     if (hybrid) {
       fitActorGrid(tall);

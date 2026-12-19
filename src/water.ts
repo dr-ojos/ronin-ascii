@@ -7,6 +7,9 @@
 import * as THREE from 'three';
 import { wakePath, WAKE_GLSL, kickWater, traceWater, updateDrops } from './water-trail';
 import { floatingLeaves, riverSurface } from './river-leaves';
+import riverShader from './shaders/river.glsl?raw';
+import { reflectPlayer, reflection } from './river-reflection';
+import { surfaceNoise } from './surfaces';
 import { waterSteps } from './water-steps';
 import { riverBounds } from './path-queries';
 import { RIVER, riverBankOffset, LAKES, lakeRadius, inLake, lineDist } from './map';
@@ -14,7 +17,7 @@ import { wind } from './nature';
 import { burst } from './fx';
 import { sfx, panOf } from './sfx';
 import { CLS, tagMat } from './materials';
-import { TERRAIN_GLSL, terrainUniforms, lakeLevel } from './terrain';
+import { TERRAIN_GLSL, terrainUniforms, groundY, lakeLevel } from './terrain';
 import { scene } from './renderer';
 import { player, state } from './state';
 
@@ -145,12 +148,12 @@ vec3 rainRings(vec2 p, float t, float amt) {
 }
 ${WAKE_GLSL}
 // rings where a foot, a blade or a body touched the water: a few crests behind a front at ~2 m/s
-vec3 touchRipples(vec2 p, float t) {
-  vec3 r = footWake(p, t);
+vec3 touchRipples(vec2 p, float t, vec2 velocity) {
+  vec3 r = footWake(p, t, velocity);
   for (int i = 0; i < ${RIPPLES}; i++) {
     vec4 R = uRip[i]; float age = t - R.z;
     if (age < 0.0 || age > 2.4) continue;
-    vec2 dv = p - R.xy; float d = length(dv) + 1e-4, x = d - (0.2 + age * 2.1);
+    vec2 dv = p - R.xy - velocity * age; float d = length(dv) + 1e-4, x = d - (0.2 + age * 2.1);
     float env = smoothstep(-1.4, -0.05, x) * (1.0 - smoothstep(-0.05, 0.2, x));
     float k = 1.0 - age / 2.4, a = R.w * k * k / (1.0 + d * 0.5) * env;
     r.xy += dv / d * (-sin(x * 9.0)) * a * 0.35;
@@ -158,6 +161,7 @@ vec3 touchRipples(vec2 p, float t) {
   }
   return r;
 }
+vec3 touchRipples(vec2 p, float t) { return touchRipples(p,t,vec2(0.)); }
 `;
 
 export interface WaterLook {
@@ -180,18 +184,35 @@ export interface WaterLook {
 /** dark water that moves: swells bend the moon's highlight, the current drags foam streaks, the banks lap,
  *  rain pocks it with rings and footsteps send rings across it (drawn with . - ~ = * in ASCII) */
 export function waterMaterial(o: WaterLook) {
+  const river = o.key === 'river';
   const m = new THREE.MeshStandardMaterial({ color: o.colour ?? 0x050f1c, metalness: 0.1, roughness: 0.1, envMapIntensity: 1.25 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { uWTime: wind.uTime, ...rippleUniforms, uHeight: terrainUniforms.uHeight }, weatherUniforms);
     sh.vertexShader = 'varying vec3 vWp; varying vec2 vWUv;\n' + sh.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWUv = uv;');
-    sh.fragmentShader = `varying vec3 vWp; varying vec2 vWUv;\n${WATER_GLSL}\n${TERRAIN_GLSL}\n${o.head ?? ''}\n` + sh.fragmentShader
+    if (river) {
+      Object.assign(sh.uniforms, reflection, { uCurrentTile: { value: surfaceNoise() } });
+      sh.vertexShader = 'attribute vec2 aDownstream; varying vec2 vDownstream;\n' +
+        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDownstream = aDownstream;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+        outgoingLight -= totalSpecular * (1. - riverSky);
+        // Roll off bright sky and sun highlights without flattening the dark water.
+        outgoingLight /= 1. + .32 * max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b);
+        outgoingLight = mix(outgoingLight, riverPose.rgb, riverPose.a);
+        #include <opaque_fragment>`);
+    }
+    sh.fragmentShader = `varying vec3 vWp; varying vec2 vWUv;\n${WATER_GLSL}\n${TERRAIN_GLSL}\n${o.head ?? ''}\n${river ? riverShader : ''}\n` + sh.fragmentShader
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      ${river ? 'vec4 riverPose; float riverSky;' : ''}
       {
         vec2 p = vWp.xz; float t = uWTime;
         float shore = 99.0, flow = 0.0; vec2 q = p, q2 = p;
         ${o.shore}
         if (shore < 0.0) discard;
+        ${river ? `
+        riverWater(vWp, q, q2, shore, flow, t, normal, diffuseColor.rgb,
+                   roughnessFactor, metalnessFactor, totalEmissiveRadiance, riverPose, riverSky);
+        ` : `
         float calm = ${(o.swell ?? 1).toFixed(2)} * (0.35 + 0.65 * smoothstep(0.0, 2.5, shore));   // the shallows settle
         vec3 sw = waterSwells(q, t) * calm;
         vec3 rr = rainRings(p, t, uRain);
@@ -226,6 +247,7 @@ export function waterMaterial(o: WaterLook) {
           + vec3(0.06, 0.08, 0.1) * foam
           + vec3(0.16, 0.24, 0.34) * min(rr.z, 1.0)
           + vec3(0.22, 0.34, 0.5) * min(tr.z, 1.5);
+        `}
       }`);
   };
   m.customProgramCacheKey = () => 'water:' + o.key;
@@ -264,7 +286,7 @@ export function ribbonWater(key: string, width: number, flow: number, look: Part
     head: (look.head ?? '') + head,
     shore: `float W = ${meshW.toFixed(2)}, across = (vWUv.x - 0.5) * W, along = vWUv.y * W;
       ${bankShore}
-      q = vec2(across, along - t * ${flow.toFixed(2)});
+      q = vec2(across, along - t * ${(flow * .64).toFixed(2)});
       q2 = vec2(across, along - t * ${(flow * 1.3).toFixed(2)});
       flow = ${flow > 0 ? '0.35 + 0.65 * centre' : '0.0'};`
   });
@@ -284,8 +306,29 @@ interface Drift {
 }
 let drift: { mesh: THREE.InstancedMesh; d: Drift[]; surface: ReturnType<typeof riverSurface>; along: number[] } | null = null;
 
+const byRiver = riverBounds(RIVER.pts, RIVER.width / 2 + 4);
+export function renderRiverReflection(root: THREE.Object3D, layer: number) {
+  const { x, z } = root.position;
+  reflection.uMirrorFade.value = 0;
+  if (!root.visible || state.indoors || state.inDungeon || !byRiver(x, z)) return;
+  const distance = lineDist(x, z, RIVER) - RIVER.width / 2;
+  if (distance >= 4) return;
+  reflectPlayer(root, layer, groundY(x, z) + .12, 1 - THREE.MathUtils.smoothstep(distance, 1, 4));
+}
+
 export function buildDrift(ribbon: THREE.BufferGeometry, width: number, columns: number) {
   const mesh = floatingLeaves(DRIFT);
+  // Read the cross-section of each row to follow the ribbon through bends.
+  const vertices = ribbon.getAttribute('position');
+  const direction = new Float32Array(vertices.count * 2);
+  for (let first = 0; first < vertices.count; first += columns + 1) {
+    const dx = vertices.getZ(first + columns) - vertices.getZ(first);
+    const dz = vertices.getX(first) - vertices.getX(first + columns);
+    for (let j = first; j <= first + columns; j++) {
+      direction[2*j] = dx; direction[2*j+1] = dz;
+    }
+  }
+  ribbon.setAttribute('aDownstream', new THREE.BufferAttribute(direction, 2));
   const uv = ribbon.getAttribute('uv');
   const along = RIVER.pts.map((_, i) => uv.getY(i * (columns + 1)) * width);
   scene.add(mesh);

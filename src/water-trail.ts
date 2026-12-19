@@ -27,7 +27,7 @@ export function traceWater(x: number, z: number, t: number, power: number) {
 // Evaluated inside the water / puddle masks, so it stops at the bank.
 export const WAKE_GLSL = /* glsl */`
 uniform vec4 uWake[${count}];
-vec3 footWake(vec2 p, float t) {
+vec3 footWake(vec2 p, float t, vec2 velocity) {
   vec4 head = uWake[0];
   if (t - head.z > 1.1 || distance(p, head.xy) > 16.0) return vec3(0.);
   float best = 5., age = 0., power = 0.;
@@ -36,7 +36,9 @@ vec3 footWake(vec2 p, float t) {
     vec4 a = uWake[i], b = uWake[i+1];
     if (t - a.z > 1.1) break;
     if (a.w < 0. || t < a.z) continue;
-    vec2 ab = b.xy - a.xy, ap = p - a.xy;
+    // Older parts of the wake have travelled farther downstream.
+    vec2 ab = b.xy - a.xy + velocity * (a.z - b.z);
+    vec2 ap = p - a.xy - velocity * (t - a.z);
     float h = clamp(dot(ap, ab) / max(.00001, dot(ab, ab)), 0., 1.);
     vec2 d = ap - h * ab;
     float d2 = dot(d,d);
