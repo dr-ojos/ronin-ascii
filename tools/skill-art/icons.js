@@ -6,6 +6,55 @@ const GOLD = [0x2a1200, 0x9a5206, 0xf0a52a, 0xffe08a, 0xfffbe4], ROSE = [0x2a041
 const SOUL = [0x02161e, 0x0a6a80, 0x34d8ee, 0xb8fbff, 0xffffff];
 
 const SCENES = {
+  fenix() {
+    backdrop(0xb42a08);
+    energy(g => {
+      for (const sign of [-1,1]) for (let i=0; i<6; i++) {
+        const x = 128+sign*(114-i*9);
+        poly(g,[[128,126],[128+sign*64,85+i*13],[x,18+i*25],[x-sign*8,88+i*18],[128,156]]);
+      }
+      for (let i=-1;i<=1;i++) tongue(g,128+36*i,239,32,101,-31*i);
+    }, { ramp:FIRE, depth:12, warp:5, streak:.96, glow:1.2 });
+    energy(g => poly(g,[[129,201],[104,113],[126,62],[161,85],[137,87],[153,135]]),
+      { ramp:GOLD, depth:11, warp:2, streak:.6, glow:1.6 });
+    embers(38,0xffbe42);
+  },
+  caldera() {
+    backdrop(0xa21b07);
+    energy(g => {
+      for (let i=-2;i<=2;i++) tongue(g,128+35*i,190,41,145-18*Math.abs(i),i*18);
+      g.beginPath();g.ellipse(128,188,108,37,0,0,7);g.lineWidth=18;g.stroke();
+    },{ramp:FIRE,depth:15,warp:9,streak:.9,glow:1.4});
+    for (const sign of [-1,1]) for (let i=0;i<3;i++) {
+      const x=128+sign*(94-28*i);
+      solid(g=>poly(g,[[x-sign*26,205+i*9],[x+sign*14,200+i*7],[x+sign*13,98+i*35],
+        [x-sign*35,38+i*44],[x-sign*11,128+i*18]]),
+        {base:0x481024,rim:0xff9237,depth:12,crack:0xff470a,warp:2});
+    }
+    embers(52,0xff7b10);
+  },
+  corona() {
+    backdrop(0x045686);
+    energy(g=>{for (let i=-2;i<=2;i++) bolt(g,128+43*i,84-24*(i%2),128+55*i,10,6,.3,2);},
+      {ramp:SOUL,depth:4,warp:2,glow:1.4});
+    energy(g=>poly(g,[[18,65],[78,120],[88,59],[111,102],[128,22],[149,102],[175,59],
+      [180,120],[238,65],[206,184],[50,184]]),{ramp:WIND,depth:16,warp:3,glow:1.1});
+    solid(g=>poly(g,[[128,99],[160,143],[128,184],[96,143]]),{base:0x1b3079,rim:0x8fffff,depth:17});
+    energy(g=>{g.beginPath();g.ellipse(128,192,85,22,0,0,7);g.lineWidth=13;g.stroke();},
+      {ramp:SOUL,depth:8,warp:3,glow:1.4});
+    embers(24,0x44ffef);
+  },
+  solNegro() {
+    const violet=[0x100026,0x4608a0,0xac36ff,0xff9ccf,0xffefbd];
+    backdrop(0x44088a);
+    energy(g=>{g.beginPath();g.arc(128,128,86,0,7);g.lineWidth=43;g.stroke();},
+      {ramp:violet,depth:17,warp:15,glow:1.6});
+    solid(g=>{g.beginPath();g.arc(128,128,73,0,7);g.fill();},
+      {base:0x090116,rim:0xff895c,light:.1,spec:0,depth:7});
+    energy(g=>{g.beginPath();g.ellipse(128,128,137,34,-.38,0,Math.PI);g.lineWidth=16;g.stroke();},
+      {ramp:violet,depth:6,warp:3,glow:1.7});
+    embers(28,0xffb489);
+  },
   async tajos() {
     backdrop(0x2f62b0);
     energy(g => { cut(g, 20, 250, 190, -100, -5, 20); cut(g, 250, 250, 205, -178, -88, 16); cut(g, 128, -70, 190, 35, 140, 18); }, { ramp: STEEL, warp: 2, depth: 8, streak: .5, glow: 1, angle: 45 });

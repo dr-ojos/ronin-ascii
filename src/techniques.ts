@@ -1,3 +1,4 @@
+import type { FusionId } from './fusion-techniques';
 import { spectralCount, spectralDuration } from './spectral-motion';
 import { state } from './state';
 import type { CharacterClass } from './classes';
@@ -44,6 +45,14 @@ export const TECHNIQUES = {
     description: 'Un aliento helado en abanico de 11 m congela a los onis 3 s. Cuando el hielo se rompe, vuelve a herirlos.' },
   tierra: { name: 'Grieta del Trueno', short: 'Grieta', kanji: 'GT', color: 0xd9b27a, cost: 4,
     description: 'Golpeas la tierra y una grieta corre 18 m: colmillos de roca y chispas lanzan por los aires a cada oni del camino.' },
+  fenix: { name: 'Fénix de Ceniza', short: 'Fénix', kanji: 'FC', color: 0xff9b34,
+    description: 'Un fénix de fuego recorre 18 m y vuelve por el mismo camino. Sus alas queman en ambas pasadas y estallan al regresar.' },
+  caldera: { name: 'Fauces del Volcán', short: 'Fauces', kanji: 'FV', color: 0xff5036,
+    description: 'Cinco erupciones persiguen a los enemigos a 16 m. La última abre una caldera de 6 m y lanza a los supervivientes.' },
+  corona: { name: 'Corona de la Tempestad', short: 'Corona', kanji: 'CT', color: 0x4dffdf,
+    description: 'Durante 5 s, una corona te sigue y descarga seis tormentas sobre hasta seis enemigos a 10 m. La última los aturde.' },
+  solNegro: { name: 'Sol Negro', short: 'Sol Negro', kanji: 'SN', color: 0xc787ff,
+    description: 'Creas un eclipse sobre el enemigo más cercano a 16 m. Atrae y hiere a todos en 9 m durante 5 s y estalla en una supernova.' },
   espectros: { name: 'Clones Espectrales', short: 'Espectros', kanji: 'CE', color: 0x72f0ff, cost: 4,
     description: `Invocas ${spectralCount} copias espectrales de tu guerrero que rodean y atacan a los enemigos durante ${spectralDuration} s.` },
 } as const;
@@ -63,8 +72,8 @@ export function startingTechniques(warrior: CharacterClass, v: Vault) {
 }
 /** each class's own techniques: never taught at a temple */
 export type ClassTechniqueId = 'tajos' | 'campana' | 'feijian' | 'petalos' | 'iai' | 'rueda' | 'palma' | 'flechas';
-/** taught (or won) at a temple: everything but the techniques a class starts with */
-export type TempleTechniqueId = Exclude<TechniqueId, ClassTechniqueId>;
+/** taught (or won) at a temple: excludes the class and forge techniques */
+export type TempleTechniqueId = Exclude<TechniqueId, ClassTechniqueId | FusionId>;
 /** bought from a master with jade seals */
 export type JadeTechniqueId = Exclude<TempleTechniqueId, 'rayo'>;
 /** the techniques that run out from you as a wave (technique-waves.ts) */

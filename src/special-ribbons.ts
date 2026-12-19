@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { state } from './state';
+import flowNoise from './shaders/psrdnoise2.glsl?raw';
+import { isFusion } from './fusion-techniques';
 import { surfaceNoise } from './surfaces';
 import { specialGeometry, type RibbonId } from './special-geometry';
 import { addVfxProp } from './vfx-art';
 
 const palette: Record<RibbonId, [number, number, number]> = {
+  fenix: [0xbd061b,0xff7c08,0xffffb8],
+  caldera: [0x540016,0xff3008,0xffdc50],
+  corona: [0x1247b8,0x12d3c7,0xe1fffd],
+  solNegro: [0x23006c,0xaf41ff,0xffdbaf],
   fuego: [0xa10d21, 0xff640e, 0xfff397],
   agua: [0x0756c5, 0x28d7ed, 0xecfffc],
   campana: [0xb7521c, 0xffad37, 0xfff7bc],
@@ -55,10 +61,36 @@ const fragmentShader = `
     #include <colorspace_fragment>
   }`;
 
+const fusionShader = `
+  varying vec2 path;
+  varying float seed;
+  uniform vec3 shade, body, light;
+  uniform float age, opacity;
+  ${flowNoise}
+  void main() {
+    // The analytic gradient bends the fine fibres along the larger eddies.
+    vec2 grad;
+    vec2 p = vec2(path.x*5. - age*(2.7+seed), path.y*.74+seed*37.);
+    float field = psrdnoise(p, vec2(0.), age*2.4, grad);
+    float side = path.y + .26*field;
+    float thread = abs(sin(12.*side + grad.y*.46 - age*3.));
+    float vein = 1.-smoothstep(.04,.34,thread);
+    float spine = exp(-side*side*39.);
+    float rim = exp(-64.*pow(abs(abs(side)-.74),2.));
+    float wave = .5+.5*cos(12.*path.x-7.*age+seed*32.);
+    float heat = clamp(.52+.34*field+.25*wave-.45*abs(side)+vein*.32,0.,1.);
+    vec3 color = mix(shade,body,heat);
+    color = mix(color, light, clamp(spine+.67*vein*wave+rim*.78,0.,1.));
+    float alpha = (1.-smoothstep(.66,1.05,abs(path.y)-field*.12)) *
+      (.51+.2*heat+.44*spine+.3*vein+.31*rim) * smoothstep(0.,.055,min(path.x,1.-path.x));
+    gl_FragColor = vec4(color, clamp(alpha * opacity, 0., 1.));
+    #include <colorspace_fragment>
+  }`;
+
 export function makeRibbon(id: RibbonId) {
   const [shade, body, light] = palette[id].map(c => ({ value: new THREE.Color(c) }));
   const material = tagMat(new THREE.ShaderMaterial({
-    vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    vertexShader, fragmentShader: isFusion(id) ? fusionShader : fragmentShader, transparent: true, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true,
     uniforms: { age: { value: 0 }, opacity: { value: 0 }, grain: { value: surfaceNoise() }, shade, body, light },
   }), CLS.fx);

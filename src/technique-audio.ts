@@ -5,6 +5,7 @@ type Output = (node: AudioNode, options: { wet: number; pan: number; gain: numbe
 
 // Tune the charge to the material of the release. Related techniques share a tonal centre.
 const pitch: Record<TechniqueId, number> = {
+  fenix: 174, caldera: 55, corona: 330, solNegro: 49,
   rayo: 110, viento: 196, tornado: 98, fuego: 87, cuatroLlamas: 131, meteoro: 65,
   tierra: 73, agua: 147, hielo: 294, campana: 98, sutras: 196, rueda: 147, palma: 73,
   tajos: 165, iai: 220, feijian: 247, espectros: 131, flechas: 196, petalos: 262
@@ -77,6 +78,18 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
       }
       return;
     }
+    if (id === 'solNegro') {
+      tone(hit ? 98 : 147, .09, hit ? .4 : 1.6, 0, finish ? 32 : 49);
+      air(finish ? 2100 : 185, finish ? 60 : 930, hit ? .18 : .48, hit ? .38 : 1.45);
+      if (finish) { thud(1.1); chime(294, .058, 2.1); }
+      return;
+    }
+    if (id === 'corona') {
+      air(2900, 210, .23, .24);
+      chime(root * (finish ? 1 : 2), .034, .64);
+      thud(finish ? .94 : .42);
+      return;
+    }
     if (id === 'espectros') {
       if (hit || finish) {
         thud(finish ? .76 : .42);
@@ -101,7 +114,7 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
     }
     if (finish) thud(.98);
     switch (id) {
-      case 'fuego': case 'cuatroLlamas': case 'meteoro':
+      case 'fenix': case 'caldera': case 'fuego': case 'cuatroLlamas': case 'meteoro':
         air(id === 'cuatroLlamas' ? 1450 : 710, 105, .54, .94, 0, hit ? .01 : .045);
         air(240, 72, .68, 1.1, .035, .082);
         for (let i = 0; i < 5; i++) air(2100 * vary(), 730, .086, .07, .07 + Math.random() * .46, .002);

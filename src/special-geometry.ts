@@ -37,6 +37,41 @@ export function specialGeometry(id: RibbonId) {
     for (let i = 0; i < n; i++) draw(i*tau/n, variation(i+1), i);
   }
   switch (id) {
+    case 'fenix': // a swept wing, two rows of pinions, a hooked beak and trailing fire
+      for (const sign of [-1, 1]) {
+        for (let i=0; i<18; i++) stroke(32, (t,s) => {
+          const f = i/17, w = sin(PI*t);
+          return [sign*(.12 + t*(5.15-3.7*f) + w*.73 + s*.24),
+            .26+w*(1.4-f)+t*(1.1-1.9*f)+s*.17,
+            .65-t*(.4+3.8*f)+w*.86+s*.29];
+        });
+        stroke(26, (t,s) => [sign*(.13+s*.26)*sin(PI*t),.13+sin(2.7*t)*.86+s*.38,t*3-1.24]);
+      }
+      around(9, (a,v) => stroke(30,(t,s) =>
+        [sin(a)*t*1.48+.39*t*sin(t*7)+s*.24,.21+cos(a)*t+.46*sin(5*t)+s*.26,-t*(4+v*3)]));
+      break;
+    case 'caldera': // curved molten teeth close on the centre
+      around(16,(a,v,i) => {
+        stroke(32,(t,s) => polar(a+s*.21, .96-.74*t*t+.14*sin(PI*t)+.08*s*s,
+          .06+t*(i%2 ? 3.1 : 4.6+v)));
+        stroke(21,(t,s) => polar(a+.16*sin(17*t+i)+s*.05,.98*t,.08+.07*s));
+      });
+      break;
+    case 'corona':
+      around(12,(a,v,i) => {
+        for (const sign of [-1,1]) stroke(20,(t,s) =>
+          polar(a+sign*.3*(1-t)+.034*s,.78+.22*t+.03*s,.15+t*t*(i%2 ? 1.6 : 3.4)+s*.25));
+        stroke(30,(t,s) => polar(a+t*1.7,.76+s*.064,.46+.31*sin(t*6+a)+v*.31+s*.14));
+      });
+      break;
+    case 'solNegro': // accretion streams, bent out of plane around the dark core
+      around(13,(a,v,i) => stroke(70,(t,s) => {
+        const r = 1.14+(1-t)**2*(4+v*4)+s*(.38-.22*t);
+        return polar(a+t*7.3,r, .23*s+r*.21*sin(a+t*7.3)+.46*sin(5*t+i)*(1-t));
+      }));
+      for (const sign of [-1,1]) around(4,a => stroke(38,(t,s) =>
+        polar(a+5*t,.21+.74*(1-t)**3+.18*s, sign*(.94+4.6*t))));
+      break;
     case 'fuego': // separated tongues with a folded tip, rising from the front
       around(43, (a,v,i) => stroke(21, (t,s) =>
         polar(a + .045*sin(8*t+i) * t + s*(.03+.028*v), .97+t*t*.07+.026*s*s, .14+t*(1.7+v*2.6))));

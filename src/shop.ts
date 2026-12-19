@@ -41,8 +41,11 @@ import { MAX_SKELETONS, SKELETON_TIERS, nextSkeletonTier } from './skeleton-upgr
 import { CAPES, SOLDIER_PRICES, MAX_SOLDIERS } from './jin-gear';
 import { availableCompanion, recruitSoldier, upgradeSkeletons, COMPANION_IDS, COMPANIONS, DUAL_COMPANION_LEVEL, buyCompanion, companionSlotOf, equipCompanion, maxCompanionSlots, ownsCompanion } from './companions';
 import { player, state } from './state';
+import { saveVault } from './vault';
 import { buyPotion, POTION_PRICE, potionsFull } from './potion';
-import { POTION_IMAGE } from './skill-icons';
+import { fusionIds, learnFusion, mixtures } from './fusion-techniques';
+import { TECHNIQUES } from './techniques';
+import { POTION_IMAGE, techniqueImage } from './skill-icons';
 import { rules } from './difficulty';
 import { level, levelReq, threatLabel } from './progression';
 import {
@@ -582,6 +585,35 @@ function shopRows(): MenuRow[] {
           sfx.chime(true);
           sfx.taiko(1);
           menuStatus(`«${stat} al máximo.» · ${weaponDisplayName(w)}`);
+        }
+      });
+    }
+  }
+  {
+    rows.push({ label: 'Técnicas de fusión', short: 'Técnicas', icon: 'fusion', group: SMITHY, head: true });
+    for (const id of fusionIds) {
+      const move = TECHNIQUES[id], recipe = mixtures[id];
+      const known = state.learnedTechniques.includes(id);
+      const missing = recipe.filter(key => !partCount(key));
+      const cost = recipe.map(key => RARES[key].short).join(' + ');
+      rows.push({
+        key: 'tecnica:' + id, label: move.name, image: techniqueImage(id), accent: hex(move.color),
+        tag: recipe.length === 3 ? 'Fusión suprema' : 'Fusión rara', rare: true,
+        sub: cost, desc: move.description,
+        chips: recipe.map(key => partCount(key) + '/1 ' + RARES[key].name + (partCount(key) ? ' ✓' : '')),
+        note: known ? 'Equípala en O o P desde Inventario · Técnicas.'
+          : 'Gastas una unidad de cada material y aprendes la técnica para siempre con esta clase. Los grandes jefes pueden soltar estos materiales.',
+        ...known ? { status: 'owned' as const, value: 'Aprendida', cls: 'eq', disabled: true, cta: 'Técnica aprendida' }
+          : missing.length ? { status: 'poor' as const, value: 'Faltan piezas', cls: 'r', disabled: true, cta: 'Falta ' + missing.map(key => RARES[key].short).join(' + ') }
+          : { status: 'ready' as const, value: 'Crear', cls: 'y', cta: 'Aprender técnica', confirmCta: 'Gastar ' + cost },
+        preview: restoreGear,
+        act() {
+          if (learnFusion(id, state.parts, state.learnedTechniques) !== 'ok') return;
+          saveVault();
+          sparkBurst(inForge ? worktop : anvil, 48, 7);
+          sfx.anvil(0, 1);
+          sfx.chime(true);
+          menuStatus(move.name + ' · Equípala en Inventario → Técnicas');
         }
       });
     }

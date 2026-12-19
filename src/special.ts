@@ -8,6 +8,8 @@ import { provoke, staggerEnemy } from './enemy-ai';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
 import { dmgMult } from './upgrades';
+import { clearFusions, startFusion, updateFusions } from './fusion-combat';
+import { isFusion } from './fusion-techniques';
 import { ribbons } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { releaseFlourish } from './technique-art';
@@ -134,6 +136,7 @@ function cast(id: TechniqueId) {
   if (isArt(id)) { startArt(id); return; }
   Object.assign(player, { combo: id === 'viento' || id === 'sutras' ? 0 : id === 'agua' ? 1 : 2, attackT: 0, attackDur: id === 'campana' ? 0.62 : 0.55,
     hitDone: true, invuln: Math.max(player.invuln, id === 'rayo' ? 0.8 : 0.48) });
+  if (isFusion(id)) { startFusion(id); return; }
   if (id === 'sutras') { startSutras(); return; }
   if (id === 'espectros') { state.hitStop = 0.06; startSpectralClones(); return; }
   if (id === 'feijian') { state.hitStop = 0.06; startFlyingSwords(); return; }
@@ -227,6 +230,7 @@ function castLightning() {
 
 export function updateSpecial(dt: number) {
   if (state.playing && !state.dead) charge(dt / CHARGE_TIME);
+  updateFusions(dt);
   updateBladeDance(dt);
   updateTechniqueWaves(dt);
   updateFourFlames(dt);
@@ -258,6 +262,7 @@ export function resetSpecial() {
 }
 
 export function clearSpecialEffects() {
+  clearFusions();
   clearArts();
   clearVfxArt();
   clearElementalOrbs();

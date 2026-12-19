@@ -3,6 +3,8 @@ import { CLS, tagMat } from './materials';
 import { spray, type ParticleKind } from './particles';
 import { TECHNIQUES, type TechniqueId } from './techniques';
 import { castThreads, type CastPattern } from './eteru-magic';
+import { techniqueFlash } from './technique-flash';
+import { isFusion } from './fusion-techniques';
 import { spiritImpact } from './eteru-combat';
 import type { ElementInk } from './melee-elements';
 
@@ -12,6 +14,8 @@ const bronze = { kind: 'ember', tint: 0xff8a24, gravity: 1, life: .95 } as const
 const flame = { kind: 'streak', tint: 0xff3806, gravity: 10, life: .64 } as const;
 const leaves = { kind: 'petal', tint: 0x38c679, gravity: 2, life: 1.25, spin: 9 } as const;
 const finish: Record<TechniqueId, Finish> = {
+  fenix: flame, caldera: { ...flame, tint: 0xdb0821 }, corona: { ...steel, tint: 0x02d7c9 },
+  solNegro: { kind: 'glow', tint: 0x751cef, gravity: -1, life: 1.32 },
   tajos: steel, iai: steel, feijian: { ...steel, tint: 0x42ffac },
   rueda: bronze, sutras: bronze, campana: bronze, palma: { ...steel, tint: 0xffbd42 },
   viento: leaves, tornado: leaves, petalos: { ...leaves, tint: 0xfe569f, spin: 6 },
@@ -24,6 +28,8 @@ const finish: Record<TechniqueId, Finish> = {
 // Shape the instant of release. The individual techniques own their lasting
 // effects, hit times, directions and range.
 const releases: Record<TechniqueId, [CastPattern,ElementInk['id'],number]> = {
+  fenix:['bloom','fuego',3.4], caldera:['plume','fuego',3.1], corona:['spire','viento',3.2],
+  solNegro:['spiral','rayo',3.8],
   tajos:['cross','hielo',2.15], iai:['cross','rayo',2.56], feijian:['bloom','viento',2.5],
   rueda:['spiral','fuego',2.18], sutras:['bloom','hielo',1.84], campana:['blast','agua',2.94],
   palma:['spire','fuego',1.85], viento:['cross','viento',2.17], tornado:['spiral','viento',2.68],
@@ -40,6 +46,7 @@ function techniqueInk(id: TechniqueId): ElementInk {
 export function releaseFlourish(id: TechniqueId, at: THREE.Vector3, yaw: number) {
   const [pattern,,size]=releases[id];
   castThreads(at,yaw,techniqueInk(id),pattern,size);
+  if (isFusion(id)) techniqueFlash(at.clone().setY(at.y+1.35), TECHNIQUES[id].color, size*1.42);
 }
 
 // A fast core that follows the blow and lighter particles that linger in its wake.
