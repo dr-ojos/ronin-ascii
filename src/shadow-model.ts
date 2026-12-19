@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { rigGltf } from './assets';
 import { KINDS, proceduralOni } from './enemies';
 import { createOniWarrior } from './rig';
+import { lycaonRig } from './lycaon-art';
+import { predatorMotion } from './lycaon';
 import { createIron, isIron } from './iron';
 import { createHunterModel } from './hunter-model';
 import { finalizeCompanionRoot, type CompanionModel } from './companion-models';
@@ -20,6 +22,7 @@ import type { EnemyKind, EnemyAnimStyle } from './types';
 const SMALL_BONE = /finger|thumb|index|middle|ring|pinky|toe|twist|end|_ik|ik_/i;
 
 export function createShadowModel(kind: EnemyKind): CompanionModel {
+  if (kind === 'lycaon') return lunarShadow();
   const def = KINDS[kind];
   if (!def.look || !eligibleShadow(kind, def)) throw new Error('Jefe sin sombra');
   const glow = shadowColor(kind);
@@ -149,6 +152,45 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
       outline.dispose();
       fire.dispose();
       ink.forEach(m => m.dispose());
+    }
+  };
+}
+
+
+// Keep the king's crown, fur and articulated gait. His hostile AI and veil never join the party.
+function lunarShadow(): CompanionModel {
+  const rig = lycaonRig(), actor = predatorMotion(rig), { root } = actor;
+  const glow = shadowColor('lycaon'), palette = { glow: new THREE.Color(glow), edge: new THREE.Color(0xbeffff) };
+  root.name = 'Sombra · Lycaon';
+  rig.coat.mat.color.setHex(0x597291);
+  rig.steel.color.setHex(0x7393ab);
+  rig.corona.color.copy(palette.glow);
+  rig.fire.vertexColors = false;
+  const hpBarY = 2.68, ui = finalizeCompanionRoot(root, glow, hpBarY, 1.15);
+  const mist = companionMist(root, .87, 1.62);
+  const seal = summonSeal(root, ui.ring, 1.65, 1);
+  let age = 0;
+  return {
+    ...ui, root, hpBarY, setFlash: actor.setFlash,
+    update(dt, o) {
+      age += dt;
+      const wind = o.state === 'windup';
+      actor.update(dt, {
+        state: o.state === 'dive' ? 'idle' : o.state, moving: o.moving, speed: o.speed,
+        progress: o.attackProg, move: o.technique?.move,
+        look: THREE.MathUtils.clamp((o.turnRate ?? 0) * .03, -.3, .3)
+      });
+      const energy = .8 + seal.update(age, wind) + (wind ? .7 : .12 * Math.sin(4 * age));
+      rig.coat.rim.value.copy(palette.glow).multiplyScalar(energy);
+      rig.fire.color.copy(palette.glow).multiplyScalar(1.1 + energy);
+      mist.update(o, age, palette, energy);
+    },
+    dispose() {
+      seal.dispose();
+      mist.dispose();
+      ui.disposeUi();
+      root.remove(ui.hpBarGroup, ui.ring);
+      actor.dispose();
     }
   };
 }

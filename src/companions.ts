@@ -21,7 +21,7 @@ import { canTargetEnemy, enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
 import {
   isShadowId, leavesShadow, limitShadows, shadowLimit, SHADOW_LEVELS, restoredBosses, shadowDef, shadowId, SHADOW_GUARD, SHADOW_HIT_GRACE, SHADOW_LIVES,
-  SHADOW_PRICE_JADE, SHADOW_PRICE_MON, SHADOW_REGEN_FIGHT, SHADOW_REGEN_REST
+  SHADOW_PRICE_JADE, SHADOW_REGEN_FIGHT, SHADOW_REGEN_REST
 } from './shadow-bonds';
 import { createShadowModel } from './shadow-model';
 import { riseFromSeal, SHADOW_RISE } from './summon-seal';
@@ -458,19 +458,20 @@ function removeShadow(slot: ShadowSlot) {
   state.ownedCompanions = state.ownedCompanions.filter(other => other !== id);
 }
 const monText = (n: number) => Math.floor(n).toLocaleString('es-ES');
-export const SHADOW_PRICE_TEXT = `${monText(SHADOW_PRICE_MON)} mon y ${SHADOW_PRICE_JADE} sellos de jade`;
+export const shadowPriceText = (d: CompanionDef) => `${monText(d.price)} mon y ${SHADOW_PRICE_JADE} sellos de jade`;
 
 /** A full roster requires a specific replacement chosen in the inventory. */
 export function shadowRecruitBlock(kind: EnemyKind, replace?: CompanionId): string | undefined {
   if (!maxShadows()) return shadowLocked;
-  if (!COMPANIONS[shadowId(kind)]) return 'Este jefe no deja sombra.';
+  const d = COMPANIONS[shadowId(kind)];
+  if (!d) return 'Este jefe no deja sombra.';
   if (ownsCompanion(shadowId(kind))) return 'Ya tienes esta sombra.';
   const held = ownedShadows();
   if (held.length >= maxShadows() && (!replace || !held.includes(replace))) return 'Sin cupos. Elige qué sombra sustituir en el inventario.';
-  const mon = Math.max(0, SHADOW_PRICE_MON - state.mon), jade = Math.max(0, SHADOW_PRICE_JADE - state.jade);
+  const mon = Math.max(0, d.price - state.mon), jade = Math.max(0, SHADOW_PRICE_JADE - state.jade);
   if (!mon && !jade) return;
   const lack = [mon && `${monText(mon)} mon`, jade && `${jade} sellos de jade`].filter(Boolean).join(' y ');
-  return `${replace ? 'Cambiar a' : 'Alzar'} la ${COMPANIONS[shadowId(kind)].name} cuesta ${SHADOW_PRICE_TEXT}. Te faltan ${lack}.`;
+  return `${replace ? 'Cambiar a' : 'Alzar'} la ${COMPANIONS[shadowId(kind)].name} cuesta ${shadowPriceText(d)}. Te faltan ${lack}.`;
 }
 
 /** the newest defeated boss whose shadow you do not hold */
@@ -517,7 +518,7 @@ export function recruitShadow(kind = nextShadow(), replace?: CompanionId) {
   }
   const slot = SHADOW_SLOTS.find(s => prev ? bonds[s]?.id === prev : !bonds[s]);
   if (slot === undefined) return;
-  state.mon -= SHADOW_PRICE_MON;
+  state.mon -= d.price;
   state.jade -= SHADOW_PRICE_JADE;
   if (prev) {
     dismissSlot(slot, false);
@@ -532,7 +533,7 @@ export function recruitShadow(kind = nextShadow(), replace?: CompanionId) {
   sfx.taiko(.9);
   sfx.chime(true);
   showMsg(`¡ÁLZATE! · ${d.short.toUpperCase()}\n` + (prev ? `Sustituye a ${COMPANIONS[prev].short}\n` : '') +
-    `−${monText(SHADOW_PRICE_MON)} mon · −${SHADOW_PRICE_JADE} jade\nSombras ${ownedShadows().length}/${maxShadows()} · C para llamar`, 3.2);
+    `−${monText(d.price)} mon · −${SHADOW_PRICE_JADE} jade\nSombras ${ownedShadows().length}/${maxShadows()} · C para llamar`, 3.2);
 }
 
 export function resetCompanions() {

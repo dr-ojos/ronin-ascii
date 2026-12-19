@@ -5,6 +5,8 @@ import type { Camp, EnemyKind, XZ } from './types';
 const { smoothstep: smooth, lerp, clamp } = MathUtils;
 export const GATE_Z = -1250;
 export const gatePost = { x: 0, z: GATE_Z + 6 };
+export const eclipseAltar = { x: 3.6, z: GATE_Z + 8.5 };
+export const altarDistance = (p: XZ) => Math.hypot(p.x - eclipseAltar.x, p.z - eclipseAltar.z);
 export const GATE_RADIUS = 30;
 export function opensEclipseGate(kind: EnemyKind, camp: Camp, at: XZ) {
   return kind === 'wezaemonOscuro' && camp.eclipseGuard === true

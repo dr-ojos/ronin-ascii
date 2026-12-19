@@ -1230,7 +1230,7 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
   }
   if (townStatus.liberated) return;
   if (openedNorth) {
-    showMsg(`${title}${drop}\n↑ Paso del Eclipse abierto · sigue la senda al norte del mapa`, 5);
+    showMsg(`${title}${drop}\n↑ Paso del Eclipse abierto · Altar de revancha a la derecha de la puerta`, 5);
     return;
   }
   showMsg(`${title}\n+${bonus}  ·  +20 vida${drop}${chest}${townStatus.note}`, relicName || townStatus.note ? 3.2 : 2.2);

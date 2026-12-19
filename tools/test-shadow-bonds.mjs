@@ -48,7 +48,8 @@ test('Every current shadow has a portrait, none belong to the eight event bosses
   const events = readFileSync(new URL('../src/world-events.ts', import.meta.url), 'utf8');
   const titans = [...events.matchAll(/boss: '(\w+)'/g)].map(m => m[1]);
   assert.equal(titans.length, 8);
-  assert.equal(files.length, 23 + SHADOW_HUNTERS.length);
+  assert.equal(files.length, 24 + SHADOW_HUNTERS.length);
+  assert.ok(files.includes('lycaon.webp'));
   assert.ok(files.includes('iron.webp') && files.includes('ironMaldito.webp'));
   for (const kind of SHADOW_HUNTERS) assert.ok(files.includes(kind + '.webp'));
   for (const f of files) {
@@ -140,4 +141,15 @@ test('Iron and Iron Maldito are independently earned, guaranteed Baluarte pacts'
   assert.notEqual(pacts[0].color, pacts[1].color);
   assert.deepEqual(restoredBosses({ defeatedBosses: ['iron'] }, {}, kinds), ['iron']);
   assert.deepEqual(limitShadows(pacts.map(p => p.id), [], shadowLimit(50)), ['sombra:iron', 'sombra:ironMaldito']);
+});
+
+test('Lycaon is the sole beast exception and costs double mon. Both exclusive blades restore the pact offer', () => {
+  const beast = { name: 'Lycaon, rey del eclipse', scale: 2.73, boss: {} };
+  assert.equal(shadowDef('lycaon', beast).price, 2 * SHADOW_PRICE_MON);
+  assert.equal(shadowDef('enma', boss).price, SHADOW_PRICE_MON);
+  assert.equal(shadowDef('lycaon', {...beast, clone:true}), undefined);
+  assert.equal(shadowDef('grifo', beast), undefined);
+  for (const id of ['colmillo-lycaon', 'garras-lycaon'])
+    assert.deepEqual(restoredBosses({weapons:[id]}, {}, ['lycaon']), ['lycaon']);
+  assert.deepEqual(restoredBosses({weapons:['katana']}, {}, ['lycaon']), []);
 });

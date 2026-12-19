@@ -10,11 +10,11 @@ test('cada sombra reclutable salvo el Rōnin ya especializado tiene un repertori
   const ids = readdirSync(new URL('../public/inventory/sombras/', import.meta.url))
     .filter(f => f.endsWith('.webp') && f !== 'roninMaldito.webp').map(f => f.slice(0, -5)).sort();
   assert.deepEqual(Object.keys(shadowSchools).sort(), ids);
-  assert.equal(schools.length, 27);
+  assert.equal(schools.length, 28);
   assert.equal(new Set(schools.map(book => book.desc)).size, schools.length);
 });
 
-test('81 especialidades distintas con al menos dos golpes y un ataque de espera', () => {
+test('84 especialidades distintas con al menos dos golpes y un ataque de espera', () => {
   const titles = new Set(), combos = new Set();
   for (const book of schools) {
     assert.equal(book.basic.moves.length, 1);
@@ -27,7 +27,7 @@ test('81 especialidades distintas con al menos dos golpes y un ataque de espera'
       titles.add(title); combos.add(moves.join());
     }
   }
-  assert.equal(titles.size, 81);
+  assert.equal(titles.size, 84);
 });
 
 test('cada repertorio considera distancia, grupos, vida y las últimas dos técnicas', () => {

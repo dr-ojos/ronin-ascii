@@ -10,7 +10,7 @@ import type { OrbElement } from './elemental-orb';
 import { BASE_SKELETONS } from './skeleton-upgrades';
 import type { CompanionId } from './companions';
 
-export type MenuId = 'shop' | 'custom' | 'temple' | 'inventory' | 'level' | 'info';
+export type MenuId = 'altar' | 'traveler' | 'shop' | 'custom' | 'temple' | 'inventory' | 'level' | 'info';
 export type ViewMode = '3d' | 'hybrid';
 
 export const player = {

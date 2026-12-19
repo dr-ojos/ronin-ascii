@@ -16,13 +16,14 @@ import { clearLordSites, updateLordSites } from './lord-sites';
 import { realms, retinue, isRegional,lookOf } from './realms';
 import { patrolPath } from './path-queries';
 import { sanctums, TRAILS, ROADS as innerRoads } from './map';
-import { inValley, GATE_Z, GATE_RADIUS, gatePost, northWidth } from './eclipse-valley';
+import { altarDistance, inValley, GATE_Z, GATE_RADIUS, gatePost, northWidth } from './eclipse-valley';
 import { isLegion, legion } from './legion';
 import { HORDE_LORDS, valleyLord, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
 import { burst, impactRing } from './fx';
 import { skyFlash } from './special';
+import { resetTravelers } from './travelers';
 import { resetKi } from './ki';
 import { resetPotions } from './potion';
 import { clearCrescents, clearEnemyHazards, syncEventBoss } from './enemy-ai';
@@ -39,6 +40,7 @@ import { chests, makeChest, removeChest, resetChests, updateLoot } from './loot'
 import { resetScore, updateScore } from './score';
 import { resetUpgrades } from './upgrades';
 import { baseHp, foeRank } from './progression';
+import { closeMenu, openMenu } from './menu';
 import { resetBattle } from './battle';
 import { showMsg } from './hud';
 import { sfx, panOf } from './sfx';
@@ -156,6 +158,39 @@ function chestSpot(x: number, z: number, r0: number, r1: number): [number, numbe
 }
 
 const patrolsByCamp = new WeakMap<Camp, ReturnType<typeof patrolPath>>();
+
+// Replay the original encounter, including its scaling and summoned guards. Only the
+// vault flag controls the portcullis. A rematch never survives leaving the arena.
+export function nearEclipseAltar() {
+  return state.playing && state.eclipseOpen && !state.dead && !state.inDungeon && !state.indoors
+    && altarDistance(player.pos) < 3.5 && !enemies.some(e => e.kind === 'wezaemonOscuro');
+}
+
+export function openEclipseAltar() {
+  openMenu({
+    id: 'altar', title: 'Altar del Eclipse',
+    sub: () => 'Wetzermon Oscuro · Señor del Eclipse · Nivel 130',
+    rows: () => [
+      { label: 'Volver a enfrentar a Wetzermon Oscuro', note: 'El paso seguirá abierto. Si te alejas, el duelo terminará.',
+        act() {
+          closeMenu();
+          const camp = camps.find(c => c.eclipseGuard);
+          if (!camp || !nearEclipseAltar()) return;
+          camp.roster = camp.kinds.slice();
+          camp.clearedAt = -1;
+          activate(camp);
+          const boss = enemies[enemies.length - 1];
+          boss.g.rotation.y = Math.atan2(player.pos.x - camp.x, player.pos.z - camp.z);
+          boss.state = 'chase';
+          boss.t = 2.6;
+          announceWezaemon(boss.g.position, true);
+          showMsg('WETZERMON OSCURO · Revancha', 2);
+        } },
+      { label: 'Retirarse', act: closeMenu }
+    ],
+    foot: '↑ ↓ Elegir · E Confirmar · Esc Salir'
+  });
+}
 
 function buildCamps() {
   // Offset bosses into their courtyards so they have room to move and telegraph their attacks.
@@ -345,6 +380,7 @@ export const discovered = new Set<string>();
 export const placeCount = () => PLACES.length + POIS.length;
 
 export function reset() {
+  resetTravelers();
   clearLordSites();
   for (const e of enemies) despawn(e);
   enemies.length = 0; clearEnemyHazards();
@@ -703,8 +739,10 @@ export function updateEncounters(dt: number) {
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
       if (c.eclipseGuard) {
-        // The vault is loaded after reset(). A cleared gate stays empty across runs.
+        // A loaded save starts with an inactive camp. Only the altar can activate it
+        // after unlocking. Abandoning a rematch clears the roster without closing the pass.
         if (state.eclipseOpen) {
+          if (c.active && c.roster.length && d <= c.leash + 4 && !inNorth(player.pos.x,player.pos.z)) continue;
           if (c.active) deactivate(c);
           c.roster.length = 0;
           continue;

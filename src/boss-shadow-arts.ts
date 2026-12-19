@@ -16,6 +16,10 @@ const school = (desc: string, basic: EnemyMove, duel: ShadowSequence, group: Sha
   finisher: ShadowSequence): ShadowSchool => ({ desc, basic: chain('', basic), duel, group, finisher });
 
 export const shadowSchools: Partial<Record<EnemyKind, ShadowSchool>> = {
+  lycaon: school('Se lanza a la caza, desgarra con las garras y aúlla para lanzar una ráfaga de hielo.', 'lycaonFang',
+    chain('Caza bajo la luna', 'lycaonHunt', 'lycaonClaw', 'lycaonFang'),
+    chain('Aullido de la manada', 'lycaonHowl', 'lycaonEclipse'),
+    chain('Último colmillo', 'lycaonHunt', 'lycaonFang', 'lycaonHowl')),
   jefe: school('Hunde la maza en el suelo y encadena temblores cada vez más amplios.', 'crush',
     chain('Losa sepulcral', 'crush', 'slam'), chain('Tumba abierta', 'slam', 'quake'),
     chain('Campana fúnebre', 'quake', 'crush', 'slam')),

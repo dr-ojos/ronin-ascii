@@ -37,7 +37,7 @@ const SECTIONS: [string, [string, string][]][] = [
     [`Solo Jin · Batallón de ${BATTALION.size} guerreros sombra desde nv. ${BATTALION.minLevel}`, 'Masa → R']
   ]],
   ['MUNDO', [
-    ['Hablar · abrir cofres', 'E'],
+    ['Hablar · abrir cofres · comerciar · usar el altar', 'E'],
     ['Ir a la tienda más cercana o volver al punto de partida', 'B'],
     ['Mapa grande', 'N'],
     ['Elegir destino en el mapa', 'N o E junto al torii'],
@@ -59,6 +59,9 @@ const SECTIONS: [string, [string, string][]][] = [
 ];
 
 const TIPS = [
+  'Tras vencer a Wetzermon Oscuro en el Paso del Eclipse, usa el altar a la derecha de la puerta para repetir el duelo.',
+  'Los viajeros con una moneda dorada venden materiales de forja fuera de combate. Acércate y pulsa E.',
+  'La sombra de Lycaon cuesta el doble de mon que las demás. El coste en sellos de jade es el mismo.',
   'Los cofres dan mon y sellos de jade.',
   'Compra pociones de vida en la tienda de Masa o recoge las que dejan los enemigos y los cofres.',
   'Cada jefe reclutable aporta una sola sombra. Las calamidades no dejan sombra.',

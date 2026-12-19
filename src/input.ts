@@ -4,7 +4,7 @@ import { canvas } from './renderer';
 import { changeDensity } from './ascii';
 import { toggleSurfaceGlyphs } from './surface-glyphs';
 import { clearAttackQueue, tryAttack, tryDash, tryJump, tryOrbAttack } from './player';
-import { reset } from './encounters';
+import { nearEclipseAltar, openEclipseAltar, reset } from './encounters';
 import { snapCamera } from './camera';
 import { nearRelic, tryOpen } from './loot';
 import { tryUseDungeonPortal } from './dungeon';
@@ -14,6 +14,7 @@ import { tryDrinkPotion } from './potion';
 import { cycleRangedElement } from './elemental-orb';
 import { cycleCompanion, shadowKey, trySummonCompanion } from './companions';
 import { cycleTechnique } from './techniques';
+import { tryTrade } from './travelers';
 import { tryTalkTemple } from './temples';
 import { tryTalk } from './shop';
 import { commitStartingElement } from './melee-elements';
@@ -124,8 +125,9 @@ addEventListener('keydown', e => {
   if (!e.repeat && e.code === 'KeyE' && !state.bigMap) {
     if (nearRelic()) tryOpen();
     else if (!tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) {
-      if (nearTravelGate()) state.bigMap = true;
-      else tryOpen();
+      if (nearEclipseAltar() && !state.photo) openEclipseAltar();
+      else if (nearTravelGate()) state.bigMap = true;
+      else if (!tryTrade()) tryOpen();
     }
   }
   if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryShopTravel();

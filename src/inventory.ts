@@ -15,7 +15,7 @@ import { changeElement, elements, selectedElement } from './melee-elements';
 import { weaponNotices } from './weapon-rewards';
 import './weapon-rewards.css';
 import type { CompanionDef } from './companions';
-import { shadowId, SHADOW_LEVELS, SHADOW_LIVES, SHADOW_PRICE_JADE, SHADOW_PRICE_MON } from './shadow-bonds';
+import { shadowId, SHADOW_LEVELS, SHADOW_LIVES, SHADOW_PRICE_JADE } from './shadow-bonds';
 import './shadow-notice.css';
 import { WEAPONS, equip, owns, weapon, weaponById } from './weapons';
 import {
@@ -28,7 +28,7 @@ import {
 } from './progression';
 import {
   COMPANIONS, boughtCompanions, DUAL_COMPANION_LEVEL, companionSlotOf, equipCompanion, maxCompanionSlots, recruitShadow, shadowNotice, ownsCompanion,
-  shadowRecruitBlock, SHADOW_PRICE_TEXT, ownedShadows, maxShadows, shadowFalls, shadowStatuses, undyingShadow
+  shadowRecruitBlock, shadowPriceText, ownedShadows, maxShadows, shadowFalls, shadowStatuses, undyingShadow
 } from './companions';
 import {
   armorChips, armorStatBars, cap, clamp01, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
@@ -310,7 +310,7 @@ function inventoryRows(): MenuRow[] {
         kanji: c.kanji,
         accent: hex(c.color),
         sub: `${c.role} · Recarga ${c.rechargeTime}s`,
-        value: !limit ? locked : available ? `${SHADOW_PRICE_MON / 1000}k mon · ${SHADOW_PRICE_JADE} jade` : status,
+        value: !limit ? locked : available ? `${c.price / 1000}k mon · ${SHADOW_PRICE_JADE} jade` : status,
         cta: !available || !limit ? status : blocked ? 'Fondos insuficientes' : prev ? 'Sustituir sombra' : 'Alzar sombra',
         confirmCta: prev ? 'Confirmar cambio' : undefined,
         altCta: 'Elegir otra',
@@ -323,8 +323,8 @@ function inventoryRows(): MenuRow[] {
         chips,
         note: !limit && !available ? `Tu sombra y sus caídas se conservan. Podrás llamarla con C desde el nivel ${SHADOW_LEVELS[0]}.` : available
           ? blocked ?? (prev
-            ? `Se desvanece tu ${COMPANIONS[prev].name}. El cambio cuesta ${SHADOW_PRICE_TEXT}.`
-            : `Cuesta ${SHADOW_PRICE_TEXT}. Luchará junto a ti de inmediato. Solo puedes reclutar una sombra de cada jefe.`)
+            ? `Se desvanece tu ${COMPANIONS[prev].name}. El cambio cuesta ${shadowPriceText(c)}.`
+            : `Cuesta ${shadowPriceText(c)}. Luchará junto a ti de inmediato. Solo puedes reclutar una sombra de cada jefe.`)
           : undyingShadow(id)
             ? 'C llama a todas las sombras listas. Su pacto con el ronin no se rompe: por muchas veces que caiga, vuelve tras la recarga.'
             : `C llama a todas las sombras listas. Tras ${SHADOW_LIVES} caídas, esta sombra se desvanece. Vence a un jefe de mazmorra o de calamidad para recuperarla.`,
@@ -405,7 +405,7 @@ export function updateInventoryButton(dt: number) {
     const action = !limit ? `Guardada · Reclútala desde el nivel ${SHADOW_LEVELS[0]}` : shadowCount === 0 ? '<kbd>C</kbd> Reclutar' :
       `<kbd>I</kbd> Sombras de jefes · ${shadowCount < limit ? 'Reclutar' : 'Sustituir'}`;
     shadowCard.innerHTML = `<img alt="" src="${itemImage('sombras', kind)}"><div><strong>${limit ? `Álzate · ${shadowCount}/${limit}` : 'Sombra descubierta'}</strong>` +
-      `<h2>${d.name}</h2><p>${action}${limit ? ' · ' + SHADOW_PRICE_TEXT : ''}</p></div>`;
+      `<h2>${d.name}</h2><p>${action}${limit ? ' · ' + shadowPriceText(d) : ''}</p></div>`;
   }
   if (!id) {
     if (!notice.hidden) notice.hidden = true;

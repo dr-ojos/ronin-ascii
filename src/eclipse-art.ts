@@ -4,7 +4,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { addFlames } from './campfire';
 import { bronzeTrim, dressedStone, dungeonFinishes } from './dungeon-finishes';
-import { GATE_Z, northRoad, northWidth, sideRoad, trackDistance } from './eclipse-valley';
+import { altarDistance, eclipseAltar, GATE_Z, northRoad, northWidth, sideRoad, trackDistance } from './eclipse-valley';
 import { glow, mist, updateMist } from './eclipse-mist';
 import { loadTrail } from './eclipse-materials';
 import { nearVerge, scatterVerge, sentinels, type Plinth } from './eclipse-relics';
@@ -18,6 +18,7 @@ import { groundY } from './terrain';
 
 const V = T.Vector3, pi = Math.PI, tau = 2*pi;
 const root = new T.Group(), gate = new T.Group(), grille = new T.Group();
+const eclipseSeal = new T.Group();
 const high: { group: T.Group; x: number; z: number; radius: number }[] = [];
 const fires: T.Group[] = [];
 const eyeDistance = {value:0};
@@ -25,6 +26,32 @@ const ash = new T.Points<T.BufferGeometry,T.PointsMaterial>();
 const rand = seeded(341731);
 const range = (a: number, b: number) => a+(b-a)*rand();
 const signs = [-1,1];
+
+// A coplanar corona avoids a camera-facing sprite cutting through the tilted disc.
+function eclipseCorona() {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const c=canvas.getContext('2d')!, rand=seeded(752);
+  c.translate(256,256);
+  const g=c.createRadialGradient(0,0,0,0,0,256);
+  for(const [at,color] of [[0,'#070419'],[.27,'#190d36'],[.35,'#46125e'],[.384,'#a237e5'],
+    [.396,'#fffaff'],[.41,'#d56cff'],[.51,'#9124f273'],[.78,'#763aff20'],[1,'#46009e00']] as const)
+    g.addColorStop(at,color);
+  c.fillStyle=g; c.fillRect(-256,-256,512,512);
+  c.globalCompositeOperation='lighter';
+  for(let i=0;i<560;i++) {
+    c.rotate(tau*rand());
+    c.strokeStyle=i%2?'#dd91ff39':'#9938ff45';
+    c.beginPath(); c.moveTo(98,0);
+    c.quadraticCurveTo(108,rand()*16,110+65*rand()**4,rand()*28);
+    c.stroke();
+    c.fillStyle='#edcbffac';
+    c.fillRect(rand()*90,0,1.3,1.3);
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  return tagMat(new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,depthWrite:false,toneMapped:false}),CLS.light);
+}
 
 function pennant() {
   const canvas = document.createElement('canvas');
@@ -251,6 +278,38 @@ function build() {
   for(const h of [1.14,3.84,4.18,5.52]) add(square,iron,0,gy+h,GATE_Z,7.65,.21,.31);
   rose(0,gy+2.61,GATE_Z+.24,1.28,false);
   parent=root;
+
+  // On the east shoulder of the road. The eclipse floats between two bronze horns.
+  {
+    const { x, z } = eclipseAltar, y = groundY(x,z);
+    addCollider({x,z,r:.94});
+    for (const [h,r,depth,mat] of [[.03,1.14,.39,slate],[.26,.94,.11,gold],[.5,.78,.39,slate],
+      [.73,.91,.12,gold],[.83,1,.13,iron],[.92,.81,.06,iron]] as const)
+      add(shaft,mat,x,y+h,z,r,depth,r);
+    for (let i=0;i<10;i++) {
+      const a=(i+.5)*tau/10;
+      add(pebble,gold,x+.77*Math.sin(a),y+.5,z+.77*Math.cos(a),.084,.19,.084);
+    }
+    for (const s of signs) {
+      const a=new V(x+s*.55,y+.9,z), b=new V(x+s*.99,y+1.54,z), c=new V(x+s*1.04,y+2.17,z);
+      line(a,b,.13,iron); line(b,c,.093,gold,true);
+      line(c,new V(x+s*.82,y+2.62,z),.071,gold,true);
+      add(pebble,iron,b.x,b.y,z,.157,.21,.157);
+    }
+    eclipseSeal.name='Altar del Eclipse';
+    root.add(eclipseSeal);
+    eclipseSeal.position.set(x,y+1.79,z);
+    parent=eclipseSeal;
+    const violet=tagMat(new T.MeshBasicMaterial({color:0xd08aff,toneMapped:false}),CLS.light);
+    add(wheel,eclipseCorona(),0,0,0,1.38,1.38,1);
+    add(band,violet,0,0,0,.55,.55,.23);
+    add(band,gold,0,0,0,.67,.67,.37);
+    for(let i=0;i<24;i++) {
+      const a=i*tau/24;
+      add(point,i%3?gold:violet,.72*Math.sin(a),.72*Math.cos(a),0,.04,i%3?.1:.24,.044,-a);
+    }
+    parent=root;
+  }
 
   // Nave open to the sky. Fractured side arches lead to the rose window.
   const ay=groundY(0,-1364);
@@ -495,6 +554,13 @@ export function updateEclipse(scene:T.Scene, player:T.Vector3, t:number, open:bo
   if(!root.visible) return;
   if(!root.parent) { build(); scene.add(root); }
   grille.visible=!open;
+  eclipseSeal.visible=open && altarDistance(player)<72;
+  if (eclipseSeal.visible) {
+    eclipseSeal.position.y=groundY(eclipseAltar.x,eclipseAltar.z)+1.79+.065*Math.sin(t*2);
+    eclipseSeal.rotation.y=-.48+.18*Math.sin(t*.9);
+    eclipseSeal.rotation.z=t*.23;
+    eclipseSeal.scale.setScalar(1 + .13*(1-T.MathUtils.smoothstep(altarDistance(player),3,9)));
+  }
   nearVerge(player.x,player.z);
   updateMist(t,player);
   for(const f of fires) f.visible=Math.hypot(player.x-f.position.x,player.z-f.position.z)<42;

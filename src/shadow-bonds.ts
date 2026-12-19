@@ -75,18 +75,25 @@ type Candidate = {
 };
 
 export function eligibleShadow(kind: EnemyKind, def: Candidate) {
+  if (kind === 'lycaon') return !!def.boss && !def.clone;
   return kind !== 'wezaemon' && !def.clone && !!def.look && !def.look.colossal &&
     (!!def.boss || (!!def.elite && SHADOW_HUNTERS.includes(kind)));
 }
 
 export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undefined {
-  if (!def.look || !eligibleShadow(kind, def)) return;
-  const w = def.look.weapon;
+  if (!eligibleShadow(kind, def)) return;
+  const w = def.look?.weapon;
   const short = kind === 'shidenNeon' ? 'Shiden de Neón' : kind === 'shidenCarmesi' ? 'Shiden Carmesí' : def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
   const title = /^(Señor|Oni|Tengu|Capitán|Maestro|Daimyō|Shōgun|Rōnin) /.test(short);
   const common = {
     id: shadowId(kind), shadow: kind, name: (title ? 'Sombra del ' : 'Sombra de ') + short, short, kanji: 'S', color: shadowColor(kind),
     price: SHADOW_PRICE_MON, minLevel: SHADOW_LEVELS[0], scale: Math.min(1.27, def.scale * .74), radius: .55
+  };
+  if (kind === 'lycaon') return {
+    ...common, price: 2 * SHADOW_PRICE_MON, role: 'Cazador lunar', radius: .76,
+    desc: 'Persigue a su presa y golpea con garras y colmillos a los enemigos cercanos.',
+    hpRatio: SHADOW_HP_RATIO, dmg: 1.88, speed: 10, reach: 2.8, windup: .32, attackCd: .98,
+    rechargeTime: 32, aoeRadius: 2.65, stagger: .42
   };
   if (w === 'staff' || w === 'bow') return {
     ...common, role: 'Eco arcano', desc: 'Concentra energía cian y la detona sobre un grupo de enemigos a distancia.',
@@ -120,6 +127,7 @@ export function restoredBosses(v: Vault, relics: Partial<Record<EnemyKind, BossR
   const known = (v.defeatedBosses ?? []).filter((k): k is EnemyKind => valid.has(k));
   const legacy = eligible.filter(k => {
     if (SHADOW_HUNTERS.includes(k)) return false;
+    if (k === 'lycaon') return v.weapons.some(id => id === 'colmillo-lycaon' || id === 'garras-lycaon');
     const relic = relics[k];
     return !known.includes(k) && relic && (relic.kind === 'weapon' ? v.weapons : v.armors).includes(relic.id);
   });

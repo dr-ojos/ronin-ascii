@@ -11,13 +11,14 @@ import { enemies } from './enemies';
 import { clearEnemyAttack } from './enemy-moves';
 import { clearEnemyHazards, updateEnemies } from './enemy-ai';
 import { updateBattle, updateMusic } from './battle';
-import { updateEncounters } from './encounters';
+import { nearEclipseAltar, updateEncounters } from './encounters';
 import { updateDungeon } from './dungeon';
 import { updateWorldEvents } from './world-events';
 import { updateLiberation } from './liberation';
 import { updateFx } from './fx';
 import { clearSpecialEffects, updateSpecial } from './special';
 import { updateMsg } from './hud';
+import { updateTravelers } from './travelers';
 import { nearTravelGate } from './teleport';
 import { updateShop } from './shop';
 import { updateTemples } from './temples';
@@ -93,8 +94,10 @@ export function update(dt: number, elapsed = dt) {
     updateLiberation(dt);
     updateShop(dt);
     updateTemples(dt);
+    if (!state.bigMap && !state.prompt && nearEclipseAltar()) state.prompt = '[ E ] Altar del Eclipse · Revancha';
     if (!state.bigMap && !state.prompt && nearTravelGate()) state.prompt = '[ E ] Torii · elegir destino';
   }
+  updateTravelers(dt);
   updateArmor(dt);
   updateSpecial(dt);
   if (state.dead) return updateDeath(dt);
