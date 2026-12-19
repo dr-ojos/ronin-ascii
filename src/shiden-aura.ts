@@ -4,7 +4,7 @@ import { NOISE_GLSL } from './vfx-art';
 
 // One draw for both colours. The armour emits from the animated joints, the
 // red streamers from the crest and from the simulated folds of the two tails.
-export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D>, knot: T.Group, tails: T.Mesh[]) {
+export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> | null, knot: T.Group, tails: T.Mesh[], size = 1) {
   const shapes: number[] = [];
   const sources: { parent: T.Object3D; local: T.Vector3; vertex?: number; count: number }[] = [];
   function emit(parent: T.Object3D, width: number, height: number, spread: number, count: number,
@@ -12,19 +12,22 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D>, 
     sources.push({parent, local, vertex, count});
     for (let j = 0; j < count; j++) {
       const offset = count === 1 ? 0 : (2 * j / (count - 1) - 1) * spread;
-      shapes.push(offset, width, height, shapes.length * .59999);
+      shapes.push(offset * size, width * size, height * size, shapes.length * .59999);
     }
   }
-  for (const side of ['Left', 'Right']) {
-    emit(bones[side+'Arm'], .192, .46, .165, 3);
-    emit(bones[side+'ForeArm'], .144, .342, .1, 2);
-    emit(bones[side+'Hand'], .121, .265, .06, 2);
-    emit(bones[side+'Leg'], .127, .36, .068, 2);
-    emit(bones[side+'Foot'], .116, .30, .05, 2);
+  // A standalone burning crest omits the blue armour field.
+  if (bones) {
+    for (const side of ['Left', 'Right']) {
+      emit(bones[side+'Arm'], .192, .46, .165, 3);
+      emit(bones[side+'ForeArm'], .144, .342, .1, 2);
+      emit(bones[side+'Hand'], .121, .265, .06, 2);
+      emit(bones[side+'Leg'], .127, .36, .068, 2);
+      emit(bones[side+'Foot'], .116, .30, .05, 2);
+    }
+    emit(bones.Hips, .18, .43, .19, 4);
+    emit(bones.Spine2, .202, .49, .234, 4);
+    emit(bones.Head, .102, .248, .104, 2);
   }
-  emit(bones.Hips, .18, .43, .19, 4);
-  emit(bones.Spine2, .202, .49, .234, 4);
-  emit(bones.Head, .102, .248, .104, 2);
   // A negative height selects the red field. The crest and its tails share
   // a rising current but the tips follow the cloth instead of the head bone.
   emit(knot, .182, -.384, .09, 4, new T.Vector3(.03, .205, -.19));
@@ -44,6 +47,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D>, 
   geometry.setAttribute('source', centers);
   const clock = {value: 0}, surge = {value: 0}, speed = {value: 0};
   const material = tagMat(new T.ShaderMaterial({
+    defines: bones ? {} : { FIRE_CREST: 1 },
     uniforms: {clock, surge, speed}, transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: /* glsl */`
       attribute vec3 source;
@@ -86,12 +90,15 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D>, 
         float intensity = clamp(.69*core + .67*wisp + .25*noise,0.,1.);
         vec3 cyan = mix(vec3(.0,.42,.90), vec3(.08,1.55,2.), intensity);
         vec3 ruby = mix(vec3(.78,.0,.032), vec3(2.,.033,.057), intensity);
+        #ifdef FIRE_CREST
+          ruby = mix(vec3(.83,.009,.001), vec3(1.45,.33,.018), intensity*intensity);
+        #endif
         float opacity = (.51*fog + .45*core + .38*wisp)*fade;
         gl_FragColor = vec4(mix(cyan,ruby,red), min(.94,opacity*(.83+.28*surge)));
       }`
   }), CLS.fx);
   const mesh = new T.Mesh(geometry, material);
-  mesh.name = 'shiden-aura';
+  mesh.name = bones ? 'shiden-aura' : 'burning-crest';
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   const inverse = new T.Matrix4(), point = new T.Vector3();

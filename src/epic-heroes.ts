@@ -10,6 +10,9 @@ import { jinClothes, type TailoredPalette } from './jin-outfit';
 import { HangingCloth, type Capsule } from './cloth';
 import { forgedMetalPBR, braidedSilkPBR } from './class-armor';
 import { taperTube } from './beast-art';
+import { burningPlume } from './shiden-costume';
+import { shidenAura } from './shiden-aura';
+import { state } from './state';
 import type { ClassId } from './classes';
 
 export const heroes = ['lumen', 'jinwoo', 'igris'] as const;
@@ -120,7 +123,7 @@ function banner(elf: boolean, jin: boolean) {
   mat.normalMap = brocade;
   mat.normalScale.setScalar(.8);
   mat.userData.glyphRest = true;
-  const cols = jin ? 29 : 21, rows = jin ? 26 : 21;
+  const cols = jin ? 29 : 21, rows = elf ? 21 : 26;
   return new HangingCloth({ cols, rows, closed: false, material: mat, flutter: elf ? 1.1 : jin ? .72 : 0.46,
     gravity: elf ? 2.5 : 6, drape: elf ? 30 : 24, drapeMoving: 9, drag: 4, ceiling: true, behind: elf ? .135 : jin ? .156 : .16,
     rest(i, j, v) {
@@ -133,8 +136,8 @@ function banner(elf: boolean, jin: boolean) {
           -.194 - .245 * t + pleat + u*u * .052);
       }
       return elf ? v.set(-.07 - .126*t + u*(.114+.119*t), -.88*t + .08*u*t, -.172-.277*t+folds)
-        : v.set(u * (0.18 + 0.21 * t), -1.27 * t + t ** 4 * (0.16 * u * u + 0.045 * Math.sin(u * 16)),
-          -0.198 - 0.27 * t + folds + u * u * 0.025);
+        : v.set(u * (0.18 + 0.26 * t), -1.55 * t + t ** 4 * (0.10 * u * u + 0.032 * Math.sin(u * 16)),
+          -0.198 - 0.27 * t - 0.18 * t ** 3 + folds + u * u * 0.025);
     } });
 }
 
@@ -220,22 +223,19 @@ export function buildHero(id: Hero, bones: Rig, root: T.Object3D, P: (n: string)
     }
   }
   if (knight) {
-    const red=lit(0x7d111e), edge=lit(0xb82836);
-    for(const m of [red,edge]){
-      m.map=heraldry('igris','damask');
-      m.userData.illustrated=true;
-    }
-    const plume = new T.Group();
-    head.add(plume);
-    plume.position.set(0, 0.100, -0.052);
-    for (let k = -4; k <= 4; k++) {
-      const x = k * 0.013;
-      stroke(plume, k % 3 ? red : edge, 0.022, [[0, 0, 0], [x * 0.6, 0.118 - x * x * 8, -0.094],
-        [x, -0.012, -0.219], [1.3 * x, -0.245, -0.29], [x * 2, -0.43 + 0.11 * Math.sin(k * 2), -0.41]], 0.001);
-    }
-    updates.push((t, speed) => {
-      plume.rotation.x = speed * 0.58 + 0.064 * Math.sin(3.5 * t);
-      plume.rotation.y = 0.15 * Math.sin(3 * t);
+    const plume = burningPlume();
+    plume.group.position.set(0, .078, -.047);
+    plume.group.scale.set(.84, .8, .88);
+    head.add(plume.group);
+    const aura = shidenAura(head, null, plume.group, plume.tails, .85);
+    const torso = { a: new V(), b: new V(), r: .17 };
+    const colliders = [torso];
+    updates.push((_t, speed, dt) => {
+      if (!head.visible) return;
+      (bones.Neck ?? bones.Head).getWorldPosition(torso.a);
+      bones.Hips.getWorldPosition(torso.b);
+      plume.update(dt, speed * 5, colliders, root.position.y + .04, state.playing && !state.menu);
+      aura.update(dt, speed, false);
     });
   }
   if(head.children.length) hang(id, 'Head', head);

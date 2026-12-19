@@ -134,12 +134,18 @@ const FLAME_GLSL = /* glsl */`
   float k = clamp(h * 0.92 + across * 0.42 + (1.0 - heat) * 0.55, 0.0, 1.0);
   vec3 fire = mix(vec3(1.0, 0.94, 0.64), vec3(1.0, 0.5, 0.11), smoothstep(0.0, 0.45, k));
   fire = mix(fire, vec3(0.88, 0.14, 0.04), smoothstep(0.45, 1.0, k));
-  diffuseColor.rgb = fire * (1.2 + 0.4 * n2);
+  diffuseColor.rgb *= fire * (1.2 + 0.4 * n2);
+  #ifdef FIRE_CREST
+    // Fast gold streaks run out from the socket between darker red folds.
+    float flow = sin(vUv.x * 31.0 + 1.7 * sin(h * 16.0 - ft * 8.0) + h * 7.0 - ft * 3.0);
+    float gold = smoothstep(-0.65, 0.94, flow + 0.6 * n2 - k);
+    diffuseColor.rgb = mix(vec3(0.92,0.018,0.001), diffuseColor.rgb, gold);
+  #endif
 `;
 
-function flameMaterial(clock: { value: number }) {
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, toneMapped: false });
-  mat.defines = { USE_UV: '' };
+function flameMaterial(clock: { value: number }, tint?: number) {
+  const mat = new THREE.MeshBasicMaterial({ color: tint ?? 0xffffff, side: THREE.DoubleSide, toneMapped: false });
+  mat.defines = tint === undefined ? { USE_UV: '' } : { USE_UV: '', FIRE_CREST: 1 };
   mat.onBeforeCompile = sh => {
     sh.uniforms.uFlameT = clock;
     sh.fragmentShader = 'uniform float uFlameT;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + FLAME_GLSL);
@@ -174,10 +180,10 @@ function flameSparks(meshes: THREE.Mesh[]) {
   };
 }
 /** A cloth plume tied into the helmet's rear crest. It uses the player's world-space cloth solver. */
-function shidenKnot(color: number, variant: ShidenVariant) {
+function shidenKnot(color: number, variant: ShidenVariant, standalone = false) {
   ribbon ??= fabricTexture(true);
   const burning = variant === 'flame' || variant === 'ember', clock = { value: Math.random() * 10 };
-  const red = burning ? flameMaterial(clock) : new THREE.MeshPhysicalMaterial({
+  const red = burning ? flameMaterial(clock, standalone ? color : undefined) : new THREE.MeshPhysicalMaterial({
     color, ...ribbon, bumpScale:.003, roughness:.38,
     emissive: new THREE.Color(color).multiplyScalar(.54), emissiveIntensity:.74, sheen:.72, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff),.18), side:THREE.DoubleSide
   });
@@ -200,6 +206,12 @@ function shidenKnot(color: number, variant: ShidenVariant) {
       const t=j/28, point=curve.getPointAt(t);
       const radius=(.33+Math.sin(t*Math.PI)*.88)*(1-smoothstep(t,.7,1)*.98);
       for(let k=j*10;k<j*10+10;k++) {
+        // Without the kabuto socket, the hot core must reach the very first ring.
+        // Tube U runs lengthwise, while the flame shader follows decreasing V.
+        if (standalone) {
+          const around = Math.cos(TAU * (k % 10) / 9);
+          plume.attributes.uv.setXY(k, .5 + .27 * around, 1 - t * .84);
+        }
         pos.setXYZ(k,point.x+(pos.getX(k)-point.x)*radius*.76,point.y+(pos.getY(k)-point.y)*radius,
           point.z+(pos.getZ(k)-point.z)*radius);
       }
@@ -229,7 +241,7 @@ function shidenKnot(color: number, variant: ShidenVariant) {
   const sparks = burning ? flameSparks([long.mesh, short.mesh]) : undefined;
   return {
     group, tails: [long.mesh, short.mesh],
-    update(dt: number, speed: number, colliders: Capsule[], ground: number) {
+    update(dt: number, speed: number, colliders: Capsule[], ground: number, emitSparks = true) {
       const moving = THREE.MathUtils.clamp(speed / 5, 0, 1);
       clock.value = (clock.value + dt) % 600;
       if (variant === 'neon' || variant === 'flame') {
@@ -240,9 +252,13 @@ function shidenKnot(color: number, variant: ShidenVariant) {
       }
       long.update(dt, moving, colliders, ground);
       short.update(dt, moving, colliders, ground);
-      if (sparks && dt > 0) sparks(dt, moving);
+      if (sparks && emitSparks && dt > 0) sparks(dt, moving);
     }
   };
+}
+
+export function burningPlume() {
+  return shidenKnot(0xff982e, 'flame', true);
 }
 
 let forge: THREE.CanvasTexture | undefined;
