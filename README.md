@@ -54,7 +54,7 @@ Pulsa **I** o haz clic en **Inventario** para equipar armas, armaduras y técnic
 ## Pociones y Ki
 
 - **Pociones de curación (X):** empiezas cada partida con 3 (máximo 5). Cada una cura el 40 % de tu vida máxima: parte al instante y el resto en un segundo y medio. Los cofres dan más (1 los de jefe o guardián y los escondidos, 2 los tesoros de jefe y a veces 1 los de guarida).
-- **Ki (Z):** la barra azul bajo la vida se llena al golpear onis (el doble con un crítico) y al recibir golpes. También puedes **mantener Z** quieto para concentrarlo (5 s de vacío a lleno). Con la barra llena, pulsa Z (o suéltala si la estabas concentrando) para **liberar el Ki**: una onda empuja a los onis cercanos y durante **6 segundos todo tu daño se multiplica por 2**, con un aura dorada.
+- **Ki (Z):** la barra azul bajo la vida se llena al golpear onis (el doble con un crítico) y al recibir golpes. También puedes **mantener Z** quieto para concentrarlo (5 s de vacío a lleno). Con la barra llena, pulsa Z (o suéltala si la estabas concentrando) para **liberar el Ki**. Una onda empuja a los onis cercanos y un aura dorada te rodea mientras **tu daño se triplica durante 6 segundos**.
 
 ## Golpes de cada arma
 

@@ -4,6 +4,7 @@ import { closeMenu, openMenu, type MenuRow } from './menu';
 import { BATTALION } from './jin-gear';
 import { HUNTER_SHADOW_CHANCE, SHADOW_LEVELS } from './shadow-bonds';
 import { state } from './state';
+import { KI_POWER } from './upgrades';
 import { attackForm, sweeps } from './combat-moves';
 import { weapon } from './weapons';
 import { ELEMENT_PRICE } from './melee-elements';
@@ -29,7 +30,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Orbe con impulso de doble salto', 'ESPACIO → Ñ rápido'],
     ['Cambiar orbe (fuego/rayo/agua/viento)', '⇧Ñ'],
     ['Beber poción de curación', 'X'],
-    ['Concentrar Ki (mantener) · liberarlo: poder ×2 durante 6 s', 'Z'],
+    [`Concentrar Ki (mantener) · al liberarlo, daño ×${KI_POWER} durante 6 s`, 'Z'],
     ['Invocar o llamar a tu(s) compañero(s) (2 en nv. 50)', 'R'],
     ['Cambiar de compañero en reposo', '⇧R'],
     ['Alzar la primera sombra o llamar a todas las listas', 'C'],
