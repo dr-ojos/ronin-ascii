@@ -1,7 +1,7 @@
 // Civilians are scenery actors. Their paths use the world's collision map, but
 // they never become targets, mission enemies or obstacles for the player.
 import { scene } from './renderer';
-import { MARKETS } from './market-villages';
+import { MARKETS, REFUGE } from './market-villages';
 import { marketRings, place } from './map';
 import { player, state } from './state';
 import { enemies } from './enemies';
@@ -34,7 +34,8 @@ function populate() {
       art.root.position.set(x, 0, z);
       art.root.scale.setScalar(0.97 + 0.055 * Math.sin(phase));
       art.root.rotation.y = yaw;
-      if (role !== 'seller') collide(art.root.position, 0.32);
+      // The closed Eclipse gate would push the refuge's residents back to the pass.
+      if (role !== 'seller' && (town.id !== REFUGE.id || state.eclipseOpen)) collide(art.root.position, 0.32);
       scene.add(art.root);
       residents.push({...art, town, role, phase, facing: yaw, yaw, route, walk: phase, travel: 0});
     };
@@ -42,11 +43,13 @@ function populate() {
     marketStalls.filter(s => distance(s, town) < (market<0 ? 15 : 25)).forEach(({x, z, yaw}, i) => {
       const dx = Math.sin(yaw), dz = Math.cos(yaw);
       add('seller', [2, 4, 5, 1, 6][i % 5], x - dx * 1.24, z - dz * 1.24, yaw);
-      if (i % 2 === 0) add('visitor', (i + 1) % 8, x + dx * 2.16, z + dz * 2.16, yaw + Math.PI);
+      if (market >= 0 || i % 2 === 0) add('visitor', (i + 1) % 8, x + dx * 2.16, z + dz * 2.16, yaw + Math.PI);
     });
     if (market>=0) {
       const ring = marketRings[market].pts, n = ring.length-1;
-      for (const [i,offset] of [.04,.37,.78].entries()) {
+      const marketStyles = [3, 6, 0, 7];
+      for (const [i, style] of marketStyles.entries()) {
+        const offset = .04 + i / marketStyles.length;
         const route: Route = (travel,p) => {
           const t = (travel+n*offset)%n, j=Math.floor(t);
           const [x,z]=ring[j], [u,v]=ring[j+1];
@@ -54,7 +57,7 @@ function populate() {
           return Math.atan2(u-x,v-z);
         };
         const start={x:0,z:0}, yaw=route(0,start);
-        add('walker',[3,6,7][i],start.x,start.z,yaw,route);
+        add('walker',style,start.x,start.z,yaw,route);
       }
       continue;
     }
@@ -62,22 +65,24 @@ function populate() {
       add('neighbour', s < 0 ? 1 : 5, town.x + s * 0.77, town.z + 3, -s * Math.PI / 2);
       add('neighbour', s < 0 ? 2 : 4, town.x - 3, town.z + s * 0.78, s < 0 ? 0 : Math.PI);
     }
-    for (let i = 0; i < 4; i++) {
+    const plazaStyles = [3, 6, 0, 7, 4, 2];
+    for (const [i, style] of plazaStyles.entries()) {
       const radius = i % 2 ? 5.02 : 6.13, sign = i % 2 ? 1 : -1;
       const circuit: Route = (travel, p) => {
-        const a = i * TAU / 4 + sign * travel / radius;
+        const a = i * TAU / plazaStyles.length + sign * travel / radius;
         p.x = town.x + radius * Math.sin(a); p.z = town.z + radius * Math.cos(a);
         return a + sign * Math.PI / 2;
       };
       const start = {x: 0, z: 0}, yaw = circuit(0, start);
-      add('walker', [3, 6, 0, 7][i], start.x, start.z, yaw, circuit);
+      add('walker', style, start.x, start.z, yaw, circuit);
     }
     // Long loops along both sides of each avenue, with semicircular turns.
-    if (town.id === 'pueblo') for (let axis = 0; axis < 4; axis++) for (let i = 0; i < 6; i++) {
+    const walkersPerAvenue = 7;
+    if (town.id === 'pueblo') for (let axis = 0; axis < 4; axis++) for (let i = 0; i < walkersPerAvenue; i++) {
       const angle = axis * Math.PI / 2, dx = Math.sin(angle), dz = Math.cos(angle);
       const r = 1.54, length = 82, half = length + Math.PI * r;
       const street: Route = (travel, p) => {
-        const t = (travel + (i + 0.32) * half / 3) % (2 * half);
+        const t = (travel + (i + 0.32) * 2 * half / walkersPerAvenue) % (2 * half);
         const s = t < half ? 1 : -1, u = t % half, a = Math.max(0, u - length) / r;
         const along = 60 + s * (Math.min(length, u) - length / 2 + r * Math.sin(a));
         const across = -s * r * Math.cos(a);
