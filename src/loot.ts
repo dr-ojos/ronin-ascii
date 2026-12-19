@@ -27,7 +27,8 @@ import { duelPrize, eclipseArmor, eclipseDrop, eclipseKatana, thunderArmor } fro
 import { wetzermonArmorPickup } from './wezaemon-art';
 import { dressUp } from './outfit';
 import { saveVault } from './vault';
-import { PARTS, addPart, partCount, partsDropped, type PartId } from './forge-parts';
+import { PARTS, addPart, partCount, partsDropped, type MaterialId } from './forge-parts';
+import { isRare, rollRare } from './rare-elements';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { Chest, EnemyKind } from './types';
@@ -108,6 +109,8 @@ function openChest(c: Chest) {
   state.jade += jade;
   addPart('hierro', 1 + jade);
   addPart('resina', 1);
+  const rare = rollRare(boss || c.kind === 'guardian' ? 'treasure' : 'chest');
+  if (rare) addPart(rare);
   saveVault();
   const heal = c.kind === 'oculto' ? 0 : boss ? 50 : c.kind === 'guardian' ? 40 : 30;
   const hpBefore = player.hp;
@@ -127,8 +130,8 @@ function openChest(c: Chest) {
   if (restored) items.push(`+${restored} vida`);
   if (gotPotions) items.push(`+${gotPotions} ${gotPotions === 1 ? 'poción' : 'pociones'}`);
   const upgrade = up ? `\n${UPGRADES[up].name} ${roman(lvl(up))} · ${UPGRADES[up].desc}` : '';
-  showMsg(`${title}${suit ? " · " + suit.name + " equipada" : ""}${upgrade}\n${items.join(' · ')}\n+${1 + jade} hierro lunar · +1 resina ámbar`,
-    suit ? 4.5 : up ? 2.35 : 2, up ? 'upgrade' : undefined);
+  showMsg(`${title}${suit ? " · " + suit.name + " equipada" : ""}${upgrade}\n${items.join(' · ')}\n+${1 + jade} hierro lunar · +1 resina ámbar${rare ? `\n✦ Elemento raro: ${PARTS[rare].name} · fúndelo con un arma en la forja` : ''}`,
+    suit || rare ? 4.5 : up ? 2.35 : 2, up ? 'upgrade' : undefined);
 }
 
 // ------------------------------------------------------------ drops: mon, onigiri and boss relics
@@ -174,7 +177,7 @@ interface Pickup {
   kind: 'mon' | 'onigiri' | 'potion' | 'weapon' | 'armor' | 'part';
   value: number;
   itemId?: string;
-  part?: PartId;
+  part?: MaterialId;
   color?: number;
   light?: LightAnchor;
   fall?: ReturnType<typeof fallingWeapon>;
@@ -219,7 +222,7 @@ function addPickup(kind: keyof typeof TAG_TEXT, value: number, x: number, z: num
 // ------------------------------------------------------------ forge parts (forge-parts.ts)
 // Each part has its own little shape in its own glowing colour: a crystal sting, a curved fang, a spool of
 // silk, a beetle's shell, a horn, a shard of obsidian, a boss's soul.
-const PART_GEO: Record<PartId, THREE.BufferGeometry> = {
+const PART_GEO: Record<MaterialId, THREE.BufferGeometry> = {
   hierro: new THREE.DodecahedronGeometry(.12), resina: new THREE.IcosahedronGeometry(.11),
   aguijon: new THREE.ConeGeometry(0.09, 0.5, 5).rotateZ(0.5),
   colmillo: new THREE.ConeGeometry(0.08, 0.4, 6).rotateZ(-0.35),
@@ -227,38 +230,43 @@ const PART_GEO: Record<PartId, THREE.BufferGeometry> = {
   caparazon: new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1.3),
   cuerno: new THREE.ConeGeometry(0.1, 0.46, 7).rotateZ(0.25),
   obsidiana: new THREE.OctahedronGeometry(0.2).scale(0.8, 1.3, 0.8),
-  alma: new THREE.IcosahedronGeometry(0.18, 1)
+  alma: new THREE.IcosahedronGeometry(0.18, 1),
+  meteorito: new THREE.DodecahedronGeometry(0.24),
+  pluma: new THREE.ConeGeometry(0.12, 0.72, 4).scale(1, 1, 0.22).rotateZ(-0.5),
+  escama: new THREE.SphereGeometry(0.27, 6, 4).scale(0.8, 1.15, 0.35)
 };
 const PART_RING = new THREE.TorusGeometry(0.3, 0.018, 6, 24);
-const partMats = new Map<PartId, { body: THREE.Material; ring: THREE.Material }>();
-function partMat(id: PartId) {
+const partMats = new Map<MaterialId, { body: THREE.Material; ring: THREE.Material }>();
+function partMat(id: MaterialId) {
   let m = partMats.get(id);
   if (!m) {
     const c = PARTS[id].color;
     m = {
-      body: tagMat(M(c, { emissive: c, emissiveIntensity: id === 'alma' ? 1.6 : 0.9, metalness: 0.4, roughness: 0.25 }), CLS.light),
+      body: tagMat(M(c, { emissive: c, emissiveIntensity: id === 'alma' || isRare(id) ? 1.6 : 0.9, metalness: 0.4, roughness: 0.25 }), CLS.light),
       ring: tagMat(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.fx)
     };
     partMats.set(id, m);
   }
   return m;
 }
-function addPartPickup(id: PartId, n: number, x: number, z: number) {
-  const m = new THREE.Group(), mat = partMat(id);
+function addPartPickup(id: MaterialId, n: number, x: number, z: number) {
+  const m = new THREE.Group(), mat = partMat(id), rare = isRare(id);
   for (let i = 0; i < Math.min(n, 3); i++) {
     const piece = new THREE.Mesh(PART_GEO[id], mat.body);
     piece.position.set((i - (Math.min(n, 3) - 1) / 2) * 0.22, 0.05 * i, 0);
     m.add(piece);
   }
   const ring = new THREE.Mesh(PART_RING, mat.ring); ring.rotation.x = Math.PI / 2; ring.position.y = -0.2; m.add(ring);
+  // a rare element can be seen from afar, like a boss relic, and waits as long
+  if (rare) { const beam = new THREE.Mesh(RELIC_BEAM, mat.ring); beam.position.y = 1.6; m.add(beam); }
   const y = surfaceY(x, z);
   m.position.set(x, y + 0.7, z); scene.add(m);
   const P = PARTS[id], col = '#' + P.color.toString(16).padStart(6, '0');
-  const tag = document.createElement('div'); tag.className = 'tag part';
-  tag.innerHTML = `<b style="color:${col}">PIEZA</b> <span class="y">${n > 1 ? `${n} ${P.plural}` : P.name}</span><i>material de forja · crear y mejorar con Masa</i>`;
+  const tag = document.createElement('div'); tag.className = rare ? 'tag relic' : 'tag part';
+  tag.innerHTML = `<b style="color:${col}">${rare ? '✦ ELEMENTO RARO' : 'PIEZA'}</b> <span class="y">${n > 1 ? `${n} ${P.plural}` : P.name}</span><i>${rare ? 'fúndelo con un arma en la forja: un atributo al máximo' : 'material de forja · crear y mejorar con Masa'}</i>`;
   tagLayer.appendChild(tag);
-  burst(new THREE.Vector3(x, y + 0.9, z), P.color, 26, 3.5, 0.1);
-  pickups.push({ m, kind: 'part', part: id, value: n, color: P.color, life: 90, vy: 4.5, y, tag });
+  burst(new THREE.Vector3(x, y + 0.9, z), P.color, rare ? 90 : 26, rare ? 6 : 3.5, 0.1);
+  pickups.push({ m, kind: 'part', part: id, value: n, color: P.color, life: rare ? 180 : 90, vy: 4.5, y, tag });
 }
 /** a slain foe may leave forge parts: its own (a scorpion its sting...), a horn from a sub-boss, a soul from a boss */
 export function dropParts(kind: EnemyKind, elite: boolean, boss: boolean, points: number, x: number, z: number) {
@@ -445,7 +453,8 @@ export function updateLoot(dt: number) {
         const P = PARTS[p.part];
         state.gain = `+${p.value} ${p.value === 1 ? P.name : P.plural} (${partCount(p.part)})`; state.gainT = 2.2;
         burst(new THREE.Vector3(player.pos.x, player.pos.y + 1, player.pos.z), P.color, 30, 4, 0.1);
-        sfx.coin(true);
+        if (isRare(p.part)) { sfx.chime(true); showMsg(`${P.name.toUpperCase()}\nfúndelo con un arma en la forja`, 2.6); }
+        else sfx.coin(true);
       }
       else if (p.kind === 'onigiri') { player.hp = Math.min(player.maxHp, player.hp + p.value); state.gain = `+${p.value} vida`; state.gainT = 1.6; sfx.coin(true); }
       else if (p.kind === 'armor' && p.itemId) {

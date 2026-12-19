@@ -57,6 +57,18 @@ Pulsa **I** o haz clic en **Inventario** para equipar armas, armaduras y técnic
 - **Pociones de curación (X):** empiezas cada partida con 3 (máximo 5). Cada una cura el 40 % de tu vida máxima: parte al instante y el resto en un segundo y medio. Los cofres dan más (1 los de jefe o guardián y los escondidos, 2 los tesoros de jefe y a veces 1 los de guarida).
 - **Ki (Z):** la barra azul bajo la vida se llena al golpear onis (el doble con un crítico) y al recibir golpes. También puedes **mantener Z** quieto para concentrarlo (5 s de vacío a lleno). Con la barra llena, pulsa Z (o suéltala si la estabas concentrando) para **liberar el Ki**. Una onda empuja a los onis cercanos y un aura dorada te rodea mientras **tu daño se triplica durante 6 segundos**.
 
+## Fusión de elementos raros
+
+Cada elemento raro se funde con el arma equipada en la pestaña **Fusión** de la forja (Masa o la Fragua del Alba) y lleva un atributo al máximo para siempre, sin importar el temple ni los refinamientos:
+
+| Elemento | Atributo |
+| --- | --- |
+| Corazón de meteorito | daño ×20 (o el tope propio del arma, si es mayor) |
+| Pluma de tengu | velocidad: golpes un 40 % más cortos que los de serie (mínimo 0,42) |
+| Escama de dragón | alcance: +1,6 m |
+
+Los sueltan los grandes jefes (30 %), los subjefes (5 %), los tesoros de jefe y guardián (12 %) y los demás cofres (3 %). Se gasta uno por fusión. Código: `rare-elements.ts` (datos y probabilidades) y `fusion.ts`.
+
 ## Golpes de cada arma
 
 **K** encadena tres golpes y **L** lanza el golpe fuerte propio del arma, que no se repite en el combo.

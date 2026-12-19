@@ -14,6 +14,8 @@ import { awakenRecipe, hasRecipe, spendRecipe } from './forge-parts';
 import { forgePrice, MASTERY_MAX } from './forge-prices';
 import { projectedReach } from './combat-moves';
 import { modDmg, modReach, modSpeed } from './weapon-mods';
+import { isFused } from './fusion';
+import { fusedDmg, fusedReach, fusedSpeed } from './rare-elements';
 
 export const MAX_WEAPON_LEVEL = 20;
 /** mastery and plain tempering stop here; the levels above are awakened with forge parts */
@@ -37,15 +39,22 @@ export function weaponUpgradeCost(w: Weapon) {
 
 /** damage bonus of a level: +6% per temper up to +15, +8% per awakened level beyond, times the weapon's own `growth` */
 export const dmgBonus = (w: Weapon, lv: number) => (w.growth ?? 1) * (0.06 * Math.min(lv, MASTERY_MAX) + 0.08 * Math.max(0, lv - MASTERY_MAX));
-/** no weapon hits harder than this, however far it is tempered, awakened or refined, unless it sets its own `maxDmg` */
+/** no weapon hits harder than this, however far it is tempered, awakened or refined, unless it sets its own `maxDmg`
+ *  or a rare element has been fused into it (fusion.ts) */
 export const MAX_WEAPON_DMG = 16;
 const dmgCap = (w: Weapon) => w.maxDmg ?? MAX_WEAPON_DMG;
-const dmgAt = (w: Weapon, lv: number) => Math.min(dmgCap(w), w.dmg * (1 + dmgBonus(w, lv)) * modDmg(w));
+const dmgAt = (w: Weapon, lv: number) => isFused(w.id, 'filo') ? fusedDmg(dmgCap(w)) : Math.min(dmgCap(w), w.dmg * (1 + dmgBonus(w, lv)) * modDmg(w));
 // Effective combat stats including weapon upgrade level
 export const weaponDmg = (w: Weapon, lv = weaponLevel(w.id)) => dmgAt(w, lv);
 // Aim, contact and equipment share the same elemental extension.
-export const weaponReach = (w: Weapon) => projectedReach(w.reach) + 0.04 * weaponLevel(w.id) + modReach(w);
-export const weaponSpeed = (w: Weapon) => w.speed * Math.max(0.78, 1 - 0.015 * weaponLevel(w.id)) * modSpeed(w);
+export function weaponReach(w: Weapon) {
+  const base = projectedReach(w.reach), now = base + 0.04 * weaponLevel(w.id) + modReach(w);
+  return isFused(w.id, 'alcance') ? fusedReach(base, now) : now;
+}
+export function weaponSpeed(w: Weapon) {
+  const now = w.speed * Math.max(0.78, 1 - 0.015 * weaponLevel(w.id)) * modSpeed(w);
+  return isFused(w.id, 'ritmo') ? fusedSpeed(w.speed, now) : now;
+}
 export const weaponHeal = (w: Weapon, lv = weaponLevel(w.id)) => (w.heal ? w.heal + Math.floor(lv / 5) : 0);
 export const weaponCharge = (w: Weapon) => (w.charge ? w.charge * (1 + 0.05 * weaponLevel(w.id)) : 0);
 export const weaponDaze = (w: Weapon) => (w.daze ?? 1) * (1 + 0.05 * weaponLevel(w.id));
@@ -67,8 +76,12 @@ export function weaponNextBonusText(w: Weapon) {
   const lv = weaponLevel(w.id);
   if (lv >= MAX_WEAPON_LEVEL) return 'temple máximo alcanzado';
   const nextLv = lv + 1;
-  const capped = dmgAt(w, nextLv) >= dmgCap(w);
-  const parts = [capped ? `daño ×${dmgCap(w)} (tope)` : `daño +${Math.round(dmgBonus(w, nextLv) * 100)}%`, `alcance +${(nextLv * 0.04).toFixed(2)} m`, `vel. +${Math.round(Math.min(22, nextLv * 1.5))}%`];
+  // an attribute fused with a rare element no longer moves with the temper
+  const dmg = dmgAt(w, nextLv), parts = [
+    isFused(w.id, 'filo') ? `daño ×${dmg} (fusión)` : dmg >= dmgCap(w) ? `daño ×${dmgCap(w)} (tope)` : `daño +${Math.round(dmgBonus(w, nextLv) * 100)}%`,
+    isFused(w.id, 'alcance') ? 'alcance al máximo' : `alcance +${(nextLv * 0.04).toFixed(2)} m`,
+    isFused(w.id, 'ritmo') ? 'vel. al máximo' : `vel. +${Math.round(Math.min(22, nextLv * 1.5))}%`
+  ];
   if (w.heal && nextLv % 5 === 0) parts.push(`cura +1`);
   return `al +${nextLv}: ${parts.join(' · ')}`;
 }

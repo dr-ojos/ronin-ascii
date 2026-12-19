@@ -5,6 +5,7 @@ import { refinementPrice } from './forge-prices';
 import { state } from './state';
 import { saveVault } from './vault';
 import type { Weapon } from './weapons';
+import { isFused } from './fusion';
 
 export type ModId = 'filo' | 'ritmo' | 'alcance';
 export interface ModDef {
@@ -51,7 +52,8 @@ export function modCost(w: Weapon, id: ModId) {
 
 export function buyMod(w: Weapon, id: ModId): 'ok' | 'poor' | 'max' {
   const rank = modRank(w.id, id);
-  if (rank >= MODS[id].max) return 'max';
+  // a rank would add nothing to an attribute already at its maximum
+  if (rank >= MODS[id].max || isFused(w.id, id)) return 'max';
   const cost = modCost(w, id);
   if (state.mon < cost) return 'poor';
   state.mon -= cost;

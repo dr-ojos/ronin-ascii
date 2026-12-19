@@ -29,6 +29,8 @@ import {
   weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
 } from './weapon-upgrades';
 import { MODS, MOD_IDS, buyMod, modCost, modRank, withNextRank } from './weapon-mods';
+import { fuse, isFused, withFusion } from './fusion';
+import { RARES, RARE_IDS } from './rare-elements';
 import { PARTS, PART_IDS, awakenRecipe, hasRecipe, missingText, partCount, partLabel, recipeEntries, recipeText } from './forge-parts';
 import { cls, hasFixedArmor } from './classes';
 import {
@@ -331,7 +333,7 @@ function retailRows(): MenuRow[] {
   const personal = (w: Weapon) => w.sigil || (state.cls === 'xia' && w.cls === 'xia');
   const commissions = stock.filter(personal);
   const rows: MenuRow[] = [];
-  if (commissions.length) rows.push({ label: state.cls === 'xia' ? 'Armas de Xiákè' : cls().name, icon: 'sword', group: SHOP, gainLabel: 'Más daño', head: true, sub: weaponDisplayName(eqW) });
+  if (commissions.length) rows.push({ label: state.cls === 'xia' ? 'Armas de Xiákè' : cls().name, short: cls().name, icon: 'sword', group: SHOP, gainLabel: 'Más daño', head: true, sub: weaponDisplayName(eqW) });
   const general = stock.filter(w => !personal(w));
   for (const w of [...commissions, ...general]) {
     if (w === general[0]) rows.push({ label: 'Armas', icon: 'sword', group: SHOP, gainLabel: 'Más daño', head: true, sub: weaponDisplayName(eqW) });
@@ -551,22 +553,56 @@ function shopRows(): MenuRow[] {
     }
   }
   {
+    // fusion: a rare element takes one attribute of the blade in hand to its maximum (fusion.ts)
+    const w = eqW;
+    rows.push({ label: 'Fusión', icon: 'fusion', group: SMITHY, head: true });
+    for (const id of RARE_IDS) {
+      const r = RARES[id], stat = MODS[r.attr].stat, at = ['Daño', 'Velocidad', 'Alcance'].indexOf(stat);
+      const have = partCount(id), done = isFused(w.id, r.attr);
+      const now = weaponStatBars(w, w, true), after = withFusion(w, r.attr, () => weaponStatBars(w, w, true));
+      const top = after[at].text, gains = after[at].text !== now[at].text || after[at].value !== now[at].value;
+      rows.push({
+        key: 'fusion:' + id, label: cap(r.name), kanji: stat.charAt(0), accent: hex(r.color), rare: true,
+        tag: 'Elemento raro',
+        sub: `${stat} al máximo · tienes ${have}`,
+        desc: done ? `${weaponDisplayName(w)} ya tiene ${stat.toLowerCase()} al máximo.`
+          : `${artisan} funde ${partLabel(id, 1)} con ${weaponDisplayName(w)} y lleva su ${stat.toLowerCase()} al máximo${r.attr === 'ritmo' ? '' : ` (${top})`}, sin importar su temple ni sus refinamientos.`,
+        chips: [`${Math.min(have, 1)}/1 ${r.name}${have ? ' ✓' : ''}`, 'Permanente', 'Solo esta arma'],
+        stats: after.map((b, i) => !done && i === at && gains
+          ? { ...b, base: now[i].value, delta: 1, deltaText: i === 1 ? 'al máximo' : `antes ${now[i].text}` } : b),
+        note: done ? undefined : have ? 'Se aplica al arma equipada. Puedes cambiarla desde el inventario.' : `Lo sueltan ${r.from}.`,
+        ...done ? { value: 'Máx.', cls: 'eq', disabled: true, cta: `${stat} al máximo` }
+          : have ? { value: 'Fundir', cls: 'y', status: 'ready' as const, cta: `Fundir con ${w.name}`, confirmCta: `Confirmar: gastar ${partLabel(id, 1)}` }
+          : { value: 'Te falta', cls: 'r', status: 'poor' as const, disabled: true, cta: `Te falta ${partLabel(id, 1)}` },
+        preview() { applyWeapon(w); dressUp(); },
+        act() {
+          if (fuse(w, id) !== 'ok') return menuStatus('No se pudo fundir este elemento.');
+          sparkBurst(inForge ? worktop : anvil, 48, 7);
+          sfx.anvil(0, 1);
+          sfx.chime(true);
+          sfx.taiko(1);
+          menuStatus(`«${stat} al máximo.» · ${weaponDisplayName(w)}`);
+        }
+      });
+    }
+  }
+  {
     // refinements for the blade in hand: dear, rank by rank (weapon-mods.ts)
     const w = eqW;
     rows.push({ label: 'Refinamientos', short: 'Refinar', icon: 'refine', group: SMITHY, head: true });
     for (const id of MOD_IDS) {
-      const m = MODS[id], rank = modRank(w.id, id), maxed = rank >= m.max;
+      const m = MODS[id], rank = modRank(w.id, id), fused = isFused(w.id, id), maxed = fused || rank >= m.max;
       const now = weaponStatBars(w, w, true);
       const stats = maxed ? now : withNextRank(w, id, () => weaponStatBars(w, w, true)).map((b, i) =>
         b.text !== now[i].text ? { ...b, delta: 1, deltaText: `antes ${now[i].text}` } : b);
       rows.push({
         label: m.name, tag: weaponDisplayName(w), kanji: m.kanji, image: itemImage('armas', w.id), accent: hex(w.glow),
         sub: `${m.stat} · rango ${rank} de ${m.max}${rank ? ` (${m.bonus(rank)})` : ''}`,
-        desc: `${m.desc} ${maxed ? 'Ya no se puede refinar más.' : `Rango ${rank + 1}: ${m.bonus(rank + 1)} en total.`}`,
+        desc: `${m.desc} ${fused ? 'La fusión ya lo llevó al máximo.' : maxed ? 'Ya no se puede refinar más.' : `Rango ${rank + 1}: ${m.bonus(rank + 1)} en total.`}`,
         chips: [`${m.stat}`, `Rango ${rank}/${m.max}`, 'Solo esta arma'],
         note: 'Se aplica al arma equipada. Puedes cambiarla desde el inventario.',
         stats,
-        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Refinamiento máximo' }
+        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: fused ? 'Al máximo por fusión' : 'Refinamiento máximo' }
           : offer(modCost(w, id), `Refinar a rango ${rank + 1}`),
         preview() { applyWeapon(w); dressUp(); },
         act() {

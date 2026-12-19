@@ -3,6 +3,7 @@ import { state } from './state';
 import { shadowPower } from './progression';
 import { RUNES } from './dawn-catalogue';
 import { MODS, MOD_IDS, modRank } from './weapon-mods';
+import { isFused } from './fusion';
 import { travelerIcon } from './traveler-icons';
 import { armorById, armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
 import type { CompanionDef } from './companions';
@@ -119,7 +120,11 @@ export function weaponChips(w: Weapon): string[] {
   if (chg) chips.push(`Carga +${Math.round(chg * 100)}%`);
   if (w.form === 'staff' || w.daze) chips.push(w.daze && w.daze > 1 ? 'Aturde mucho' : 'Aturde');
   if (w.fx.extra && FX_LABEL[w.fx.extra]) chips.push(`Efecto: ${FX_LABEL[w.fx.extra]}`);
-  for (const id of MOD_IDS) { const n = modRank(w.id, id); if (n) chips.push(MODS[id].bonus(n)); }
+  for (const id of MOD_IDS) {
+    const n = modRank(w.id, id);
+    if (isFused(w.id, id)) chips.push(`Fusión: ${MODS[id].stat.toLowerCase()} al máximo`);
+    else if (n) chips.push(MODS[id].bonus(n));
+  }
   return chips;
 }
 

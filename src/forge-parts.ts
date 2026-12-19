@@ -3,11 +3,15 @@
 // (weapon-upgrades.ts). They are kept in the class vault (vault.ts) like the mon.
 import { state } from './state';
 import type { EnemyKind } from './types';
+import { RARES, RARE_IDS, rollRare, type RareId } from './rare-elements';
 
 export type PartId = 'hierro' | 'resina' | 'colmillo' | 'seda' | 'aguijon' | 'caparazon' | 'cuerno' | 'obsidiana' | 'alma';
 
+/** everything the forge keeps: common parts and the rare elements of rare-elements.ts */
+export type MaterialId = PartId | RareId;
+
 export interface PartDef { name: string; plural: string; short: string; color: number; from: string }
-export const PARTS: Record<PartId, PartDef> = {
+const CRAFT_PARTS: Record<PartId, PartDef> = {
   hierro: { name: 'hierro lunar', plural: 'hierros lunares', short:'Hierro', color:0xa8cffa, from:'cofres de guaridas y tesoros' },
   resina: { name: 'resina ámbar', plural: 'resinas ámbar', short:'Resina', color:0xffbd66, from:'cofres de guaridas y tesoros' },
   colmillo:  { name: 'colmillo de lobo',       plural: 'colmillos de lobo',       short: 'Colmillo', color: 0xf0e2c4, from: 'lobos, desollados y el Raijū' },
@@ -18,7 +22,9 @@ export const PARTS: Record<PartId, PartDef> = {
   obsidiana: { name: 'esquirla de obsidiana',  plural: 'esquirlas de obsidiana',  short: 'Obsidiana', color: 0xc070ff, from: 'gólems, colosos de obsidiana y arietes de basalto' },
   alma:      { name: 'alma de jefe',           plural: 'almas de jefe',           short: 'Alma', color: 0xffd27a, from: 'los grandes jefes' }
 };
-export const PART_IDS = Object.keys(PARTS) as PartId[];
+const CRAFT_IDS = Object.keys(CRAFT_PARTS) as PartId[];
+export const PARTS: Record<MaterialId, PartDef> = { ...CRAFT_PARTS, ...RARES };
+export const PART_IDS: MaterialId[] = [...RARE_IDS, ...CRAFT_IDS];
 
 /** which part each kind of foe can leave, how likely and how many */
 const DROPS: Partial<Record<EnemyKind, { part: PartId; chance: number; n?: [number, number] }>> = {
@@ -47,21 +53,24 @@ const DROPS: Partial<Record<EnemyKind, { part: PartId; chance: number; n?: [numb
 };
 const roll = ([a, b]: [number, number]) => a + Math.floor(Math.random() * (b - a + 1));
 
-/** what a slain foe leaves for the forge: its own part, a horn from any sub-boss, a soul from a great boss */
-export function partsDropped(kind: EnemyKind, elite: boolean, boss: boolean, points: number): [PartId, number][] {
-  const out: [PartId, number][] = [];
+/** what a slain foe leaves for the forge: its own part, a horn from any sub-boss, a soul from a great boss
+ *  and, with luck, a rare element from either */
+export function partsDropped(kind: EnemyKind, elite: boolean, boss: boolean, points: number): [MaterialId, number][] {
+  const out: [MaterialId, number][] = [];
   const d = DROPS[kind];
   if (d && Math.random() < d.chance) out.push([d.part, d.n ? roll(d.n) : 1]);
   if (boss) out.push(['alma', points >= 3000 ? 2 : 1]);
   else if (elite) out.push(['cuerno', roll([1, 2])]);
+  const rare = boss ? rollRare('boss') : elite ? rollRare('elite') : null;
+  if (rare) out.push([rare, 1]);
   return out;
 }
 
-export const partCount = (id: PartId) => Math.max(0, Math.floor(state.parts[id] || 0));
-export function addPart(id: PartId, n = 1) {
+export const partCount = (id: MaterialId) => Math.max(0, Math.floor(state.parts[id] || 0));
+export function addPart(id: MaterialId, n = 1) {
   state.parts[id] = partCount(id) + n;
 }
-export const partLabel = (id: PartId, n: number) => `${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}`;
+export const partLabel = (id: MaterialId, n: number) => `${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}`;
 
 // ------------------------------------------------------------ awakening recipes (+16 .. +20)
 export type Recipe = Partial<Record<PartId, number>>;
@@ -74,7 +83,7 @@ const RECIPES: Recipe[] = [
 ];
 /** the parts for the `step`-th awakening (0 = the first level past the mastery cap) */
 export const awakenRecipe = (step: number): Recipe | null => RECIPES[step] ?? null;
-export const recipeEntries = (r: Recipe) => PART_IDS.filter(id => r[id]).map(id => [id, r[id]!] as [PartId, number]);
+export const recipeEntries = (r: Recipe) => CRAFT_IDS.filter(id => r[id]).map(id => [id, r[id]!] as [PartId, number]);
 export const hasRecipe = (r: Recipe) => recipeEntries(r).every(([id, n]) => partCount(id) >= n);
 export function spendRecipe(r: Recipe) {
   for (const [id, n] of recipeEntries(r)) state.parts[id] = partCount(id) - n;
