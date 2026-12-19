@@ -146,14 +146,14 @@ export const WEAPONS: Weapon[] = [
     fx: { glow: 0xc248ff, hot: 0xf8d8ff, cool: 0x6210c8, gravity: -3.4, halo: 1.95, trail: 2.35, sparks: [0xc850ff, 0xff7ae8, 0x7630ff], extra: 'flames' } },
   { id: 'espada-fuego-blanco', name: 'Espada de Fuego Blanco', desc: 'hoja de fuego blanco incandescente: la llama más pura, veloz, cura 1 y carga la técnica', price: 9400, tier: 2.65, dmg: 2.05, reach: 0.5, speed: 0.86, len: 1.24, glow: 0xffffff, steel: 0xf4f8ff, heal: 1, charge: 0.02,
     fx: { glow: 0xf0f6ff, hot: 0xffffff, cool: 0x9ed4ff, gravity: -3.6, halo: 2.0, trail: 2.4, sparks: [0xffffff, 0xdcf0ff, 0xfff6d6], extra: 'flames' } },
-  // ---- the xiákè's arms: the straight jian he starts with, a tiger dao, butterfly swords and a guandao
-  { id: 'jian', name: 'Jian de jade', desc: 'espada recta de doble filo con borla roja: rápida y precisa', look: 'jian', cls: 'xia', price: 0, tier: 0, dmg: 1, reach: 0.05, speed: 0.92, len: 1, glow: 0x7dffc0, steel: 0xe6fff3,
+  // ---- Xiákè keeps the original vault IDs for ownership, runes and temper levels
+  { id: 'jian', name: 'Katana de jade', desc: 'filo curvo y guarda de bronce para encadenar cortes precisos', cls: 'xia', price: 0, tier: 0, dmg: 1, reach: 0.05, speed: 0.92, len: 1, glow: 0x7dffc0, steel: 0xe6fff3,
     fx: { glow: 0x8affc8, hot: 0xeafff4, cool: 0x2fd08a, gravity: 4, halo: 1.1, trail: 1.25 } },
-  { id: 'dao-tigre', name: 'Dao del tigre', desc: 'sable que se ensancha hacia la punta: tajos más pesados', look: 'dao', cls: 'xia', price: 2000, tier: 1.25, dmg: 1.32, reach: 0.1, speed: 1.02, len: 1.02, glow: 0xff9a3a, steel: 0xd8c8b0,
+  { id: 'dao-tigre', name: 'Katana del tigre', desc: 'lomo de acero grueso para cortes más pesados', cls: 'xia', price: 2000, tier: 1.25, dmg: 1.32, reach: 0.1, speed: 1.02, len: 1.02, glow: 0xff9a3a, steel: 0xd8c8b0,
     fx: { glow: 0xffa64a, hot: 0xffe2b0, cool: 0xe0541c, gravity: 9, halo: 1.35, trail: 1.5, sparks: [0xff8a3a, 0xffc85a, 0xff5a3a] } },
-  { id: 'mariposa', name: 'Espadas mariposa', desc: 'dos hojas cortas del sur: una lluvia de tajos', form: 'dual', cls: 'xia', price: 4400, tier: 1.85, dmg: 1.5, reach: -0.4, speed: 0.8, len: 0.62, glow: 0xffd060, steel: 0xc8c0a8,
+  { id: 'mariposa', name: 'Katanas de ámbar', desc: 'dos hojas de reflejos dorados para encadenar tajos rápidos', form: 'dual', cls: 'xia', price: 4400, tier: 1.85, dmg: 1.5, reach: -0.4, speed: 0.8, len: 0.94, glow: 0xffd060, steel: 0xc8c0a8,
     fx: { glow: 0xffd870, hot: 0xfff4c8, cool: 0xff9a2a, gravity: 2, halo: 1.4, trail: 1.8, sparks: [0xffd060, 0xff9a4a, 0x8affc8] } },
-  { id: 'guandao', name: 'Guandao del dragón verde', desc: 'la alabarda de Guan Yu: alcance enorme, y cada golpe carga la técnica', form: 'spear', cls: 'xia', price: 11000, tier: 2.8, dmg: 2.1, reach: 2, speed: 1.08, len: 0.72, glow: 0x5dffb0, steel: 0xb8e6d0, charge: 0.02,
+  { id: 'guandao', name: 'Naginata del dragón verde', desc: 'hoja curva sobre asta larga que carga la técnica con cada impacto', form: 'spear', cls: 'xia', price: 11000, tier: 2.8, dmg: 2.1, reach: 2, speed: 1.08, len: 0.72, glow: 0x5dffb0, steel: 0xb8e6d0, charge: 0.02,
     fx: { glow: 0x6affb8, hot: 0xeafff4, cool: 0x1fa86a, gravity: 3, halo: 1.8, trail: 2.2, sparks: [0x5dffb0, 0xb8ff6a, 0xfff0a0], extra: 'stars' } },
   // ---- the hwarang's arms: the ring-pommel sword he starts with, a woldo, twin swords and the four-tiger sword
   { id: 'hwandu', name: 'Hwandudaedo del hwarang', desc: 'espada recta con pomo de anilla: firme y equilibrada', look: 'hwandu', cls: 'hwarang', price: 0, tier: 0, dmg: 1.05, reach: 0, speed: 0.98, len: 1, glow: 0xff8ab8, steel: 0xf2e6ee,

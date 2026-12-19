@@ -390,39 +390,6 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     hood.add(hoodTail.mesh);
   }
 
-  // ---- the xiákè's douli: a broad, shallow bamboo hat with a gauze veil all round it (simulated cloth that
-  // lifts and trails as he runs), parted at the front so the face shows. The veil is the look's "scarf".
-  const DOULI_R = 0.27, DOULI_BRIM = 0.046;
-  const douli = grp(hg, 0, 0, -0.008);
-  douli.userData.part = 'douli';
-  douli.visible = false;
-  let douliVeil: HangingCloth;
-  {
-    const bamboo = new THREE.MeshStandardMaterial({ map: hatTex(), color: 0xe6cf98, roughness: 0.9, side: THREE.DoubleSide });
-    bamboo.userData.illustrated=true;
-    const cone = mesh(new THREE.ConeGeometry(DOULI_R, 0.1, 44, 1, true), bamboo, douli, 0, DOULI_BRIM + 0.05, 0);
-    cone.rotation.x = 0.05;
-    mesh(new THREE.ConeGeometry(0.03, 0.035, 10), bamboo, douli, 0, DOULI_BRIM + 0.112, 0.005);
-    const rim = mesh(new THREE.TorusGeometry(DOULI_R, 0.006, 5, 56), black, douli, 0, DOULI_BRIM, 0.002);
-    rim.rotation.x = Math.PI / 2;
-    const ring = mesh(new THREE.TorusGeometry(0.068, 0.008, 6, 32), black, douli, 0, DOULI_BRIM + 0.012, 0.004);
-    ring.rotation.x = Math.PI / 2; ring.scale.y = 1.14;
-    const veilMat = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.9, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-    textile(veilMat,'xia');
-    veilMat.opacity=.41;
-    veilMat.userData.role = 'scarf'; veilMat.userData.glyphRest = true;
-    const COLS = 20, GAP = 0.68;   // the veil parts at the front: a slit wide enough to show the face
-    douliVeil = new HangingCloth({
-      cols: COLS, rows: 5, closed: false, material: veilMat, drape: 9, drapeMoving: 3,
-      rest: (i, j, out) => {
-        const a = GAP + (i / (COLS - 1)) * (TAU - 2 * GAP), r = DOULI_R * (0.97 + 0.03 * j);
-        return out.set(Math.sin(a) * r, DOULI_BRIM - 0.003 - 0.062 * j, Math.cos(a) * r + 0.002);
-      }
-    });
-    douliVeil.mesh.name = 'douli-veil';
-    douli.add(douliVeil.mesh);
-  }
-
   // ---- the hwarang's gat: a black horsehair hat, a tall crown over the topknot and a wide flat brim, tied
   // under the chin with a long string of beads (the look's "scarf")
   const GAT_BRIM = 0.06, GAT_R = 0.235;
@@ -581,10 +548,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   // the sōhei's accents burn warm, like the bronze of his staff and his bell
   const neonWarm = new THREE.MeshBasicMaterial({ color: 0xfff1d6 });
   const haloWarm = tagMat(new THREE.MeshBasicMaterial({ color: 0xffb54a, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.fx);
-  // the xiákè's burn jade green, the hwarang's the pink of plum blossom
+  // the hwarang wears the pink of plum blossom
   const neonTint = (core: number, soft: number) => [new THREE.MeshBasicMaterial({ color: core }),
     tagMat(new THREE.MeshBasicMaterial({ color: soft, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }), CLS.fx)] as const;
-  const JADE = neonTint(0xe6fff2, 0x4dffa6), BLOSSOM = neonTint(0xffeef5, 0xff6aa8);
+  const BLOSSOM = neonTint(0xffeef5, 0xff6aa8);
   const glowRing = (parent: THREE.Object3D, r: number, y: number, sy = 1, tint?: readonly [THREE.Material, THREE.Material]) => {
     const core = mesh(new THREE.TorusGeometry(r, 0.0027, 6, 64), tint ? tint[0] : neon, parent, 0, y, 0);
     const soft = mesh(new THREE.TorusGeometry(r, 0.008, 6, 64), tint ? tint[1] : halo, parent, 0, y, 0);
@@ -596,8 +563,6 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   glowRing(waist, 0.214, 0.005, 0.78);
   // a ring of light round the hood's brow, just above the eye slit
   glowRing(hood, HOOD.x * Math.sin(hoodTh(slitTop + 0.011)) * 1.04, slitTop + 0.011, HOOD.z / HOOD.x, [neonWarm, haloWarm]);
-  // round the brims of the douli and the gat
-  glowRing(douli, DOULI_R + 0.003, DOULI_BRIM + 0.002, 1, JADE);
   glowRing(gat, GAT_R, GAT_BRIM + 0.002, 1, BLOSSOM);
   {
     const draw = (blur: number) => {
@@ -668,7 +633,7 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const elfReady = key([-0.32, .96, .21], [-.56, .24, .79], [0,-1,0]);
   // Present the engraved face to the portrait lens without changing the combat guard.
   const roadReady = key([-.04,1.035,.4], [.74,.47,.47], [.5,-.82,.06]);
-  const jadeReady = key([-.095,.99,.37], [.85,.32,.41], [.35,-.92,.06]);
+  const jadeReady = key([-.114,.956,.385], [.85,-.47,.32], [-.47,-.85,.08]);
   const flowerReady = key([.015,1.035,.4], [.58,.68,.44], [.72,-.62,.08]);
   const pilgrimReady = key([-.245,.96,.24], [.72,.61,.32], [.63,-.72,.08]);
   const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
@@ -1343,7 +1308,6 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     if (robeG.visible) robe.update(dt, moving, legCaps, ground,wrapSkirt);
     for (const { cloth, g } of sleeves) if (g.visible) cloth.update(dt, moving, armCaps, ground);
     if (hood.visible) hoodTail.update(dt, moving, hoodCaps, ground);
-    if (douli.visible) douliVeil.update(dt, moving, hoodCaps, ground);
   }
 
   // The mixer skips constant keys. Restore its last sample before applying a new
@@ -1459,6 +1423,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     rotateBoneWorld(B.Spine1, leftAxis, lean * 0.4);
     look += ((clamp((s.look ?? 0) + lead * 0.8, -0.9, 0.9) - twist * 0.5) - look) * (1 - Math.exp(-dt * 6));
     rotateBoneWorld(B.Neck, UP, look);
+    // Raise the gaze beneath Xiákè's wide brim in the field and at the smith.
+    if (s.style === 'xia') rotateBoneWorld(B.Neck, leftAxis, s.portrait ? -.055 : -.22);
     if (s.portrait) {
       rotateBoneWorld(B.Neck, leftAxis, jin ? -.066 : s.style === 'lumen' ? -.055 : -.168);
       rotateBoneWorld(B.Neck, UP, s.style === 'jinwoo' ? -.135 : s.style === 'lumen' ? -.08 : .16);
@@ -1688,7 +1654,6 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     scarfInit = false;
     robe.resetDrape();
     hoodTail.resetDrape();
-    douliVeil.resetDrape();
     for(const sleeve of sleeves) sleeve.cloth.resetDrape();
   } };
 }

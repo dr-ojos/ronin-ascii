@@ -126,9 +126,7 @@ export function plungeMotion(p: number, initialHeight = 0) {
 // Several single blades use the katana mesh but have a different fighting style.
 // Keep the model, inventory and class restrictions independent of the choreography.
 const bladeStyles: Record<string, WeaponForm> = {
-  sakura: 'rapier', jangdo: 'rapier', jian: 'rapier', 'jian-sauce': 'rapier',
-  'jian-golondrina': 'rapier', 'jian-yangtse': 'rapier', 'dao-tigre': 'broad',
-  'dao-longquan': 'broad', nodachi: 'odachi', miaodao: 'odachi',
+  sakura: 'rapier', jangdo: 'rapier', 'dao-tigre': 'broad', nodachi: 'odachi',
   marea: 'odachi', susanoo: 'cleaver', sainggeom: 'odachi', raiken: 'rapier'
 };
 export function attackForm(id: string, model: WeaponForm = 'katana'): WeaponForm {

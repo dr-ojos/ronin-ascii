@@ -236,7 +236,9 @@ export function skirtFit(cols: number, rows: number, length: number) {
       for (let i = 0; i <= cols; i++) {
         const { x, z, fold } = axes[i],
           k = j * (cols + 1) + i;
-        const radius = 0.143 + 0.042 * t + (0.009 + 0.016 * t) * fold;
+        const radius = mesh.userData.hakama
+          ? 0.16 + .063*t + (.015+.025*t)*fold
+          : 0.143 + 0.042 * t + (0.009 + 0.016 * t) * fold;
         const side = Math.tanh((x * spread + z * stride) * 10);
         const px = midX + spread * side + radius * x;
         const pz = midZ + stride * side + radius * z;

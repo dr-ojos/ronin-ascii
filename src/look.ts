@@ -1,7 +1,7 @@
 // The ronin's look, chosen by the player (custom.ts): name, lacquer of the armour bands, kimono and sash,
 // scarf, hat and mask. Saved in the browser, one look per class (classes.ts): the sōhei reuses the same
 // palettes for his habit (cloth), his kesa (lacquer) and his hood (scarf); the xiákè and the hwarang for their
-// robe (cloth), its trims or cord (lacquer) and the veil of the douli or the beads of the gat (scarf). Applied to the avatar through
+// robe (cloth), its trims or cord (lacquer) and the binding of the kasa or the beads of the gat (scarf). Applied to the avatar through
 // the roles its materials and parts carry (rig.ts / samurai.ts tag them: userData.role on materials, userData.part on meshes).
 import * as THREE from 'three';
 import { state } from './state';
@@ -29,7 +29,7 @@ export type LookPart = keyof typeof LOOK_OPTIONS;
 export const LOOK_PARTS: Record<ClassId, Partial<Record<LookPart, string>>> = {
   ronin: { lacquer: 'Lacado', cloth: 'Kimono y faja', scarf: 'Bufanda', hat: 'Sombrero', mask: 'Máscara' },
   sohei: { cloth: 'Hábito', lacquer: 'Kesa', scarf: 'Capucha' },
-  xia: { cloth: 'Hanfu', lacquer: 'Ribetes y faja', scarf: 'Velo' },
+  xia: { cloth: 'Kimono', lacquer: 'Faja', scarf: 'Cinta del kasa' },
   hwarang: { cloth: 'Dopo', lacquer: 'Cordón', scarf: 'Cuentas del gat' },
   lumen: {}, jinwoo: {}, igris: {},
 };
@@ -41,28 +41,36 @@ const keyOf = (c: ClassId) => c === 'ronin' ? KEY : `${KEY}.${c}`;
 const DEFAULTS: Record<ClassId, Look> = {
   ronin: { name: 'Ronin', lacquer: 0, cloth: 7, scarf: 0, hat: 0, mask: 0 },
   sohei: { name: 'Benkei', lacquer: 3, cloth: 2, scarf: 2, hat: 3, mask: 0 },
-  // a moss-green hanfu with gilt hems and a white veil; a white dopo with a vermilion cord and amber gat beads
-  xia: { name: 'Li Mu', lacquer: 3, cloth: 5, scarf: 2, hat: 3, mask: 0 },
+  // a blue kimono with an ink sash and a broad kasa; a white dopo with a vermilion cord and amber gat beads
+  xia: { name: 'Xiákè', headwear: true, lacquer: 8, cloth: 8, scarf: 0, hat: 3, mask: 0 },
   hwarang: { name: 'Gwanchang', lacquer: 0, cloth: 3, scarf: 4, hat: 3, mask: 0 },
   lumen: { name: 'Lumen', lacquer: 0, cloth: 2, scarf: 0, hat: 3, mask: 0 },
   jinwoo: { name: 'Jin', lacquer: 0, cloth: 2, scarf: 0, hat: 3, mask: 0 },
   igris: { name: 'Igris', lacquer: 0, cloth: 2, scarf: 0, hat: 3, mask: 0 },
 };
+const xiaDyes = {
+  cloth: [...LOOK_OPTIONS.cloth, { name: 'azul petróleo', c: 0x264255 }],
+  lacquer: [...LOOK_OPTIONS.lacquer, { name: 'tinta', c: 0x171520 }],
+};
+const choices = (k: LookPart, c = state.cls) => c === 'xia' && (k === 'cloth' || k === 'lacquer') ? xiaDyes[k] : LOOK_OPTIONS[k];
 export const look: Look = { ...DEFAULTS.ronin };
 /** the look saved for a class (or its default) */
 export function loadLook(c: ClassId = state.cls) {
   Object.assign(look, { headwear: false }, DEFAULTS[c]);
   try { Object.assign(look, JSON.parse(localStorage.getItem(keyOf(c)) || '{}')); } catch { /* no storage */ }
-  for (const k of Object.keys(LOOK_OPTIONS) as LookPart[]) look[k] = ((Math.round(Number(look[k])) || 0) % LOOK_OPTIONS[k].length + LOOK_OPTIONS[k].length) % LOOK_OPTIONS[k].length;
+  for (const k of Object.keys(LOOK_OPTIONS) as LookPart[]) {
+    const n = choices(k, c).length;
+    look[k] = ((Math.round(Number(look[k])) || 0) % n + n) % n;
+  }
   if (c === 'jinwoo' && /^jin[- ]?woo$/i.test(look.name)) look.name = 'Jin';
   look.name = String(look.name || DEFAULTS[c].name).slice(0, 16);
 }
 loadLook();
 
 export function saveLook() { try { localStorage.setItem(keyOf(state.cls), JSON.stringify(look)); } catch { /* ignore */ } }
-export const opt = (k: LookPart) => LOOK_OPTIONS[k][look[k]] as Option;
-export function cycleLook(k: LookPart, d: number) { const n = LOOK_OPTIONS[k].length; look[k] = (look[k] + d + n) % n; saveLook(); }
-export function randomLook() { for (const k of Object.keys(LOOK_PARTS[state.cls]) as LookPart[]) look[k] = Math.floor(Math.random() * LOOK_OPTIONS[k].length); saveLook(); }
+export const opt = (k: LookPart) => choices(k)[look[k]] as Option;
+export function cycleLook(k: LookPart, d: number) { const n = choices(k).length; look[k] = (look[k] + d + n) % n; saveLook(); }
+export function randomLook() { for (const k of Object.keys(LOOK_PARTS[state.cls]) as LookPart[]) look[k] = Math.floor(Math.random() * choices(k).length); saveLook(); }
 
 /** recolour / show-hide the avatar's parts to match the current look */
 export function applyLook(root: THREE.Object3D) {

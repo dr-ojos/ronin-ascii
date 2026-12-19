@@ -22,7 +22,7 @@ import { createSmith } from './smith';
 import { inWorkshop } from './forge-house';
 import { eiraPos, setWorkshopStage, SHOP_FLOOR as FY, shopRoninPos, shopStageActive, smithPos } from './shop-stage';
 import { FAMILIES, CORES, RUNES, commission } from './dawn-catalogue';
-import { craft, orderDetails, WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon, hasCalamityRelic } from './weapons';
+import { type Weapon, craft, orderDetails, WEAPONS, forSale, weapon, owns, buy, equip, applyWeapon, hasCalamityRelic } from './weapons';
 import {
   MAX_WEAPON_LEVEL, MASTERY_MAX, forgeWeapon, isAwakening, weaponDisplayName, weaponLevel, weaponMasteryText,
   weaponNextBonusText, weaponUpgradeCost, weaponDmg, weaponSpeed
@@ -317,10 +317,11 @@ function workshopRows(): MenuRow[] {
 function retailRows(): MenuRow[] {
   const eqW = weapon(), eqA = armor();
   const stock = forSale();
-  const commissions = stock.filter(w => w.sigil);
+  const personal = (w: Weapon) => w.sigil || (state.cls === 'xia' && w.cls === 'xia');
+  const commissions = stock.filter(personal);
   const rows: MenuRow[] = [];
-  if (commissions.length) rows.push({ label: cls().name, kanji: cls().kanji, head: true, sub: weaponDisplayName(eqW) });
-  const general = stock.filter(w => !w.sigil);
+  if (commissions.length) rows.push({ label: state.cls === 'xia' ? 'Armas de Xiákè' : cls().name, kanji: cls().kanji, head: true, sub: weaponDisplayName(eqW) });
+  const general = stock.filter(w => !personal(w));
   for (const w of [...commissions, ...general]) {
     if (w === general[0]) rows.push({ label: 'Armas', kanji: 'A', head: true, sub: weaponDisplayName(eqW) });
     const mine = owns(w.id), on = state.weapon === w.id;
@@ -363,7 +364,7 @@ function retailRows(): MenuRow[] {
   rows.push(...workshopRows());
   {
     const hero = hasFixedArmor();
-    rows.push({ label: hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: 'A', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
+    rows.push({ label: state.cls === 'xia' ? 'Trajes de Xiákè' : hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: 'A', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
     // a hero's own garb is always there to go back to
     if (hero) {
       const on = state.armor === 'kimono';

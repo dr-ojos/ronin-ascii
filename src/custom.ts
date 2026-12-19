@@ -15,16 +15,16 @@ function rows(): MenuRow[] {
   }];
   const parts = LOOK_PARTS[state.cls];
   const keys = Object.keys(parts) as LookPart[];
-  const accessories: Partial<Record<typeof state.cls, string>> = { sohei: 'Capucha', xia: 'Douli y velo', hwarang: 'Gat y cuentas' };
+  const accessories: Partial<Record<typeof state.cls, string>> = { sohei: 'Capucha', xia: 'Sombrero', hwarang: 'Gat y cuentas' };
   const accessory = accessories[state.cls];
   if (accessory) {
     const toggle = () => { look.headwear = !look.headwear; saveLook(); dressUp(); };
-    r.push({ label: accessory, value: look.headwear ? 'Sí' : 'No', cls: 'y', left: toggle, right: toggle, act: toggle });
+    r.push({ label: accessory, value: state.cls === 'xia' ? (look.headwear ? 'Kasa de paja' : 'Sin sombrero') : look.headwear ? 'Sí' : 'No', cls: 'y', left: toggle, right: toggle, act: toggle });
   }
   for (const k of keys) {
     if (accessory && k === 'scarf' && !look.headwear) continue;
     const step = (d: number) => () => { cycleLook(k, d); dressUp(); };
-    r.push({ label: accessory && k === 'scarf' ? 'Color del accesorio' : parts[k]!, value: opt(k).name, cls: 'y', left: step(-1), right: step(1), act: step(1) });
+    r.push({ label: state.cls !== 'xia' && accessory && k === 'scarf' ? 'Color del accesorio' : parts[k]!, value: opt(k).name, cls: 'y', left: step(-1), right: step(1), act: step(1) });
   }
   if (keys.length) {
     r.push({ label: 'Al azar', note: cls().wanderer,

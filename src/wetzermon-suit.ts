@@ -140,11 +140,12 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
     for (const node of hidden) node.visible = true;
     hidden.length = 0;
   }
-  function wear() {
+  function wear(keepHead = false) {
     // Keep the original skeleton live. Hide its renderable body, hair, cloth,
     // class costume and cape, without hiding either weapon or the combat FX.
     function conceal(o: T.Object3D) {
       if (!o.visible || o === sam.katana || o === sam.offhand || o === r.root) return;
+      if (keepHead && (o.userData.part === 'head-default' || o.userData.part === 'kasa' || o.name === 'xia-kusazuri')) return;
       // The ground-contact disc is shared by every outfit.
       if (o.parent === sam.root && o instanceof T.Mesh && o.geometry instanceof T.CircleGeometry) return;
       if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Sprite || o instanceof T.Line) {
@@ -158,6 +159,7 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
     }
     for (const o of sam.root.children) conceal(o);
     r.root.visible = true;
+    head.visible = !keepHead;
     sam.root.userData.wearingGuardian = true;
   }
   const hipR = new V(),
@@ -184,7 +186,7 @@ export function createWetzermonSuit(sam: Avatar, bones: Bones, restInverse: Reco
     hair.rotation.set(-0.18 - 0.36 * moving + 0.1 * Math.sin(time * 4), 0, 0.17 * Math.sin(time * 3));
     for (const drive of sides) drive(dual);
     head.updateWorldMatrix(true, false);
-    effects(time, attack ? 0.76 : 0.1, false, 1, moving);
+    effects(time, attack && head.visible ? 0.76 : 0.1, false, 1, moving);
   }
   return { wear, remove, update };
 }

@@ -19,7 +19,8 @@ function dieFor(w:Weapon):Die {
   if(w.cls==='igris') return 'oath';
   if(w.cls==='lumen') return 'dawn';
   if(w.form==='staff') return 'lotus';
-  if(w.cls==='xia') return w.look==='dao'||w.form==='spear'?'dragon':'cloud';
+  if(w.cls==='xia') return w.form==='spear'?'dragon':w.fx.extra==='blood'?'ember':
+    w.fx.extra==='bolts'?'thunder':w.form==='odachi'?'raven':w.form==='dual'?'blossom':'cloud';
   if(w.cls==='hwarang') return 'blossom';
   if(w.form==='rapier') return 'spire';
   if(w.form==='cleaver'||w.form==='broad') return 'forge';
@@ -35,6 +36,10 @@ export function stockProfile(w:Weapon,base:number):BladeProfile {
   const profile=(width:number,curve=0,belly=0,taper=.009)=>({
     base,length:.72,width:width*(w.width??1),curve,belly,taper
   });
+  if(w.cls==='xia' && w.form!=='spear') {
+    const long=w.form==='odachi', pair=w.form==='dual';
+    return profile(long?.068:pair?.042:.046+w.tier*.002, long?.086:pair?.056:.062, .003, .011);
+  }
   switch(w.form) {
     case 'staff': return profile(.055,0,0,0);
     case 'dual': return w.cls==='lumen'?profile(.058,.068,.04):profile(.056,.074,.032);
@@ -59,7 +64,7 @@ export function crossSection(w:Weapon,t:number) {
   const end=w.form==='cleaver'?.09:w.form==='spear'?.44:w.cls==='igris'?.32:
     w.look==='jian'||w.form==='rapier'||w.cls==='lumen'?.27:.146;
   const point=Math.min(1,Math.max(0,(1-t)/end));
-  const clip=w.look==='dao'||(!w.look&&!w.form)||w.form==='odachi'||w.form==='cleaver';
+  const clip=(w.cls==='xia' && w.form!=='spear')||w.look==='dao'||(!w.look&&!w.form)||w.form==='odachi'||w.form==='cleaver';
   const notch=Math.max(0,1-Math.abs(t-.37)*99,1-Math.abs(t-.695)*120,1-Math.abs(t-.72)*171);
   const r=width*.5*point**.79*(1-.14*notch);
   return {center:center+(clip?width*.52*point*(1-point):0),r};
@@ -71,11 +76,13 @@ export function sculptStock(w:Weapon,left=false) {
   const id=w.id, die=dieFor(w), trim=alloy(die);
   const glow=left&&w.cls==='lumen'?0xff5086:w.glow, light=w.fx.hot;
   const dual=w.form==='dual', pole=w.form==='spear', staff=w.form==='staff';
+  // Xiákè's swords keep the round tsuba and inlays, with no projecting blade ornaments.
+  const xiaBlade=w.cls==='xia' && !pole;
   const heavy=w.form==='cleaver'||w.form==='broad', rank=Math.floor(w.tier);
   const dark=new T.Color(dies[die]).lerp(new T.Color(w.glow),.075).getHex();
   const celestial=['eunha','osa-mayor','chilseong','sainggeom','estoque-estrella','ame-nuboko'].includes(id);
-  const phoenix=['fenghuang','bonghwang','hoo-tsubasa','cheonma','kusanagi'].includes(id);
-  const crown=['dangun','xuanyuan','huangdi','mugen','masamune','tenrai','zanbato-sol'].includes(id);
+  const phoenix=['bonghwang','hoo-tsubasa','cheonma','kusanagi'].includes(id);
+  const crown=['dangun','mugen','masamune','tenrai','zanbato-sol'].includes(id);
   const bottom=pole?-1.04:staff?-.88*w.len:heavy||w.form==='odachi'?-.207:dual?-.108:-.145;
   const radius=heavy?.024:dual?.016:.019;
   const at=staff?.822:.021/span;
@@ -125,19 +132,9 @@ export function sculptStock(w:Weapon,left=false) {
     stone(tOf(bottom-.022),0,0,radius*1.56,trim,false);
     for(const f of [-1,1]) stone(tOf(bottom-.026),0,f*radius,.012,glow);
   }
-  if(w.cls==='xia'&&!pole){
-    // The old red tassel, knotted through a gilt eye.
-    hoop(tOf(bottom-.074),0,.019,.004,trim);
-    for(let i=-3;i<=3;i++){
-      const path=new T.CatmullRomCurve3([new T.Vector3(0,0,bottom-.087),
-        new T.Vector3(i*.001,-.016,bottom-.117),new T.Vector3(i*.002,-.01+i*.004,bottom-.163),
-        new T.Vector3(i*.003,-.056+i*.006,bottom-.218+i*.004)]);
-      add(new T.TubeGeometry(path,13,.004,5),i%2?0x8d1b23:0xd53124,metal,true);
-    }
-  }
   function blade() {
     const h=heavy?.022:w.form==='rapier'?.008:.013;
-    const symmetric=w.look==='jian'||die==='oath'||w.form==='rapier'||pole;
+    const symmetric=w.look==='jian'||die==='oath'||w.form==='rapier'||(pole && id!=='guandao');
     for(const f of [-1,1]) for(const s of [-1,1]){
       // Split normals at the ridges. UVs follow the curves and continue over both faces.
       const bands=[
@@ -172,7 +169,23 @@ export function sculptStock(w:Weapon,left=false) {
     const a=at+offset/span;
     plume([a,0],[a+bend/span,s*reach*.62],[a+tip/span,s*reach],size,c,lit?glow:trim,lit);
   }
-  if(staff) staffHead();
+  if(xiaBlade){
+    // Tsuba lies across the blade, with open petals and an inset brass rim.
+    const r=dual?.057:w.form==='odachi'?.085:.069;
+    const petals=dual?5:4+2*rank;
+    band(base-.009,base+.004,r*.67,ink);
+    for(const [radius,tint] of [[r,trim],[r*.9,dark],[r*.62,brass]]){
+      add(new T.TorusGeometry(radius,.004,6,48).translate(0,0,base),tint);
+    }
+    for(let i=0;i<petals;i++){
+      const angle=2*pi*i/petals;
+      add(new T.TorusGeometry(r*.27,.003,5,16).scale(.64,1,1)
+        .translate(.79*r,0,0).rotateZ(angle).translate(0,0,base),trim);
+      add(new T.OctahedronGeometry(.005).scale(1.7,1,1).translate(.8*r,0,0)
+        .rotateZ(angle).translate(0,0,base),glow,lit);
+    }
+    band(base+.004,base+.029,.026,trim);
+  } else if(staff) staffHead();
   else for(const s of [-1,1]) {
     if(die==='oath'){
       // Cathedral arches around a suspended ruby, hooked black iron lugs.
@@ -202,16 +215,6 @@ export function sculptStock(w:Weapon,left=false) {
         else wing(s,.17,.12,.29,.024,dark);
       }
       wing(s,.055,-.154,-.235,.015,dark,false,-.018);
-    } else if(w.cls==='xia') {
-      const dao=w.look==='dao';
-      wing(s,.135,dao?-.127:.104,dao?-.018:.037,.029,dark);
-      wing(s,.087,.077,.13,.017,brass,true);
-      for(let i=0;i<2+rank;i++){
-        const a=.02+i*.064;
-        plume([a,s*.018],[a+.03,s*.065],[a+.14,s*(.075-.009*i)],.0145,i%2?brass:dark,trim);
-      }
-      hoop(at+(dao?-.035:.034)/span,s*.091,.021,.005,trim);
-      stone(at+(dao?-.035:.034)/span,s*.091,0,.01,glow);
     } else if(w.cls==='hwarang'||die==='blossom'){
       for(let j=0;j<3+rank;j++){
         const a=j*pi/(4+rank)-.72;
@@ -336,7 +339,7 @@ export function sculptStock(w:Weapon,left=false) {
           [a+.21,center+s*(r+.084-i*.014)],.017,i%2?dark:brass,trim);
       }
     }
-  } else if(!staff && !pole && !celestial && (w.fx.extra==='blood'||w.fx.extra==='flames'||w.fx.extra==='bolts')){
+  } else if(!xiaBlade && !staff && !pole && !celestial && (w.fx.extra==='blood'||w.fx.extra==='flames'||w.fx.extra==='bolts')){
     const teeth=w.fx.extra==='blood', fire=w.fx.extra==='flames';
     for(let i=0;i<3+rank;i++){
       const a=.15+i*.11,{center,r}=crossSection(w,a),s=fire||teeth||i%2?1:-1;
@@ -347,7 +350,7 @@ export function sculptStock(w:Weapon,left=false) {
   }
 
   // A stone in a stepped bezel on both sides, with moving crumbs of enamel.
-  const size=die==='oath'?1.37:dual?.75:heavy?1.12:1;
+  const size=xiaBlade?.54:die==='oath'?1.37:dual?.75:heavy?1.12:1;
   const n=die==='oath'?6:die==='blossom'?5:die==='cloud'?8:4;
   hoop(at,0,.049*size,.004,trim);
   if(staff) add(new T.CylinderGeometry(.04,.04,.137,8).rotateZ(pi/2).translate(0,0,z(at)),dark);

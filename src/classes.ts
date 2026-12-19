@@ -1,7 +1,7 @@
 // Who you play. The ronin fights with blades and starts with the sword dance; the sōhei, a warrior monk,
 // fights with a staff whose blows daze, takes more punishment, walks a little slower and starts with the
-// temple bell. Two swordsmen come from across the sea: the xiákè, a wandering Chinese swordsman (jian, quick
-// and light on his feet, flying swords), and the hwarang, a Korean flower knight (ring-pommel sword, steady,
+// temple bell. Xiákè is a samurai (katana, quick
+// and light on his feet, flying swords), and the hwarang a Korean flower knight (ring-pommel sword, steady,
 // a storm of petals). Chosen on the title screen (class-select.ts) and saved in the browser. Each class keeps
 // its own look (look.ts), wields only its own weapons (weapons.ts) and starts each run with its own gear.
 import { state } from './state';
@@ -70,10 +70,10 @@ export const CLASSES: Record<ClassId, CharacterClass> = {
     forms: ['staff'], weapon: 'bo', technique: 'campana', technique2: 'rueda'
   },
   xia: {
-    id: 'xia', name: 'Xiákè', kanji: 'X', address: 'viajero', wanderer: 'un espadachín errante de los ríos y los lagos',
-    desc: 'espadachín errante chino · rápido y esquivo, pero frágil · jian, dao y guandao',
+    id: 'xia', name: 'Xiákè', kanji: 'X', address: 'samurái', wanderer: 'un samurái de los caminos de jade',
+    desc: 'Samurái ágil · Domina la katana, el combate a dos hojas y la naginata.',
     hp: 90, guard: 0, run: 1.1, dash: 0.8,
-    forms: ['katana', 'dual', 'spear'], own: true, weapon: 'jian', technique: 'feijian', technique2: 'palma'
+    forms: ['katana', 'dual', 'odachi', 'spear'], own: true, weapon: 'jian', technique: 'feijian', technique2: 'palma'
   },
   hwarang: {
     id: 'hwarang', name: 'Hwarang', kanji: 'H', address: 'caballero', wanderer: 'un caballero flor cualquiera de Silla',

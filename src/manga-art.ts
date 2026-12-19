@@ -84,7 +84,12 @@ const RONIN_CLOTH = /* glsl */`
   vec3 b = vBind; float ax = abs(b.x), z = b.z;
   vec3 cloth = diffuseColor.rgb, col;
   float fold = 0.5 + 0.5 * sin(b.x * 0.23 + z * 0.11 + 2.0 * sin(z * 0.05 + b.y * 0.2));
-  if (uRoninOutfit > 3.5) {
+  if (uRoninOutfit > 4.5) {
+    // Xiákè's under-kimono shows through the wide sleeves at the elbows.
+    if (z > 154.0 && ax < 14.0) discard;
+    col = z > 100.0 ? uRoninLinen * (0.38 + 0.43 * fold) : vec3(0.014, 0.012, 0.021);
+    if (ax > 67.0) col = vec3(0.16, 0.086, 0.048);
+  } else if (uRoninOutfit > 3.5) {
     // Only the captured fingers are visible under the short sleeves of the hunter.
     col = vec3(0.46, 0.26, 0.19) * (0.94 + 0.06 * fold);
     pixelCls = 0.64;

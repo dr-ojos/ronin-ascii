@@ -4,6 +4,7 @@
 import { player, state } from './state';
 import { readVault, saveVault } from './vault';
 import { eclipseArmor, thunderArmor } from './wetzermon-relics';
+import { xiaSuits } from './xia-gear';
 import { CAPES } from './jin-gear';
 import { hasFixedArmor, type ClassId } from './classes';
 
@@ -66,6 +67,7 @@ export interface Armor {
 }
 export const ARMORS: Armor[] = [
   { id: 'kimono',   name: 'Kimono de viaje',        desc: 'tela y polvo del camino',                     price: 0, tier: 0,    hp: 0,   guard: 0 },
+  ...xiaSuits,
   { id: 'ashigaru', name: 'Dō de ashigaru',         desc: 'peto de cuero y bambú',                       price: 1000, tier: 1,  hp: 25,  guard: 0.1,
     look: { lame: 0x2b2724, lace: 0x3a5cb0, metal: 0xc09a5c, sode: 0.7, helmet: 'jingasa' } },
   { id: 'hayate', name: 'Armadura de Hayate', desc: 'peto ligero de explorador: corres más rápido', price: 1600, tier: 1.2, hp: 20, guard: 0.08, run: 1.12,
@@ -185,7 +187,7 @@ const byId = new Map(ARMORS.map(a => [a.id, a]));
 export const armorById = (id: string) => byId.get(id);
 /** the heroes keep their own body and wear only the armours made for them (their own garb is the 'kimono');
  *  every other class wears any armour but the heroes' */
-export const canWear = (a: Armor) => a.id === 'kimono' || !!a.fullSuit || (a.hero ? !!a.classes?.includes(state.cls) : !hasFixedArmor());
+export const canWear = (a: Armor) => a.id === 'kimono' || !!a.fullSuit || (a.hero || a.id.startsWith('xia-') ? !!a.classes?.includes(state.cls) : !hasFixedArmor());
 export const armorsForSale = () => ARMORS.filter(a => !a.bossDrop && canWear(a) && (!a.classes || a.classes.includes(state.cls))
   && !(hasFixedArmor() && a.id === 'kimono'));
 export const armor = () => byId.get(state.armor) || ARMORS[0];

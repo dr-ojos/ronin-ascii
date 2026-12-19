@@ -102,7 +102,7 @@ body[data-title] :is(#combat-tools,#inventory-btn,#info-btn,#level-btn,#weapon-n
 #overlay [data-cls=igris] .portrait{background-position:66.667% 0}
 #overlay [data-cls=ronin] .portrait{background-position:100% 0}
 #overlay [data-cls=sohei] .portrait{background-position:0 100%}
-#overlay [data-cls=xia] .portrait{background-position:33.333% 100%}
+#overlay [data-cls=xia] .portrait{background:url('./xia-portrait.webp') center/cover}
 #overlay [data-cls=hwarang] .portrait{background-position:66.667% 100%}
 #overlay .cls:is(.on,:hover,:focus-visible) .portrait{filter:none}
 #overlay .cls .nm{margin:5px 0 1px}

@@ -5,7 +5,7 @@ import { MODS, MOD_IDS, modRank } from './weapon-mods';
 import { armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
 import type { CompanionDef } from './companions';
 import type { StatBar } from './menu';
-import type { Weapon } from './weapons';
+import { weaponById, type Weapon } from './weapons';
 import {
   MAX_WEAPON_LEVEL, weaponCharge, weaponDmg, weaponHeal, weaponLevel, weaponReach, weaponSpeed
 } from './weapon-upgrades';
@@ -24,12 +24,16 @@ const IMAGE_KIN: Record<string, string> = {
 function armorPortrait(id: string) {
   if (id === 'kimono' && state.cls === 'jinwoo') return 'jin-umbral';
   if (id==='kimono' && (state.cls==='lumen'||state.cls==='igris')) return state.cls+'-kimono';
-  if (/^(jin-|igris-|lumen-|armadura-wetzermon)/.test(id)) return id;
-  if (state.cls==='sohei'||state.cls==='xia'||state.cls==='hwarang') return state.cls+'/'+id;
+  if (/^(jin-|igris-|lumen-)/.test(id)) return id;
+  if (id.startsWith('xia-') || state.cls === 'xia') return 'xiake/' + id;
+  if (id.startsWith('armadura-wetzermon')) return id;
+  if (state.cls==='sohei'||state.cls==='hwarang') return state.cls+'/'+id;
   return id.startsWith('tunica-') ? 'sohei/'+id : id;
 }
 export const itemImage = (group: string, id: string) => {
-  const image = group === 'armaduras' ? armorPortrait(id) : IMAGE_KIN[id] ?? id;
+  const image = group === 'armaduras' ? armorPortrait(id)
+    : group === 'armas' && weaponById(id)?.cls === 'xia' ? 'xiake/' + id
+    : IMAGE_KIN[id] ?? id;
   return `${import.meta.env.BASE_URL}inventory/${group}/${image}.webp`;
 };
 export const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
