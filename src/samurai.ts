@@ -1,8 +1,9 @@
+import { sweepMove } from './class-sweep-motion';
 // Detailed procedural samurai (o-yoroi style) with two-handed katana IK.
 import * as THREE from 'three';
 import type { Attack, Avatar, AvatarInput, Vec3 } from './types';
 import { xiaMove } from './xia-combat';
-import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
+import { key, orbMove, plungeMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, sampleScalar, weaponGrips } from './weapon-poses';
 import { KatanaAnimation } from './katana-animation';
 import { JumpAnimation } from './jump-animation';
 import { forgeBlade } from './weapon-forge';

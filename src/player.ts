@@ -7,7 +7,8 @@ import { sigilBonus } from './hero-blades';
 import { impactStroke, signatureImpact } from './combat-strokes';
 import { beginElementalCut, cutElement } from './melee-elements';
 import { elementalImpact, markEnemy, plungeImpact } from './melee-fx';
-import { rushTrail, sweepFlourish } from './weapon-flourish';
+import { classSweepFx } from './class-sweep-fx';
+import { rushTrail } from './weapon-flourish';
 import { sparkBurst } from './katana-fx';
 import { canTargetEnemy, enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
@@ -47,7 +48,7 @@ import { stepTravel } from './attack-timing';
 import type { AttackKind, Enemy } from './types';
 import { shieldRadius } from './calamity-ward';
 import { repelFromDome } from './ward-boundary';
-import { DASH_SPEED, DASH_TIME, followDistance, rushStep, stopBeforeTarget, attackForm, attackMove, sweeps, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
+import { DASH_SPEED, DASH_TIME, followDistance, rushStep, stopBeforeTarget, attackForm, attackMove, sweepSchools, plungeDistance, plungeMotion, type Move, type Strike } from './combat-moves';
 
 const JUMP_VEL = 9.8;
 const GRAVITY = 26;
@@ -113,7 +114,7 @@ let wake: ReturnType<typeof rushTrail> | undefined;
 const rushOrigin = new THREE.Vector3();
 const plunging = () => player.attackT >= 0 && player.attackKind === 'combined' && player.melee;
 const currentMove = (w: Weapon) =>
-  attackMove(player.melee ? attackForm(w.id, w.form) : w.form ?? 'katana', player.attackKind, player.combo);
+  attackMove(player.melee ? attackForm(w.id, w.form) : w.form ?? 'katana', player.attackKind, player.combo, state.cls);
 export function clearAttackQueue() { queued = undefined; }
 
 // Only the last deliberate input is stored. Never cut off the final strike
@@ -195,7 +196,7 @@ export function tryAttack(kind: AttackKind = 'light') {
     const d = Math.hypot(en.g.position.x - player.pos.x, en.g.position.z - player.pos.z) - shieldRadius(en);
     if (d < best) { best = d; aim = en; }
   }
-  if (sweep) showMsg(sweeps[attackForm(w.id, w.form)].name.toUpperCase(), .85);
+  if (sweep) showMsg(sweepSchools[state.cls].name.toUpperCase(), .85);
   else if (aim) player.face = Math.atan2(aim.g.position.x - player.pos.x, aim.g.position.z - player.pos.z);
   else { const c = chestInReach(player.pos.x, player.pos.z, 3.2 + rch); if (c) player.face = Math.atan2(c.x - player.pos.x, c.z - player.pos.z); }
   // Close part of the gap left by knockback, without dragging the player past a nearby target.
@@ -430,6 +431,9 @@ export function updatePlayer(dt: number) {
         if (riftHand) {
           jinRift(player.pos, player.face + (strike.offset ?? 0), reach, strike, cutElement,
             riftHand, last, compactEffects);
+        } else if (player.melee && sweep && strike.arc === Math.PI) {
+          classSweepFx(state.cls, player.pos, player.face, reach, compactEffects, i > 0, last);
+          sfx.technique(sweepSchools[state.cls].cue, last ? 'cast' : 'swing', 0, last ? .58 : .34);
         } else if (player.melee) {
           spawnElementalCut(player.pos, player.face, reach, strike, cutElement, {
             combo: player.combo, index: i, last, compact: compactEffects, combined, sweep
@@ -446,10 +450,7 @@ export function updatePlayer(dt: number) {
         if (w.jinBlade && player.attackKind === 'light' && player.combo === 2 && i === move.strikes.length-1) {
           cameraKick(Math.sin(player.face), Math.cos(player.face), .8);
         }
-        if (sweep && player.melee && !w.jinBlade && strike.arc === Math.PI) {
-          sweepFlourish(player.pos.clone(), player.face, reach, attackForm(w.id, w.form), w.fx.glow, compactEffects, i > 0);
-        }
-        if (sweep && i === 0 && w.jinBlade) {
+        if (sweep && i === 0 && state.cls === 'jinwoo') {
           spawnJinCircularTrail(player.pos.clone(), player.face, reach, compactEffects ? 0.68 : 1);
           const pulse = new THREE.Vector3();
           const count = compactEffects ? 10 : 16;

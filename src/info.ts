@@ -5,7 +5,7 @@ import { BATTALION } from './jin-gear';
 import { HUNTER_SHADOW_CHANCE, SHADOW_LEVELS } from './shadow-bonds';
 import { state } from './state';
 import { KI_POWER } from './upgrades';
-import { attackForm, sweeps } from './combat-moves';
+import { attackForm, sweepSchools, sweeps } from './combat-moves';
 import { weapon } from './weapons';
 import { preset, quality, QUALITIES } from './quality';
 import { setQuality } from './apply-quality';
@@ -89,7 +89,7 @@ function rows(): MenuRow[] {
     r.push({ label: head, head: true });
     if (head === 'COMBATE') {
       const w = weapon(), style = sweeps[attackForm(w.id, w.form)];
-      r.push({ label: 'Barrido · ' + style.name, value: 'J', cls: 'y' },
+      r.push({ label: 'Barrido · ' + sweepSchools[state.cls].name, value: 'J', cls: 'y' },
         { label: style.comboName, value: 'clic / K', cls: 'y' },
         { label: 'Avance y golpe · ' + style.heavyName, value: 'L', cls: 'y' });
     }

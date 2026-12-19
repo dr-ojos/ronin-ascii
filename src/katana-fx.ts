@@ -1088,7 +1088,7 @@ export function updateSparks(dt: number, emit: boolean) {
   bladeLight.color.copy(cutting && player.melee ? cuttingTint : CG);
   const slam = cutting && player.melee && player.attackKind === 'combined';
   const form = player.melee ? attackForm(w.id, w.form) : w.form ?? 'katana';
-  const move = attackMove(form, player.attackKind, player.combo);
+  const move = attackMove(form, player.attackKind, player.combo, state.cls);
   const progress = slam ? player.attackT/player.attackDur : cutting ? attackPose(player.attackT / player.attackDur, move) : 0;
   const edge = cutting ? cutWindow(progress, move) : 0;
   const sweep = cutting && (slam || player.attackKind === 'sweep' || draw ||

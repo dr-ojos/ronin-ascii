@@ -1,3 +1,4 @@
+import { sweepMove } from './class-sweep-motion';
 import { actorResources } from './run-resources';
 import { registerCostume } from './crowd';
 // Realistic characters: a motion-captured human skeleton (Idle / Walk / Run) wearing
@@ -10,7 +11,7 @@ import {
   DASH, ATTACKS, SHOW_WEAPON, sampleScalar, smooth, clamp
 } from './samurai';
 import { xiaMove } from './xia-combat';
-import { key, orbMove, plungeMove, sweepMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
+import { key, orbMove, plungeMove, leftGripOffset, offhandGrip, previewGripOffsets, previewPalmAxis, fistMount, orientFist, showGauntlets, type FistMount, sampleGrip, sampleKeys, weaponGrips } from './weapon-poses';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Avatar, AvatarInput, EnemyModel, WeaponForm } from './types';
 import { bossKit, oniCostume, oniEye, oniMask, oniYumi, titanPlated, type OniLook } from './oni-costume';

@@ -1,3 +1,5 @@
+import type { ClassId } from './classes';
+import type { TechniqueId } from './techniques';
 import type { AttackKind, WeaponForm } from './types';
 
 /** `daze`: seconds the oni struck stays dazed (the sōhei's staff), scaled by the weapon's own `daze` */
@@ -158,7 +160,28 @@ export const sweeps: Record<WeaponForm, Sweep> = {
     duration: .82, reach: 3.4, lunge: 0, strikes: [{ at: .61, arc: Math.PI, power: 1.82, quake: true }] }
 };
 
-export function attackMove(form: WeaponForm, kind: AttackKind, combo: number): Move {
+// Single impacts have their own anticipation. Keep the weapon's duration,
+// reach, power, and all paired beats (including the directional riposte).
+export const sweepSchools: Record<ClassId, { name: string; cue: TechniqueId; at: number }> = {
+  ronin:   { name: 'Relámpago de plata', cue: 'iai', at: .40 },
+  lumen:   { name: 'Alas del vendaval', cue: 'viento', at: .44 },
+  jinwoo:  { name: 'Garras del umbral', cue: 'espectros', at: .36 },
+  igris:   { name: 'Corona de brasas', cue: 'fuego', at: .62 },
+  sohei:   { name: 'Campana de bronce', cue: 'campana', at: .58 },
+  xia:     { name: 'Constelación de jade', cue: 'feijian', at: .50 },
+  hwarang: { name: 'Flor de Silla', cue: 'petalos', at: .54 }
+};
+const schoolMoves = new Map<string, Move>();
+export function attackMove(form: WeaponForm, kind: AttackKind, combo: number, style?: ClassId): Move {
   if (kind === 'combined') return plunge;
-  return kind === 'sweep' ? sweeps[form] : moves[form][combo];
+  if (kind !== 'sweep') return moves[form][combo];
+  const base = sweeps[form];
+  if (!style || base.strikes.length > 1) return base;
+  const key = style + form;
+  let move = schoolMoves.get(key);
+  if (!move) {
+    move = { ...base, strikes: [{ ...base.strikes[0], at: sweepSchools[style].at }] };
+    schoolMoves.set(key, move);
+  }
+  return move;
 }

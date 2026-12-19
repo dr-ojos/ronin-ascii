@@ -115,7 +115,7 @@ export function animSamurai(dt: number, weaponForm: WeaponForm, jinBlade = false
       orb: player.orbCast ? (player.orbCast.drop ? 'drop' : 'forward') : undefined,
       p: player.orbCast ? castPose(player.attackT, player.orbCast.release, player.attackDur)
         : player.attackKind === 'combined' ? player.attackT / player.attackDur
-        : attackPose(player.attackT / player.attackDur, attackMove(weaponForm, player.attackKind, player.combo))
+        : attackPose(player.attackT / player.attackDur, attackMove(weaponForm, player.attackKind, player.combo, state.cls))
     } : null
   });
   if (state.dead) collapse(fall);
