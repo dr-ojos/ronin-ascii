@@ -32,15 +32,15 @@ export interface TemplePlace extends Place {
 export const TEMPLE_GLYPH = '◆';
 export const TEMPLES: TemplePlace[] = [
   { id: 'templo-viento', name: 'TEMPLO DEL VIENTO', x: -2200, z: 416, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'viento', orb: 'viento', lessons: ['tornado'], monkLesson: 'sutras', master: 'Haru', facing: 0, guardian: 'guardianViento' },
+    technique: 'viento', orb: 'viento', lessons: ['tornado', 'guadanas'], monkLesson: 'sutras', master: 'Haru', facing: 0, guardian: 'guardianViento' },
   { id: 'templo-brasas', name: 'TEMPLO DE LAS BRASAS', x: 2200, z: -165, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'fuego', orb: 'fuego', lessons: ['cuatroLlamas', 'meteoro'], master: 'Enji', facing: -Math.PI / 2, guardian: 'guardianFuego' },
+    technique: 'fuego', orb: 'fuego', lessons: ['cuatroLlamas', 'meteoro', 'aliento'], master: 'Enji', facing: -Math.PI / 2, guardian: 'guardianFuego' },
   { id: 'templo-marea', name: 'TEMPLO DE LA MAREA', x: -1878, z: 1804, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'agua', orb: 'agua', lessons: ['espectros'], master: 'Nami', facing: Math.PI / 2, guardian: 'guardianAgua' },
+    technique: 'agua', orb: 'agua', lessons: ['espectros', 'geiser'], master: 'Nami', facing: Math.PI / 2, guardian: 'guardianAgua' },
   { id: 'templo-rayo', name: 'TEMPLO DEL RAYO', x: 1340, z: -1880, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'rayo', orb: 'rayo', lessons: ['tierra'], master: 'Shiden', facing: 0, guardian: 'guardianRayo' },
+    technique: 'rayo', orb: 'rayo', lessons: ['tierra', 'cadena'], master: 'Shiden', facing: 0, guardian: 'guardianRayo' },
   { id: 'templo-hielo', name: 'TEMPLO DEL HIELO', x: -1116, z: -1940, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'hielo', master: 'Fuyuki', facing: 0, guardian: 'yukiOnna' },
+    technique: 'hielo', lessons: ['prision'], master: 'Fuyuki', facing: 0, guardian: 'yukiOnna' },
 ];
 // Main streets follow the local tangent of each northern trail.
 export const lostVillages = [

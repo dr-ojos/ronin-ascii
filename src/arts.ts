@@ -3,7 +3,7 @@
 //   Rueda del Dharma (sōhei)        a golden dharma wheel rises behind him, the staff spins and drags the onis in
 //   Palma del Buda (xiákè)          a mandala opens in the sky and a golden palm crashes down through it
 //   Lluvia de Flechas (hwarang)     a fan of arrows goes up, a ring opens above the onis and the sky rains arrows
-// and four more are taught at the temples for jade seals:
+// More are taught at the temples for jade seals, including
 //   Ojo del Tifón (Viento)          a tornado full of stones and leaves walks ahead and bursts at the end
 //   Lluvia de Meteoros (Brasas)     a burning rift opens above you and stones of fire fall from it
 //   Aliento Glacial (Marea)         a freezing breath: ice spikes rise, the onis are locked in crystal, then it shatters
@@ -43,9 +43,13 @@ import {
 } from './vfx-art';
 import { spray } from './particles';
 
-export type ArtId = 'iai' | 'rueda' | 'palma' | 'flechas' | 'tornado' | 'meteoro' | 'hielo' | 'tierra';
-const ART_IDS: readonly string[] = ['iai', 'rueda', 'palma', 'flechas', 'tornado', 'meteoro', 'hielo', 'tierra'];
-export const isArt = (id: TechniqueId): id is ArtId => ART_IDS.includes(id);
+const arts = {
+  iai: startIai, rueda: startRueda, palma: startPalma, flechas: startFlechas,
+  tornado: startTornado, meteoro: startMeteoro, hielo: startHielo, tierra: startTierra,
+  guadanas: startScythes, aliento: startBreath, geiser: startGeysers, cadena: startChain, prision: startPrison
+};
+export type ArtId = keyof typeof arts;
+export const isArt = (id: TechniqueId): id is ArtId => Object.hasOwn(arts,id);
 const color = (id: ArtId) => TECHNIQUES[id].color;
 type V3 = THREE.Vector3;
 
@@ -134,6 +138,12 @@ const nearest = (r: number, n: number) => enemies.filter(e => canTargetEnemy(e) 
   .sort((a, b) => flatDist(a, player.pos.x, player.pos.z) - flatDist(b, player.pos.x, player.pos.z)).slice(0, n);
 const chest = (e: Enemy) => new THREE.Vector3(e.g.position.x, e.g.position.y + 1.1 * e.scale, e.g.position.z);
 const ahead = () => new THREE.Vector3(Math.sin(player.face), 0, Math.cos(player.face));
+// The locked target often stands exactly at the epicentre. Send it away from the caster.
+function blastDirection(e: Enemy, at: V3) {
+  const dir = e.g.position.clone().sub(at);
+  if (Math.hypot(dir.x,dir.z) < .05) dir.copy(at).sub(player.pos);
+  return Math.hypot(dir.x,dir.z) < .05 ? ahead() : dir;
+}
 const ground = (x: number, z: number) => new THREE.Vector3(x, surfaceY(x, z), z);
 const lift = (v: V3, y: number) => v.clone().setY(v.y + y);
 const tmp = new THREE.Vector3();
@@ -294,11 +304,11 @@ export function chargeAura(id: TechniqueId, time: number) {
 /** O or P with one of these equipped (special.ts) */
 export function startArt(id: ArtId) {
   // the body's motion: a cut, a thrust or the heavy blow (the blade itself does no harm: hitDone)
-  const combo = { iai: 2, rueda: 0, palma: 2, flechas: 1, tornado: 0, meteoro: 2, hielo: 1, tierra: 3 }[id];
+  const combo = { iai: 2, rueda: 0, palma: 2, flechas: 1, tornado: 0, meteoro: 2, hielo: 1, tierra: 3,
+    guadanas: 0, aliento: 2, geiser: 1, cadena: 2, prision: 3 }[id];
   Object.assign(player, { combo, attackT: 0, attackDur: id === 'iai' ? 0.3 : 0.55, hitDone: true, invuln: Math.max(player.invuln, 0.5) });
   state.hitStop = Math.max(state.hitStop, 0.06);
-  ({ iai: startIai, rueda: startRueda, palma: startPalma, flechas: startFlechas,
-    tornado: startTornado, meteoro: startMeteoro, hielo: startHielo, tierra: startTierra })[id]();
+  arts[id]();
 }
 
 // ------------------------------------------------------------ Iaijutsu del Relámpago
@@ -599,6 +609,7 @@ function wheelPulse(c: number) {
 }
 
 // ------------------------------------------------------------ Palma del Buda
+const PALM_BEAT = .95, PALM_BEATS = 4, PALM_HOLD = PALM_BEAT*PALM_BEATS, PALM_FADE = .7;
 const PALM_AHEAD = 6, PALM_REACH = 10, PALM_R = 5.5, PALM_FALL = 0.5, PALM_SKY = 18;
 
 function palmMesh(mat: THREE.Material, sealMat?: THREE.Material) {
@@ -643,13 +654,13 @@ function palmMesh(mat: THREE.Material, sealMat?: THREE.Material) {
 }
 
 function startPalma() {
-  const c = color('palma'), dir = ahead();
+  const c = color('palma'), facing = ahead(), dir = facing.clone();
   // it falls on the nearest oni ahead (up to 10 m), or 6 m in front with nobody there
   let reach = PALM_AHEAD, best = PALM_REACH;
   for (const e of enemies) {
     if (!canTargetEnemy(e)) continue;
     const dx = e.g.position.x - player.pos.x, dz = e.g.position.z - player.pos.z, d = Math.hypot(dx, dz);
-    if (d > 0.5 && d < best && (dx * dir.x + dz * dir.z) / d > 0.5) { best = d; reach = Math.max(3, d); dir.set(dx / d, 0, dz / d); }
+    if (d > 0.5 && d < best && (dx * facing.x + dz * facing.z) / d > 0.5) { best = d; reach = Math.max(3, d); dir.set(dx / d, 0, dz / d); }
   }
   player.face = Math.atan2(dir.x, dir.z);
   const at = ground(player.pos.x + dir.x * reach, player.pos.z + dir.z * reach);
@@ -665,11 +676,12 @@ function startPalma() {
     depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
   }), CLS.fx);
   const palm = palmMesh(mat, sealMat), shine = palmMesh(halo);
+  palm.name = 'palma-dorada';
   shine.scale.setScalar(1.055); palm.add(shine);
   palm.rotation.y = player.face;
   palm.position.set(at.x, at.y + PALM_SKY, at.z); palm.scale.setScalar(0.6);
   let trail = 0;
-  addProp(palm, [mat, halo, sealMat], PALM_FALL + 1.4, (p, dt) => {
+  addProp(palm, [mat, halo, sealMat], PALM_FALL + PALM_HOLD + PALM_FADE, (p, dt) => {
     if (p.t < PALM_FALL) {
       const k = p.t / PALM_FALL;
       palm.position.y = at.y + .4 + PALM_SKY * (1 - k)**1.65;
@@ -683,28 +695,53 @@ function startPalma() {
       }
       return;
     }
-    // pressed into the earth a moment, then it rises and fades
-    const k = (p.t - PALM_FALL) / 1.4;
-    palm.scale.setScalar(1.02); palm.rotation.x = 0;
-    palm.position.y = at.y + 0.35 + Math.max(0, k - 0.45) * 5;
-    // golden light seeps from between the fingers while it rests on the earth
-    if (k < 0.6 && Math.random() < 0.6) spray('glow', _sp.set(at.x + rnd(-2.2, 2.2), at.y + 0.5, at.z + rnd(-2.2, 2.2)), 0xffe08a, 2, 0.6, 0.12,
-      { gravity: -1.2, life: 1.3, drag: 0.95, flutter: 0.5, color2: 0xffffff });
-    mat.uniforms.uOpacity.value = 0.92 * (1 - k);
-    halo.uniforms.uOpacity.value = .19 * (1 - k);
-    sealMat.opacity = 0.95 * (1 - k);
+    // Lift slowly, drive down on the beat, then leave the seal in a shower of gold.
+    const age = p.t - PALM_FALL, fade = Math.max(0,(age-PALM_HOLD)/PALM_FADE);
+    const phase = (age/PALM_BEAT)%1;
+    const lift = age < PALM_HOLD ? Math.sin(Math.PI*phase**2)**2 : 0;
+    const last = age > PALM_HOLD-PALM_BEAT;
+    palm.position.y = at.y + .4 + lift*(last ? 3.1 : 1.38) + 4*fade*fade;
+    palm.rotation.x = -.36*lift;
+    palm.scale.setScalar(1.02 + lift*(last ? .27 : .08));
+    mat.uniforms.uOpacity.value = (.8+.12*lift)*(1-fade);
+    halo.uniforms.uOpacity.value = (.16+.19*lift)*(1-fade);
+    sealMat.opacity = (.94-.22*lift)*(1-fade);
+    if ((trail -= dt) <= 0) {
+      trail = .06;
+      spray('glow', _sp.set(at.x+rnd(-2,2),palm.position.y+.4,at.z+rnd(-2,2)),c,2,.65,.1,
+        { gravity:-1.2,life:1.2,drag:.95,flutter:.5,color2:0xffffff });
+    }
+  });
+  for (let beat=1; beat<=PALM_BEATS; beat++) after(PALM_FALL+beat*PALM_BEAT, () => {
+    const final = beat === PALM_BEATS;
+    for (const e of near(at.x,at.z,PALM_R)) {
+      strike('palma',e,final ? 5 : 1.6,final ? 1.1 : 0,final ? blastDirection(e,at) : undefined,12);
+      fragments('palma',chest(e),c,final ? 22 : 8,4,.11);
+    }
+    groundRing(at,c,PALM_R, .58);
+    fragments('palma',lift(at,.52),c,final ? 78 : 28,8,.16);
+    if (final) {
+      dome(at,c,PALM_R+1,.56,.32);
+      debris(at,12,9);
+      pillar(at,c,12,1.1,.56,.58);
+      spray('petal',lift(at,3),c,64,6,.18,{gravity:2,life:2,flutter:1.6,spin:6});
+    }
+    impactLight(at,c,final ? 86 : 32,.3);
+    state.shake = Math.max(state.shake,final ? .56 : .17);
+    sfx.technique('palma',final ? 'finish' : 'strike',panOf(at.x,at.z),final ? 1 : .68);
   });
   sfx.technique('palma', 'cast');
   after(PALM_FALL, () => {
     let hits = 0;
     for (const e of near(at.x, at.z, PALM_R)) {
-      strike('palma', e, 9, 2, new THREE.Vector3(e.g.position.x - at.x, 0, e.g.position.z - at.z), 10);
+      strike('palma', e, 9, 2);
       fragments('palma', chest(e), c, 22, 5, 0.14); hits++;
     }
-    ribbons('palma', at, 1.72, (mesh, t) => {
-      const r = PALM_R * (1-(1-t)**7);
-      mesh.scale.set(r, Math.sin(Math.PI*t)**.65, r);
-      mesh.rotation.y = t*.37;
+    ribbons('palma', at, PALM_HOLD+1, (mesh, t, age) => {
+      const pulse = Math.max(0,Math.cos(age*2*Math.PI/PALM_BEAT))**4;
+      const r = PALM_R * Math.min(1,age*4)*(.86+.14*pulse);
+      mesh.scale.set(r,.35+.66*pulse,r);
+      mesh.rotation.y = t*1.58;
     });
     const gold = preserveInk(strokeMaterial(.82,false)), bloom = new THREE.Mesh(LOTUS, gold);
     bloom.position.copy(lift(at,.1));
@@ -724,12 +761,12 @@ function startPalma() {
     debris(at, 16, 11); dust(at, 80, 9);
     fragments('palma', lift(at, 0.5), c, 120, 9, 0.18);
     // the handprint stays burnt into the ground as a dharma seal, and golden lotus petals drift down on it
-    spawnGroundSeal(at, mandalaTex, c, { life: 2.8, size: PALM_R * 2, spin: 0.25, opacity: 0.8 });
+    spawnGroundSeal(at, mandalaTex, c, { life: PALM_HOLD+1, size: PALM_R * 2, spin: 0.25, opacity: 0.8 });
     spray('petal', lift(at, 6), 0xffe08a, 90, 4, 0.18, { gravity: 0.9, life: 3.2, drag: 0.93, flutter: 1.3, spin: 5, jitter: 3, color2: 0xfff6d8 });
     spray('ember', lift(at, 0.6), 0xfff0c0, 120, 13, 0.08, { gravity: 10, life: 1.3, drag: 0.97, color2: c });
     flare(lift(at, 1), c, { size: .8, life: .28 });
     impactLight(at, c, 82, .39); impactFlash(c, .36);
-    sfx.technique('palma', 'finish', panOf(at.x, at.z), hits ? 1 : .8);
+    sfx.technique('palma', 'strike', panOf(at.x, at.z), hits ? 1 : .8);
     state.shake = Math.max(state.shake, 1); state.hitStop = Math.max(state.hitStop, 0.1);
   });
 }
@@ -1136,13 +1173,13 @@ function startHielo() {
   });
 }
 
-function iceSpike(at: V3, size: number) {
+function iceSpike(at: V3, size: number, life = 2.8) {
   const m = new THREE.Mesh(iceShards, Math.random() < 0.3 ? iceWhite : glacial), h = rnd(.76,1.72) * size;
   spray('streak', lift(at,.28), 0xaaecff, 12, 7, .023, { gravity: 17, life: .76, lift: .7, color2: 0xffffff });
   m.rotation.set(rnd(-0.35, 0.35), rnd(0, Math.PI), rnd(-0.35, 0.35));
   m.position.copy(at); m.scale.setScalar(0.001);
-  addProp(m, [], 2.8, p => {
-    const k = Math.max(0.001, p.t < 0.1 ? p.t / 0.1 : p.t > 2.4 ? 1 - (p.t - 2.4) / 0.4 : 1);
+  addProp(m, [], life, p => {
+    const k = Math.max(.001,Math.min(1,p.t/.1,(life-p.t)/.4));
     m.scale.set(.28 * size * k, h * k, .28 * size * k);
     m.position.y = at.y + h * 0.4 * k;
   });
@@ -1300,6 +1337,169 @@ function fang(at: V3, c: number, size: number) {
   dust(at, 8 * size, 4);
   fragments('tierra', lift(at, 0.6), c, Math.round(6 * size), 5, 0.1);
   if (Math.random() < 0.5 || size > 1) debris(lift(at, 0.4), Math.round(2 * size), 6 * Math.sqrt(size), stone, 0.15 * size);
+}
+
+// ------------------------------------------------------------ temple techniques
+function nearestGround(range: number) {
+  const p = nearest(range,1)[0]?.g.position ?? player.pos.clone().addScaledVector(ahead(),6);
+  return ground(p.x,p.z);
+}
+
+function startScythes() {
+  const c = color('guadanas'), pass = .72, duration = pass*6;
+  const radius = (t: number) => 4.25-3.75*Math.cos(Math.PI*t/pass);
+  ribbons('guadanas',player.pos,duration+.28,(m,t,age) => {
+    m.position.copy(player.pos);
+    m.rotation.y = age*9;
+    const r = radius(Math.min(duration,age));
+    m.scale.set(r,1-.65*t**10,r);
+  });
+  // Sweep the full interval and split at each reversal so a dropped frame cannot skip a cut.
+  const hit = new Set<Enemy>();
+  let time = 0, leg = 0;
+  sfx.technique('guadanas','cast');
+  actives.push(dt => {
+    const end = Math.min(duration,time+dt);
+    while (time < end) {
+      const turn = (leg+1)*pass;
+      const from = radius(time);
+      time = Math.min(end,turn);
+      const to = radius(time);
+      for (const e of near(player.pos.x,player.pos.z,8)) {
+        if (hit.has(e)) continue;
+        const d = flatDist(e,player.pos.x,player.pos.z), pad = .46*e.scale;
+        if (d < Math.min(from,to)-pad || d > Math.max(from,to)+pad) continue;
+        hit.add(e);
+        strike('guadanas',e,leg===5 ? 6 : 3.6,leg===5 ? .8 : 0);
+        fragments('guadanas',chest(e),c,12,5,.13);
+      }
+      if (time === turn) {
+        sfx.technique('guadanas',leg===5 ? 'finish' : 'swing',0,.62);
+        hit.clear();
+        leg++;
+      }
+    }
+    return time < duration;
+  });
+}
+
+function startBreath() {
+  const c = color('aliento'), reach = 12;
+  sfx.technique('aliento','cast');
+  ribbons('aliento',player.pos,4.32,(m,_t,age) => {
+    m.position.copy(player.pos);
+    m.rotation.y = player.face;
+    const r = reach*Math.min(1,age*5);
+    m.scale.set(r,1+.13*Math.sin(23*age),r);
+  });
+  // Sample the current facing on each breath. The player can sweep the cone across a crowd.
+  for (let i=0;i<10;i++) after(.22+i*.42,() => {
+    const dir = ahead(), last = i===9;
+    for (const e of near(player.pos.x,player.pos.z,reach)) {
+      const dx = e.g.position.x-player.pos.x, dz = e.g.position.z-player.pos.z;
+      const forward = dx*dir.x+dz*dir.z;
+      if (forward<0 || Math.abs(dx*dir.z-dz*dir.x) > forward*.58+.4*e.scale) continue;
+      strike('aliento',e,last ? 5 : 2.35,last ? 1 : 0,dir,last ? 12 : 0);
+      fragments('aliento',chest(e),c,11,4,.13);
+    }
+    const mouth = lift(player.pos,1.24).addScaledVector(dir,.72);
+    spray('ember',mouth,0xfff99a,48,6,.14,{drift:dir.multiplyScalar(22),gravity:-1,life:.76,drag:.98,color2:0xff3600});
+    impactLight(mouth,c,32,.41);
+    sfx.technique('aliento',last ? 'finish' : 'strike',0,last ? .92 : .44);
+  });
+}
+
+function startGeysers() {
+  const c = color('geiser');
+  sfx.technique('geiser','cast');
+  for (let i=0;i<4;i++) after(.04+i*1.03,() => {
+    const at = nearestGround(15);
+    runeCircle(lift(at,.09),c,4,.48,.64,2);
+    after(.38,() => {
+      const targets = near(at.x,at.z,4);
+      for (const e of targets) {
+        strike('geiser',e,5.5,.62);
+        fragments('geiser',chest(e),c,18,5,.15);
+      }
+      if (targets.length && player.hp > 0 && player.hp < player.maxHp) {
+        player.hp = Math.min(player.maxHp,player.hp+4);
+        fragments('geiser',lift(player.pos,1),0x9fffd9,14,3,.12);
+      }
+      ribbons('geiser',at,1.16,(m,t) => {
+        const r = .3+.8*Math.sin(Math.PI*t);
+        m.scale.set(r,Math.sin(Math.PI*Math.sqrt(t)),r);
+        m.rotation.y = t*2;
+      });
+      pillar(at,c,6.6,.72,.65,.55);
+      groundRing(at,c,4);
+      spray('glow',lift(at,.35),0xf2ffff,68,6,.1,{gravity:18,life:1.15,lift:1.4,color2:c});
+      sfx.technique('geiser',i===3 ? 'finish' : 'strike',panOf(at.x,at.z));
+    });
+  });
+}
+
+function startChain() {
+  const c = color('cadena');
+  sfx.technique('cadena','cast');
+  for (let round=0;round<3;round++) after(.11+round*1.26,() => {
+    const used = new Set<Enemy>();
+    function arc(from: V3) {
+      let target: Enemy | undefined, best = used.size ? 7 : 14;
+      for (const e of enemies) {
+        if (!canTargetEnemy(e) || used.has(e)) continue;
+        const d = flatDist(e,from.x,from.z);
+        if (d <= best) { target = e; best = d; }
+      }
+      if (!target) {
+        if (!used.size) spawnMiniArc(from,from.clone().addScaledVector(ahead(),9),0xffffff,c,{fork:true});
+        return;
+      }
+      const to = chest(target), scale = Math.min(1.5,target.scale);
+      used.add(target);
+      spawnMiniArc(from,to,0xffffff,c,{fork:true,steps:16,spread:.61,radius:.094,life:.46});
+      ribbons('cadena',to,.68,(m,t) => {
+        m.rotation.y = 6*t;
+        m.scale.setScalar((.9+.38*Math.sin(Math.PI*t))*scale);
+      });
+      strike('cadena',target,round===2 ? 9 : 6.5,round===2 ? 1.3 : .35);
+      fragments('cadena',to,c,20,6,.13);
+      sfx.technique('cadena',round===2 && used.size===1 ? 'finish' : 'strike',panOf(to.x,to.z),.7);
+      if (used.size<5) after(.16,() => arc(to));
+    }
+    arc(lift(player.pos,1.35));
+  });
+}
+
+function startPrison() {
+  const at = nearestGround(14), c = color('prision'), radius = 5;
+  sfx.technique('prision','cast');
+  spawnGroundSeal(at,mandalaTex,c,{life:4.45,size:10,spin:.42,opacity:.68});
+  ribbons('prision',at,4.44,(m,t,age) => {
+    const open = Math.min(1,age*3), burst = Math.max(0,age-4)/.44;
+    const r = radius*(1+.62*burst);
+    m.scale.set(r,open*(1-burst),r);
+    m.rotation.y = .55*t;
+  });
+  for (let i=0;i<3;i++) after(.3+i*1.28,() => {
+    for (const e of near(at.x,at.z,radius)) {
+      strike('prision',e,4,.84,at.clone().sub(e.g.position),8);
+      fragments('prision',chest(e),c,16,5,.12);
+    }
+    for (let j=0;j<6;j++) {
+      const a = (j+i*.5)*Math.PI/3;
+      iceSpike(ground(at.x+4.5*Math.sin(a),at.z+4.5*Math.cos(a)),1.24,4.4-(.3+i*1.28));
+    }
+    groundRing(at,c,radius,.69);
+    sfx.technique('prision','strike',panOf(at.x,at.z));
+  });
+  after(4,() => {
+    for (const e of near(at.x,at.z,radius)) strike('prision',e,12,1.4,blastDirection(e,at),11);
+    dome(at,c,radius,.56,.5);
+    debris(at,24,10,iceMat,.21,ICE);
+    fragments('prision',lift(at,1.2),c,90,9,.18);
+    state.shake = Math.max(state.shake,.46);
+    sfx.technique('prision','finish',panOf(at.x,at.z));
+  });
 }
 
 // ------------------------------------------------------------ every frame

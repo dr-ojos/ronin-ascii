@@ -37,6 +37,38 @@ export function specialGeometry(id: RibbonId) {
     for (let i = 0; i < n; i++) draw(i*tau/n, variation(i+1), i);
   }
   switch (id) {
+    case 'guadanas': // three swept blades and split wakes
+      around(3,a => {
+        stroke(44,(t,s) => polar(a+1.91*t,.75+.25*t+s*.11,.95+.48*sin(5*t+a)+.31*s));
+        for (const side of [-1,1]) stroke(32,(t,s) =>
+          polar(a-.64+2.37*t,.94+.12*side*(1-t)+s*.019,.96+.5*sin(5*t+a)+side*.28+.06*s));
+      });
+      break;
+    case 'aliento': // twisted jets spread from the muzzle to the cone edge
+      around(29,(a,v,i) => stroke(38,(t,s) => {
+        const r = t*(.74+.26*v), side = (i-14)/14;
+        return [r*(side*.55+.052*sin(a+14*t)+.068*s),1.24+r*(1.22*sin(a+8*t)+s*.95)+r**4*1.4,
+          r*(1-.13*side*side)];
+      }));
+      break;
+    case 'geiser': // two tiers of breaking jets and a curling central spout
+      around(19,(a,v,i) => stroke(34,(t,s) =>
+        polar(a+.88*t+.13*s,.17+t*t*(1.7+v*2.1)+s*.22,.1+4*t*(1-t)*(i%2 ? 2.1 : 3.5+v)+s*.24)));
+      around(6,a => stroke(40,(t,s) =>
+        polar(a+6*t,.24+.88*t*t+.35*s, t*6.6+.27*s)));
+      break;
+    case 'cadena':
+      around(5,(a,v) => stroke(28,(t,s) =>
+        polar(a+t*2.63,.76+.2*sin(t*21+a)+.1*s,(t-.5)*2.8+.33*sin(t*13+v)+s*.17)));
+      break;
+    case 'prision': // paired facets of a six-pointed ice rose
+      around(12,(a,v,i) => {
+        const h = i%2 ? 2.8 : 5.1+v;
+        for (const sign of [-1,1]) stroke(18,(t,s) =>
+          polar(a+sign*(.074+s*.079)*sin(PI*t),1-.47*t**3+.08*s,h*t));
+        stroke(25,(t,s) => polar(a+.55*t,.94+.032*s,.15+1.76*sin(PI*t)+.14*s));
+      });
+      break;
     case 'fenix': // a swept wing, two rows of pinions, a hooked beak and trailing fire
       for (const sign of [-1, 1]) {
         for (let i=0; i<18; i++) stroke(32, (t,s) => {
@@ -116,9 +148,9 @@ export function specialGeometry(id: RibbonId) {
       around(12, (a,v) => stroke(32, (t,s) =>
         polar(a + .96*t + s*.19*(1.2-t*.55), .19+.81*t, .16+t*t*(1.5+v*1.6)+.52*s*s+.29*sin(t*8))));
       break;
-    case 'palma': // two staggered whorls of concave lotus petals
+    case 'palma': // Frame the hand with two whorls, leaving the centre clear for the seal.
       around(20, (a,_,i) => stroke(28, (t,s) =>
-        polar(a+s*.28, (.21+.79*sin(t*1.52))*(i%2 ? 1 : .76), .1+t**3*(i%2 ? 2.1 : 3.7)+s*s*.51)));
+        polar(a+s*.18, .68+(i%2 ? .36 : .22)*sin(t*1.52), .1+t**3*(i%2 ? 1.36 : 2.05)+s*s*.31)));
       break;
     case 'rueda':
       around(6, (a,v) => stroke(52, (t,s) =>

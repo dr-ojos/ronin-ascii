@@ -106,10 +106,15 @@ El **Rayo de Raijin** no se compra: se gana en el **Templo del Rayo**, al norest
 | Templo | Maestro | Técnica | Precio |
 | --- | --- | --- | --- |
 | Viento | Haru | Corte del Vendaval, un tajo que atraviesa onis en línea recta | 2 |
+| Viento | Haru | Guadañas del Céfiro, tres filos que te siguen y barren hasta 8 m en tres viajes de ida y vuelta | 4 |
 | Brasas | Enji | Anillo de Brasas, que aturde y empuja a los enemigos cercanos | 3 |
 | Brasas | Enji | Cuatro Llamas, cuatro golpes simultáneos que queman. Si hay tres o más onis al alcance, las llamas se reparten entre los más cercanos | 5 |
+| Brasas | Enji | Aliento del Dragón, un abanico de fuego que puedes dirigir durante 4 s | 5 |
 | Marea | Nami | Marea Lunar, dos olas en abanico. La primera recupera vida al acertar | 4 |
+| Marea | Nami | Géiseres de Nácar, cuatro erupciones que te devuelven 4 de vida por cada una que acierte | 4 |
 | Rayo | Shiden | Rayo de Raijin, tres descargas y un rayo doble sobre los onis cercanos | vencer a Ikazuchi |
+| Rayo | Shiden | Cadena del Trueno, tres descargas que saltan entre un máximo de cinco enemigos cada una | 5 |
+| Hielo | Fuyuki | Prisión de Escarcha, tres pulsos que atraen a los enemigos antes de que estalle el hielo a los 4 s | 5 |
 
 ## Créditos
 

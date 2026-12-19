@@ -5,6 +5,7 @@ type Output = (node: AudioNode, options: { wet: number; pan: number; gain: numbe
 
 // Tune the charge to the material of the release. Related techniques share a tonal centre.
 const pitch: Record<TechniqueId, number> = {
+  guadanas: 220, aliento: 73, geiser: 185, cadena: 146, prision: 370,
   fenix: 174, caldera: 55, corona: 330, solNegro: 49,
   rayo: 110, viento: 196, tornado: 98, fuego: 87, cuatroLlamas: 131, meteoro: 65,
   tierra: 73, agua: 147, hielo: 294, campana: 98, sutras: 196, rueda: 147, palma: 73,
@@ -61,10 +62,10 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
     if (cue === 'gather') {
       air(root * 1.6, root * 9, .18, .14, 0, .204, 1.7);
       tone(root, .044, .23, .012, root * 1.003, .195);
-      if (id === 'rayo') for (const t of [.095, .156, .205]) air(2700 * vary(), 870, .085, .05, t, .002);
+      if (id === 'rayo' || id === 'cadena') for (const t of [.095, .156, .205]) air(2700 * vary(), 870, .085, .05, t, .002);
       return;
     }
-    if (id === 'rayo') {
+    if (id === 'rayo' || id === 'cadena') {
       // Short, uneven leaders, a mid-frequency snap and a rolling low tail only on accented strokes.
       const strength = finish ? 1 : .58;
       air(2350 * vary(), 530, .28 * strength, .136, 0, .002);
@@ -108,13 +109,13 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
       thud(id === 'meteoro' ? .85 : .43);
       if (id !== 'meteoro') {
         air(root * 6 * vary(), 185, .22, .2);
-        if (id === 'sutras' || id === 'hielo') chime(785 * vary(), .032, .62);
+        if (id === 'sutras' || id === 'hielo' || id === 'prision') chime(785 * vary(), .032, .62);
         return;
       }
     }
     if (finish) thud(.98);
     switch (id) {
-      case 'fenix': case 'caldera': case 'fuego': case 'cuatroLlamas': case 'meteoro':
+      case 'aliento': case 'fenix': case 'caldera': case 'fuego': case 'cuatroLlamas': case 'meteoro':
         air(id === 'cuatroLlamas' ? 1450 : 710, 105, .54, .94, 0, hit ? .01 : .045);
         air(240, 72, .68, 1.1, .035, .082);
         for (let i = 0; i < 5; i++) air(2100 * vary(), 730, .086, .07, .07 + Math.random() * .46, .002);
@@ -123,16 +124,16 @@ export function techniqueAudio(ctx: BaseAudioContext, noise: AudioBuffer, out: O
         air(430, 74, .8, .92);
         for (let i = 0; i < 4; i++) air(990 * vary(), 125, .22, .18, .064*i*vary());
         break;
-      case 'agua': case 'hielo':
+      case 'geiser': case 'prision': case 'agua': case 'hielo':
         air(780, 175, .42, .96, 0, .085);
         air(2350, 590, .19, 1.2, .06, .135);
         for (let i = 0; i < 6; i++) {
           const f = (id === 'agua' ? 430 : 1020) * vary() * (1 + i*.13);
-          if (id === 'agua') tone(f, .024, .125, Math.random()*.44, f*1.28);
+          if (id === 'agua' || id === 'geiser') tone(f, .024, .125, Math.random()*.44, f*1.28);
           else tone(f, .019, .64, Math.random()*.125);
         }
         break;
-      case 'viento': case 'tornado': case 'petalos':
+      case 'guadanas': case 'viento': case 'tornado': case 'petalos':
         air(380 * vary(), 1450, .27, .53, 0, .08, 1.7);
         air(1060 * vary(), 145, .38, id === 'tornado' ? 1.5 : .69, .068, .06);
         if (id === 'petalos') chime(523, .035, 1.25);

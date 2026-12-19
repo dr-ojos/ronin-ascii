@@ -6,6 +6,65 @@ const GOLD = [0x2a1200, 0x9a5206, 0xf0a52a, 0xffe08a, 0xfffbe4], ROSE = [0x2a041
 const SOUL = [0x02161e, 0x0a6a80, 0x34d8ee, 0xb8fbff, 0xffffff];
 
 const SCENES = {
+  guadanas() {
+    backdrop(0x027258);
+    energy(g => {
+      for (let i=0;i<3;i++) {
+        g.save(); g.translate(128,128); g.rotate(i*2*Math.PI/3);
+        g.beginPath(); g.moveTo(12,0);
+        g.bezierCurveTo(126,-4,129,-83,66,-112);
+        g.bezierCurveTo(90,-66,45,-45,12,0);
+        g.fill(); g.restore();
+      }
+    },{ramp:WIND,depth:13,warp:3,streak:.58,glow:1.2});
+    energy(g=>cut(g,128,128,62,10,294,9),{ramp:GOLD,warp:2,depth:4,glow:1.1});
+    embers(28,0x77ffcf);
+  },
+  aliento() {
+    backdrop(0xbb320a);
+    energy(g => {
+      for(let i=-2;i<=2;i++) poly(g,[[85,164],[210+22*i,115+39*i],[231,183+31*i],[84,184]]);
+    },{ramp:FIRE,depth:15,warp:14,streak:.95,glow:1.5});
+    solid(g=>poly(g,[[18,218],[49,123],[12,124],[46,94],[23,33],[92,71],[146,25],[122,84],
+      [211,112],[185,151],[119,132],[85,173],[150,184],[99,211],[68,182]]),
+      {base:0x6a1923,rim:0xffb344,depth:14,warp:2,crack:0xff4713});
+    energy(g=>poly(g,[[64,87],[123,103],[94,115]]),{ramp:GOLD,depth:5,glow:2,warp:1});
+    embers(25,0xffb72b);
+  },
+  geiser() {
+    backdrop(0x064999);
+    energy(g=>{
+      for (const sign of [-1,1]) for (let i=0;i<3;i++) {
+        g.lineWidth=17-i*4;g.beginPath();g.moveTo(128,210);
+        g.bezierCurveTo(128+sign*14,10+i*37,128+sign*94,5+i*40,128+sign*110,114+i*31);g.stroke();
+      }
+      g.beginPath();g.ellipse(128,210,94,21,0,0,7);g.stroke();
+    },{ramp:SOUL,depth:9,warp:7,glow:1.1});
+    energy(g=>tongue(g,128,216,47,203,4),{ramp:SEA,depth:15,warp:7,streak:.8,glow:1.4});
+    embers(48,0x98eefe);
+  },
+  cadena() {
+    backdrop(0x452080);
+    const violet = [0x140641,0x581bd2,0xad64fe,0xffcafa,0xffffff];
+    const path = [[41,59],[176,83],[77,179],[218,207]];
+    energy(g=>{
+      for(let i=1;i<path.length;i++) bolt(g,...path[i-1],...path[i],14,.18,2);
+    },{ramp:violet,depth:7,warp:2,glow:1.4});
+    energy(g=>{for(const [x,y] of path){g.beginPath();g.arc(x,y,22,0,7);g.fill();}},
+      {ramp:STORM,depth:11,warp:5,glow:1.8});
+    embers(30,0xc691ff);
+  },
+  prision() {
+    backdrop(0x164fa3);
+    for(let i=-2;i<=2;i++){
+      const x=128+36*i, h=34+36*Math.abs(i);
+      solid(g=>poly(g,[[x,h],[x+19,h+38],[x+15,206],[x,228],[x-18,202],[x-19,h+38]]),
+        {base:0x2557ae,rim:0xccffff,depth:12,rough:.18,gloss:10,crack:0x72eaff});
+    }
+    energy(g=>{for(const y of [134,176]){g.beginPath();g.ellipse(128,y,108,26,-.21,0,Math.PI);g.lineWidth=10;g.stroke();}},
+      {ramp:ICE,warp:3,depth:5,glow:1.6});
+    embers(36,0xaaddff);
+  },
   fenix() {
     backdrop(0xb42a08);
     energy(g => {
