@@ -118,10 +118,29 @@ test('the wanderer shares dark duel scaling but never acquires the gate or the s
   assert.equal(eventRole(foe.kind, { hunter: true }), eventRole('wezaemonOscuro', {}));
   assert.equal(isWezaemon(foe.kind), false);
   assert.equal(eclipseAction({ ...foe, hp: 1, maxHp: 100 }, false), undefined);
-  for (const hit of [20, 200, 400, 1200]) {
-    const dark = eclipseHit({ kind: 'wezaemonOscuro' }, hit, 500);
-    assert.ok(Math.abs(eclipseHit(foe, hit * 1.1, 500) - dark * 1.1) < 1e-8);
-  }
+});
+
+test('the solo wanderer hits harder after armour, with a separate 14% ceiling', () => {
+  const foe = wanderer();
+  assert.equal(eclipseHit(foe, 0, 500), 0);
+  assert.equal(eclipseHit(foe, 100, 500), 40);
+  assert.equal(eclipseHit(foe, 1200, 500), 70);
+  assert.equal(eclipseHit(foe, 1200, 250), 35);
+  assert.equal(eclipseHit({ kind: 'wezaemonOscuro' }, 1200, 500), 40);
+});
+
+test('five heavy hits reach the mercy offer in normal difficulty and it only interrupts once', () => {
+  const foe = { ...wanderer(), errant: 'duel' };
+  let hp = 500;
+  const hit = eclipseHit(foe, 1200, hp);
+  for (let i = 0; i < 4; i++) hp -= duelDamage(foe, hp, 500, hit);
+  assert.equal(hp, 220);
+  assert.equal(challenge, undefined);
+  hp -= duelDamage(foe, hp, 500, hit);
+  assert.equal(hp, 166);
+  assert.equal(answerChallenge(true), foe);
+  assert.equal(duelDamage(foe, hp, 500, hit), 70);
+  assert.equal(challenge, undefined);
 });
 
 test('the ten percent advantage survives fury, level changes and weapon swaps without stacking', () => {
