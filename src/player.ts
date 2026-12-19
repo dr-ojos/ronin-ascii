@@ -431,10 +431,11 @@ export function updatePlayer(dt: number) {
         if (riftHand) {
           jinRift(player.pos, player.face + (strike.offset ?? 0), reach, strike, cutElement,
             riftHand, last, compactEffects);
-        } else if (player.melee && sweep && strike.arc === Math.PI) {
-          classSweepFx(state.cls, player.pos, player.face, reach, compactEffects, i > 0, last);
-          sfx.technique(sweepSchools[state.cls].cue, last ? 'cast' : 'swing', 0, last ? .58 : .34);
         } else if (player.melee) {
+          if (sweep && strike.arc === Math.PI) {
+            classSweepFx(state.cls, player.pos, player.face, reach, cutElement, compactEffects, i > 0, last);
+            sfx.technique(sweepSchools[state.cls].cue, last ? 'cast' : 'swing', 0, last ? .58 : .34);
+          }
           spawnElementalCut(player.pos, player.face, reach, strike, cutElement, {
             combo: player.combo, index: i, last, compact: compactEffects, combined, sweep
           });
@@ -451,15 +452,15 @@ export function updatePlayer(dt: number) {
           cameraKick(Math.sin(player.face), Math.cos(player.face), .8);
         }
         if (sweep && i === 0 && state.cls === 'jinwoo') {
-          spawnJinCircularTrail(player.pos.clone(), player.face, reach, compactEffects ? 0.68 : 1);
+          spawnJinCircularTrail(player.pos.clone(), player.face, reach, cutElement, compactEffects ? 0.68 : 1);
           const pulse = new THREE.Vector3();
           const count = compactEffects ? 10 : 16;
           for (let port = 0; port < count; port++) {
             const a = player.face + port * 2 * Math.PI / count;
             const x = Math.sin(a), z = Math.cos(a);
             pulse.set(player.pos.x + x * reach * .79, player.pos.y + .83, player.pos.z + z * reach * .79);
-            spray('jinGlyph', pulse, 0x39faff, compactEffects ? 1 : 2, .66, .065, {
-              color2: 0x00adf6, life: compactEffects ? .42 : .78, gravity: .38, drag: .980, jitter: .15, noFloor: true,
+            spray('jinGlyph', pulse, cutElement.edge, compactEffects ? 1 : 2, .66, .065, {
+              color2: cutElement.glow, life: compactEffects ? .42 : .78, gravity: .38, drag: .980, jitter: .15, noFloor: true,
               drift: tmp.set(x * 1.65 + z * .54, .44, z * 1.65 - x * .54),
             });
           }

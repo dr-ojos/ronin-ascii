@@ -91,6 +91,9 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
   // The rapier finishes J with a narrow second stroke. Keep its sector, but
   // lift it like the rest of the sweep.
   const upright = sweep || strike.arc === Math.PI;
+  // J already draws the class silhouette. Keep the elemental rim low and
+  // let this pass own the particles, lighting and single finishing wake.
+  const classSweep = sweep && strike.arc === Math.PI;
   const reverse = (combo === 1 || combo === 3) !== (index % 2 === 1);
   const heavy = combo >= 2 && last;
   compact ||= quality === 'baja';
@@ -99,8 +102,8 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
     tile: { value: surfaceNoise() }, phase: { value: rnd(0,1) }, upright: { value: upright },
     age: { value: 0 }, opacity: { value: 1 }, arc: { value: strike.arc * (reverse ? -1 : 1) }, reach: { value: reach },
     tilt: { value: upright ? .14 : combined ? 0 : combo === 3 ? .24 : (index % 2 ? -1 : 1)*(combo === 1 ? .92 : .76) },
-    height: { value: combined ? .23 : upright ? .58 : 1.12 },
-    power: { value: heavy ? 1.18 : last && !index ? 1 : .76 },
+    height: { value: classSweep ? .21 : combined ? .23 : upright ? .58 : 1.12 },
+    power: { value: classSweep ? (last ? .52 : .31) : heavy ? 1.18 : last && !index ? 1 : .76 },
     style: { value: styles[ink.id] }, glow: { value: new THREE.Color(ink.glow) }, edge: { value: new THREE.Color(ink.edge) }
   };
   const mat = cutMaterials.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
@@ -249,7 +252,7 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
   // and the centre of a circular attack clear.
   const edge = origin.clone();
   edge.y += uniforms.height.value;
-  spiritCut(edge,mesh.rotation.y,ink,{
+  if (!classSweep) spiritCut(edge,mesh.rotation.y,ink,{
     span:uniforms.arc.value, radius:reach, tilt:-uniforms.tilt.value,
     thrust:!upright && strike.arc<.6, echo:true, compact
   });
@@ -261,7 +264,7 @@ export function spawnElementalCut(origin: THREE.Vector3, yaw: number, reach: num
   const point = new THREE.Vector3(), drift = new THREE.Vector3();
   addVfxProp(mesh,[],life,p => {
     const age = uniforms.age.value = p.t/p.life;
-    uniforms.opacity.value = state.viewMode === 'hybrid' ? .41 : 1;
+    uniforms.opacity.value = (state.viewMode === 'hybrid' ? .41 : 1) * (classSweep ? .64 : 1);
     const head = Math.min(1,.52+age*2.65);
     const a = mesh.rotation.y + (head*2-1)*uniforms.arc.value;
     const lightRadius = reach*(upright ? .93 : .61);

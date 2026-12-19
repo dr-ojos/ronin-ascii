@@ -2,22 +2,21 @@ import * as THREE from 'three';
 import type { ClassId } from './classes';
 import { sweepShape } from './class-sweep-shapes';
 import { CLS, markCombatFx, tagMat } from './materials';
-import { cutElement } from './melee-elements';
+import type { MeleeElement } from './melee-elements';
 import { addVfxProp } from './vfx-art';
-import { addLight, removeLights } from './lights';
-import { spray, type ParticleKind } from './particles';
-import { quality } from './quality';
 import { state } from './state';
 import { strikeMaterials } from './strike-materials';
 
-const palette: Record<ClassId, { hue: number; edge: number; life: number; particle: ParticleKind; spin: number }> = {
-  ronin:   { hue:0x609aff, edge:0xf2ffff, life:.43, particle:'streak', spin:0 },
-  jinwoo:  { hue:0x4931ff, edge:0x00faff, life:.54, particle:'jinGlyph', spin:0 },
-  igris:   { hue:0xff1610, edge:0xffad25, life:.68, particle:'flame', spin:.16 },
-  sohei:   { hue:0xff930d, edge:0xffef86, life:.62, particle:'ember', spin:.36 },
-  xia:     { hue:0x00f984, edge:0x97ffed, life:.57, particle:'streak', spin:.48 },
-  lumen:   { hue:0x00cba5, edge:0xaaffea, life:.56, particle:'petal', spin:-2.9 },
-  hwarang: { hue:0xff1669, edge:0xff91cd, life:.66, particle:'petal', spin:.89 }
+// The class determines the silhouette and motion. Both hands use the
+// melee element captured at the start of the attack, even on a miss.
+const motion: Record<ClassId, { life: number; spin: number }> = {
+  ronin:   { life:.43, spin:0 },
+  jinwoo:  { life:.54, spin:0 },
+  igris:   { life:.68, spin:.16 },
+  sohei:   { life:.62, spin:.36 },
+  xia:     { life:.57, spin:.48 },
+  lumen:   { life:.56, spin:-2.9 },
+  hwarang: { life:.66, spin:.89 }
 };
 const shapes = new Map<string,THREE.BufferGeometry>();
 const materials = strikeMaterials(5);
@@ -30,7 +29,7 @@ function material() {
     side:THREE.DoubleSide, forceSinglePass:true,
     uniforms:{
       star:{value:star}, rays:{value:rays}, swirl:{value:swirl},
-      hue:{value:new THREE.Color()}, edge:{value:new THREE.Color()}, element:{value:new THREE.Color()},
+      hue:{value:new THREE.Color()}, edge:{value:new THREE.Color()},
       age:{value:0}, gain:{value:1}
     },
     vertexShader: /* glsl */`
@@ -63,7 +62,7 @@ function material() {
       varying vec2 pen;
       varying vec3 stroke;
       uniform float gain;
-      uniform vec3 hue,edge,element;
+      uniform vec3 hue,edge;
       uniform sampler2D star, rays, swirl;
       void main(){
         float kind=stroke.x,t=stroke.y,u=pen.x,d=abs(pen.y);
@@ -82,7 +81,7 @@ function material() {
           float core=1.-smoothstep(.0,.085+min(.46,fwidth(pen.y)*.51),d);
           float line=exp(-4.2*d);
           vec3 color=mix(hue,edge,stroke.z);
-          if(kind>3.5) color=element;
+          if(kind>3.5) color=hue;
           float fire=.81+.19*sin(u*53.-t*19.+sin(28.*u+9.*t));
           light=1.67*color*wash*fire+edge*.65*line+vec3(.33+exp(-abs(u-head)*14.))*core;
         }
@@ -98,8 +97,8 @@ export function sweepProgram() {
 }
 
 export function classSweepFx(style: ClassId, at: THREE.Vector3, yaw: number, reach: number,
-  compact: boolean, echo: boolean, last: boolean) {
-  const { hue, edge, life, particle, spin } = palette[style];
+  ink: MeleeElement, compact: boolean, echo: boolean, last: boolean) {
+  const { life, spin } = motion[style];
   const opening=!last && (style==='lumen' || style==='sohei');
   const key=style+(opening ? '-opening' : '');
   let shape=shapes.get(key);
@@ -111,12 +110,10 @@ export function classSweepFx(style: ClassId, at: THREE.Vector3, yaw: number, rea
   const mesh=markCombatFx(new THREE.Mesh(shape,mat));
   mesh.name='class-sweep-'+style;
   mesh.position.copy(at);
-  u.hue.value.set(hue);
-  u.edge.value.set(edge);
-  u.element.value.set(cutElement.glow);
+  u.hue.value.set(ink.glow);
+  u.edge.value.set(ink.edge);
   const direction=echo ? -1 : 1;
   const phase=yaw+(echo ? .42 : 0);
-  const light=addLight({owner:mesh,x:at.x,y:at.y+1.53,z:at.z,color:hue,intensity:0,distance:reach*1.46,decay:1.5});
   const update=(t:number)=>{
     u.age.value=t;
     u.gain.value=(state.viewMode==='hybrid' ? .66 : 1)*(compact ? .78 : 1)*(last ? 1 : .72);
@@ -126,22 +123,8 @@ export function classSweepFx(style: ClassId, at: THREE.Vector3, yaw: number, rea
     mesh.rotation.y=phase+direction*spin*t;
     if (style==='xia') mesh.position.y=at.y+1.18*(1-release);
     if (style==='lumen') mesh.position.y=at.y+.69*t;
-    light.intensity=(last ? 12 : 6)*(1-t)**3;
   };
   update(.018);
   const prop=addVfxProp(mesh,[],last ? life : life*.64,p=>update(p.t/p.life));
-  prop.cleanup=()=>{ removeLights(mesh); materials.release(mat); };
-
-  const pt=new THREE.Vector3(), drift=new THREE.Vector3();
-  const count=compact || quality==='baja' || !last ? 10 : 22;
-  const petals=particle==='petal', fire=particle==='flame';
-  for (let i=0;i<count;i++) {
-    const a=phase+2*Math.PI*i/count, x=Math.sin(a), z=Math.cos(a);
-    const r=reach*(.63+.21*Math.sin(i*3.9));
-    pt.set(at.x+x*r,at.y+(fire ? .29 : .84+.54*Math.sin(i*1.8)),at.z+z*r);
-    const wind=direction*(petals ? 4 : 1.4);
-    drift.set(1.4*x+wind*z,fire ? 4.6 : style==='xia' ? -2.5 : 2.2,1.4*z-wind*x);
-    spray(particle,pt,hue,petals || fire ? 3 : 1,1.9,fire ? .33 : petals ? .15 : .058,
-      {drift,color2:edge,life:petals ? 1.08 : .59,gravity:petals ? 6 : 4,flutter:petals ? 2 : .4,jitter:.14,noFloor:true});
-  }
+  prop.cleanup=()=>materials.release(mat);
 }

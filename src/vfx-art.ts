@@ -11,6 +11,7 @@ import { combustion, impactScar } from './impact-art';
 import { spray } from './particles';
 import { addLight, removeLights } from './lights';
 import { gilded } from './technique-finish';
+import type { ElementInk } from './melee-elements';
 import { drawEmblem, drawMark } from './emblem';
 
 // ------------------------------------------------------------ procedural textures (generated once)
@@ -1263,9 +1264,12 @@ function leaveScar(at: THREE.Vector3, radius: number, electric: boolean) {
 }
 
 /** An expanding wake left by the blade. Older sections spread wider and break into glyphs. */
-export function spawnJinCircularTrail(origin: THREE.Vector3, yaw: number, reach: number, durationScale = 1) {
+export function spawnJinCircularTrail(origin: THREE.Vector3, yaw: number, reach: number, ink: ElementInk, durationScale = 1) {
   const material = tagMat(new THREE.ShaderMaterial({
-    uniforms: { uAge: { value: 0 }, tGlyphs: { value: jinAuraGlyphTex } },
+    uniforms: {
+      uAge: { value: 0 }, tGlyphs: { value: jinAuraGlyphTex },
+      glow: { value: new THREE.Color(ink.glow) }, edge: { value: new THREE.Color(ink.edge) }
+    },
     vertexShader: /* glsl */`
       varying vec2 vUv;
       void main() {
@@ -1277,6 +1281,7 @@ export function spawnJinCircularTrail(origin: THREE.Vector3, yaw: number, reach:
       ${NOISE_GLSL}
       varying vec2 vUv;
       uniform sampler2D tGlyphs;
+      uniform vec3 glow, edge;
       uniform float uAge;
       void main() {
         vec2 p = 2. * vUv - 1.;
@@ -1300,7 +1305,7 @@ export function spawnJinCircularTrail(origin: THREE.Vector3, yaw: number, reach:
         glyph *= diffuse * smoothstep(.08, .34, wake);
         float intensity = (wakeInk * .97 + blade * .43 + glyph * .65) * fade * reveal;
         if (intensity < .02) discard;
-        vec3 color = mix(vec3(.0, .64, 1.), vec3(.17, 1., 1.), max(blade, glyph));
+        vec3 color = mix(glow, edge, max(blade, glyph));
         gl_FragColor = vec4(color, min(1., intensity));
       }
     `,
