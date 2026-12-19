@@ -9,6 +9,7 @@ import type { JadeTechniqueId } from './techniques';
 import type { OrbElement } from './elemental-orb';
 import type { EnemyKind } from './types';
 
+import { northernSites } from './northern-bosses';
 import { realms } from './realms';
 import { FRONTIER, HALF, SIZE, inland, alpine, provinces, southernRegions, TOP, DEPTH } from './frontier';
 export { HALF, SIZE, inland };
@@ -482,6 +483,10 @@ export function biomeAt(x: number, z: number): Biome {
 const ROCKY = ['pedregal', 'riscos', 'canchal', 'ascuas', 'umbral', 'cenital'].map(place);
 export const layoutFlats = PLACES.filter(p => p.flat>0 && p.glyph!==TEMPLE_GLYPH).concat(originalClearings);
 const flats = layoutFlats.concat(TEMPLES);
+// Append after the seeded layout snapshot so old landmarks keep their IDs.
+for (const {kind:id,name,x,z} of northernSites) {
+  PLACES.push({id,name:name.toUpperCase(),x,z,r:29,flat:31,blend:17,glyph:'♛'});
+}
 /** 0..1: how rocky the land is here (the three rocky regions, plus scattered stony patches everywhere) */
 export function rockZone(x: number, z: number, clearings = flats) {
   let v = 0;

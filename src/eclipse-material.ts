@@ -23,7 +23,7 @@ export function vestments(k:EclipseKind) {
     cloth:cold?0x0c595d:ember?0x73261e:0xac1227},ember);
 }
 
-export function armourMaterial(palette:{cold:boolean;aura:number;metal:number;cloth:number},ember=false) {
+export function armourMaterial(palette:{cold:boolean;aura:number;metal:number;cloth:number},ember=false,finish='') {
   const heat={value:1}, ash={value:0};
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide});
   mat.customProgramCacheKey=()=>'eclipse-vestments-2';
@@ -112,6 +112,7 @@ export function armourMaterial(palette:{cold:boolean;aura:number;metal:number;cl
         grain=texture2D(hideN,st).rgb*2.-1.;
         gloss=.18+.72*texture2D(hideR,st).r;
       }
+      ${finish}
       diffuseColor.rgb=paint*(.77+.27*strata.y);
       if(ash>0.){
         float fade=rest.y*.21+.18*fract(sin(dot(floor(rest*29.),vec3(7.1,23.4,74.3)))*738.45);

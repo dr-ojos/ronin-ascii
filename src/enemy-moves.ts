@@ -6,6 +6,7 @@ import { collide } from './physics';
 import { scene } from './renderer';
 import { surfaceY } from './structures';
 import { titanMoves, forgeRift } from './mordrath';
+import { northernMoves } from './northern-bosses';
 import { realmMoves } from './realms';
 import { legionMoves } from './legion';
 import { eclipseMoves } from './eclipse-foes';
@@ -60,6 +61,7 @@ const MOVES = {
   cursedGuard: { ...ironMoves.ironGuard, title: 'Guardia maldita', color: 0xff3812 },
   cursedSweep: { ...ironMoves.ironSweep, title: 'Barrido de ceniza', color: 0xff6318 },
   ...realmMoves,
+  ...northernMoves,
   ...titanMoves,
   ...legionMoves,
   ...eclipseMoves,

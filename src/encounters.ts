@@ -10,6 +10,7 @@
 //    and by the fire of some camps of the wilds: their chest stays sealed while the guardian lives.
 // A group's oni only exist while you are near it; walk away and they vanish (keeping who is left),
 // clear a camp and it stays empty for a while. Also: starting a new run, and slow healing out of combat.
+import { northernSites } from './northern-bosses';
 import { provinceAt, inNorth } from './frontier';
 import { scene } from './renderer';
 import { clearLordSites, updateLordSites } from './lord-sites';
@@ -335,6 +336,12 @@ function buildCamps() {
   for (const [x, z, kinds] of wardens) {
     const c = makeCamp(x, z, kinds, 12);
     c.chest = makeChest(x || 2.83, z - 8, 0, c.boss ? 'jefe' : 'guardian', 1, true);
+    camps.push(c);
+  }
+  // Append after existing chests to preserve saved chest indices.
+  for (const {kind, name, x, z, facing} of northernSites) {
+    const c = makeCamp(x, z, [kind], 10, {name, leash:38});
+    c.chest = makeChest(x-11*Math.sin(facing), z-11*Math.cos(facing), facing, 'jefe', 1, true);
     camps.push(c);
   }
 }

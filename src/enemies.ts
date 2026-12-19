@@ -1,5 +1,7 @@
 // Oni: the kinds there are, the live list and spawning (mocap-rigged or procedural) at a camp.
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
+import { isNorthernBoss, northernPalette, type NorthernBoss } from './northern-bosses';
+import { createNorthernBoss } from './northern-model';
 import { rules } from './difficulty';
 import { eventPower, eventRole, isWezaemon } from './event-balance';
 import { dressLord } from './dungeon-regalia';
@@ -61,7 +63,7 @@ type KindDef = {
   /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
   clone?: boolean;
 } & (
-  | { creature: 'grifo' | LairKind | HordeKind | GolemKind | EclipseKind | RealmKind; beast?: never; look?: never }
+  | { creature: 'grifo' | LairKind | HordeKind | GolemKind | EclipseKind | RealmKind | NorthernBoss; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
@@ -88,6 +90,15 @@ const ironFrame = {
 };
 export const KINDS: Record<EnemyKind, KindDef> = {
   ...localKinds,
+  veyrak: { name:'Veyrak, Dragón de la Tormenta', creature:'veyrak', scale:1.73, hp:89, speed:[4.1,4.8], dmg:27, reach:4.7, windup:1.1, heavy:true, points:3150, glyph:'V',
+    moves:['skyBolt','skyDive','skyJaw'], boss:{aura:northernPalette.veyrak.aura,enraged:['skyBreak','skyJaw','skyBolt','skyDive'],
+      phase3:['skyBreak','skyDive','skyJaw','skyBreak','skyBolt']} },
+  neruma: { name:'Neruma, Oráculo de las Mareas', creature:'neruma', scale:1.78, hp:78, speed:[3.6,4.3], dmg:25, reach:11, windup:1.2, heavy:false, ranged:true, points:2950, glyph:'N',
+    moves:['deepFan','deepPool','deepEye'], boss:{aura:northernPalette.neruma.aura,enraged:['deepSink','deepPool','deepFan'],
+      phase3:['deepSink','deepEye','deepFan','deepPool','deepSink','deepFan']} },
+  sarghel: { name:'Sarghel, Segador de las Cuatro Hoces', creature:'sarghel', scale:1.79, hp:84, speed:[3.9,4.5], dmg:26, reach:4.6, windup:1, heavy:true, points:3050, glyph:'S',
+    moves:['redHunt','redReap','redCross'], boss:{aura:northernPalette.sarghel.aura,enraged:['redClock','redHunt','redReap','redCross'],
+      phase3:['redHunt','redClock','redCross','redHunt','redClock']} },
   velaria: { name:'Velaria, Madre del Velo', creature:'velaria', scale:1.54, hp:36, speed:[3.9,4.4], dmg:23, reach:12, windup:1.1, heavy:false, points:1320, glyph:'V', ranged:true,
     moves:['veilHymn','veilWake','veilHarvest'], elite:{aura:eclipseAura.velaria,enraged:['veilCircle','veilHarvest','veilHymn','veilWake']} },
   polillaSepulcral: { name:'Polilla sepulcral', creature:'polillaSepulcral', scale:1.02, hp:4, speed:[4.2,4.9], dmg:12, reach:9, windup:1.1, heavy:false, points:225, glyph:'m', ranged:true,
@@ -577,6 +588,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (def.creature) {
     const k = def.creature;
     if (k === 'grifo') return spawnAnimated(createGriffin(), camp, kind, x, z);
+    if (isNorthernBoss(k)) return spawnAnimated(createNorthernBoss(k), camp, kind, x, z);
     if (isRegional(k)) return spawnAnimated(regionalModel(k),camp,kind,x,z);
     if (isEclipseFoe(k)) return spawnAnimated(createEclipseFoe(k), camp, kind, x, z);
     if (isGolem(k)) return spawnAnimated(createGolem(k), camp, kind, x, z);
@@ -686,7 +698,7 @@ function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number
   }
   const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;
   // Iron has a complete animated mask and cuirass, with his own engraved finish.
-  if (heraldry && !isIron(kind)) dressLordArt(model, kind, heraldry.aura);
+  if (heraldry && !isIron(kind) && !isNorthernBoss(kind)) dressLordArt(model, kind, heraldry.aura);
   const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);

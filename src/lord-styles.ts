@@ -27,6 +27,9 @@ function design(site: Site, body: Finish, trim: number, relief: number, mask?: V
 // Relief selects the profile of the crest and the spacing of the ruins.
 // Keep the same language in a throne room, a horde or a wandering encounter.
 export const styles: Partial<Record<EnemyKind, Style>> = {
+  veyrak: design('tempest','scale',gold,9),
+  neruma: design('tidal','ivory',jade,6),
+  sarghel: design('grave','damask',brass,4),
   hrim: design('glacier','fur',silver,3),
   aurion: design('solar','gilt',gold,8),
   cerniel: design('grove','ivory',bone,5),

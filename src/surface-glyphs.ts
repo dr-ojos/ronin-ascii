@@ -119,6 +119,10 @@ if (uActorAscii > 0.5 && uSurfGlyph > 0.5) {
 #if defined(GLYPH_IN_3D) && !defined(GLYPH_FINE)
   sub = 3.0 + min(sub, 1.0);
 #endif
+#ifdef GLYPH_PLATING
+  // A single skin can contain fabric, fossil shell, metal and luminous inlay.
+  sub = id == 4. || id == 11. ? 3. : id == 2. || id == 3. ? 2. : 4.;
+#endif
   float h = fract(sin(dot(cell + face * 37.17, vec2(12.9898, 78.233))) * 43758.5453);
   float idx = floor(h * ${COLS.toFixed(1)});
   vec2 fi = mix(vec2(0.03), vec2(0.97), f);
@@ -171,6 +175,7 @@ interface GlyphOptions {
   yUp: boolean;
   fine: boolean;
   luminous: boolean;
+  plating?: boolean;
 }
 
 /** Installs the surface letters on a figure material inside onBeforeCompile. */
@@ -184,6 +189,7 @@ export function glyphShader(sh: THREE.WebGLProgramParametersWithUniforms, sub: n
 uniform float uSurfGlyph; uniform float uActorAscii; uniform float uDetailedSurfaces; uniform float uGlyphH; uniform sampler2D tGlyphs;
 #define GLYPH_SUB ${sub.toFixed(1)}
 ${options.in3d ? '#define GLYPH_IN_3D' : ''}
+${options.plating ? '#define GLYPH_PLATING' : ''}
 ${options.fine ? '#define GLYPH_FINE' : ''}
 ${options.luminous ? '#define GLYPH_LUMINOUS' : ''}
 ` + sh.fragmentShader.replace('#include <opaque_fragment>', FRAG + '#include <opaque_fragment>');

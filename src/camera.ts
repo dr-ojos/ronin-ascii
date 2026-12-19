@@ -1,6 +1,7 @@
 // Third-person camera (zoom, photo mode, shake, pulled in front of buildings) and the on-screen
 // moonlight direction used by the ASCII pass for lit / shadowed contours.
 import * as THREE from 'three';
+import { isNorthernBoss } from './northern-bosses';
 import { enemies } from './enemies';
 import { camera } from './renderer';
 import { kuroCourtyardFraming } from './kuro-castle';
@@ -122,13 +123,20 @@ export function updateCamera(dt: number, bladeLength: number) {
   // Keep the crown and floor markers together at normal play distance.
   // Never change the user's zoom, yaw or the framing of a cinematic.
   const forgeView = !dress && !state.photo && !state.indoors && !fw && cine?.dist === 1;
-  const giant = forgeView && enemies.find(e => (e.kind==='mordrath'||e.kind==='grifo') && e.hp>0 && e.state!=='return');
+  const giant = forgeView && enemies.find(e => (e.kind==='mordrath'||e.kind==='grifo'||isNorthernBoss(e.kind)) && e.hp>0 && e.state!=='return');
   let wide = 0, front = 0;
   if (giant) {
     const at=giant.g.position;
     const d=Math.hypot(at.x-player.pos.x,at.z-player.pos.z);
     const ahead=(player.pos.x-at.x)*Math.sin(state.yaw)+(player.pos.z-at.z)*Math.cos(state.yaw);
-    if(giant.kind==='grifo'){
+    if(isNorthernBoss(giant.kind)){
+      // Keep the high crests in frame while retaining the floor warnings.
+      // Yield completely to a manual tilt or a close zoom.
+      wide=(1-THREE.MathUtils.smoothstep(d,12,22))*THREE.MathUtils.smoothstep(state.camDistUser,10,19)
+        * (1-THREE.MathUtils.smoothstep(Math.abs(state.pitch-.92),.02,.22))
+        * THREE.MathUtils.smoothstep(ahead,-2,4);
+      front=.64*wide;
+    }else if(giant.kind==='grifo'){
       // Keep the player in view when the dive crosses the camera axis.
       wide=(1-THREE.MathUtils.smoothstep(d,24,35))*THREE.MathUtils.smoothstep(state.camDistUser,8,16);
       front=wide*THREE.MathUtils.smoothstep(ahead,0,8);

@@ -21,6 +21,7 @@ import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { shidenStruck, updateShidenBoss } from './shiden-boss';
 import { isRonin, roninStruck, RONIN_DAZE, RONIN_STAGGER, updateRoninMaldito } from './ronin-maldito';
+import { isNorthernBoss } from './northern-bosses';
 import { isWarded } from './calamity-ward';
 import type { Affix, Enemy, EnemyKind } from './types';
 
@@ -62,7 +63,7 @@ export function affixesOf(en: Enemy): Affix[] {
       ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   // Solo predators have their own mobility and phase breaks.
-  const pool = en.kind === 'lycaon' || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
+  const pool = isNorthernBoss(en.kind) || en.kind === 'lycaon' || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
     : en.eclipseMaster ? ALL.filter(a => a !== 'invocador') : ALL.slice();
   // Wetzermon's own chains use a fixed set of traits.
   const out: Affix[] = isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
