@@ -601,11 +601,12 @@ function tryWezaemon(px: number, pz: number) {
 
 /** A retreat transfers the body to VFX without invoking kill(), loot or a camp victory. */
 function updateDuel(camp: Camp, dt: number) {
-  const index = enemies.findIndex(e => e.camp === camp);
+  const index = enemies.findIndex(e => e.camp === camp && !e.eclipseMaster);
   if (index < 0) return true; // interrupted by a dungeon transition
   const boss = enemies[index];
   if (boss.hp <= 0 || state.dead) return false;
-  const fled = boss.state === 'return';
+  const fled = boss.state === 'return' || (boss.kind === 'wezaemonOscuro' && boss.state === 'idle'
+    && Math.hypot(player.pos.x - camp.x, player.pos.z - camp.z) > camp.leash + 4);
   const busy = !!boss.attack || boss.strikeT > 0 || (boss.dazedT ?? 0) > 0;
   const action = advanceVisit(camp.wezaemonVisit!, dt, boss.hp, busy);
   if (!fled && action !== 'depart') {

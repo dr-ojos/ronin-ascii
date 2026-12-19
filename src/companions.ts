@@ -17,7 +17,7 @@ import {
   approach, createFollow, followGround, followPatrol, formationPoint, guardPoint, patrolRate,
   patrolPoint, separateFromHero, steerFlight, stepAside, SHADOW_SLOTS, type PackSlot
 } from './companion-movement';
-import { enemies, KINDS } from './enemies';
+import { canTargetEnemy, enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
 import {
   isShadowId, leavesShadow, limitShadows, shadowLimit, SHADOW_LEVELS, restoredBosses, shadowDef, shadowId, SHADOW_GUARD, SHADOW_HIT_GRACE, SHADOW_LIVES,
@@ -947,7 +947,7 @@ export function trySummonShadow() {
 }
 
 // ------------------------------------------------------------ Combat helpers
-const isAliveEnemy = (e: Enemy | null): e is Enemy => !!e && e.hp > 0 && enemies.includes(e);
+const isAliveEnemy = (e: Enemy | null): e is Enemy => !!e && canTargetEnemy(e) && enemies.includes(e);
 
 function pickEnemy(c: ActiveCompanion): Enemy | null {
   const maxR = c.def.flying ? FLY_SEEK_RANGE : SEEK_RANGE;
@@ -955,7 +955,7 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of enemies) {
-    if (e.hp <= 0 || e.state === 'return') continue;
+    if (!canTargetEnemy(e) || e.state === 'return') continue;
     const dComp = Math.hypot(e.g.position.x - c.pos.x, e.g.position.z - c.pos.z);
     const dPlayer = Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z);
     if (dComp > maxR && dPlayer > maxR * 0.85) continue;
@@ -972,7 +972,7 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
 function artHit(c: ActiveCompanion): ArtHit {
   const d = c.def, base = d.dmg * dmgMult() * (0.65 + 0.35 * weaponDmg(weapon()));
   return (e, power, from, o = {}) => {
-    if (e.hp <= 0 || !enemies.includes(e)) return false;
+    if (!isAliveEnemy(e)) return false;
     const dealt = Math.max(0.5, base * power * damageTaken(e));
     e.hp -= dealt;
     if (e.hp <= 0) e.killedByCompanion = true;
@@ -1071,7 +1071,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
 
   let hits = 0;
   for (const e of enemies) {
-    if (e.hp <= 0) continue;
+    if (!canTargetEnemy(e)) continue;
     const dx = e.g.position.x - center.x, dz = e.g.position.z - center.z;
     const dist = Math.hypot(dx, dz);
     if (dist > hitRange + (shieldRadius(e) || .45 * e.scale)) continue;

@@ -63,8 +63,9 @@ export function affixesOf(en: Enemy): Affix[] {
       ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   // Solo predators have their own mobility and phase breaks.
-  const pool = en.kind === 'lycaon' || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador') : ALL.slice();
-  // The guardian duels alone. No summons, frost or reflected damage interrupt his chains.
+  const pool = en.kind === 'lycaon' || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
+    : en.eclipseMaster ? ALL.filter(a => a !== 'invocador') : ALL.slice();
+  // Wetzermon's own chains use a fixed set of traits.
   const out: Affix[] = isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
   // Iron always wears armour. Count it as one of his rolled traits, never twice.
   if (isIron(en.kind)) out.push(...pool.splice(pool.indexOf('acorazado'), 1));
@@ -80,6 +81,7 @@ export const affixLabel = (en: Enemy) => affixesOf(en).map(a => AFFIXES[a].name)
 
 /** damage taken: +50 % while stunned, -22 % for an armoured one that is not */
 export function damageTaken(en: Enemy) {
+  if (en.eclipseGuards) return 0;
   if ((en.dazedT ?? 0) > 0) return VULNERABLE;
   return affixesOf(en).includes('acorazado') ? 0.78 : 1;
 }
@@ -178,7 +180,7 @@ export function updateBossMechanics(dt: number) {
     if (Math.hypot(player.pos.x - f.at.x, player.pos.z - f.at.z) < 2.4 && hurtPlayer(f.dmg) && !state.dead) player.snareT = Math.max(player.snareT, 1.3);
   }
   for (const en of enemies) {
-    if (!strong(en) || en.hp <= 0) continue;
+    if (!strong(en) || en.hp <= 0 || en.eclipseGuards) continue;
     const affixes = affixesOf(en), p = en.g.position;
     if ((en.dazedT ?? 0) > 0) {
       en.dazedT! -= dt;

@@ -8,7 +8,7 @@ import { renderWorld, worldSceneDepth } from './world-effects';
 import { cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
 import { renderWarriorStage } from './warrior-stage';
-import { renderJinOutline } from './jin-outline';
+import { renderEclipseAura, renderJinOutline } from './jin-outline';
 import { updateOutfit } from './outfit';
 import { updateSparks, updateWeaponJewels } from './katana-fx';
 import { clearInspection, frameDesign } from './dawn-stage';
@@ -124,7 +124,9 @@ function frame() {
       renderHybrid(scene, camera);
     } else renderWorld();
   });
-  if (state.cls === 'jinwoo' && !state.dead && (player.dashT > 0 || player.attackT >= 0)) renderJinOutline(sam, hybrid ? asciiSceneDepth : worldSceneDepth);
+  const depth = hybrid ? asciiSceneDepth : worldSceneDepth;
+  renderEclipseAura(enemies, depth, state.time);
+  if (state.cls === 'jinwoo' && !state.dead && (player.dashT > 0 || player.attackT >= 0)) renderJinOutline(sam, depth);
   if (import.meta.env.DEV) devHooks.after();
 }
 

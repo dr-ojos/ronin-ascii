@@ -4,7 +4,7 @@
 // badly hurt for the katana to finish.
 import * as THREE from 'three';
 import { sam } from './avatar';
-import { enemies, KINDS } from './enemies';
+import { canTargetEnemy, enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { fragments } from './technique-art';
 import { dashGhost, dashRing, impactRing } from './fx';
@@ -59,14 +59,14 @@ interface Dance {
 }
 let dance: Dance | null = null;
 
-const alive = (e: Enemy) => e.hp > 0 && enemies.includes(e);
+const alive = (e: Enemy) => canTargetEnemy(e) && enemies.includes(e);
 const reachOf = (e: Enemy) => 0.9 * e.scale + 1.1;
 
 /** P with the dance equipped */
 export function startBladeDance() {
   const targets = enemies.flatMap(e => {
     const d = Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z);
-    return d < RANGE && e.hp > 0 ? [{ e, d }] : [];
+    return d < RANGE && canTargetEnemy(e) ? [{ e, d }] : [];
   }).sort((a, b) => a.d - b.d).slice(0, MAX_TARGETS).map(t => t.e);
   // one flash for each oni, then the ones left standing get a second visit (5 to 9 flashes)
   const cuts = targets.length ? Math.min(9, Math.max(5, targets.length + 3)) : 6;
@@ -125,7 +125,7 @@ function cutAlong(d: Dance) {
   const force = dmgMult() * weaponDmg(weapon());
   let hits = 0, pan = 0;
   for (const e of enemies) {
-    if (e.hp <= 0) continue;
+    if (!canTargetEnemy(e)) continue;
     const p = e.g.position;
     const k = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / len2)) : 0;
     if (Math.hypot(p.x - ax - dx * k, p.z - az - dz * k) > CLEAVE + (shieldRadius(e) || .4 * e.scale)) continue;

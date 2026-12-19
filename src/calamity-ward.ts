@@ -255,7 +255,7 @@ let stunEl: Element | null = null;
 let stunSprayT = 0;
 const tmp = new THREE.Vector3();
 
-const wardRadius = (en: Enemy) => 1.8 * en.scale;
+const wardRadius = (en: Enemy) => (en.kind === 'wezaemonOscuro' ? 1.34 : 1.8) * en.scale;
 const wardCenter = (en: Enemy, out: THREE.Vector3) => out.set(en.g.position.x, en.g.position.y + 1.15 * en.scale, en.g.position.z);
 
 // Attacks touch the shield's surface. The temporary pulse pushes bodies a
@@ -277,6 +277,19 @@ export function calamityPhaseBreak(en: Enemy, id: WorldEventId, phase: 2 | 3, on
   clearWard(en);
   raiseWard(en, el, phase, onBreak);
   launchWave(en, el, phase);
+}
+
+// A bound ward has no shockwave or damage budget. Each guardian sustains half.
+export function bindEclipseWard(en: Enemy) {
+  clearWard(en);
+  raiseWard(en, ELEMENTS.eclipse, 2, () => showMsg('Escudo roto · Wetzermon Oscuro vuelve al combate', 2.2));
+}
+
+export function endEclipseWard(en: Enemy, retreat: boolean) {
+  const w = wards.get(en);
+  if (!w) return;
+  if (retreat) clearWard(en);
+  else shatter(w);
 }
 
 function raiseWard(en: Enemy, el: Element, phase: 2 | 3, onBreak: () => void) {
@@ -332,6 +345,11 @@ export function guardWard(en: Enemy) {
     const ratio = en.maxHp / w.bossMax;
     w.lock *= ratio; w.hp *= ratio; w.max *= ratio; w.bossMax = en.maxHp;
   }
+  if (en.eclipseGuards) {
+    en.hp = w.lock = en.maxHp * .5;
+    w.hp = w.max * en.eclipseGuards.filter(g => g.hp > 0).length / en.eclipseGuards.length;
+    return;
+  }
   if (en.hp > w.lock) { w.lock = en.hp; return; }   // it healed: hold the new mark
   const lost = w.lock - en.hp;
   if (lost <= 0) return;
@@ -370,7 +388,7 @@ function shatter(w: Ward) {
   state.shake = Math.max(state.shake, 0.8);
   sfx.crystalShatter(panOf(c.x, c.z));
   sfx.taiko(1.3);
-  showMsg(`¡ ESCUDO ROTO · ${w.el.ward.toUpperCase()} !\nel titán se tambalea · ¡ataca!`, 2.2);
+  if (!w.en.eclipseGuards) showMsg(`¡ ESCUDO ROTO · ${w.el.ward.toUpperCase()} !\nel titán se tambalea · ¡ataca!`, 2.2);
   w.onBreak();
 }
 

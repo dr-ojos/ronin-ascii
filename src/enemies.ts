@@ -31,6 +31,7 @@ import { dressLordArt } from './lord-regalia';
 import { fitLordMask } from './lord-fit';
 import { createLycaon, LYCAON_LEVEL } from './lycaon';
 import { createWezaemon } from './wezaemon';
+import { ECLIPSE_AURA } from './wezaemon-aura';
 import { level, foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, onLevelUp } from './progression';
 import type { Camp, Enemy, EnemyKind, LairKind, HordeKind, EnemyModel } from './types';
 
@@ -336,13 +337,12 @@ export const KINDS: Record<EnemyKind, KindDef> = {
       phase3: ['wezaJudgment', 'wezaFan', 'wezaDouble', 'wezaSky', 'wezaHalo'] }
   },
   wezaemonOscuro: {
-    name: 'Wetzermon Oscuro, Señor del Eclipse', fixedLevel: 130, scale: 2.01, hp: 270, speed: [6.4, 6.8], dmg: 68, tempo: .72,
+    name: 'Wetzermon Oscuro, Señor del Eclipse', fixedLevel: 130, scale: 2.412, hp: 216, speed: [6.4, 6.8], dmg: 43.52, tempo: .72,
     reach: 5.1, windup: .68, heavy: true, points: 12500, glyph: 'W',
     look: { tint: 0x080610, mask: 0x181222, eye: 0xde89ff, weapon: 'sword', plated: true, colossal: true },
     robe: 0x090710, maskC: 0x181222,
     moves: ['umbraHunt', 'umbraFan', 'umbraCross', 'umbraCut'],
-    boss: { aura: 0xb339ff, enraged: ['umbraReturn', 'umbraEclipse', 'umbraHunt', 'umbraFan'],
-      phase3: ['umbraSentence', 'umbraReturn', 'umbraFan', 'umbraEclipse'] }
+    boss: { aura: ECLIPSE_AURA, enraged: ['umbraReturn', 'umbraEclipse', 'umbraHunt', 'umbraFan', 'umbraSentence'] }
   },
   // --- colossal calamity event bosses (world-events.ts): towering 3-phase mythic titans with bespoke 3D regalia ---
   gashadokuro: { name: 'Gashadokuro, Soberano del Eclipse', scale: 2.45, hp: 60, speed: [3.3, 3.6], dmg: 36, reach: 4.6, windup: 0.74, heavy: true, points: 3200, glyph: 'Ω',
@@ -505,6 +505,8 @@ const oniGeo = {
 };
 const hornMat = M(0xdccca2), bladeMat = M(0xdbe4ed, { metalness: 0.7 }), bootMat = M(0x2e2426);
 export const enemies: Enemy[] = [];
+/** A bound shield can only be removed by defeating its keepers. */
+export const canTargetEnemy = (en: Enemy) => en.hp > 0 && !en.eclipseGuards;
 
 /** every enemy is tougher, hits harder and strikes sooner than its table numbers; temple guards even more.
  *  Bosses are long fights, not deadly ones: lots of life, readable wind-ups and blows that hurt without

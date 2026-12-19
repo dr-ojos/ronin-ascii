@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { provoke, staggerEnemy } from './enemy-ai';
-import { enemies } from './enemies';
+import { canTargetEnemy, enemies } from './enemies';
 import { fragments } from './technique-art';
 import { impactRing } from './fx';
 import { spray } from './particles';
@@ -62,7 +62,7 @@ function drawFlames(cast: Cast) {
 export function startFourFlames() {
   const nearest = enemies.flatMap(enemy => {
     const p = enemy.g.position, distance = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-    return distance <= RANGE && enemy.hp > 0 ? [{ enemy, distance }] : [];
+    return distance <= RANGE && canTargetEnemy(enemy) ? [{ enemy, distance }] : [];
   }).sort((a, b) => a.distance - b.distance).slice(0, 4);
   const forwardX = Math.sin(player.face), forwardZ = Math.cos(player.face);
   const x = player.pos.x + forwardX * 5, z = player.pos.z + forwardZ * 5;
@@ -105,20 +105,20 @@ function ignite(cast: Cast) {
   const impacts = new Set<Enemy | undefined>();
   for (const flame of cast.flames) {
     const { target, point } = flame;
-    if (target && enemies.includes(target) && target.hp > 0) strikes.set(target, (strikes.get(target) ?? 0) + 1);
+    if (target && enemies.includes(target) && canTargetEnemy(target)) strikes.set(target, (strikes.get(target) ?? 0) + 1);
     const drift = new THREE.Vector3(Math.sin(flame.angle) * 6, .6, Math.cos(flame.angle) * 6);
     fragments('cuatroLlamas', point, GOLD, 32, 5, .16, drift);
     if (impacts.has(target)) continue;
     impacts.add(target);
     // A blade without a living lock can still land on an enemy at its impact point.
-    if (!target || !enemies.includes(target) || target.hp <= 0) {
+    if (!target || !enemies.includes(target) || !canTargetEnemy(target)) {
       for (const e of enemies) {
         const p = e.g.position;
-        if (e.hp > 0 && Math.hypot(p.x-point.x,p.z-point.z) < 1.6+.4*e.scale && !strikes.has(e)) strikes.set(e,1);
+        if (canTargetEnemy(e) && Math.hypot(p.x-point.x,p.z-point.z) < 1.6+.4*e.scale && !strikes.has(e)) strikes.set(e,1);
       }
     }
     ribbons('cuatroLlamas', point, 1.52, (mesh, t, age) => {
-      if (target && target.hp > 0) mesh.position.copy(target.g.position);
+      if (target && canTargetEnemy(target)) mesh.position.copy(target.g.position);
       else mesh.position.y = surfaceY(mesh.position.x, mesh.position.z);
       const r = Math.min(1,age*6)*(1-.58*t);
       mesh.scale.set(r, .75+.25*Math.sin(t*Math.PI), r);
@@ -135,7 +135,7 @@ function ignite(cast: Cast) {
     enemy.flash = 1;
     provoke(enemy);
     if (enemy.state !== 'return') staggerEnemy(enemy, 0.85);
-    if (enemy.hp > 0) burning.set(enemy, { ticks: BURN_TICKS, remaining: TICK_TIME, damage: BURN_DAMAGE * cast.force });
+    if (canTargetEnemy(enemy)) burning.set(enemy, { ticks: BURN_TICKS, remaining: TICK_TIME, damage: BURN_DAMAGE * cast.force });
   }
   const at = cast.flames[0].point;
   sfx.technique('cuatroLlamas', 'finish', panOf(at.x, at.z));
@@ -148,9 +148,9 @@ function removeCast(cast: Cast) {
 
 export function updateFourFlames(dt: number) {
   for (const [enemy, burn] of burning) {
-    if (!enemies.includes(enemy) || enemy.hp <= 0) { burning.delete(enemy); continue; }
+    if (!enemies.includes(enemy) || !canTargetEnemy(enemy)) { burning.delete(enemy); continue; }
     burn.remaining -= dt;
-    while (burn.remaining <= 0 && burn.ticks > 0 && enemy.hp > 0) {
+    while (burn.remaining <= 0 && burn.ticks > 0 && canTargetEnemy(enemy)) {
       burn.remaining += TICK_TIME; burn.ticks--; specialDamage(enemy, burn.damage, 'cuatroLlamas');
       enemy.flash = Math.max(0.45, enemy.flash);
       const p = enemy.g.position.clone().add(new THREE.Vector3(0, enemy.scale * 0.7, 0));
@@ -159,14 +159,14 @@ export function updateFourFlames(dt: number) {
       spray('ember', p, 0xffd27a, 14, 1.5, 0.08, { gravity: -3, life: 1.2, drag: 0.95, flutter: 0.8, jitter: 0.35 * enemy.scale, color2: 0xff3c00 });
       spray('smoke', p.setY(p.y + 0.6 * enemy.scale), 0x2b211c, 1, 0.4, 0.8, { gravity: -1.2, life: 1.6, drag: 0.94, grow: 1, color2: 0x4d3a2e });
     }
-    if (burn.ticks === 0 || enemy.hp <= 0) burning.delete(enemy);
+    if (burn.ticks === 0 || !canTargetEnemy(enemy)) burning.delete(enemy);
   }
   for (let i = casts.length - 1; i >= 0; i--) {
     const cast = casts[i], before = cast.time;
     cast.time += dt;
     if (before < WINDUP) {
       for (const { target, point } of cast.flames) {
-        if (target && enemies.includes(target) && target.hp > 0) {
+        if (target && enemies.includes(target) && canTargetEnemy(target)) {
           point.copy(target.g.position); point.y += target.scale * 0.95;
         }
       }

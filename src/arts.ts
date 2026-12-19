@@ -16,7 +16,7 @@ import { gilded, preserveInk, strokeMaterial } from './technique-finish';
 import { camera, scene } from './renderer';
 import { frostCluster, frostMaterial, frozenGround } from './impact-art';
 import { sam } from './avatar';
-import { enemies } from './enemies';
+import { canTargetEnemy, enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { spiritCut, spiritImpact } from './eteru-combat';
 import { fragments, gathering } from './technique-art';
@@ -127,10 +127,10 @@ function addProp(obj: THREE.Object3D, mats: THREE.Material[], life: number, tick
 function removeProp(p: Prop) { scene.remove(p.obj); for (const m of p.mats) m.dispose(); p.geo?.dispose(); }
 const after = (t: number, fn: () => void) => later.push({ t, fn });
 
-const alive = (e: Enemy) => e.hp > 0 && enemies.includes(e);
+const alive = (e: Enemy) => canTargetEnemy(e) && enemies.includes(e);
 const flatDist = (e: Enemy, x: number, z: number) => Math.hypot(e.g.position.x - x, e.g.position.z - z);
-const near = (x: number, z: number, r: number) => enemies.filter(e => e.hp > 0 && flatDist(e, x, z) < r + 0.4 * e.scale);
-const nearest = (r: number, n: number) => enemies.filter(e => e.hp > 0 && flatDist(e, player.pos.x, player.pos.z) < r)
+const near = (x: number, z: number, r: number) => enemies.filter(e => canTargetEnemy(e) && flatDist(e, x, z) < r + 0.4 * e.scale);
+const nearest = (r: number, n: number) => enemies.filter(e => canTargetEnemy(e) && flatDist(e, player.pos.x, player.pos.z) < r)
   .sort((a, b) => flatDist(a, player.pos.x, player.pos.z) - flatDist(b, player.pos.x, player.pos.z)).slice(0, n);
 const chest = (e: Enemy) => new THREE.Vector3(e.g.position.x, e.g.position.y + 1.1 * e.scale, e.g.position.z);
 const ahead = () => new THREE.Vector3(Math.sin(player.face), 0, Math.cos(player.face));
@@ -315,7 +315,7 @@ function cutIaiTargets(a: V3, b: V3, pass: number, hits: Map<Enemy, number>, yaw
   const ink = pass === 1 ? RETURN_INK : IAI_INK;
   let contacts = 0;
   for (const e of enemies) {
-    if (e.hp <= 0 || !iaiContact(hits, e, pass, a, b, e.g.position, 2+.4*e.scale)) continue;
+    if (!canTargetEnemy(e) || !iaiContact(hits, e, pass, a, b, e.g.position, 2+.4*e.scale)) continue;
     strike('iai', e, 3, 0);
     if (++contacts <= 4) {
       const at = chest(e);
@@ -332,7 +332,7 @@ function startIai() {
   // the nearest oni more or less ahead decides the line; the flash goes on a couple of metres past it
   let target: Enemy | null = null, best = IAI_LEN + 2;
   for (const e of enemies) {
-    if (e.hp <= 0) continue;
+    if (!canTargetEnemy(e)) continue;
     const dx = e.g.position.x - from.x, dz = e.g.position.z - from.z, d = Math.hypot(dx, dz);
     if (d > 0.4 && d < best && (dx * dir.x + dz * dir.z) / d > 0.3) { best = d; target = e; }
   }
@@ -643,7 +643,7 @@ function startPalma() {
   // it falls on the nearest oni ahead (up to 10 m), or 6 m in front with nobody there
   let reach = PALM_AHEAD, best = PALM_REACH;
   for (const e of enemies) {
-    if (e.hp <= 0) continue;
+    if (!canTargetEnemy(e)) continue;
     const dx = e.g.position.x - player.pos.x, dz = e.g.position.z - player.pos.z, d = Math.hypot(dx, dz);
     if (d > 0.5 && d < best && (dx * dir.x + dz * dir.z) / d > 0.5) { best = d; reach = Math.max(3, d); dir.set(dx / d, 0, dz / d); }
   }
@@ -910,7 +910,7 @@ function startTornado() {
   actives.push(dt => {
     t += dt;
     // it drifts towards the nearest oni in its path
-    const prey = enemies.filter(e => e.hp > 0 && flatDist(e, pos.x, pos.z) < 9)
+    const prey = enemies.filter(e => canTargetEnemy(e) && flatDist(e, pos.x, pos.z) < 9)
       .sort((a, b) => flatDist(a, pos.x, pos.z) - flatDist(b, pos.x, pos.z))[0];
     if (prey) dir.lerp(new THREE.Vector3(prey.g.position.x - pos.x, 0, prey.g.position.z - pos.z).normalize(), Math.min(1, dt * 2)).normalize();
     pos.addScaledVector(dir, TWISTER_SPEED * (prey && flatDist(prey, pos.x, pos.z) < 1.5 ? 0.3 : 1) * dt);
@@ -1037,7 +1037,7 @@ function meteor(at: V3, sky: V3, first: boolean) {
     let hits = 0;
     for (const e of near(at.x, at.z, METEOR_R)) {
       strike('meteoro', e, 6, 1, new THREE.Vector3(e.g.position.x - at.x, 0, e.g.position.z - at.z), 9);
-      if (e.hp > 0) burning.set(e, { ticks: BURN_TICKS, t: BURN_EVERY });
+      if (canTargetEnemy(e)) burning.set(e, { ticks: BURN_TICKS, t: BURN_EVERY });
       hits++;
     }
     pillar(at, 0xff4708, 7, .87, .32, .51);
@@ -1119,7 +1119,7 @@ function startHielo() {
       nextSpike += 1.5;
     }
     for (const e of enemies) {
-      if (e.hp <= 0 || hit.has(e)) continue;
+      if (!canTargetEnemy(e) || hit.has(e)) continue;
       const dx = e.g.position.x - origin.x, dz = e.g.position.z - origin.z, d = Math.hypot(dx, dz), pad = 0.45 * e.scale;
       if (d < before - pad || d > r + pad) continue;
       if (d > 1.2 && (dx * dir.x + dz * dir.z) / d < cos) continue;
@@ -1231,7 +1231,7 @@ function startTierra() {
     if (Math.random() < 0.5) dust(crackAt, 10, 4);
     let hits = 0;
     for (const e of enemies) {
-      if (e.hp <= 0 || hit.has(e)) continue;
+      if (!canTargetEnemy(e) || hit.has(e)) continue;
       const dx = e.g.position.x - origin.x, dz = e.g.position.z - origin.z, pad = 0.45 * e.scale;
       const ahead2 = dx * dir.x + dz * dir.z, side = dx * dir.z - dz * dir.x;
       if (ahead2 < before - pad || ahead2 > front + pad || ahead2 < -0.5 || Math.abs(side) > CRACK_W + pad) continue;

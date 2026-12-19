@@ -10,7 +10,7 @@
 //  - contra: struck between its attacks, it draws straight back.
 import { announce } from './announce';
 import * as THREE from 'three';
-import { enemies } from './enemies';
+import { canTargetEnemy, enemies } from './enemies';
 import { impactRing } from './fx';
 import { spray } from './particles';
 import { isFree } from './physics';
@@ -73,7 +73,7 @@ const toneOf = (c: ArtBody, hot = false) => c.def.shadow === 'shidenCarmesi' ? (
 
 export const currentArt = (c: ArtBody) => states.get(c)?.art ?? null;
 
-const alive = (e: Enemy) => e.hp > 0 && e.state !== 'return' && enemies.includes(e);
+const alive = (e: Enemy) => canTargetEnemy(e) && e.state !== 'return' && enemies.includes(e);
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The art the shadow reaches for against its target `dist` away, or nothing yet. */

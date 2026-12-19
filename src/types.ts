@@ -140,6 +140,9 @@ interface EnemyBase {
   enraged: boolean;
   /** boss phase (1 = base, 2 = enraged, 3 = final phase for 3-phase colossal bosses) */
   phase?: number;
+  /** Only present while the two summoned bosses sustain the eclipse shield. */
+  eclipseGuards?: Enemy[];
+  eclipseMaster?: Enemy;
   attack?: EnemyAttack;
   strikeT: number;
   /** cooldown of a blink or flank */

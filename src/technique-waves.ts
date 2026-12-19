@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { provoke, staggerEnemy } from './enemy-ai';
-import { enemies } from './enemies';
+import { canTargetEnemy, enemies } from './enemies';
 import { preserveInk, strokeMaterial } from './technique-finish';
 import { corolla } from './technique-shapes';
 import { GALE_RANGE, GALE_TIME, galeSurges, galeContact, galeFront, galeWidth } from './gale';
@@ -1028,7 +1028,7 @@ function hitEnemies(wave: Wave, before: number, radius: number) {
   const strike = new THREE.Vector3();
   let hits = 0, pan = 0;
   for (const enemy of enemies) {
-    if (enemy.hp <= 0 || wave.hits.has(enemy)) continue;
+    if (!canTargetEnemy(enemy) || wave.hits.has(enemy)) continue;
     const p = enemy.g.position, dx = p.x - origin.x, dz = p.z - origin.z;
     const pad = 0.45 * enemy.scale, range = Math.hypot(dx, dz), ahead = dx * forward.x + dz * forward.z;
     const side = dx * forward.z - dz * forward.x;

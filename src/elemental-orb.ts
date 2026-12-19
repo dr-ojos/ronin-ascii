@@ -7,7 +7,7 @@
 //     and its own cinematic impact & combat identity.
 import * as THREE from 'three';
 import { camera, scene } from './renderer';
-import { enemies } from './enemies';
+import { canTargetEnemy, enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { onPlayerHit, spirit } from './battle';
 import { bossHit, damageTaken } from './boss-mechanics';
@@ -264,7 +264,7 @@ function pickTarget(): Enemy | null {
   let best: Enemy | null = null, bestScore = Infinity;
   const fx = Math.sin(player.face), fz = Math.cos(player.face);
   for (const e of enemies) {
-    if (e.hp <= 0) continue;
+    if (!canTargetEnemy(e)) continue;
     const dx = e.g.position.x - player.pos.x, dz = e.g.position.z - player.pos.z;
     const d = Math.hypot(dx, dz);
     if (d > AUTO_AIM_RANGE || d < 0.1) continue;
@@ -293,7 +293,7 @@ function hitStaticObstacle(x: number, z: number) {
 }
 
 function dealOrbDamage(e: Enemy, baseDmg: number, knockDir: THREE.Vector3, knockForce: number, stagger: number, color: number) {
-  if (e.hp <= 0) return 0;
+  if (!canTargetEnemy(e)) return 0;
   const crit = rollCrit();
   const w = weapon();
   const dealt = baseDmg * (crit ? critMult() : 1) * dmgMult() * (0.7 + 0.3 * weaponDmg(w)) * spirit() * damageTaken(e);
@@ -362,7 +362,7 @@ function erupt(at: THREE.Vector3, el: OrbElement) {
   let healed=0;
   for (const e of enemies) {
     const p=e.g.position;
-    if (e.hp<=0 || !blastContains(p.x-at.x,p.y-at.y,p.z-at.z,e.scale)) continue;
+    if (!canTargetEnemy(e) || !blastContains(p.x-at.x,p.y-at.y,p.z-at.z,e.scale)) continue;
     const away=new THREE.Vector3(p.x-at.x,0,p.z-at.z);
     if (away.lengthSq()<.001) away.set(Math.sin(player.face),0,Math.cos(player.face));
     dealOrbDamage(e,info.dmg,away,el==='viento' || el==='agua' ? 16 : 10,el==='rayo' ? 1.25 : .8,info.color);
@@ -412,7 +412,7 @@ function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
     burst(at, info.color, 48, 8.5, 0.18);
     burst(at, info.core, 26, 5.5, 0.14);
     for (const e of enemies) {
-      if (e.hp <= 0) continue;
+      if (!canTargetEnemy(e)) continue;
       if (flatDist(e.g.position.x, e.g.position.z, at.x, at.z) > info.radius + 0.5 * e.scale) continue;
       const away = tmpB.set(e.g.position.x - at.x, 0, e.g.position.z - at.z);
       if (away.lengthSq() < 0.01) away.copy(orb.dir);
@@ -432,14 +432,14 @@ function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
     burst(at, info.color, 36, 7, 0.14);
 
     const struck = new Set<Enemy>();
-    const primary = directHit ?? enemies.find(e => e.hp > 0 && flatDist(e.g.position.x, e.g.position.z, at.x, at.z) < 3.0 + 0.5 * e.scale) ?? null;
+    const primary = directHit ?? enemies.find(e => canTargetEnemy(e) && flatDist(e.g.position.x, e.g.position.z, at.x, at.z) < 3.0 + 0.5 * e.scale) ?? null;
     if (primary) {
       struck.add(primary);
       dealOrbDamage(primary, info.dmg * 1.15, orb.dir, 7, 1.25, info.color);
       // chain to up to 2 nearby enemies within 6.5 m
       let prevPos = new THREE.Vector3(primary.g.position.x, primary.g.position.y + 1.2 * primary.scale, primary.g.position.z);
       const chains = enemies
-        .filter(e => e.hp > 0 && !struck.has(e) && flatDist(e.g.position.x, e.g.position.z, primary.g.position.x, primary.g.position.z) < 6.8)
+        .filter(e => canTargetEnemy(e) && !struck.has(e) && flatDist(e.g.position.x, e.g.position.z, primary.g.position.x, primary.g.position.z) < 6.8)
         .sort((a, b) => flatDist(a.g.position.x, a.g.position.z, primary.g.position.x, primary.g.position.z) - flatDist(b.g.position.x, b.g.position.z, primary.g.position.x, primary.g.position.z))
         .slice(0, 2);
       for (const next of chains) {
@@ -462,7 +462,7 @@ function detonateOrb(orb: FlyingOrb, directHit: Enemy | null) {
     burst(groundAt, 0x1888ff, 30, 5.2, 0.15);
     let healed = 0;
     for (const e of enemies) {
-      if (e.hp <= 0) continue;
+      if (!canTargetEnemy(e)) continue;
       if (flatDist(e.g.position.x, e.g.position.z, at.x, at.z) > info.radius + 0.5 * e.scale) continue;
       const away = tmpB.set(e.g.position.x - at.x, 0, e.g.position.z - at.z);
       if (away.lengthSq() < 0.01) away.copy(orb.dir);
@@ -574,7 +574,7 @@ export function tryElementalOrb(airRelease: number | null) {
 function releaseChargedOrb(c: ChargingOrb) {
   const info = ORB_INFO[c.el];
   // track target slightly if still alive and in range
-  if (c.target && c.target.hp > 0 && enemies.includes(c.target) && flatDist(c.target.g.position.x, c.target.g.position.z, player.pos.x, player.pos.z) < AUTO_AIM_RANGE + 4) {
+  if (c.target && canTargetEnemy(c.target) && enemies.includes(c.target) && flatDist(c.target.g.position.x, c.target.g.position.z, player.pos.x, player.pos.z) < AUTO_AIM_RANGE + 4) {
     player.face = Math.atan2(c.target.g.position.x - player.pos.x, c.target.g.position.z - player.pos.z);
   }
   const dir = new THREE.Vector3(Math.sin(player.face), 0, Math.cos(player.face)).normalize();
@@ -631,7 +631,7 @@ export function updateElementalOrbs(dt: number) {
     c.t += dt;
     const k = Math.min(1, c.t / c.dur);
     const ease = 1 - (1 - k) ** 3;
-    if (c.target && c.target.hp > 0 && enemies.includes(c.target)) {
+    if (c.target && canTargetEnemy(c.target) && enemies.includes(c.target)) {
       player.face = Math.atan2(c.target.g.position.x - player.pos.x, c.target.g.position.z - player.pos.z);
     }
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
@@ -700,7 +700,7 @@ export function updateElementalOrbs(dt: number) {
     // collision with enemies
     let exploded = false;
     if (!o.landing) for (const e of enemies) {
-      if (e.hp <= 0 || o.hitSet.has(e)) continue;
+      if (!canTargetEnemy(e) || o.hitSet.has(e)) continue;
       const d = flatDist(e.g.position.x, e.g.position.z, o.pos.x, o.pos.z);
       if (d > (o.el === 'viento' ? 1.5 : 1.15) + 0.55 * e.scale) continue;
 
@@ -749,7 +749,7 @@ export function updateElementalOrbs(dt: number) {
 
   // 4. Fire orb burning DoT
   for (const [e, b] of burns) {
-    if (e.hp <= 0 || !enemies.includes(e)) { burns.delete(e); continue; }
+    if (!canTargetEnemy(e) || !enemies.includes(e)) { burns.delete(e); continue; }
     b.t -= dt;
     if (b.t <= 0) {
       b.t += 0.65;

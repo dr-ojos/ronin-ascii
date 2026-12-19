@@ -344,6 +344,7 @@ function findTrackedFoe() {
   let foe: (typeof enemies)[number] | null = null, fd = 40;
   for (const e of combatRoster()) {
     const def = KINDS[e.kind];
+    if (e.eclipseGuards || e.hp <= 0) continue;
     if ((!def.boss && !def.elite) || e.state === 'idle' || e.state === 'return') continue;
     const d = Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z);
     if (d >= 40 || (foe && KINDS[foe.kind].boss && !def.boss)) continue;
@@ -565,16 +566,18 @@ function updateTHud() {
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';
-    const ward = wardInfo(foe);
+    const ward = wardInfo(foe.eclipseMaster ?? foe);
     r.bossHp.max = Math.max(1, foe.maxHp);
-    r.bossHp.value = Math.max(0, ward ? ward.lock : foe.hp);
+    r.bossHp.value = Math.max(0, ward && !foe.eclipseMaster ? ward.lock : foe.hp);
     r.bossWardRow.hidden = !ward;
     if (ward) {
       r.bossWardRow.style.setProperty('--w', ward.color);
-      r.bossWardName.textContent = `${ward.name.toUpperCase()} · ROMPE EL ESCUDO`;
+      r.bossWardName.textContent = foe.eclipseMaster
+        ? `WETZERMON · FASE II · GUARDIANES EN PIE ${Math.round(ward.frac * 2)}/2`
+        : `${ward.name.toUpperCase()} · ROMPE EL ESCUDO`;
       r.bossWard.value = ward.frac;
     }
-    const hasStagger = !!(foe.staggerNeed && foe.staggerNeed > 0) && !ward;
+    const hasStagger = !!(foe.staggerNeed && foe.staggerNeed > 0) && (!ward || !!foe.eclipseMaster);
     const dazed = (foe.dazedT ?? 0) > 0;
     r.bossStgRow.hidden = !hasStagger || dazed;
     r.bossDazed.hidden = !dazed;

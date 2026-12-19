@@ -5,7 +5,7 @@ import { warningDisc } from './ground-warning';
 import { HORDE_LORDS, hordeSpirit, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { enemies, KINDS, despawn, isCommonFoe } from './enemies';
+import { enemies, KINDS, despawn, isCommonFoe, spawnEnemy } from './enemies';
 import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
 import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail, shidenWindup } from './shiden-boss';
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
@@ -42,7 +42,8 @@ import { foeRecovery, foeRecoveryAt, foeXp, level } from './progression';
 import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
 import { affixLabel, phaseBreak } from './boss-mechanics';
-import { guardWard, shieldRadius } from './calamity-ward';
+import { eclipseAction, eclipseBosses, guardSpot } from './eclipse-duel';
+import { bindEclipseWard, endEclipseWard, guardWard, shieldRadius } from './calamity-ward';
 import { onTownCampCleared, startTownMission } from './liberation';
 import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
@@ -703,11 +704,62 @@ export function syncEventBoss(en: Enemy) {
   refreshEventPower(en, level(), weaponDmg(weapon()));
 }
 
+function startEclipse(en: Enemy) {
+  clearEnemyAttack(en);
+  clearCrescents(en);
+  en.hp = en.maxHp * .5;
+  en.phase = 2; en.enraged = true;
+  en.swings = en.strikeT = en.dazedT = en.stagger = 0;
+  en.state = 'recover';
+  en.eclipseGuards = [];
+  bindEclipseWard(en);
+  for (const kind of eclipseBosses) {
+    const first = en.eclipseGuards[0];
+    const p = guardSpot(en, player.pos, first ? 1 : -1, collide, first?.g.position);
+    // Temporary guards share the duel's territory but never its victory roster.
+    spawnEnemy(en.camp, kind, p.x, p.z);
+    const guard = enemies[enemies.length - 1];
+    guard.eclipseMaster = en;
+    guard.state = 'chase'; guard.t = first ? 1.25 : .75;
+    guard.g.rotation.y = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
+    en.eclipseGuards.push(guard);
+    burst(guard.g.position.clone().add(new THREE.Vector3(0, 1, 0)), KINDS[kind].boss!.aura, 55, 6, .15);
+  }
+  sfx.waveStart(true);
+  showMsg('FASE II · WETZERMON OSCURO\nDerrota a Enma y Yuki para romper el escudo', 3);
+}
+
+function resetEclipse(en: Enemy) {
+  for (const guard of en.eclipseGuards ?? []) {
+    const index = enemies.indexOf(guard);
+    if (index < 0) continue;
+    clearCrescents(guard);
+    despawn(guard);
+    enemies.splice(index, 1);
+  }
+  endEclipseWard(en, true);
+  en.eclipseGuards = undefined;
+  clearEnemyAttack(en);
+  clearCrescents(en);
+  en.state = 'return'; en.hp = en.maxHp;
+  en.phase = 1; en.enraged = false; en.swings = 0;
+}
+
 export function updateEnemies(dt: number) {
   const revealed = updateVeil(dt);
   // The ambush always targets the player, without consuming the next move in the phase.
   if (revealed) beginMove(revealed, moveDef('lycaonAmbush'), player.pos).skipTurn = true;
   updateOniFalls(dt);
+  // Cancel even airborne cuts before resolving their collisions this tick.
+  for (const en of enemies) {
+    if (en.kind !== 'wezaemonOscuro') continue;
+    const { x, z, leash } = en.camp;
+    const leaving = state.dead || Math.hypot(player.pos.x - x, player.pos.z - z) > leash + 4
+      || Math.hypot(en.g.position.x - x, en.g.position.z - z) > leash;
+    const action = eclipseAction(en, leaving);
+    if (action === 'summon') startEclipse(en);
+    else if (action === 'reset') resetEclipse(en);
+  }
   updateProjectiles(dt);
   updateWebs(dt);
   updateMarks(dt);
@@ -717,6 +769,20 @@ export function updateEnemies(dt: number) {
     unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
     if (en.eventPower) syncEventBoss(en);
     guardWard(en);      // a calamity titan's elemental ward takes the blows meant for it (calamity-ward.ts)
+    if (en.eclipseGuards) {
+      en.knock.set(0, 0, 0);
+      en.flash = 0; en.model?.setFlash(0);
+      en.killedByCompanion = false;
+      en.ring.visible = false;
+      en.state = 'recover'; en.t = .8;
+      en.model?.update(dt, { moving: 0, speed: 0, state: 'idle', phase: 2 });
+      if (eclipseAction(en, false) === 'release') {
+        endEclipseWard(en, false);
+        en.eclipseGuards = undefined;
+        en.affixT = state.time + 3;
+      }
+      continue;
+    }
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
     if (en.killedByCompanion) en.killedByCompanion = false; // the ward absorbed the lethal hit
     const ranged = !!def.ranged;
@@ -767,14 +833,14 @@ export function updateEnemies(dt: number) {
           if (camp.worldEvent) onWorldEventBossPhase(en, 3);
           else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); phaseBreak(en); }
         }
-      } else if (!en.enraged && en.hp <= en.maxHp * 0.5) {
+      } else if (en.kind !== 'wezaemonOscuro' && !en.enraged && en.hp <= en.maxHp * 0.5) {
         en.phase = 2; en.enraged = true;
         burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), def.boss.aura, 90, 7, 0.16);
         if (en.aura) en.aura.intensity = def.look?.colossal ? 7.2 : 4;
         sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
-        onEnrage(en);
+        if (!en.eclipseMaster) onEnrage(en);
         phaseBreak(en);
-        showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !` + (en.kind === 'grifo' ? '\nSe desata la tormenta' : en.kind === 'lycaon' ? '\nLa luna se tiñe de sangre' : '\nllama a sus refuerzos'), 2);
+        if (!en.eclipseMaster) showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !` + (en.kind === 'grifo' ? '\nSe desata la tormenta' : en.kind === 'lycaon' ? '\nLa luna se tiñe de sangre' : '\nllama a sus refuerzos'), 2);
       }
     } else if (def.elite?.enraged && !en.enraged && en.state !== 'idle' && en.state !== 'return' && !leaving && en.hp <= en.maxHp * 0.5) {
       // a wandering sub-boss loses its temper at half health: deadlier cycle, faster, hits harder
@@ -1092,6 +1158,10 @@ function kill(en: Enemy, i: number, gy: number) {
     dropLoot(g.position.x, g.position.z, camp.tier, big);
     dropParts(en.kind, !!def.elite, !!def.boss, def.points, g.position.x, g.position.z);
     dropPotion(g.position.x, g.position.z, big);
+  }
+  if (en.eclipseMaster) {
+    if (en.eclipseMaster.eclipseGuards?.some(g => g.hp > 0)) showMsg('Queda un guardián para romper el escudo', 1.8);
+    return;
   }
   if (def.boss || def.elite) recordBossDefeat(en);
   if (def.boss) reviveFadedShadow(en);

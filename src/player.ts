@@ -9,7 +9,7 @@ import { beginElementalCut, cutElement } from './melee-elements';
 import { elementalImpact, markEnemy, plungeImpact } from './melee-fx';
 import { rushTrail, sweepFlourish } from './weapon-flourish';
 import { sparkBurst } from './katana-fx';
-import { enemies, KINDS } from './enemies';
+import { canTargetEnemy, enemies, KINDS } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { shidenReads } from './shiden-boss';
 import { roninReads } from './ronin-maldito';
@@ -172,7 +172,7 @@ export function tryAttack(kind: AttackKind = 'light') {
       for (const en of enemies) {
         const dx = en.g.position.x-player.pos.x, dz = en.g.position.z-player.pos.z;
         const d = Math.hypot(dx,dz);
-        if (en.hp <= 0 || d >= best || d < .01) continue;
+        if (!canTargetEnemy(en) || d >= best || d < .01) continue;
         const angle = Math.atan2(dx,dz);
         if (Math.abs(angDiff(angle,facing)) > .5) continue;
         best = d;
@@ -191,6 +191,7 @@ export function tryAttack(kind: AttackKind = 'light') {
   const rch = weaponReach(w);
   let best = 4.5 + rch, aim = null;
   for (const en of enemies) {
+    if (!canTargetEnemy(en)) continue;
     const d = Math.hypot(en.g.position.x - player.pos.x, en.g.position.z - player.pos.z) - shieldRadius(en);
     if (d < best) { best = d; aim = en; }
   }
@@ -505,7 +506,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
   const heading = player.face + (strike.offset ?? 0);
   let hits = 0, hitPan = 0, crits = 0;
   for (const en of enemies) {
-    if (en.hp <= 0) continue;
+    if (!canTargetEnemy(en)) continue;
     tmp.subVectors(en.g.position, player.pos); tmp.y = 0;
     const d = tmp.length();
     const ang = Math.abs(angDiff(Math.atan2(tmp.x, tmp.z), heading));

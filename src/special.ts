@@ -3,7 +3,7 @@
 // Templo del Rayo, the rest are taught at the temples for jade seals. The newer ones live in arts.ts.
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { enemies } from './enemies';
+import { canTargetEnemy, enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
@@ -149,7 +149,7 @@ function cast(id: TechniqueId) {
 /** the onis in reach, nearest first */
 const inReach = (max: number) => enemies
   .map(e => ({ e, d: Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z) }))
-  .filter(t => t.e.hp > 0 && t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, max);
+  .filter(t => canTargetEnemy(t.e) && t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, max);
 
 /** aviso then thunderbolt on one oni, `t` seconds from now */
 function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; knock: number; star: number; first?: boolean; finale?: boolean }) {
@@ -157,7 +157,7 @@ function strikeOni(e: Enemy, t: number, o: { damage: number; stagger: number; kn
   flare(e.g.position, TECHNIQUES.rayo.color, { pre: t, life: 0, size: .55, lift: 1.1 * e.scale, follow: true });
   spawnLightningTelegraph(e.g.position, t, TECHNIQUES.rayo.color);
   pending.push({ t, fn: () => {
-    if (!enemies.includes(e) || e.hp <= 0) return;
+    if (!enemies.includes(e) || !canTargetEnemy(e)) return;
     const p = e.g.position;
     ribbons('rayo', p, o.finale ? .93 : .54, (mesh, t) => {
       const r = (o.finale ? 1.6 : 1) * (1-(1-t)**7);
@@ -213,7 +213,7 @@ function castLightning() {
     bolt(new THREE.Vector3(x, surfaceY(x, z), z), i === 0 && !targets.length ? 1.05 : Math.random() < 0.4 ? 0.7 : 0);
     for (const e of enemies) {
       const p = e.g.position;
-      if (e.hp <= 0 || Math.hypot(p.x-x,p.z-z) > 1.25+.4*e.scale) continue;
+      if (!canTargetEnemy(e) || Math.hypot(p.x-x,p.z-z) > 1.25+.4*e.scale) continue;
       specialDamage(e, 1.5*dmgMult(), 'rayo');
       e.flash = 1;
       provoke(e);
