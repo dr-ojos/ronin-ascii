@@ -26,7 +26,7 @@ import { MARKETS, REFUGE, SOUTH } from './market-villages';
 import { smithPos, eiraPos } from './shop-stage';
 import type { Camp, Wildlife } from './types';
 import { addPoints, POINTS } from './score';
-import { player, state } from './state';
+import { player, state, keys } from './state';
 import { loadFog, storeFog } from './map-memory';
 
 const FONT = '"Courier New", Courier, monospace';
@@ -617,18 +617,35 @@ export function zoomBigMap(dir: number) {
   const n = clamp(zoomI + dir, 0, ZOOMS.length - 1);
   if (n !== zoomI) { zoomI = n; view = null; }
 }
+/** where the arrow keys have taken the big map; null while it follows the samurai */
+let panned: { x: number; z: number } | null = null;
+/** share of the visible map the arrows cross per second */
+const PAN_SPEED = 0.7;
+/** arrows held while the big map is open and zoomed in; true if the view moved */
+function panBigMap(dt: number) {
+  if (!view || !wasOpen || !state.bigMap || state.menu || state.inDungeon) return false;
+  const dx = +!!keys.ArrowRight - +!!keys.ArrowLeft, dz = +!!keys.ArrowDown - +!!keys.ArrowUp;
+  if (!dx && !dz) return false;
+  const step = view.span * PAN_SPEED * Math.min(dt, 0.1) / Math.hypot(dx, dz);
+  const x = clampX(view.vx + dx * step, view.span), z = clampZ(view.vz + dz * step, view.span, view.second);
+  if (x === view.vx && z === view.vz) return false;   // the edge of the world, or the whole map in sight
+  panned = { x, z };
+  return true;
+}
+const clampX = (x: number, span: number) => { const lim = Math.max(0, (SIZE - span) / 2); return clamp(x, -lim, lim); };
+const clampZ = (z: number, span: number, second: boolean) => clamp(z, span / 2 - (second ? TOP : HALF), HALF - span / 2);
 
 function bigView(): BigView {
   const side = Math.max(320, Math.floor(Math.min(innerWidth - 40, innerHeight - 70))), dpr = dprNow(), zoom = ZOOMS[zoomI];
   const second=state.eclipseOpen,width=second?DEPTH:SIZE;
-  const span = width / zoom, lim = Math.max(0,(SIZE-span)/2);
-  const focusZ=clamp(player.pos.z,span/2-(second?TOP:HALF),HALF-span/2);
-  // centred on the samurai; it only shifts when they walk out of the middle of the view
+  const span = width / zoom, slack = panned ? 0 : span * 0.3;
+  const vx = clampX(panned ? panned.x : player.pos.x, span), vz = clampZ(panned ? panned.z : player.pos.z, span, second);
+  // centred on the samurai; it only shifts when they walk out of the middle of the view. Moved with
+  // the arrows, it stays where it was left until the map is closed
   const keep = view && view.second===second && view.side === side && view.dpr === dpr && view.zoom === zoom
-    && Math.abs(clamp(player.pos.x,-lim,lim) - view.vx) < span * 0.3
-    && Math.abs(focusZ - view.vz) < span * 0.3;
+    && Math.abs(vx - view.vx) <= slack && Math.abs(vz - view.vz) <= slack;
   if (keep) return view!;
-  const vx = clamp(player.pos.x, -lim, lim), vz = focusZ, pxm = side / span;
+  const pxm = side / span;
   cacheFogV = -1;
   return view = { second,side, dpr, zoom, span, vx, vz, pxm, cell: clamp(side / 150, 5.5, 8) };
 }
@@ -750,7 +767,7 @@ function renderBig(V: BigView) {
   const known=places.filter(p=>discovered.has(p.id)).length;
   ctx.fillText(`explorado ${((explored[0]+n*explored[1]) / (explorable[0]+n*explorable[1]) * 100).toFixed(1)}%  ·  lugares ${known}/${places.length}`, 14, S - 26);
   ctx.fillStyle = '#6c7488';
-  ctx.fillText(`zoom x${V.zoom}  [rueda / + −]  ·  [N] cerrar`, 14, S - 10);
+  ctx.fillText(`zoom x${V.zoom}  [rueda / + −]${V.zoom > 1 ? '  ·  mover [flechas]' : ''}  ·  [N] cerrar`, 14, S - 10);
   const bar = step * V.pxm;
   ctx.strokeStyle = '#9aa3b5'; ctx.lineWidth = 1; ctx.beginPath();
   ctx.moveTo(S - 14 - bar, S - 14.5); ctx.lineTo(S - 14, S - 14.5); ctx.moveTo(S - 14 - bar + 0.5, S - 18); ctx.lineTo(S - 14 - bar + 0.5, S - 11); ctx.moveTo(S - 14.5, S - 18); ctx.lineTo(S - 14.5, S - 11); ctx.stroke();
@@ -760,7 +777,7 @@ function renderBig(V: BigView) {
 const TEMPLE_PLACES = PLACES.filter(p => p.glyph === TEMPLE_GLYPH);
 
 function drawBigMap() {
-  if(!wasOpen)zoomI=0;
+  if(!wasOpen){zoomI=0;panned=null;}
   const V = bigView();
   if (bigEl.width !== Math.round(V.side * V.dpr)) {
     bigEl.width = bigEl.height = Math.round(V.side * V.dpr);
@@ -834,6 +851,7 @@ addEventListener('visibilitychange', () => { if (document.hidden) saveMinimap();
 export function updateMinimap(dt: number) {
   if (!state.bigMap || state.inDungeon || state.menu || state.dead || !state.playing) hideTravelMap();
   t -= dt; placeT -= dt; saveT -= dt;
+  if (panBigMap(dt)) t = 0;   // redraw every frame while the map slides
   if (t > 0) return; t = 0.05;
   paintQueued(6);
   if (saveT <= 0) { saveT = 4; saveMinimap(); }

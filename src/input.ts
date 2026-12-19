@@ -114,6 +114,7 @@ addEventListener('keydown', e => {
   if ((e.target as HTMLElement | null)?.closest?.('#map-travel') && (e.code === 'Enter' || e.code === 'Space')) return;
   if (e.target === inventoryButton && (e.code === 'Enter' || e.code === 'Space')) return;
   keys[e.code] = true;
+  if (state.bigMap && e.code.startsWith('Arrow')) e.preventDefault();   // they slide the zoomed map (minimap.ts)
   // stunned by a calamity's shockwave (calamity-ward.ts): no blows, dodges, techniques or escapes until it passes
   if (player.stunT > 0 && state.playing && !state.dead && ['Space', 'KeyV', 'KeyK', 'KeyL', 'KeyJ', 'KeyZ', 'KeyX', 'KeyO', 'KeyP', 'KeyR', 'KeyC', 'KeyB', 'Semicolon'].includes(e.code)) {
     if (e.code === 'Space') e.preventDefault();

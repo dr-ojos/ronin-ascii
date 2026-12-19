@@ -41,7 +41,8 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Ir a la tienda más cercana o volver al punto de partida', 'B'],
     ['Mapa grande', 'N'],
     ['Elegir destino en el mapa', 'N o E junto al torii'],
-    ['Zoom del mapa', '+ / −']
+    ['Zoom del mapa', '+ / −'],
+    ['Mover el mapa con zoom', 'Flechas']
   ]],
   ['TU GUERRERO', [
     ['Inventario', 'I'],
