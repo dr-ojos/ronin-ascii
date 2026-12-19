@@ -4,9 +4,14 @@ export function isWezaemon(kind: EnemyKind) {
   return kind === 'wezaemon' || kind === 'wezaemonOscuro';
 }
 
+/** Lycaon and his supreme form share the model, the veil and the duel scaling. */
+export function isLycaon(kind: EnemyKind) {
+  return kind === 'lycaon' || kind === 'lycaonSupremo';
+}
+
 export function eventRole(kind: EnemyKind, camp: Camp) {
   if (isWezaemon(kind)) return 'wezaemon';
-  if (kind === 'lycaon') return kind;
+  if (isLycaon(kind)) return 'lycaon';
   if (camp.boss !== kind) return;
   if (camp.northernWave) return 'northern';
   if (camp.worldEvent) return 'calamity';

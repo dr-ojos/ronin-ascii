@@ -27,9 +27,9 @@ test('Visors fit the shoulder line and stay seated on the neck through turns',()
 });
 
 test('Predators retain muzzle length relative to width without shrinking ordinary wolves',()=>{
-  for(const kind of ['hrim','lycaon','ulkra','grathul','gorath','ormun','lobo','grifo']){
+  for(const kind of ['hrim','lycaon','lycaonSupremo','ulkra','grathul','gorath','ormun','lobo','grifo']){
     const body=new T.Group(),head=new T.Bone(),jaw=new T.Bone();
-    head.name=kind==='lycaon'?'wolf':'head';
+    head.name=kind.startsWith('lycaon')?'wolf':'head';
     body.add(head);head.add(jaw);jaw.position.set(0,-.05,.2);
     head.scale.setScalar(.81);
     const restore=fitBeastHead(body,kind);

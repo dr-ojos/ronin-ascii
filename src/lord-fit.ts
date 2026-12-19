@@ -19,6 +19,7 @@ export function fitLordMask(mask: Object3D, pivot: Vector3, span: number, should
 const proportions: Partial<Record<EnemyKind, [number, number, number]>> = {
   hrim: [.79, .82, .87],
   lycaon: [.79, .82, .86],
+  lycaonSupremo: [.79, .82, .86],
   ulkra: [.82, .85, .89],
   grathul: [.84, .9, .9],
   gorath: [.86, .91, .92],
@@ -28,7 +29,7 @@ const proportions: Partial<Record<EnemyKind, [number, number, number]>> = {
 export function fitBeastHead(root: Object3D, kind: EnemyKind) {
   const fit = proportions[kind];
   if (!fit) return;
-  const skull = root.getObjectByName(kind === 'lycaon' ? 'wolf' : 'head');
+  const skull = root.getObjectByName(kind === 'lycaon' || kind === 'lycaonSupremo' ? 'wolf' : 'head');
   if (!skull) return;
   const previous = skull.scale.clone();
   skull.scale.set(previous.x * fit[0], previous.y * fit[1], previous.z * fit[2]);

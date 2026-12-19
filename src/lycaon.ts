@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { markCombatFx } from './materials';
 import { spray } from './particles';
-import { lycaonMoves } from './lycaon-moves';
+import { isAmbush, lycaonMoves } from './lycaon-moves';
 import { flightHeight, hockAngle, lionStrike, pawCycle, pounce } from './lycaon-motion';
 import type { BeastLook } from './beasts';
 import { wolfMoves } from './wolf-moves';
@@ -123,6 +123,13 @@ function pawImpact(paw: T.Group, scale: number, rage: boolean, landing: boolean)
 // Keep the visual proportions independent of the encounter's collision radius.
 export const LYCAON_LEVEL = 105;
 export const LYCAON_BODY_SCALE = 1.18;
+export const LYCAON_SCALE = 2.73;
+// Supreme Lycaon: twice the size and the life, with 20 % more damage.
+// Rank S++ (progression.ts). The table undoes what those extra levels would add on top.
+export const SUPREME_LEVEL = 130;
+export const SUPREME_SIZE = 2;
+export const SUPREME_HP = 2;
+export const SUPREME_DMG = 1.2;
 
 export function createLycaon(): EnemyModel {
   return createWolfModel();
@@ -195,7 +202,7 @@ export function predatorMotion(rig: ReturnType<typeof packRig> | ReturnType<type
       full = !!o.move.innerRadius;
       claw = !!o.move.parry;
     }
-    const ambush = look ? o.move?.shape === 'charge' : o.move === lycaonMoves.lycaonAmbush;
+    const ambush = look ? o.move?.shape === 'charge' : isAmbush(o.move);
     const previousJump = jump;
     // The normal and alpha pounces have different windup and flight times.
     const { windup, duration } = look ? (look.alpha ? wolfMoves.alphaPounce : wolfMoves.wolfPounce) : lycaonMoves.lycaonAmbush;

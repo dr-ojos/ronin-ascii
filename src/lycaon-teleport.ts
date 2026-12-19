@@ -5,11 +5,11 @@ export const VEIL_WARNING = .85;
 // Try both flanks first, then sweep the rest of the arena if terrain blocks them.
 export function teleportSite(from: Point, player: Point, camp: Point & { leash: number },
   free: (x: number, z: number) => boolean, random = Math.random,
-  blocked?: (x: number, z: number) => boolean) {
+  blocked?: (x: number, z: number) => boolean, margin = 0) {
   let fallback: Point | undefined;
   const bearing = Math.atan2(from.x - player.x, from.z - player.z);
   const side = random() < .5 ? -1 : 1;
-  for (const radius of [7 + 2 * random(), 10, 12]) {
+  for (const radius of [7 + 2 * random() + margin, 10 + margin, 12 + margin]) {
     const jitter = (random() - .5) * .35;
     for (const step of [5, -5, 4, -4, 6, -6, 7, -7, 8, 3, -3, 2, -2, 1, -1, 0]) {
       const yaw = bearing + side * step * Math.PI / 8 + jitter;

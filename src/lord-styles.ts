@@ -77,6 +77,7 @@ export const styles: Partial<Record<EnemyKind, Style>> = {
   daimyoHueso: design('grave','lamellar',bone,6,'skull'),
   taikoDemonio: design('royal','damask',brass,3,'lion'),
   lycaon: design('hunt','fur',silver,9),
+  lycaonSupremo: design('hunt','fur',silver,9),
   wezaemon: design('tempest','steel',silver,4),
   wezaemonOscuro: design('astral','lamellar',0xbb93dc,9),
   gashadokuro: design('grave','ivory',bone,9,'skull'),

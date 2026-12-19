@@ -22,6 +22,7 @@ import { shidenBlade, shidenPlate, shidenTreasure } from './shiden-relics';
 import { grantWeapon, owns, weaponById } from './weapons';
 import { armorById, canWear, grantArmor, ownsArmor } from './armor';
 import { lycaonPrize } from './lycaon-relics';
+import { isLycaon } from './event-balance';
 import { duelPrize, eclipseArmor, eclipseDrop, eclipseKatana, thunderArmor } from './wetzermon-relics';
 import { wetzermonArmorPickup } from './wezaemon-art';
 import { dressUp } from './outfit';
@@ -343,7 +344,7 @@ export function dropBossRelic(kind: EnemyKind, x: number, z: number): string | n
     addRelicPickup(blade, eclipseKatana.name, eclipseKatana.desc, x, z);
     return 'Cofre negro · ' + eclipseKatana.name;
   }
-  const draw = kind === 'lycaon' ? lycaonPrize : kind === 'wezaemon' ? duelPrize : undefined;
+  const draw = isLycaon(kind) ? lycaonPrize : kind === 'wezaemon' ? duelPrize : undefined;
   const relic = draw ? draw(unavailable, Math.random()) : BOSS_RELICS[kind];
   if (!draw && !relic) return null;
   if (relic?.kind === 'armor') {

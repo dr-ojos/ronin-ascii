@@ -7,7 +7,7 @@ import { HORDE_LORDS, hordeSpirit, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { enemies, KINDS, despawn, isCommonFoe, spawnEnemy } from './enemies';
-import { chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
+import { bodyRadius, chargeBlocked, clearEnemyAttack, moveDef, prepareEnemyAttack, removeEnemyWarning, setWarning, updateEnemyWarning, type EnemyAttack, type EnemyMove, type Move } from './enemy-moves';
 import { conjureReflections, shatterReflection, shatterReflections, shidenElement, shidenFlourish, shidenTrail, shidenWindup } from './shiden-boss';
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
@@ -50,7 +50,7 @@ import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
 import { earnTechnique, TECHNIQUES } from './techniques';
 import { applyWeapon, weapon } from './weapons';
-import { refreshEventPower, isWezaemon } from './event-balance';
+import { refreshEventPower, isLycaon, isWezaemon } from './event-balance';
 import { gainWeaponXp, weaponDmg } from './weapon-upgrades';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { player, state } from './state';
@@ -73,7 +73,7 @@ export function alertCamp(camp: Camp) {
   for (const o of enemies) {
     if (o.camp !== camp || (o.state !== 'idle' && o.state !== 'return')) continue;
     o.state = 'chase'; o.t = rnd(0, 0.4);
-    if (o.kind === 'lycaon') o.cd = rnd(5, 8);
+    if (isLycaon(o.kind)) o.cd = rnd(5, 8);
     alert ??= o;
   }
   if (!alert) return;
@@ -751,7 +751,7 @@ function resetEclipse(en: Enemy) {
 export function updateEnemies(dt: number) {
   const revealed = updateVeil(dt);
   // The ambush always targets the player, without consuming the next move in the phase.
-  if (revealed) beginMove(revealed, moveDef('lycaonAmbush'), player.pos).skipTurn = true;
+  if (revealed) beginMove(revealed, moveDef(revealed.kind === 'lycaonSupremo' ? 'supremoAmbush' : 'lycaonAmbush'), player.pos).skipTurn = true;
   updateOniFalls(dt);
   // Cancel even airborne cuts before resolving their collisions this tick.
   for (const en of enemies) {
@@ -845,7 +845,7 @@ export function updateEnemies(dt: number) {
         sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
         if (!en.eclipseMaster) onEnrage(en);
         phaseBreak(en);
-        if (!en.eclipseMaster) showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !` + (en.kind === 'grifo' ? '\nSe desata la tormenta' : en.kind === 'lycaon' ? '\nLa luna se tiñe de sangre' : '\nllama a sus refuerzos'), 2);
+        if (!en.eclipseMaster) showMsg(`¡ ${def.name.toUpperCase()} ENFURECIDO !` + (en.kind === 'grifo' ? '\nSe desata la tormenta' : isLycaon(en.kind) ? '\nLa luna se tiñe de sangre' : '\nllama a sus refuerzos'), 2);
       }
     } else if (def.elite?.enraged && !en.enraged && en.state !== 'idle' && en.state !== 'return' && !leaving && en.hp <= en.maxHp * 0.5) {
       // a wandering sub-boss loses its temper at half health: deadlier cycle, faster, hits harder
@@ -866,7 +866,7 @@ export function updateEnemies(dt: number) {
       en.swings = 0;
       if (en.attack) en.attack.skipTurn = true;
     }
-    if (en.kind === 'lycaon' && !leaving && veilLycaon(en, i)) {
+    if (isLycaon(en.kind) && !leaving && veilLycaon(en, i)) {
       clearCrescents(en);
       continue;
     }
@@ -1013,7 +1013,7 @@ export function updateEnemies(dt: number) {
       const dd = Math.hypot(dx, dz);
       if (dd > 1e-4) { g.position.x += dx / dd * (m - dd) * 0.5; g.position.z += dz / dd * (m - dd) * 0.5; }
     }
-    collide(g.position, 0.5 * en.scale);
+    collide(g.position, bodyRadius(en));
     if (en.kind === 'grifo' && player.dashT <= 0 && !state.dead) {
       repelPlayer(g.position, .76 * en.scale);
     }

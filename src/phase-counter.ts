@@ -48,6 +48,7 @@ const patterns = {
   daimyoHueso: ['Marcha espectral', 'flank', 'line', 'rush', 'cut'],
   taikoDemonio: ['Redoble de mareas', 'line', 'mark', 'cross', 'fan'],
   lycaon: ['Colmillo boreal', 'leap', 'cut', 'blade', 'fan'],
+  lycaonSupremo: ['Colmillo supremo', 'leap', 'cut', 'blade', 'fan'],
   wezaemon: ['Juicio del cielo', 'rush', 'cut', 'cross', 'fan'],
   wezaemonOscuro: ['Filo del eclipse', 'split', 'rush', 'cut', 'ring'],
   gashadokuro: ['Corona del eclipse', 'fan', 'leap', 'slam', 'ring'],
@@ -67,7 +68,8 @@ const patterns = {
 export type CounterBoss = keyof typeof patterns;
 export const hasElementalCounter = (kind: string): kind is CounterBoss => Object.hasOwn(patterns, kind);
 export const counterName = (kind: CounterBoss, phase: number) =>
-  kind === 'lycaon' && phase > 1 ? 'Colmillo de sangre' : patterns[kind][0];
+  kind === 'lycaon' && phase > 1 ? 'Colmillo de sangre'
+    : kind === 'lycaonSupremo' && phase > 1 ? 'Colmillo de luna roja' : patterns[kind][0];
 
 function strike(beat: Beat, ink: ElementInk, title: string, windup: number, next?: Move): Move {
   const base = { title, next, color: ink.glow, range: 15, windup, minWindup: windup,

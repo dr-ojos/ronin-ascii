@@ -3,6 +3,11 @@
 // Spend one roll per attempt, never one per frame or per candidate location.
 export const LYCAON_OUTSKIRTS = .8;
 export const LYCAON_CHANCE = .4;
+export const SUPREME_CHANCE = 1 / 3;
+
+/** The supreme form only answers to someone who has already brought Lycaon down. */
+export const lycaonKind = (roll: number, beaten: boolean) =>
+  beaten && roll < SUPREME_CHANCE ? 'lycaonSupremo' : 'lycaon';
 
 export function lycaonSite(px: number, pz: number, facing: number, radius: number,
   suitable: (x: number, z: number) => boolean, random = Math.random, clearance?: (x:number,z:number)=>number) {

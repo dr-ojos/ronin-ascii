@@ -7,7 +7,7 @@
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
 import { isNorthernBoss, northernReinforcements } from './northern-bosses';
-import { isWezaemon } from './event-balance';
+import { isLycaon, isWezaemon } from './event-balance';
 import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss } from './hordes';
 import * as THREE from 'three';
 import { combatRoster } from './lycaon-veil';
@@ -210,7 +210,7 @@ export function onEnrage(boss: Enemy) {
     }
     return;
   }
-  if (isWezaemon(boss.kind) || boss.kind === 'lycaon' || boss.kind === 'grifo') { boss.swings = 0; return; }
+  if (isWezaemon(boss.kind) || isLycaon(boss.kind) || boss.kind === 'grifo') { boss.swings = 0; return; }
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
   if (isHordeBoss(boss.kind) && (boss.kind !== 'iron' || boss.camp.massAttack)) {

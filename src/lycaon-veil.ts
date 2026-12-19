@@ -1,6 +1,7 @@
 // Lycaon stays in the fight but leaves the list used by hits, auto-aim and companions.
 import { despawn, enemies } from './enemies';
 import { chargeBlocked } from './enemy-moves';
+import { LYCAON_SCALE } from './lycaon';
 import { teleportSite, VEIL_WARNING } from './lycaon-teleport';
 import { veilMark, veilMist, veilTrail } from './lycaon-veil-fx';
 import { collide, isFree } from './physics';
@@ -16,18 +17,22 @@ let remaining = 0;
 let marked = false;
 let light = 0;
 
-function clearLanding(x: number, z: number) {
-  if (!isFree(x, z, 2.4) || wadeDepth(x, z) > .1 || Math.abs(surfaceY(x, z) - player.pos.y) > 2) return false;
+/** 1 for Lycaon, 2 for his supreme form: the mist, the mark and the landing follow the body. */
+const sizeOf = (en: Enemy) => en.scale / LYCAON_SCALE;
+
+function clearLanding(x: number, z: number, room: number) {
+  if (!isFree(x, z, room) || wadeDepth(x, z) > .1 || Math.abs(surfaceY(x, z) - player.pos.y) > 2) return false;
   const probe = { x, z };
-  collide(probe, 2.4);
+  collide(probe, room);
   return probe.x === x && probe.z === z;
 }
 
 export function veilLycaon(en: Enemy, index: number) {
   if (veiled || en.cd > 0 || en.state !== 'chase' || en.attack || en.strikeT > 0 || (en.dazedT ?? 0) > 0) return false;
   const { position, rotation } = en.g;
-  const site = teleportSite(position, player.pos, en.camp, clearLanding, Math.random,
-    (x, z) => chargeBlocked(en, x, z));
+  const size = sizeOf(en), room = 1.6 + .8 * size;
+  const site = teleportSite(position, player.pos, en.camp, (x, z) => clearLanding(x, z, room), Math.random,
+    (x, z) => chargeBlocked(en, x, z), 3 * (size - 1));
   if (!site) {
     en.cd = 1.2;
     return false;
@@ -41,11 +46,11 @@ export function veilLycaon(en: Enemy, index: number) {
   en.g.visible = false;
   en.knock.set(0, 0, 0);
   const origin = position.clone();
-  veilMist(origin, rotation.y, false);
+  veilMist(origin, rotation.y, false, size);
   sfx.howl(panOf(origin.x, origin.z));
   // Keep the destination fixed even if the player dodges during the warning.
   position.set(site.x, surfaceY(site.x, site.z), site.z);
-  veilTrail(origin, position, remaining - VEIL_WARNING);
+  veilTrail(origin, position, remaining - VEIL_WARNING, size);
   return true;
 }
 
@@ -55,7 +60,7 @@ export function updateVeil(dt: number) {
   remaining -= dt;
   const retreat = state.dead || Math.hypot(player.pos.x - en.camp.x, player.pos.z - en.camp.z) > en.camp.leash + 4;
   if (!retreat && !marked && remaining <= VEIL_WARNING) {
-    veilMark(en.g.position);
+    veilMark(en.g.position, sizeOf(en));
     sfx.warn(panOf(en.g.position.x, en.g.position.z));
     marked = true;
     remaining = VEIL_WARNING;
@@ -70,7 +75,7 @@ export function updateVeil(dt: number) {
   en.t = 0;
   en.cd = en.enraged ? rnd(6, 9) : rnd(9, 13);
   enemies.push(en);
-  veilMist(p, en.g.rotation.y, true);
+  veilMist(p, en.g.rotation.y, true, sizeOf(en));
   if (!retreat && en.hp > 0) return en;
 }
 

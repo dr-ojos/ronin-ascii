@@ -8,6 +8,7 @@ import { buildCalamityArena, type CalamityArena } from './calamity-arena';
 import { enemies, spawnEnemy, despawn } from './enemies';
 import { phaseBreak, summon } from './boss-mechanics';
 import { syncEventBoss } from './enemy-ai';
+import { isLycaon } from './event-balance';
 import { calamityPhaseBreak, clearCalamityWards, updateCalamityWards } from './calamity-ward';
 import { camps } from './encounters';
 import { collide, isFree } from './physics';
@@ -432,7 +433,7 @@ export function updateWorldEvents(dt: number) {
   if (!state.playing || state.dead) return;
   updateCalamityWards(dt);
   if (!active) {
-    if (camps.some(c => (c.massAttack || c.wezaemonVisit || c.boss === 'lycaon') && c.active && c.roster.length)) return;
+    if (camps.some(c => (c.massAttack || c.wezaemonVisit || (c.boss && isLycaon(c.boss))) && c.active && c.roster.length)) return;
     // Only tick down the timer while roaming outside the starting clearing
     if (marketDistance(player.pos.x, player.pos.z) > SAFE_R - 15) {
       nextEventT -= dt;

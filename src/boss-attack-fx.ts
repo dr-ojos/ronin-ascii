@@ -2,7 +2,7 @@
 // Nothing here chooses targets, applies damage or changes the player's cut.
 import { shedQuill } from './griffin-art';
 import { spokeYaws } from './dungeon-bosses';
-import { isWezaemon } from './event-balance';
+import { isLycaon, isWezaemon } from './event-balance';
 import * as THREE from 'three';
 import { chargeStorm, stormRelease } from './wezaemon-storm';
 import { legion, type LegionKind } from './legion';
@@ -47,7 +47,7 @@ const judgmentInk: ElementInk = { id: 'rayo', glow: 0xff492b, edge: 0xffe3d9 };
 import {isRegional,lookOf} from './realms';
 export function bossInk(kind: EnemyKind, phase = 1) {
   if (kind === 'grifo') return phase > 1 ? tempestInk : galeInk;
-  if (kind === 'lycaon') return phase > 1 ? bloodInk : frostInk;
+  if (isLycaon(kind)) return phase > 1 ? bloodInk : frostInk;
   if (kind === 'wezaemon' && phase === 3) return judgmentInk;
   const known = inks.get(kind);
   if (known) return known;
@@ -254,7 +254,7 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const { origin, yaw, move } = attack;
   if (en.kind === 'grifo') scatterQuills(origin,yaw,move.shape !== 'arc');
   if (isWezaemon(en.kind)) stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined, en.kind === 'wezaemonOscuro');
-  if (en.kind === 'lycaon') {
+  if (isLycaon(en.kind)) {
     if (move.shape === 'charge') frozenTrack(en,attack,move.width,ink);
     if (move.shape === 'wave' || (move.shape === 'arc' && !move.innerRadius)) {
       const socket = en.g.getObjectByName(move.shape === 'arc' && move.parry ? 'raking-paw' : 'jaw')!;
@@ -297,7 +297,7 @@ export function weaponStrike(en: Pick<Enemy, 'kind' | 'scale' | 'swings'>,
     }
     const full = angle === Math.PI, heavy = full || move.power > 1.25;
     const weapon = KINDS[en.kind].look?.weapon;
-    const blunt = en.kind === 'mordrath' || en.kind === 'dargoth' || en.kind === 'lycaon' || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
+    const blunt = en.kind === 'mordrath' || en.kind === 'dargoth' || isLycaon(en.kind) || weapon === 'club' || weapon === 'bigclub' || weapon === 'drum';
     const sign = en.swings % 2 ? 1 : -1;
     if (!blunt) sweep(chest, yaw, radius, angle, ink, sign, !!(KINDS[en.kind].human?.shiden),innerRadius);
     if (full) shock(origin, radius, ink, innerRadius);

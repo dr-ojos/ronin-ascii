@@ -29,7 +29,8 @@ import { resetTravelers } from './travelers';
 import { resetKi } from './ki';
 import { resetPotions } from './potion';
 import { clearCrescents, clearEnemyHazards, syncEventBoss } from './enemy-ai';
-import { LYCAON_OUTSKIRTS, lycaonSite } from './lycaon-roaming';
+import { isLycaon } from './event-balance';
+import { LYCAON_OUTSKIRTS, lycaonKind, lycaonSite } from './lycaon-roaming';
 import { veiled } from './lycaon-veil';
 import { advanceVisit, duelKind, planVisit } from './wezaemon-visit';
 import { announceWezaemon, vanishWezaemon, warnDeparture } from './wezaemon-departure';
@@ -599,12 +600,13 @@ function clearLunarChest() {
   lunarChest = undefined;
 }
 
-function tryLycaon(px: number, pz: number) {
+function tryLycaon(px: number, pz: number, kind: EnemyKind = lycaonKind(Math.random(), state.defeatedBosses.includes('lycaon'))) {
+  const supreme = kind === 'lycaonSupremo';
   const event = activeWorldEvent();
   if (event && (event.fighting || event.dist < 120)) return false;
   if (camps.some(c => c.active && (c.wezaemonVisit || c.hunter))) return false;
   const spot = lycaonSite(px, pz, player.face, WORLD_R, (x,z) => {
-    if (!isFree(x,z,4.5) || inLake(x,z,14) || lineDist(x,z,RIVER) < RIVER.width/2+14) return false;
+    if (!isFree(x,z,supreme ? 6.5 : 4.5) || inLake(x,z,14) || lineDist(x,z,RIVER) < RIVER.width/2+14) return false;
     if (PLACES.some(p => p.flat > 0 && Math.hypot(x-p.x,z-p.z) < p.r+32)) return false;
     if (camps.some(c => c.roster.length && Math.hypot(x-c.x,z-c.z) < c.r+34)) return false;
     const y = surfaceY(x,z);
@@ -616,16 +618,16 @@ function tryLycaon(px: number, pz: number) {
   }, Math.random, inland);
   if (!spot) return false;
   const { x, z } = spot;
-  const den = makeCamp(x,z,['lycaon'],18,{ name:'Cacería del Eclipse', active:true, temp:true });
+  const den = makeCamp(x,z,[kind],supreme ? 22 : 18,{ name:supreme ? 'Cacería Suprema' : 'Cacería del Eclipse', active:true, temp:true });
   // A chest already earned stays where the fight ended, one per run.
   if (!lunarChest) den.chest = lunarChest = makeChest(x,z-9,0,'jefe',den.tier,true,lunarOwner);
   camps.push(den);
-  spawnEnemy(den,'lycaon',x,z);
+  spawnEnemy(den,kind,x,z);
   const wolf = enemies[enemies.length-1];
   syncEventBoss(wolf);
   wolf.g.rotation.y = Math.atan2(px-x,pz-z);
   sfx.howl(panOf(x,z));
-  showMsg(`LYCAON  ·  RANGO S\nUn aullido en la periferia · ${compassDir(x-px,z-pz)} · ${Math.round(Math.hypot(x-px,z-pz))} m`, 4);
+  showMsg(`${supreme ? 'LYCAON SUPREMO' : 'LYCAON'}  ·  RANGO ${supreme ? 'S++' : 'S'}\nUn aullido en la periferia · ${compassDir(x-px,z-pz)} · ${Math.round(Math.hypot(x-px,z-pz))} m`, 4);
   return true;
 }
 
@@ -736,6 +738,11 @@ function restRegen(fighting: boolean, dt: number) {
 }
 let scan = SCAN_INTERVAL;
 /** dev console: start a horde around you now (`(await import('/src/encounters.ts')).forceHorde()`) */
+/** the same for the hunt of Supreme Lycaon, out in the periphery: `forceSupreme()` */
+export function forceSupreme() {
+  for (let i = 0; i < 40; i++) if (tryLycaon(player.pos.x, player.pos.z, 'lycaonSupremo')) return true;
+  return false;
+}
 export const forceHorde = () => tryMassAttack(player.pos.x, player.pos.z);
 
 export function updateEncounters(dt: number) {
@@ -782,7 +789,7 @@ export function updateEncounters(dt: number) {
         if(c.active) deactivate(c);
         continue;
       }
-      if (c.boss === 'lycaon') {
+      if (c.boss && isLycaon(c.boss)) {
         if (!c.roster.length) lycaonReadyAt = state.time + RESPAWN;
         else if (!c.active || (d > DESPAWN_R && veiled?.camp !== c)) {
           if (c.chest?.state === 'sealed') clearLunarChest();
@@ -809,7 +816,7 @@ export function updateEncounters(dt: number) {
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || c.boss === 'lycaon') && c.active)) {
+    if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || (c.boss && isLycaon(c.boss))) && c.active)) {
       const { x, z } = player.pos;
       if (!state.indoors && player.moving >= .5 && state.time >= lycaonReadyAt
         && marketDistance(x,z) > SAFE_R + 72 && encounterTier(x,z,WORLD_R) >= LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {

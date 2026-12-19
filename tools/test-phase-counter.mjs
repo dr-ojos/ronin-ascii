@@ -11,7 +11,7 @@ const bosses = [
   'jefe', 'kuro', 'kuroCapitan', 'kuroOnmyoji', 'kuroJuggernaut', 'kuroSombra',
   'tenguMayor', 'raijinMayor', 'guardianViento', 'guardianFuego', 'guardianAgua', 'guardianRayo',
   'shuten', 'enma', 'senorBosque', 'yukiOnna', 'kagutsuchi', 'daimyoHueso', 'taikoDemonio',
-  'lycaon', 'wezaemon', 'wezaemonOscuro', 'gashadokuro', 'susanooTempestad',
+  'lycaon', 'lycaonSupremo', 'wezaemon', 'wezaemonOscuro', 'gashadokuro', 'susanooTempestad',
   'amaterasuCeniza', 'tsukuyomiHielo', 'orochiVeneno', 'bishamontenOro', 'kuroganeVacio',
   'monarcaAbismo', 'iron', 'ironMaldito', 'senorCripta', 'shidenCarmesi'
 ];
@@ -26,7 +26,8 @@ test('Boss signatures stay distinct from broods, elite guards and reflections', 
   assert.equal(names.size, bosses.length);
   for (const other of ['oni', 'roninMaldito', 'shidenHielo', 'shidenNeon', 'karvax', 'nayra'])
     assert.ok(!hasElementalCounter(other));
-  assert.notEqual(counterName('lycaon', 1), counterName('lycaon', 2));
+  for (const wolf of ['lycaon', 'lycaonSupremo'])
+    assert.notEqual(counterName(wolf, 1), counterName(wolf, 2));
 });
 
 test('Each phase opens at range, tracks the current ink and gives a safe recovery', () => {

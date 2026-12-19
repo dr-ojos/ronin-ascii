@@ -3,7 +3,7 @@
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
 import { isIron } from './iron';
-import { isWezaemon } from './event-balance';
+import { isLycaon, isWezaemon } from './event-balance';
 import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
@@ -64,7 +64,7 @@ export function affixesOf(en: Enemy): Affix[] {
       ? Math.min(3, 2 + (lv >= 60 || en.camp.massAttack ? 1 : 0))   // the titans already bring phases and waves; horde lords one trick more
       : Math.min(3, Math.max(temple ? 2 : 1, 1 + (tier > 0.45 ? 1 : 0) + (tier > 0.78 ? 1 : 0) + (lv >= 55 ? 1 : 0)));
   // Solo predators have their own mobility and phase breaks.
-  const pool = isNorthernBoss(en.kind) || en.kind === 'lycaon' || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
+  const pool = isNorthernBoss(en.kind) || isLycaon(en.kind) || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
     : en.eclipseMaster ? ALL.filter(a => a !== 'invocador') : ALL.slice();
   // Wetzermon's own chains use a fixed set of traits.
   const out: Affix[] = isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];

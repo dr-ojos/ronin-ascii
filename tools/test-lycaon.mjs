@@ -5,7 +5,7 @@ import { LYCAON_BLADES, lycaonPrize } from '../src/lycaon-relics.ts';
 import { lycaonMoves } from '../src/lycaon-moves.ts';
 import { attackLanes } from '../src/shiden-techniques.ts';
 import { teleportSite } from '../src/lycaon-teleport.ts';
-import { lycaonSite } from '../src/lycaon-roaming.ts';
+import { lycaonKind, lycaonSite, SUPREME_CHANCE } from '../src/lycaon-roaming.ts';
 
 test('Lycaon draws one exclusive weapon, with equal odds on the first victory', () => {
   assert.deepEqual([0, .4999, .5, .9999].map(roll => lycaonPrize(() => false, roll).id),
@@ -108,4 +108,34 @@ test('The ambush is one fast forward leap with a recovery window and stops at co
   const [lane] = attackLanes(move, Math.PI / 2, x => x >= 4);
   assert.equal(lane.yaw, Math.PI / 2);
   assert.equal(lane.length, 3.75);
+});
+
+test('Supreme Lycaon only answers once Lycaon has fallen, in one hunt out of three', () => {
+  for (const roll of [0, .2, .99]) assert.equal(lycaonKind(roll, false), 'lycaon');
+  assert.equal(lycaonKind(SUPREME_CHANCE - .001, true), 'lycaonSupremo');
+  assert.equal(lycaonKind(SUPREME_CHANCE, true), 'lycaon');
+});
+
+test('Supreme Lycaon reaches further with the same timing and weight in every blow', () => {
+  const timing = ({ shape, windup, minWindup, recovery, power, angle, fan, parry }) =>
+    ({ shape, windup, minWindup, recovery, power, angle, fan, parry });
+  for (const name of ['Hunt', 'Ambush', 'Fang', 'Howl', 'Eclipse', 'Claw', 'Return', 'Moon']) {
+    let own = lycaonMoves['lycaon' + name], big = lycaonMoves['supremo' + name];
+    for (; own; own = own.next, big = big.next) {
+      assert.deepEqual(timing(big), timing(own), name);
+      assert.ok(big.range > own.range, name);
+      assert.ok((big.length ?? big.radius) > (own.length ?? own.radius), name);
+    }
+    assert.equal(big, undefined);
+  }
+});
+
+test('The supreme veil lands further out and stays within the arena', () => {
+  const arena = { ...den, leash: 40 }, player = { x: den.x, z: 5 };
+  const near = teleportSite(den, player, arena, () => true, () => .5);
+  const far = teleportSite(den, player, arena, () => true, () => .5, undefined, 3);
+  const reach = site => Math.hypot(site.x - player.x, site.z - player.z);
+  assert.ok(Math.abs(reach(far) - reach(near) - 3) < 1e-9);
+  assert.ok(reach(far) + 2.5 <= lycaonMoves.supremoAmbush.length);
+  assert.ok(Math.hypot(far.x - arena.x, far.z - arena.z) <= arena.leash - 4);
 });

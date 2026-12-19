@@ -3,6 +3,7 @@ import { Carving, type Point } from './realm-craft';
 import { engrave, dressSurfaces, swatch } from './lord-materials';
 import { styles, type Style, type Visor } from './lord-styles';
 import { fitBeastHead } from './lord-fit';
+import { isLycaon } from './event-balance';
 import type { EnemyKind, EnemyModel } from './types';
 
 const sides=[-1,1];
@@ -196,10 +197,10 @@ export function dressLordArt(model:EnemyModel,kind:EnemyKind,aura:number) {
     harness(style,a,b,c);
     metal(helm,a);metal(bib,b);metal(belt,c);
   }else{
-    const anchor=kind==='lycaon'?'wolf':kind==='nayra'||kind==='morveth'?'abdomen':
+    const anchor=isLycaon(kind)?'wolf':kind==='nayra'||kind==='morveth'?'abdomen':
       kind==='karvax'||kind==='selyth'?'heart':style.body==='fur'||kind==='silene'?'head':'chest';
     const socket=root.getObjectByName(anchor);
-    if(socket && (socket instanceof T.Bone || kind==='lycaon')){
+    if(socket && (socket instanceof T.Bone || isLycaon(kind))){
       const c=new Carving();
       mantle(c,style,kind);
       metal(socket,c);

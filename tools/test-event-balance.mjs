@@ -15,6 +15,7 @@ test('event scaling excludes escorts, ordinary camps and dungeon versions of hor
   assert.equal(eventRole('vorag', { boss: 'vorag', dungeonRoom: 1 }), undefined);
   assert.equal(eventRole('kagutsuchi', { boss: 'kagutsuchi' }), undefined);
   for (const kind of ['wezaemon', 'lycaon']) assert.equal(eventRole(kind, { boss: kind }), kind);
+  assert.equal(eventRole('lycaonSupremo', { boss: 'lycaonSupremo' }), 'lycaon');
 });
 
 for (const role of ['calamity', 'horde', 'northern', 'wezaemon', 'lycaon']) {

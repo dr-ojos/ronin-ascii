@@ -3,7 +3,7 @@
 import { isNorthernBoss, northernPalette, type NorthernBoss } from './northern-bosses';
 import { createNorthernBoss } from './northern-model';
 import { rules } from './difficulty';
-import { eventPower, eventRole, isWezaemon } from './event-balance';
+import { eventPower, eventRole, isLycaon, isWezaemon } from './event-balance';
 import { dressLord } from './dungeon-regalia';
 import type { Lord } from './dungeon-metal';
 import { dungeonFight } from './dungeon-bosses';
@@ -36,7 +36,8 @@ import { golems, isGolem, type GolemKind } from './golem-moves';
 import { createGriffin } from './griffin';
 import { dressLordArt } from './lord-regalia';
 import { fitLordMask } from './lord-fit';
-import { createLycaon, LYCAON_LEVEL } from './lycaon';
+import { cutawayBody } from './body-cutaway';
+import { createLycaon, LYCAON_LEVEL, LYCAON_SCALE, SUPREME_DMG, SUPREME_HP, SUPREME_LEVEL, SUPREME_SIZE } from './lycaon';
 import { createWezaemon } from './wezaemon';
 import { ECLIPSE_AURA } from './wezaemon-aura';
 import { level, foeDmgAt, foeHpAt, foeSpeedAt, foeWindupAt, onLevelUp } from './progression';
@@ -342,11 +343,20 @@ export const KINDS: Record<EnemyKind, KindDef> = {
     boss: { aura: 0xffbb51, enraged: ['grifoRayo', 'grifoPicado', 'grifoGarra', 'grifoVendaval', 'grifoPicado'] }
   },
   lycaon: {
-    name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: 2.73, hp: 45, speed: [5.3, 5.6], dmg: 21.6, tempo: 1,
+    name: 'Lycaon, rey del eclipse', fixedLevel: LYCAON_LEVEL, scale: LYCAON_SCALE, hp: 45, speed: [5.3, 5.6], dmg: 21.6, tempo: 1,
     reach: 2.45, windup: .78, heavy: true, points: 2700, glyph: 'L',
     beast: { species: 'wolf', alpha: true, coat: 0x222435, trim: 0x838cb0, eye: 0x00faff },
     moves: ['lycaonHunt', 'lycaonHowl', 'lycaonFang', 'lycaonClaw', 'lycaonEclipse'],
     boss: { aura: 0xff2547, enraged: ['lycaonReturn', 'lycaonMoon', 'lycaonClaw', 'lycaonFang', 'lycaonHunt', 'lycaonEclipse'] }
+  },
+  lycaonSupremo: {
+    name: 'Lycaon Supremo, rey del eclipse', fixedLevel: SUPREME_LEVEL, scale: LYCAON_SCALE * SUPREME_SIZE,
+    hp: 45 * SUPREME_HP * foeHpAt(LYCAON_LEVEL, true) / foeHpAt(SUPREME_LEVEL, true), speed: [5.3, 5.6],
+    dmg: 21.6 * SUPREME_DMG * foeDmgAt(LYCAON_LEVEL, true) / foeDmgAt(SUPREME_LEVEL, true), tempo: 1,
+    reach: 2.45, windup: .78, heavy: true, points: 3240, glyph: 'L',
+    beast: { species: 'wolf', alpha: true, coat: 0x222435, trim: 0x838cb0, eye: 0x00faff },
+    moves: ['supremoHunt', 'supremoHowl', 'supremoFang', 'supremoClaw', 'supremoEclipse'],
+    boss: { aura: 0xff2547, enraged: ['supremoReturn', 'supremoMoon', 'supremoClaw', 'supremoFang', 'supremoHunt', 'supremoEclipse'] }
   },
   wezaemon: {
     name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 112, speed: [5, 5.4], dmg: 36, tempo: 1.1,
@@ -592,7 +602,7 @@ function place(g: THREE.Object3D, x: number, z: number, skip?: THREE.Object3D) {
 export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const def = KINDS[kind];
   if (isIron(kind)) return spawnAnimated(createIron(kind), camp, kind, x, z);
-  if (kind === 'lycaon') return spawnAnimated(createLycaon(), camp, kind, x, z);
+  if (isLycaon(kind)) return spawnAnimated(createLycaon(), camp, kind, x, z);
   if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
@@ -689,7 +699,7 @@ export function proceduralOni(def: Extract<KindDef, { robe: number }>) {
 /** bosses and guardians carry their own light */
 function glow(en: Enemy) {
   const def = KINDS[en.kind], e = def.boss ?? def.elite;
-  const colossal = !!def.look?.colossal;
+  const colossal = !!def.look?.colossal || en.kind === 'lycaonSupremo';
   if (e) en.aura = addLight({
     x: en.g.position.x, y: en.g.position.y + 2 * en.scale, z: en.g.position.z,
     color: e.aura, intensity: colossal ? 3.4 : 2.6, distance: colossal ? 18 : 9, decay: 1.4, flicker: 0.6, owner: en
@@ -710,7 +720,8 @@ function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number
   const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;
   // Iron has a complete animated mask and cuirass, with his own engraved finish.
   if (heraldry && !isIron(kind) && !isNorthernBoss(kind)) dressLordArt(model, kind, heraldry.aura);
-  const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || kind === 'lycaon' ? 1 : rnd(0.97, 1.03));
+  if (kind === 'lycaonSupremo') cutawayBody(model.root);
+  const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || isLycaon(kind) ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);
   place(g, x, z, ring);
   enemies.push({ g, model, ring, scale: k, move: 0, ...stats(camp, kind, x, z), state: 'idle', t: 0, knock: new THREE.Vector3(), flash: 0, seed: Math.random() * 10 });
