@@ -327,8 +327,8 @@ export const KINDS: Record<EnemyKind, KindDef> = {
     boss: { aura: 0xff2547, enraged: ['lycaonReturn', 'lycaonMoon', 'lycaonClaw', 'lycaonFang', 'lycaonHunt', 'lycaonEclipse'] }
   },
   wezaemon: {
-    name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 150, speed: [5.3, 5.7], dmg: 50, tempo: .84,
-    reach: 5.1, windup: .74, heavy: true, points: 6800, glyph: 'W',
+    name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 140, speed: [5, 5.4], dmg: 45, tempo: .93,
+    reach: 4.95, windup: .8, heavy: true, points: 6800, glyph: 'W',
     look: { tint: 0x171a21, mask: 0xe8f1ff, eye: 0x75faff, weapon: 'sword', plated: true, colossal: true },
     robe: 0xf4f4f4, maskC: 0xe8f1ff,
     moves: ['wezaSky', 'wezaDraw', 'wezaCut', 'wezaFan', 'wezaDouble'],
