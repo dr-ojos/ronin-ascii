@@ -797,7 +797,7 @@ function addWave(id: WaveTechniqueId, o: WaveOpts = {}): Wave {
   group.traverse(child => {
     if (child instanceof THREE.Mesh) preserveInk(child.material, id === 'viento' ? .1 : 0);
   });
-  if (id !== 'viento' && !wave.echo) {
+  if (id !== 'viento' && (!wave.echo || id === 'agua')) {
     wave.trim = makeRibbon(id);
     group.add(wave.trim);
   }
@@ -904,6 +904,8 @@ export function startTechniqueWave(id: WaveTechniqueId) {
   const { origin, forward } = addWave(id);
   const round = ROUND(id);
   if (id === 'agua') {
+    // A second crest can catch a new target. Echoes neither heal nor stun again.
+    addWave('agua', { delay: .97, echo: true, power: .75, scale: 1.18 });
     const launchAt = origin.clone().addScaledVector(forward, 1.4);
     spawnWaterSplashCrown(launchAt, 3.6, true);
     spawnGroundSeal(origin, tideSealTex, TECHNIQUES.agua.color, { life: WAVES.agua.time + WATER_FADE, size: 6.5, spin: 0.8, opacity: 0.7 });
@@ -1150,6 +1152,11 @@ export function updateTechniqueWaves(dt: number) {
       if (wave.id === 'fuego') openFireSurge(wave);
       else if (wave.id === 'petalos') openPetalSurge(wave);
       else if (wave.id === 'viento') openWindSurge(wave);
+      else if (wave.id === 'agua') {
+        wave.forward.set(Math.sin(player.face), 0, Math.cos(player.face));
+        spawnWaterSplashCrown(wave.origin.clone().addScaledVector(wave.forward, 1.4), 4, true);
+        sfx.technique('agua', 'finish');
+      }
     }
     const custom = wave.fire?.group ?? wave.water?.group ?? wave.wind?.group ?? wave.bell?.group ?? wave.petal?.group;
     if (custom) custom.visible = true;

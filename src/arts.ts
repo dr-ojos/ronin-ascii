@@ -731,7 +731,7 @@ function startPalma() {
 }
 
 // ------------------------------------------------------------ Lluvia de Flechas
-const VOLLEY_TIME = 3.2, VOLLEY_EVERY = 0.055, VOLLEY_R = 4.5, VOLLEY_SKY = 14;
+const VOLLEY_TIME = 4.4, VOLLEY_EVERY = 0.055, VOLLEY_R = 4.5, VOLLEY_SKY = 14;
 const arrowMat = fixedGlow(0xfff0f6, 0.95), arrowHeadMat = fixedGlow(TECHNIQUES.flechas.color, 1), arrowTrailMat = strokeMaterial(.94);
 
 function startFlechas() {
@@ -848,7 +848,7 @@ function arrow(to: V3, slant: V3, loud: boolean, size: number) {
 }
 
 // ------------------------------------------------------------ Ojo del Tifón
-const TWISTER_TIME = 4.5, TWISTER_SPEED = 5, TWISTER_PULL = 6.5, TWISTER_HIT = 2.4, TWISTER_EVERY = 0.25;
+const TWISTER_TIME = 6, TWISTER_SPEED = 5, TWISTER_PULL = 6.5, TWISTER_HIT = 2.4, TWISTER_EVERY = 0.25;
 
 function startTornado() {
   const c = color('tornado'), dir = ahead(), pos = player.pos.clone().addScaledVector(dir, 2);
@@ -962,7 +962,7 @@ function startTornado() {
 }
 
 // ------------------------------------------------------------ Lluvia de Meteoros
-const METEORS = 8, METEOR_RANGE = 16, METEOR_R = 3.5, METEOR_FALL = 0.5, BURN_TICKS = 3, BURN_EVERY = 0.6, RIFT_H = 30;
+const METEORS = 10, METEOR_RANGE = 16, METEOR_R = 3.5, METEOR_FALL = 0.5, BURN_TICKS = 3, BURN_EVERY = 0.6, RIFT_H = 30;
 const scorchMat = tagMat(new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0.78, depthWrite: false }), CLS.ground);
 
 function startMeteoro() {
@@ -983,7 +983,8 @@ function startMeteoro() {
     const e = ts.length ? ts[i % ts.length] : null;
     after(0.12 + i * 0.24, () => {
       let at: V3;
-      if (e && alive(e)) at = ground(e.g.position.x + rnd(-0.7, 0.7), e.g.position.z + rnd(-0.7, 0.7));
+      const victim = e && alive(e) ? e : nearest(METEOR_RANGE, 1)[0];
+      if (victim) at = ground(victim.g.position.x + rnd(-0.7, 0.7), victim.g.position.z + rnd(-0.7, 0.7));
       else { const a = rnd(0, Math.PI * 2), r = rnd(4, 10); at = ground(player.pos.x + Math.sin(a) * r, player.pos.z + Math.cos(a) * r); }
       meteor(at, sky, i === 0);
     });

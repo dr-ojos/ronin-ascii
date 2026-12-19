@@ -41,10 +41,10 @@ const CHARGE_TIME = 45;     // seconds to fill the charge from empty
 const KILL_BONUS = 0.04;    // each kill fills this much more
 const RANGE = 15;           // metres around you the lightning reaches
 const MAX_BOLTS = 8;
-const STORM = 3.4;          // seconds the storm keeps rolling over you
+const STORM = 4.6;          // seconds the storm keeps rolling over you
 const AFTERSHOCK = 1.3;     // when the second volley starts falling
 const AFTER_BOLTS = 5;      // onis the second volley can strike
-const FINALE = 2.55;        // the last, heaviest bolt
+const FINALE = 3.75;        // the last, heaviest bolt
 const GATHER = 0.24;        // game seconds the power gathers (at full speed: the game never slows)
 
 /** fill both charges (time passing, or a kill); each fills at the pace of its own technique's rank */
@@ -203,6 +203,11 @@ function castLightning() {
   // aftershock: the storm strikes again whoever is in reach by then
   pending.push({ t: AFTERSHOCK - 0.3, fn: () => {
     inReach(AFTER_BOLTS).forEach(({ e }, i) => strikeOni(e, 0.3 + i * 0.16, { damage: 2.5, stagger: 0.8, knock: 0.5, star: 0.95 }));
+  } });
+  // Return stroke. Pick fresh targets so reinforcements can be struck too.
+  pending.push({ t: 2.18, fn: () => {
+    inReach(3).forEach(({ e }, i) => strikeOni(e, .32 + i * .18,
+      { damage: 3, stagger: .65, knock: .45, star: 1.1 }));
   } });
   // the finale: one heavy twin bolt on the nearest oni
   pending.push({ t: FINALE - 0.45, fn: () => {

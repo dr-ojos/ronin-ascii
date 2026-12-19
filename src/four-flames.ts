@@ -20,7 +20,7 @@ import { markCombatFx } from './materials';
 
 const RANGE = 14;
 const WINDUP = 0.32, FADE = 0.55;
-const BURN_TICKS = 4, TICK_TIME = 0.6;
+const BURN_TICKS = 6, TICK_TIME = 0.6;
 const HIT_DAMAGE = 2.5, BURN_DAMAGE = 1.6;
 const FIRE = TECHNIQUES.cuatroLlamas.color, GOLD = 0xffd089;
 
@@ -117,12 +117,13 @@ function ignite(cast: Cast) {
         if (canTargetEnemy(e) && Math.hypot(p.x-point.x,p.z-point.z) < 1.6+.4*e.scale && !strikes.has(e)) strikes.set(e,1);
       }
     }
-    ribbons('cuatroLlamas', point, 1.52, (mesh, t, age) => {
+    ribbons('cuatroLlamas', point, BURN_TICKS*TICK_TIME, (mesh, t, age) => {
       if (target && canTargetEnemy(target)) mesh.position.copy(target.g.position);
       else mesh.position.y = surfaceY(mesh.position.x, mesh.position.z);
-      const r = Math.min(1,age*6)*(1-.58*t);
-      mesh.scale.set(r, .75+.25*Math.sin(t*Math.PI), r);
-      mesh.rotation.y = flame.angle + 6*t;
+      const pulse = Math.max(0, Math.cos(age*2*Math.PI/TICK_TIME)) ** 6;
+      const r = Math.min(1,age*6)*(.64+.36*(1-t)**4+.22*pulse);
+      mesh.scale.set(r, .46+.54*(1-t)**4+.28*pulse, r);
+      mesh.rotation.y = flame.angle + 13*t;
     });
     impactRing(point, FIRE, 3.2);
     // the blade of fire bursts into a fountain of embers, sparks and a lick of smoke
