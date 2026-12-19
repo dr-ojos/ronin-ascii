@@ -1,4 +1,4 @@
-import { elements, selectedElement, previewStartingElement, equippedElementId, ELEMENT_PRICE } from './melee-elements';
+import { elements, selectedElement, previewStartingElement } from './melee-elements';
 
 const picker = document.getElementById('element-pick')!;
 const hint = document.getElementById('element-hint')!;
@@ -25,10 +25,7 @@ const buttons = elements.map(element => {
 
 export function refreshElementPicker() {
   buttons.forEach((button, i) => {
-    button.disabled = !!equippedElementId;
     button.setAttribute('aria-pressed', String(elements[i] === selectedElement));
   });
-  hint.textContent = equippedElementId
-    ? `${selectedElement.label} equipado · Cambia en Inventario → Elementos por ${ELEMENT_PRICE}.`
-    : `Primera elección gratis. Cambiar después cuesta ${ELEMENT_PRICE} en el inventario.`;
+  hint.textContent = `${selectedElement.label} elegido · Cámbialo gratis aquí o en Inventario → Elementos.`;
 }

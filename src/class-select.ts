@@ -7,7 +7,7 @@ import { startingTechniques, TECHNIQUES, SLOT_KEY } from './techniques';
 import { state } from './state';
 import { level, loadProgress, xpFrac } from './progression';
 import { readVault } from './vault';
-import { restoreElement, equippedElementId } from './melee-elements';
+import { restoreElement } from './melee-elements';
 import { refreshElementPicker } from './element-picker';
 
 const pick = document.getElementById('class-pick')!;
@@ -44,7 +44,7 @@ export function connectAvatar(prepare: () => void) {
 
 function previewClass(keepPendingElement = false) {
   const vault = readVault();
-  if (!keepPendingElement || vault.meleeElement || equippedElementId) restoreElement(vault.meleeElement);
+  restoreElement(vault.meleeElement, keepPendingElement);
   if (outfit) outfit();
   else {
     const { technique, technique2 } = startingTechniques(cls(), vault);

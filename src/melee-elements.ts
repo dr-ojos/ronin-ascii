@@ -9,8 +9,6 @@ export const elements = [
 export type MeleeElement = typeof elements[number];
 /** The same elemental shaders can take a boss's own colours without changing the player's selection. */
 export type ElementInk = { id: MeleeElement['id']; glow: number; edge: number };
-export const ELEMENT_COST = 50_000;
-export const ELEMENT_PRICE = ELEMENT_COST.toLocaleString('es-CL') + ' mon';
 
 export function elementById(id: unknown) {
   return elements.find(e => e.id === id);
@@ -26,26 +24,32 @@ function legacyChoice() {
 export let selectedElement = legacyChoice();
 export let equippedElementId: MeleeElement['id'] | undefined;
 export let cutElement = selectedElement;
+/** Picked on the title screen, not saved until the run starts. */
+let pending = false;
 
-export function restoreElement(id: MeleeElement['id'] | undefined) {
+/** `keepPending` re-reads the save without undoing a pick the player has just made on the title. */
+export function restoreElement(id: MeleeElement['id'] | undefined, keepPending = false) {
   const saved = elementById(id);
   equippedElementId = saved?.id;
+  if (keepPending && pending) return;
+  pending = false;
   selectedElement = cutElement = saved ?? legacyChoice();
 }
 
 export function previewStartingElement(element: MeleeElement) {
-  if (!equippedElementId) selectedElement = element;
+  selectedElement = element;
+  pending = true;
 }
 
 export function commitStartingElement() {
-  equippedElementId ??= selectedElement.id;
+  equippedElementId = selectedElement.id;
+  pending = false;
   cutElement = selectedElement;
 }
 
-export function buyElement(element: MeleeElement, player: { mon: number; menu: string | null }) {
+/** Free, as often as the player likes, from the inventory. */
+export function changeElement(element: MeleeElement, player: { menu: string | null }) {
   if (player.menu !== 'inventory' || !equippedElementId || element.id === equippedElementId) return false;
-  if (!Number.isFinite(player.mon) || player.mon < ELEMENT_COST) return false;
-  player.mon -= ELEMENT_COST;
   selectedElement = element;
   equippedElementId = element.id;
   return true;

@@ -7,7 +7,6 @@ import { state } from './state';
 import { KI_POWER } from './upgrades';
 import { attackForm, sweeps } from './combat-moves';
 import { weapon } from './weapons';
-import { ELEMENT_PRICE } from './melee-elements';
 import { preset, quality, QUALITIES } from './quality';
 import { setQuality } from './apply-quality';
 
@@ -46,7 +45,7 @@ const SECTIONS: [string, [string, string][]][] = [
   ]],
   ['TU GUERRERO', [
     ['Inventario', 'I'],
-    [`Cambiar elemento de golpes y compañeros · ${ELEMENT_PRICE}`, 'I → Elementos'],
+    ['Cambiar elemento de golpes y compañeros', 'I → Elementos'],
     ['Nivel y atributos', 'U'],
     ['Ajustes y esta ayuda', 'H / (i)']
   ]],
