@@ -19,6 +19,7 @@ import { patrolPath } from './path-queries';
 import { sanctums, TRAILS, ROADS as innerRoads } from './map';
 import { altarDistance, inValley, GATE_Z, GATE_RADIUS, gatePost, northWidth } from './eclipse-valley';
 import { isLegion, legion } from './legion';
+import { shadowGuard } from './dungeon-waves';
 import { HORDE_LORDS, valleyLord, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
@@ -471,6 +472,7 @@ function releaseWave(c: Camp, dt: number) {
   const own = HORDE_LORDS[h.boss].own;
   const lines = i>=0?['¡Avanza la guardia!', '¡Llega la segunda línea!', '¡Se acerca el guardián!']:h.boss === 'kharven' ? ['¡Los segadores abren la marcha!', '¡Avanzan las lanzas de la fosa!', '¡Se acerca el Carnicero de Bronce!']
     : h.boss === 'naevira' ? ['¡Las arpías caen del cielo!', '¡Llegan los segadores!', '¡Las lamias anuncian a su reina!']
+    : h.boss === 'iron' ? ['¡Marcha la guardia de Iron!', '¡Las lanzas cierran el paso!', '¡Se acerca el Baluarte del Abismo!']
     : h.boss === 'mordrath' ? ['¡Despiertan los gólems de escoria!', '¡Las ánimas se unen a la marcha!', '¡La fragua se abre bajo tus pies!']
     : own === 'arana' ? ['¡Te rodean las arañas!', '¡Otra camada desciende del nido!', '¡Las arañas cierran el cerco!']
     : own === 'escorpion' ? ['¡Te rodean los escorpiones!', '¡Más escorpiones salen de la tierra!', '¡Los aguijones cierran el cerco!']
@@ -511,6 +513,12 @@ function spawnPack(c: Camp, kinds: EnemyKind[], rotate: number, tempo: number) {
   const clearance = ([x,z]: P2) => Math.min(Math.hypot(px-x,pz-z)/12,
     ...previous.map(e => Math.hypot(e.g.position.x-x,e.g.position.z-z)/3));
   const available = spots.map(at => ({ at, score: Math.min(1,clearance(at)) })).sort((a,b) => b.score-a.score);
+  if (kinds[0] === 'iron') {
+    // Form the escort on the same flank, using only the cleared spawn points.
+    const [bx, bz] = available[0].at;
+    const distance = ([x,z]: P2) => Math.hypot(x-bx,z-bz);
+    available.sort((a,b) => b.score-a.score || distance(a.at)-distance(b.at));
+  }
   for (const [i, kind] of kinds.entries()) {
     const [x,z] = available[i % available.length].at;
     spawnEnemy(c, kind, x, z);
@@ -521,7 +529,7 @@ function spawnPack(c: Camp, kinds: EnemyKind[], rotate: number, tempo: number) {
     const boss = KINDS[kind].boss;
     if (boss) syncEventBoss(enemy);
     else enemy.tempo = (enemy.tempo ?? 1) * tempo;
-    const tint = isRegional(kind)?lookOf(kind).realm.aura:isLegion(kind) ? legion[kind].aura : boss?.aura ?? (kind === 'arana' || kind === 'escorpion' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
+    const tint = kind === 'guardiaSombra' || kind === 'lanceroSombra' ? 0xc177ff : isRegional(kind)?lookOf(kind).realm.aura:isLegion(kind) ? legion[kind].aura : boss?.aura ?? (kind === 'arana' || kind === 'escorpion' ? HORDE_LORDS[h.boss].aura : kind === 'golemAnima' || kind === 'acolitoVelo' ? 0x58ffea : 0xff722a);
     burst(enemy.g.position, tint, boss ? 75 : 12, boss ? 6 : 3, .12);
     if (boss) {
       impactRing(enemy.g.position, tint, 5);
@@ -701,7 +709,7 @@ function tryHunter() {
     lastHunter = kind;
     // alone near the shrine; further out, with one or two of its followers
     const escort = tier > 0.6 ? 2 : tier > 0.35 ? 1 : 0;
-    const followers = roster(escort, tier, false);
+    const followers = kind === 'shidenNeon' ? shadowGuard(tier > .6 ? 6 : 4) : roster(escort, tier, false);
     if (escort && (kind === 'dargoth' || kind === 'ossyra')) followers[0] = kind === 'dargoth' ? 'golemBrasa' : 'golemAnima';
     const c = makeCamp(x, z, [kind, ...followers], 6, { temp: true, hunter: true });
     c.leash = 70;   // it hunts: it follows you much further than a camp would
@@ -712,7 +720,8 @@ function tryHunter() {
     impactRing(at.setY(at.y - 1.1), aura, 7);
     skyFlash(0.3); state.shake = Math.max(state.shake, 0.45);
     sfx.foe(kind, 'alert', panOf(x, z), true); sfx.waveStart(true);
-    showMsg(`¡ ${KINDS[kind].name.toUpperCase()} !\nun subjefe errante te ha encontrado`, 2.6);
+    const warning = kind === 'shidenNeon' ? '¡Su guardia de neón te rodea!' : 'un subjefe errante te ha encontrado';
+    showMsg(`¡ ${KINDS[kind].name.toUpperCase()} !\n${warning}`, 2.6);
     return true;
   }
   return false;

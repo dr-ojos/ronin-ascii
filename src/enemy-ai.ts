@@ -1,5 +1,5 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
-import { dungeonFight, dungeonPhase, inArc, phaseNumbers } from './dungeon-bosses';
+import { dungeonFights, dungeonFight, dungeonPhase, inArc, phaseNumbers } from './dungeon-bosses';
 import { isNorthernBoss, northernHealth } from './northern-bosses';
 import { announce } from './announce';
 import { warningDisc } from './ground-warning';
@@ -797,7 +797,8 @@ export function updateEnemies(dt: number) {
     const youFromHome = Math.hypot(player.pos.x - camp.x, player.pos.z - camp.z);
     let walk = 0, heading: number | null = null;   // speed this frame (for the walk cycle) and where it looks
     const leaving = fromHome > camp.leash || youFromHome > camp.leash + 4 || state.dead;
-    const fight = dungeonFight(en.kind, camp.dungeonRoom, camp.boss, state.inKuroCastle);
+    const fight = en.kind === 'iron' && camp.massAttack?.boss === 'iron'
+      ? dungeonFights.iron : dungeonFight(en.kind, camp.dungeonRoom, camp.boss, state.inKuroCastle);
     const curPhase = en.phase ?? (en.enraged ? 2 : 1);
     if (def.boss && en.state !== 'idle' && en.state !== 'return' && !leaving) {
       if (fight) {
@@ -859,7 +860,7 @@ export function updateEnemies(dt: number) {
       }
       conjureReflections(en, 2);   // only Shiden answers: a fire and an ice reflection (shiden-boss.ts)
     }
-    // Open the new Shiden phase with its signature attack, even if a previous
+    // Open the new phase with its signature attack, even if a previous
     // wind-up still has to land. Counters and follow-ups never consume a turn.
     if (en.phase && en.phase !== curPhase && (isNorthernBoss(en.kind) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
       en.swings = 0;

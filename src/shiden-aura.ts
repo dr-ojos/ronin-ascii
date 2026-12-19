@@ -4,7 +4,7 @@ import { NOISE_GLSL } from './vfx-art';
 
 // One draw for both colours. The armour emits from the animated joints, the
 // streamers from the crest and from the simulated folds of the two tails.
-export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> | null, knot: T.Group, tails: T.Mesh[], size = 1, shadow = false) {
+export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> | null, knot: T.Group, tails: T.Mesh[], size = 1, tone?: 'cyan' | 'crimson') {
   const shapes: number[] = [];
   const sources: { parent: T.Object3D; local: T.Vector3; vertex?: number; count: number }[] = [];
   function emit(parent: T.Object3D, width: number, height: number, spread: number, count: number,
@@ -48,7 +48,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
   geometry.setAttribute('source', centers);
   const clock = {value: 0}, surge = {value: 0}, speed = {value: 0};
   const material = tagMat(new T.ShaderMaterial({
-    defines: shadow ? { SHADOW_CREST: 1 } : bones ? {} : { FIRE_CREST: 1 },
+    defines: tone === 'crimson' ? { CRIMSON_FIELD: 1 } : tone === 'cyan' ? { SHADOW_CREST: 1 } : bones ? {} : { FIRE_CREST: 1 },
     uniforms: {clock, surge, speed}, transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: /* glsl */`
       attribute vec3 source;
@@ -89,7 +89,11 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
         float fog = pow(max(0.,1.-abs(x)),1.6);
         float fade = smoothstep(.0,.24,h)*(1.-smoothstep(.49,1.,h))*(1.-smoothstep(.76,1.,abs(x)));
         float intensity = clamp(.69*core + .67*wisp + .25*noise,0.,1.);
-        vec3 cyan = mix(vec3(.0,.42,.90), vec3(.08,1.55,2.), intensity);
+        #ifdef CRIMSON_FIELD
+          vec3 armor = mix(vec3(.90,.0,.07), vec3(2.,.025,.14), intensity);
+        #else
+          vec3 armor = mix(vec3(.0,.42,.90), vec3(.08,1.55,2.), intensity);
+        #endif
         #ifdef SHADOW_CREST
           vec3 plume = mix(vec3(.0,.62,.94), vec3(.12,1.85,2.), intensity);
         #elif defined(FIRE_CREST)
@@ -98,7 +102,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
           vec3 plume = mix(vec3(.78,.0,.032), vec3(2.,.033,.057), intensity);
         #endif
         float opacity = (.51*fog + .45*core + .38*wisp)*fade;
-        gl_FragColor = vec4(mix(cyan,plume,crest), min(.94,opacity*(.83+.28*surge)));
+        gl_FragColor = vec4(mix(armor,plume,crest), min(.94,opacity*(.83+.28*surge)));
       }`
   }), CLS.fx);
   const mesh = new T.Mesh(geometry, material);

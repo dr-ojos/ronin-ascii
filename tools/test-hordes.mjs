@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planHorde, nextWave, bossCall, pickHordeBoss, HORDE_BOSSES, HORDE_LORDS, HORDE_CAP, CALL_LIMIT } from '../src/hordes.ts';
+import { legionCall, planHorde, nextWave, bossCall, pickHordeBoss, HORDE_BOSSES, HORDE_LORDS, HORDE_CAP, CALL_LIMIT } from '../src/hordes.ts';
 import { hordeMoves, lordMoves, lunarRing, specialLane } from '../src/horde-moves.ts';
 import { attackLanes } from '../src/shiden-techniques.ts';
 import { minionMoves, EMBER_DEATH, BANNER } from '../src/horde-minions.ts';
@@ -148,9 +148,9 @@ test('Rest-pose geometry is shared but bones and materials are isolated', () => 
   assert.equal(b.rig.knee.rotation.y,0);
 });
 
-test('Thirteen lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
-  assert.equal(HORDE_BOSSES.length,13);
-  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,13);
+test('Fourteen lords lead hordes: later ones only far from the shrine, never the same twice in a row', () => {
+  assert.equal(HORDE_BOSSES.length,14);
+  assert.deepEqual(new Set(HORDE_BOSSES.map(b => HORDE_LORDS[b].host)).size,14);
   for (const roll of [0,.3,.6,.99]) {
     assert.ok(['vorag','noctiluma'].includes(pickHordeBoss(.1,undefined,roll)));
     assert.equal(pickHordeBoss(.1,'vorag',roll),'noctiluma');
@@ -162,7 +162,7 @@ test('Thirteen lords lead hordes: later ones only far from the shrine, never the
     assert.notEqual(b,last);
     seen.add(last=b);
   }
-  assert.equal(seen.size,13);
+  assert.equal(seen.size,14);
   for (const b of HORDE_BOSSES) assert.ok(pickHordeBoss(HORDE_LORDS[b].tier,undefined,.999) && HORDE_LORDS[b].tier<=.5);
 });
 
@@ -217,4 +217,26 @@ test('The later lords chain with a warning on every beat and leave safe ground i
   for (const [id,m] of Object.entries(lordMoves)) assert.ok(walk(m)<=2, id);
   for (const id of ['mountainFall','whiteCage','heavenSplit','broodFeast','rendFrenzy']) assert.equal(walk(lordMoves[id]),2,id);
   assert.ok(lordMoves.cinderNova.innerRadius>2 && lordMoves.frozenEye.innerRadius>2);
+});
+
+
+test('Iron arrives with six guards and shares one reserve across phases, calls and affixes', () => {
+  const rolls = tier => Array.from({ length: 1000 }, (_, i) => pickHordeBoss(tier, undefined, i / 1000));
+  assert.ok(!rolls(.399).includes('iron'));
+  assert.ok(rolls(.4).includes('iron'));
+  for (let i=0; i<1000; i++) assert.notEqual(pickHordeBoss(1, 'iron', i/1000), 'iron');
+  const h = planHorde(.65, 2, 'iron');
+  const escort = k => k === 'guardiaSombra' || k === 'lanceroSombra';
+  assert.deepEqual(h.waves.map(w => w.filter(escort).length), [2, 1, 2, 6]);
+  assert.equal(h.waves[3].filter(k => k === 'lanceroSombra').length, 3);
+  assert.deepEqual(legionCall(h,0,3), []);
+  while(h.reserves) nextWave(h,h.reserves,30);
+  assert.equal(legionCall(h,9,4).length, 1);
+  assert.equal(bossCall(h,10,3,30), undefined);
+  for (let i=0;i<12;i++) {
+    const pack = i%2 ? legionCall(h,0,4) : bossCall(h,0,3,30) ?? [];
+    assert.ok(pack.every(escort));
+  }
+  assert.equal(h.called,24);
+  assert.deepEqual(legionCall(h,0,1), []);
 });

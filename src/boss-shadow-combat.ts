@@ -11,7 +11,7 @@ import type { ElementInk } from './melee-elements';
 import { panOf, sfx } from './sfx';
 import { clearCut, drawThrough, freeLane, roninDistance } from './shadow-ronin';
 import type { ArtBody, ArtHit } from './shadow-shiden';
-import { SHADOW_BLADE, shidenShadowInk } from './shadow-shiden-palette';
+import { shidenShadowTone, shidenShadowInk } from './shadow-shiden-palette';
 import type { Palette } from './shiden-fx';
 import { surfaceY } from './structures';
 import type { Enemy, EnemyKind, EnemyAnimStyle } from './types';
@@ -51,7 +51,7 @@ function step(kind: EnemyKind, sequence: ShadowSequence, index: number): ShadowS
   const style = move.shape === 'charge' ? 'charge' : move.shape !== 'arc' || move.heal ? 'cast'
     : move.motion === 'crush' || id === 'crush' || id === 'slam' || id === 'quake' || id === 'cataclysm'
       ? 'overhead' : move.angle >= Math.PI ? 'spin' : 'sweep';
-  const tone: Palette = shadowInk ? SHADOW_BLADE : { core: ink.edge, mid: kind === 'ironMaldito' ? 0xff5012 : 0x00efff, edge: ink.glow, spark: 'plasma' };
+  const tone: Palette = shadowInk ? shidenShadowTone(kind) : { core: ink.edge, mid: kind === 'ironMaldito' ? 0xff5012 : 0x00efff, edge: ink.glow, spark: 'plasma' };
   return { sequence, index, move, style, ink, tone };
 }
 

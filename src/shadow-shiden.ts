@@ -10,7 +10,7 @@
 //  - contra: struck between its attacks, it draws straight back.
 import { shadowSchools, type ShadowSequence } from './boss-shadow-arts';
 import { guarding, linkSequence, openSequence, releaseSequence, type ShadowStep } from './boss-shadow-combat';
-import { SHADOW_BLADE, SHADOW_FINISHER } from './shadow-shiden-palette';
+import { shidenShadowTone } from './shadow-shiden-palette';
 import { announce } from './announce';
 import * as THREE from 'three';
 import { canTargetEnemy, enemies } from './enemies';
@@ -72,7 +72,7 @@ function stateOf(c: ArtBody) {
 }
 
 const toneOf = (c: ArtBody, hot = false) => c.def.shadow === 'roninMaldito' ? CURSED
-  : hot ? SHADOW_FINISHER : SHADOW_BLADE;
+  : shidenShadowTone(c.def.shadow, hot);
 
 export function currentArt(c: ArtBody) {
   const s = states.get(c);

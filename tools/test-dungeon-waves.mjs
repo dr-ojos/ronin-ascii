@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceDungeonHorde, BREATHER, hordeRooms, planDungeonHorde, reinforcementSpots, releaseDungeonWave } from '../src/dungeon-waves.ts';
+import { shadowGuard, advanceDungeonHorde, BREATHER, hordeRooms, planDungeonHorde, reinforcementSpots, releaseDungeonWave } from '../src/dungeon-waves.ts';
 
 const room = (lz,kinds=['oni']) => ({ id:String(lz), r:13, kinds, lz });
 
@@ -116,4 +116,22 @@ test('Flanks avoid the player, obstacles and survivors even at the smallest room
     }
   }
   assert.equal(reinforcementSpots(base,base,[],8,0,()=>false),undefined);
+});
+
+test('The crimson army guards the throne until Shiden and his last eight soldiers enter together', () => {
+  const h = planDungeonHorde({...room(-342),bossRoom:true}, ['shidenCarmesi', ...shadowGuard(8)], 3, true);
+  assert.deepEqual(h.waves.map(w => w.length),[10,12,9]);
+  const kinds = h.waves.flat();
+  assert.equal(kinds.filter(k=>k==='guardiaSombra').length,15);
+  assert.equal(kinds.filter(k=>k==='lanceroSombra').length,15);
+  assert.equal(h.reserves,21);
+  assert.equal(advanceDungeonHorde(h,23,true,.1),'warning');
+  assert.equal(advanceDungeonHorde(h,21,true,BREATHER),'ready');
+  assert.deepEqual(releaseDungeonWave(h), shadowGuard(12));
+  assert.equal(advanceDungeonHorde(h,10,true,60),undefined);
+  assert.equal(advanceDungeonHorde(h,9,true,.1),'warning');
+  assert.equal(advanceDungeonHorde(h,9,true,BREATHER),'ready');
+  assert.deepEqual(releaseDungeonWave(h), ['shidenCarmesi',...shadowGuard(8)]);
+  assert.equal(h.reserves,0);
+  assert.equal(advanceDungeonHorde(h,0,true,60),undefined);
 });

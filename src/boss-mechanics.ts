@@ -237,7 +237,7 @@ export function updateBossMechanics(dt: number) {
         if (pack.length) summon(en,pack,1);
         continue;
       }
-      const minion = en.kind==='mordrath' ? 'golemBrasa' : isHordeBoss(en.kind) ? broodOf(en.kind) ?? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
+      const minion = en.kind==='mordrath' ? 'golemBrasa' : isHordeBoss(en.kind) && en.kind !== 'iron' ? broodOf(en.kind) ?? 'desollado' : MINIONS[Math.floor(Math.random() * MINIONS.length)];
       summon(en, [minion], 1);
       sfx.roar({ big: false, pan: panOf(p.x, p.z) });
     } else if (a === 'errante') blink(en, true);

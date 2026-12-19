@@ -26,6 +26,7 @@ function design(site: Site, body: Finish, trim: number, relief: number, mask?: V
 
 // Relief selects the profile of the crest and the spacing of the ruins.
 // Keep the same language in a throne room, a horde or a wandering encounter.
+const shidenArmor = design('tempest','lamellar',jade,6);
 export const styles: Partial<Record<EnemyKind, Style>> = {
   veyrak: design('tempest','scale',gold,9),
   neruma: design('tidal','ivory',jade,6),
@@ -96,6 +97,6 @@ export const styles: Partial<Record<EnemyKind, Style>> = {
   goriki: design('grave','hide',brass,4,'lion'),
   ironMaldito: design('foundry','steel',0xff5312,4),
   iron: design('astral','steel',0x42f6ff,4),
-  shidenNeon: design('tempest','lamellar',jade,6),
-  shidenCarmesi: design('foundry','steel',silver,5),
+  shidenNeon: shidenArmor,
+  shidenCarmesi: { ...shidenArmor, site: 'foundry' },
 };

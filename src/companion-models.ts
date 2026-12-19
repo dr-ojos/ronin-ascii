@@ -11,7 +11,7 @@ import { heightToNormalTex } from './class-armor';
 import { skeletonRig } from './skeleton-art';
 import { guardMantle } from './guard-art';
 import { guardMotion } from './guard-motion';
-import { shadowPlumes } from './shadow-fire';
+import { guardFire } from './shadow-fire';
 import { animateSkeleton } from './skeleton-motion';
 import { CLS, M, markCombatFx, shadowTree, tagMat, tagTree } from './materials';
 import { mandalaTex, softGlowTex } from './vfx-art';
@@ -690,13 +690,8 @@ guardPalette.glow.setHex(0x13cfff);
 guardPalette.edge.setHex(0x82ffff);
 
 function guardSpirit(root: THREE.Group, r: ReturnType<typeof skeletonRig>, member: number) {
-  const { material, hips, torso, head, left, right, legL, legR } = r;
+  const { material, hips, head } = r;
   const clock = { value: member * 1.73 }, gain = { value: 1 };
-  // Use the very same flame system as recruited shadows, bound to the rigid suit.
-  const chest = new THREE.Group(), waist = new THREE.Group();
-  chest.position.y = .36;
-  waist.position.y = .14;
-  torso.add(chest, waist);
   const mantle = guardMantle(r.flag, material, member);
   const ui = finalizeCompanionRoot(root, 0x36eaff, 2.18, .75);
   const visor = new THREE.Sprite(tagMat(new THREE.SpriteMaterial({
@@ -706,13 +701,7 @@ function guardSpirit(root: THREE.Group, r: ReturnType<typeof skeletonRig>, membe
   visor.position.set(0,.038,.155);
   visor.scale.set(.42,.145,1);
   head.add(visor);
-  const fire = shadowPlumes(root, {
-    Hips: hips, Spine1: waist, Spine2: chest, Head: head,
-    LeftArm: left.arm, LeftForeArm: left.elbow, LeftHand: left.wrist,
-    RightArm: right.arm, RightForeArm: right.elbow, RightHand: right.wrist,
-    LeftUpLeg: legL.hip, LeftLeg: legL.knee, LeftFoot: legL.foot,
-    RightUpLeg: legR.hip, RightLeg: legR.knee, RightFoot: legR.foot
-  }, clock, gain);
+  const fire = guardFire(root, r, clock, gain);
   const seal = summonSeal(root, ui.ring, 1.57, .75);
   let age = 0;
   return {

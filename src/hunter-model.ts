@@ -8,6 +8,7 @@ import { createWeaponModels } from './weapon-models';
 import { mangaFinish, type BodyPaint } from './manga-art';
 import { oniCostume, type OniLook } from './oni-costume';
 import { fitLordMask } from './lord-fit';
+import { LordMotion } from './dungeon-lord-motion';
 import { shidenAura } from './shiden-aura';
 import { rewear } from './weathering';
 import { finishShidenCloth, fitShidenArmor, shidenMantle, shidenEmber, shidenHead, shidenIce, shidenPalette, shidenSword, shidenVapor, type ShidenVariant } from './shiden-costume';
@@ -29,9 +30,8 @@ export interface HumanLook {
   /** the menpo colour (hidden under the oni mask) and the blade's steel */
   mask: number;
   steel: number;
-  /** Crimson head tie and fitted black costume for Shiden: a burning plume for the red-portal boss,
-   *  solid ice for its conjured reflection. */
-  shiden?: { ribbon: number; flame?: boolean; ice?: boolean; ember?: boolean };
+  /** Shared helmet and armour, with separate aura and reflection finishes. */
+  shiden?: { ribbon: number; crimson?: boolean; ice?: boolean; ember?: boolean };
 }
 
 const WHITE = new THREE.Color(0xffffff);
@@ -41,7 +41,9 @@ const SHIDEN_LAYERS = new Set(['waist', 'shoulder', 'footwrap', 'wrapping', 'rob
 
 export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook, 'big'>, aura: number, boss = false): EnemyModel {
   const shiden = look.shiden;
-  const variant: ShidenVariant = shiden?.flame ? 'flame' : shiden?.ice ? 'ice' : shiden?.ember ? 'ember' : 'neon';
+  const variant: ShidenVariant = shiden?.crimson ? 'crimson' : shiden?.ice ? 'ice' : shiden?.ember ? 'ember' : 'neon';
+  // Keep the boss's phase animation without mounting a second suit.
+  const phaseMotion = boss && shiden ? new LordMotion() : undefined;
   const av = createRealSamurai(gltf, shiden ? { palette: shidenPalette, armorFit: true } : undefined);
   const root = av.root, body = root.children[0];
   const mantleCloth = shiden && shidenMantle();
@@ -160,7 +162,8 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
 
   const torsoCapsule = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.18 };
   const colliders = [torsoCapsule];
-  const field = helmet && !ice ? shidenAura(root, B, helmet.knot, helmet.tails, 1, oni.shadowBond) : undefined;
+  const fieldTone = variant === 'crimson' ? 'crimson' : oni.shadowBond ? 'cyan' : undefined;
+  const field = helmet && !ice ? shidenAura(root, B, helmet.knot, helmet.tails, 1, fieldTone) : undefined;
   const vapor = shiden ? shidenVapor(root, B.Spine2, B.Hips, variant) : undefined;
   let t = Math.random() * 10, last: 'windup' | 'strike' | 'idle' = 'idle', combo = 0, chain = 0, p = 0, settle = 0;
   type Flair = 'dash' | 'rain' | 'riposte' | 'heavy' | null;
@@ -188,6 +191,10 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   const luminous = flash.filter(({m}) => m.userData.shidenLight);
   function update(dt: number, o: Parameters<EnemyModel['update']>[1]) {
     t += dt;
+    if (phaseMotion) {
+      if (dt > 0) phaseMotion.update(dt, o.phase ?? phaseMotion.phase, o.state, o.progress ?? 0, !!o.dazed);
+      o = { ...o, ascension: phaseMotion };
+    }
     if (o.state === 'windup' && last !== 'windup') { combo = pick(o.style, o.move); p = 0; }
     const prog = THREE.MathUtils.clamp(o.progress ?? 0, 0, 1);
     // Hunters use the same keyed poses as the player. Land the first

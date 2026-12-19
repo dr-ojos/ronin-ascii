@@ -43,6 +43,14 @@ body[data-menu] #shadow-notice:not([hidden]) { display: none }
   border-color: #1d98a6;
 }
 
+#menu[data-menu="inventory"] .inv-item.relic .inv-thumb:has(img[src*="/sombras/shidenCarmesi."]),
+#menu[data-menu="inventory"] .inv-hero.relic:has(img[src*="/sombras/shidenCarmesi."]) {
+  background: radial-gradient(ellipse at 50% 46%, #70122b, #180912 76%);
+  border-color: #e52349;
+  img { filter: drop-shadow(0 0 4px #ff07386e) }
+  img + .inv-tag { color: #ffb6c1; background: #400817; border-color: #c82746 }
+}
+
 /* Keep both replacement controls visible together with the outgoing shadow. */
 #menu[data-menu="inventory"] .inv-detail:has(img[src*="/sombras/"]) {
   .inv-hero { height: clamp(84px, 13vh, 116px); margin-bottom: 9px }

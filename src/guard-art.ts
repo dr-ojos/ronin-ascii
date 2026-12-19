@@ -13,7 +13,10 @@ const dark = 0x202033, steel = 0x8d94a6, silver = 0xdce1ef, gunmetal = 0x575970;
 const leather = 0x312940, ice = 0x00ffff, bloom = 0x00dfff;
 const { sin, cos, PI } = Math;
 
-export function finishGuard(material: T.MeshStandardMaterial) {
+export function finishGuard(material: T.MeshStandardMaterial, tone: 'cyan' | 'violet' | 'crimson' = 'cyan') {
+  const rim = tone === 'crimson' ? 'vec3(.83,.006,.053)' : tone === 'violet' ? 'vec3(.46,.056,.91)' : 'vec3(0.,.26,.49)';
+  const seam = tone === 'crimson' ? 'mix(vec3(.63,0.,.035),vec3(1.75,.06,.14),core)'
+    : tone === 'violet' ? 'mix(vec3(.31,.025,.63),vec3(.9,.34,1.65),core)' : 'mix(vec3(.0,.22,.54),vec3(.08,1.,1.55),core)';
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', `
       vec3 N = normalize(normal);
@@ -28,15 +31,15 @@ export function finishGuard(material: T.MeshStandardMaterial) {
       vec3 light = steelBlue * (.15*windowLight + .062*strip) * (.35 + 3.*etched);
       vec3 ink = vec3(.004,.006,.015) + steelBlue*(.008 + .19*etched);
       gl_FragColor.rgb = ink + min(gl_FragColor.rgb*.47,vec3(.22,.27,.34)) + polished*light
-        + vec3(0.,.26,.49)*edge*(.32+.68*polished);
+        + ${rim}*edge*(.32+.68*polished);
       #include <tonemapping_fragment>
       if(vColor.g>.70 && vColor.r<.01) {
         float core = smoothstep(.75,.99,vColor.g);
-        gl_FragColor.rgb = mix(vec3(.0,.22,.54),vec3(.08,1.,1.55),core);
+        gl_FragColor.rgb = ${seam};
       }
     `);
   };
-  material.customProgramCacheKey = () => 'jin-guard-steel';
+  material.customProgramCacheKey = () => 'guard-steel|' + tone;
 }
 
 // Merge all the articulated plate's rivets, bevels and seams at authoring time.

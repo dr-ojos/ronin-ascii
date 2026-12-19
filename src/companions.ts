@@ -31,7 +31,7 @@ import { provoke, staggerEnemy } from './enemy-ai';
 import { addStagger, damageTaken } from './boss-mechanics';
 import { burst, dashGhost, impactRing } from './fx';
 import { spray } from './particles';
-import { SHADOW_BLADE } from './shadow-shiden-palette';
+import { shidenShadowTone } from './shadow-shiden-palette';
 import { shidenSlash } from './shiden-fx';
 import { activeBlow, advanceBlow, beginTechnique, prepareBlow, releaseBlow, type CompanionTraining } from './companion-combat';
 import { shadowSchools } from './boss-shadow-arts';
@@ -1011,9 +1011,10 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
 }
 
 function shadowSparks(at: THREE.Vector3, kind?: EnemyKind) {
-  // Katana sparks inherit the player's weapon colours.
-  if (isShidenShadow(kind)) spray('filament', at, SHADOW_BLADE.mid, 6, 4.5, .06, { color2: SHADOW_BLADE.core, life: .4, lift: 1.2 });
-  else sparkBurst(at, 6, 4.5);
+  if (isShidenShadow(kind)) {
+    const tone = shidenShadowTone(kind);
+    spray('filament', at, tone.mid, 6, 4.5, .06, { color2: tone.core, life: .4, lift: 1.2 });
+  } else sparkBurst(at, 6, 4.5);
 }
 
 /** Apply one technique hit through the companion damage and kill-credit rules. */
@@ -1064,7 +1065,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
   if (d.shadow || jinGuard(d.id)) {
     if (d.tauntRadius || d.ranged) impactRing(center, d.color, aoe);
     else shidenSlash('neon', c.pos, c.face, hitRange, aoe ? Math.PI : 1.6, d.scale, false,
-      { tone: isShidenShadow(d.shadow) ? SHADOW_BLADE : undefined });
+      { tone: isShidenShadow(d.shadow) ? shidenShadowTone(d.shadow) : undefined });
     if (d.ranged) {
       const at = center.clone();
       at.y += 1;

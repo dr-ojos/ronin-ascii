@@ -6,7 +6,8 @@ import type { CompanionDef } from './companions';
 import type { OniLook } from './oni-costume';
 
 export const SHADOW_CYAN = 0x00efff;
-export const shadowColor = (kind: EnemyKind) => kind === 'ironMaldito' ? 0xff5012 : SHADOW_CYAN;
+export const shadowColor = (kind: EnemyKind) => kind === 'ironMaldito' ? 0xff5012
+  : kind === 'shidenCarmesi' ? 0xff0738 : SHADOW_CYAN;
 export const shadowId = (kind: EnemyKind) => `sombra:${kind}` as const;
 export const isShadowId = (id: string) => id.startsWith('sombra:');
 // A shadow is a costly pact: paid in mon and jade, and it fades after five falls.

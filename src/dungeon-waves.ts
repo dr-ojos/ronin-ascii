@@ -10,6 +10,10 @@ export interface DungeonHorde {
 
 export const BREATHER = 2.4;
 
+export function shadowGuard(count: number): EnemyKind[] {
+  return Array.from({ length: count }, (_, i) => i % 2 ? 'lanceroSombra' : 'guardiaSombra');
+}
+
 function withReserves(waves: EnemyKind[][]): DungeonHorde {
   return { waves, released: 1, reserves: waves.slice(1).flat().length, countdown: null };
 }
@@ -33,6 +37,9 @@ export function hordeRooms(rooms: DungeonRoomSpec[], guardians: ReadonlyMap<stri
 // The first pack is the original garrison. A rush of light foes comes next,
 // then a mixed line with a priority target. Keep ranged and heavy units rare.
 export function planDungeonHorde(room: DungeonRoomSpec, garrison: EnemyKind[], count: 2 | 3, hard: boolean, random = Math.random): DungeonHorde {
+  if (room.bossRoom && garrison[0] === 'shidenCarmesi') {
+    return withReserves([shadowGuard(10), shadowGuard(12), garrison]);
+  }
   if (room.bossRoom && garrison[0] === 'mordrath') {
     const pack = (size: number, stride: number) =>
       Array.from({length: size}, (_,i): EnemyKind => (i+1)%stride ? 'golemBrasa' : 'golemAnima');
@@ -68,7 +75,8 @@ export function planDungeonHorde(room: DungeonRoomSpec, garrison: EnemyKind[], c
 export function advanceDungeonHorde(h: DungeonHorde, remaining: number, nearby: boolean, dt: number) {
   if (!h.reserves) return;
   const alive = remaining - h.reserves;
-  const bossNext = h.waves[h.released][0] === 'mordrath';
+  const leader = h.waves[h.released][0];
+  const bossNext = leader === 'mordrath' || leader === 'shidenCarmesi';
   if (!nearby || alive > (bossNext ? 0 : 2)) { h.countdown = null; return; }
   if (h.countdown === null) {
     h.countdown = BREATHER;

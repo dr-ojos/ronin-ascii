@@ -47,7 +47,7 @@ const CASTERS: Partial<Record<EnemyKind, Caster>> = {
   shidenCarmesi: {
     counterChance: [0.5, 0.66, 0.8], counterCd: [1.9, 1.4, 1.0],
     evadeChance: [0.3, 0.38, 0.46], evadeCd: [1.7, 1.3, 1.0],
-    maxReflections: [1, 2, 3], every: [[11, 14], [8.5, 11], [6.5, 8.5]], elements: ['ice'], tint: 0xff6a2a
+    maxReflections: [1, 2, 3], every: [[11, 14], [8.5, 11], [6.5, 8.5]], elements: ['ice'], tint: 0xff0738
   },
   shidenNeon: {
     counterChance: [0.46, 0.62, 0.62], counterCd: [2.0, 1.5, 1.5],
@@ -73,7 +73,7 @@ const measured = new WeakSet<Enemy>();
 const phaseIndex = (en: Enemy) => Math.min(3, Math.max(1, en.phase ?? 1)) - 1;
 const reflectionsOf = (maker: Enemy) => enemies.filter(e => e.cloneOf === maker && e.hp > 0 && !e.shattered);
 /** the colours of each Shiden form's attacks (shiden-fx.ts) */
-const ART: Partial<Record<EnemyKind, ShidenElement>> = { shidenNeon: 'neon', shidenCarmesi: 'flame', shidenFuego: 'flame', shidenHielo: 'ice' };
+const ART: Partial<Record<EnemyKind, ShidenElement>> = { shidenNeon: 'neon', shidenCarmesi: 'crimson', shidenFuego: 'flame', shidenHielo: 'ice' };
 export const shidenElement = (kind: EnemyKind) => ART[kind];
 const tintOf = (en: Enemy) => ART[en.kind] && SHIDEN_PALETTES[ART[en.kind]!].mid;
 

@@ -134,7 +134,7 @@ export function addShadowShells(shells: THREE.Mesh[], outline: THREE.Material, f
 
 // Place the flame roots just behind the animated
 // body so its own depth cuts out the silhouette, even as the camera orbits.
-export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[] | Record<string, THREE.Object3D>, clock: { value: number }, gain: { value: number }) {
+export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[] | Record<string, THREE.Object3D>, clock: { value: number }, gain: { value: number }, tone: 'cyan' | 'crimson' | 'violet' = 'cyan') {
   const soldier = !Array.isArray(bones);
   const joints = !soldier
     ? new Map(bones.map(b => [b.name.replace(/^mixamorig/, ''), b]))
@@ -174,6 +174,7 @@ export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[] | Record<str
   geo.setAttribute('centerPoint', centers);
   geo.setAttribute('shape', new THREE.InstancedBufferAttribute(new Float32Array(shapes), 4));
   const mat = tagMat(new THREE.ShaderMaterial({
+    defines: tone === 'crimson' ? { CRIMSON_SHADOW: 1 } : tone === 'violet' ? { VIOLET_SHADOW: 1 } : {},
     uniforms: { clock, gain },
     transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: /* glsl */`
@@ -214,15 +215,20 @@ export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[] | Record<str
         float core = 1.-smoothstep(-.19,-.055,d + .15*h);
         float halo = max(0., 1.-abs(plume.x)) * (1.-h*.82);
         float fade = smoothstep(.0,.2,h) * (1.-smoothstep(.63,1.,h));
-        // Alpha blend to keep a saturated cyan edge against bright paths and foliage.
+        #ifdef CRIMSON_SHADOW
+        vec3 light = mix(vec3(1.25,0.,.06), vec3(2.,.02,.08), body) + vec3(1.,.14,.19)*core;
+        #elif defined(VIOLET_SHADOW)
+        vec3 light = mix(vec3(.42,.02,1.2), vec3(.94,.14,1.8), body) + vec3(.48,.29,1.)*core;
+        #else
         vec3 cyan = mix(vec3(0.,1.62,2.), vec3(0.,.44,1.34), h);
         vec3 light = mix(vec3(0.,.59,1.25), cyan, body) + vec3(.42,1.,1.)*core;
+        #endif
         float opacity = max(body, .62*halo*halo) * fade;
         gl_FragColor = vec4(light, opacity * min(1.,.57*gain+.34));
       }`
   }), CLS.fx);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'Fuego cian de la sombra';
+  mesh.name = tone === 'violet' ? 'Fuego del Baluarte' : tone === 'crimson' ? 'Fuego carmesí de la sombra' : 'Fuego cian de la sombra';
   mesh.renderOrder = 3;
   mesh.frustumCulled = false;
   root.add(mesh);
@@ -242,4 +248,21 @@ export function shadowPlumes(root: THREE.Group, bones: THREE.Bone[] | Record<str
       mat.dispose();
     }
   };
+}
+
+export function guardFire(root: THREE.Group, rig: ReturnType<typeof import('./skeleton-art').skeletonRig>,
+  clock: { value: number }, gain: { value: number }, tone: 'cyan' | 'crimson' | 'violet' = 'cyan') {
+  const { hips, torso, head, left, right, legL, legR } = rig;
+  // Use the very same flame system as recruited shadows, bound to the rigid suit.
+  const chest = new THREE.Group(), waist = new THREE.Group();
+  chest.position.y = .36;
+  waist.position.y = .14;
+  torso.add(chest, waist);
+  return shadowPlumes(root, {
+    Hips: hips, Spine1: waist, Spine2: chest, Head: head,
+    LeftArm: left.arm, LeftForeArm: left.elbow, LeftHand: left.wrist,
+    RightArm: right.arm, RightForeArm: right.elbow, RightHand: right.wrist,
+    LeftUpLeg: legL.hip, LeftLeg: legL.knee, LeftFoot: legL.foot,
+    RightUpLeg: legR.hip, RightLeg: legR.knee, RightFoot: legR.foot
+  }, clock, gain, tone);
 }

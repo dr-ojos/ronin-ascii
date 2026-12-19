@@ -8,6 +8,7 @@ import { dressLord } from './dungeon-regalia';
 import type { Lord } from './dungeon-metal';
 import { dungeonFight } from './dungeon-bosses';
 import { state } from './state';
+import { createBossGuard } from './boss-guard';
 import { createIron, isIron } from './iron';
 import { warningDisc } from './ground-warning';
 import * as THREE from 'three';
@@ -63,7 +64,7 @@ type KindDef = {
   /** a conjured copy (shiden-boss.ts): no loot, it shatters into ice */
   clone?: boolean;
 } & (
-  | { creature: 'grifo' | LairKind | HordeKind | GolemKind | EclipseKind | RealmKind | NorthernBoss; beast?: never; look?: never }
+  | { creature: 'guardiaSombra' | 'lanceroSombra' | 'grifo' | LairKind | HordeKind | GolemKind | EclipseKind | RealmKind | NorthernBoss; beast?: never; look?: never }
   | { creature?: never; beast: BeastLook; look?: never }
   | { creature?: never; beast?: never; look: Omit<OniLook, 'big'>; robe: number; maskC: number }
 );
@@ -84,6 +85,11 @@ for(const [i,r] of realms.entries()){
   localKinds[s]={name:r.names[2],creature:s,scale:1.03,hp:5,speed:[3.9,4.7],dmg:14,reach:10,windup:1.1,
     heavy:false,ranged:true,points:325,glyph:'s',moves:[`${s}_spell`,`${s}_rays`]};
 }
+// Both Shidens wear the same fitted suit, including their recruited copies.
+const shidenSuit: HumanLook = {
+  form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329,
+  hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b
+};
 const ironFrame = {
   scale: 1.59, speed: [4.15, 4.65] as [number, number], reach: 3.85, windup: .86,
   heavy: true, glyph: 'I', robe: 0x080c1b, maskC: 0x162241
@@ -422,6 +428,10 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   raijin:   { name: 'oni del trueno', scale: 1.48, hp: 26, speed: [2.9, 3.2], dmg: 26, reach: 2.8, windup: 0.68, heavy: true, points: 850, glyph: 'R',
               look: { tint: 0x141a2e, mask: 0x2a4aa8, eye: 0xcfe0ff, weapon: 'bigclub', plated: true, spikes: true, crest: 'halo' }, robe: 0x1a2a5a, maskC: 0x4a6ad8,
               moves: ['thunder', 'shockwave', 'slam', 'crush'], elite: { aura: 0x7fa8ff } },
+  guardiaSombra: { name: 'Guardia de sombra', creature: 'guardiaSombra', scale: .98, hp: 6, speed: [4.2, 4.8],
+    dmg: 14, reach: 2.6, windup: .8, heavy: false, points: 225, glyph: 'G', moves: ['blade', 'riposte', 'blade'] },
+  lanceroSombra: { name: 'Lancero de sombra', creature: 'lanceroSombra', scale: 1.02, hp: 5, speed: [3.7, 4.2],
+    dmg: 14, reach: 3.4, windup: .84, heavy: false, points: 210, glyph: 'L', moves: ['pitThrust', 'pitMarch', 'pitThrust'] },
   iron: { ...ironFrame, name: 'Iron, el Baluarte del Abismo', hp: 150, dmg: 36, tempo: .89, points: 3200,
     look: { tint: 0x0b1021, mask: 0x101932, eye: 0x80ffff, weapon: 'bigclub', shield: true },
     moves: ['ironCharge', 'ironChop', 'ironGuard', 'ironSweep'],
@@ -468,18 +478,17 @@ export const KINDS: Record<EnemyKind, KindDef> = {
                 look: { tint: 0x030305, mask: 0x060608, eye: 0x57cecf, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608, tempo: 0.76,
                 moves: ['twinStep', 'neonFan', 'shadowCut', 'bladeRain', 'flashStep', 'riposte'],
                 elite: { aura: 0x00f5ff, enraged: ['eightMoons', 'twinStep', 'hollowMoon', 'bladeRain', 'eclipseSlash', 'flashStep', 'storm', 'riposte'] },
-                human: { form: 'katana', len: 1.37, cloth: 0x413e49, trim: 0x756165, armor: 0x262329, hakama: 0x34313c, skin: 0x896563, mask: 0x29262c, steel: 0x39424b, shiden: { ribbon: 0xff142b } } },
+                human: { ...shidenSuit, shiden: { ribbon: 0xff142b } } },
   // the final boss of the red portals: the same blade, burning. More life and more weight in every cut,
   // quicker wind-ups and recoveries, counters when struck and conjures ice reflections of itself
   // (shiden-boss.ts). Three phases: at 66 % and 33 % it grows faster and calls more reflections.
   shidenCarmesi: { name: 'Shiden, el Filo Carmesí', scale: 1.38, hp: 98, speed: [6.5, 6.9], dmg: 37, reach: 3.5, windup: 0.32, heavy: true, points: 2600, glyph: 'S',
                    look: { tint: 0x030305, mask: 0x060608, eye: 0xff8a3a, weapon: 'sword' }, robe: 0x030305, maskC: 0x060608, tempo: 0.72,
                    moves: ['bladeRush', 'bladeRain', 'shadowCut', 'twinStep', 'crescent', 'riposte'],
-                   boss: { aura: 0xff5a1e,
+                   boss: { aura: 0xff0738,
                            enraged: ['hollowMoon', 'twinStep', 'eclipseSlash', 'bladeRain', 'storm', 'riposte', 'neonFan'],
                            phase3: ['eightMoons', 'twinStep', 'hollowMoon', 'fire', 'bladeRain', 'eclipseSlash', 'twinStep', 'storm'] },
-                   human: { form: 'katana', len: 1.42, cloth: 0x3d3843, trim: 0x8a4a3e, armor: 0x231f26, hakama: 0x2f2a34, skin: 0x896563, mask: 0x29262c, steel: 0x3d3a40,
-                            shiden: { ribbon: 0xff5a1e, flame: true } } },
+                   human: { ...shidenSuit, shiden: { ribbon: 0xd50026, crimson: true } } },
   // Shiden's ice reflection: fights beside him and bursts into frost when cut down. Its life and damage
   // are set when conjured to 60 % of Shiden's (shiden-boss.ts); the table values only stand in until then
   shidenHielo: { name: 'Reflejo de hielo', scale: 1.32, hp: 9, speed: [5.3, 5.7], dmg: 20, reach: 3.3, windup: 0.44, heavy: false, points: 150, glyph: 'n',
@@ -587,6 +596,7 @@ export function spawnEnemy(camp: Camp, kind: EnemyKind, x: number, z: number) {
   if (isWezaemon(kind)) return spawnAnimated(createWezaemon(kind === 'wezaemonOscuro'), camp, kind, x, z);
   if (def.creature) {
     const k = def.creature;
+    if (k === 'guardiaSombra' || k === 'lanceroSombra') return spawnAnimated(createBossGuard(k, camp), camp, kind, x, z);
     if (k === 'grifo') return spawnAnimated(createGriffin(), camp, kind, x, z);
     if (isNorthernBoss(k)) return spawnAnimated(createNorthernBoss(k), camp, kind, x, z);
     if (isRegional(k)) return spawnAnimated(regionalModel(k),camp,kind,x,z);
@@ -693,7 +703,8 @@ export function despawn(en: Enemy, keepFallingBody = false) {
 }
 
 function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number, z: number) {
-  if (!isIron(kind) && dungeonFight(kind, camp.dungeonRoom, camp.boss, state.inKuroCastle)) {
+  // The throne's crown, mantle and wings would overlap Shiden's own helmet and cuirass.
+  if (!isIron(kind) && !KINDS[kind].human?.shiden && dungeonFight(kind, camp.dungeonRoom, camp.boss, state.inKuroCastle)) {
     model = dressLord(model, kind as Lord);
   }
   const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;

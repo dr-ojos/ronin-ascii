@@ -1,6 +1,6 @@
 import type { HordeKind } from './types';
 
-export type HordeMember = HordeKind | 'escorpion' | 'arana' | 'golemBrasa' | 'golemAnima';
+export type HordeMember = HordeKind | 'iron' | 'guardiaSombra' | 'lanceroSombra' | 'escorpion' | 'arana' | 'golemBrasa' | 'golemAnima';
 
 /** the body plan a horde demon is sculpted from (demon-sculpt.ts) */
 export type HordeForm = 'lord' | 'oracle' | 'brute' | 'feral' | 'acolyte' | 'scorpion' | 'spider' | 'golem';
@@ -29,6 +29,7 @@ export const HORDE_LORDS = {
   morveth:   { own: 'arana', form: 'spider', host: 'HORDA DEL OSARIO', aura: 0xff293d, accent: 0xffbb84, tier: .16 },
   nayra:     { own: 'arana', form: 'spider', host: 'HORDA DE LA SEDA', aura: 0xb178ff, accent: 0xafffff, tier: .28 },
   mordrath:  { own: 'golemBrasa', form: 'golem', host: 'HORDA DE LA FRAGUA ABISAL', aura: 0xff5214, accent: 0x51ffde, tier: .35 },
+  iron:      { own: 'guardiaSombra', form: 'lord', host: 'HORDA DEL BALUARTE', aura: 0x36f7ff, accent: 0xa6ffff, tier: .4 },
   kharven:   { own: 'segadorAscua', form: 'lord',   host: 'HORDA DEL DIEZMO', aura: 0xff781b, accent: 0xffdf91, tier: .26 },
   naevira:   { own: 'arpiaHumo',    form: 'oracle', host: 'HORDA DE LAS ESPINAS', aura: 0x7deaff, accent: 0xd5a1ff, tier: .4 },
   azhrak:    { own: 'acolitoVelo',   form: 'lord',   host: 'HORDA DE LA TORMENTA', aura: 0xa78bff, accent: 0xe4dcff, tier: .5 }
@@ -60,19 +61,21 @@ export function pickHordeBoss(tier: number, last: HordeBoss | undefined, roll: n
   const forge = open.includes('mordrath');
   // Divide the original demon share across more lords. Unlocking a new
   // banner must not quietly push the brood or forge out of the rotation.
-  const slots = demons - Number(open.includes('kharven')) - Number(open.includes('naevira'));
+  const slots = demons - Number(open.includes('kharven')) - Number(open.includes('naevira')) - Number(open.includes('iron'));
+  // Iron takes four tickets within the demon share. Brood and forge odds stay intact.
+  const tickets = demons + (open.includes('iron') ? 3 : 0);
   const weight = (b: HordeBoss) => broodOf(b) ? 5 : b === 'mordrath' ? slots * .5
-    : (forge ? 1.5 : 2) * slots / demons;
+    : (forge ? 1.5 : 2) * slots * (b === 'iron' ? 4 : 1) / tickets;
   let ticket = roll * open.reduce((sum, b) => sum + weight(b), 0);
   for (const boss of open) if ((ticket -= weight(boss)) < 0) return boss;
   return open[open.length - 1];
 }
-export type LegionLord = 'kharven' | 'naevira';
+export type LegionLord = 'kharven' | 'naevira' | 'iron';
 export function isLegionLord(kind:string):kind is LegionLord {
-  return kind==='kharven'||kind==='naevira';
+  return kind==='kharven'||kind==='naevira'||kind==='iron';
 }
 export function valleyLord(last:HordeBoss|undefined,roll:number):LegionLord {
-  if(isLegionLord(last??'')) return last==='kharven'?'naevira':'kharven';
+  if(last==='kharven'||last==='naevira') return last==='kharven'?'naevira':'kharven';
   return roll<.5?'kharven':'naevira';
 }
 export interface Horde {
@@ -152,6 +155,13 @@ export function planHorde(tier: number, rank: number, boss: HordeBoss): Horde {
       for(let j=0;j<wave.length && slot<slots.length;j++)if(wave[j]==='desollado')wave[j]=slots[slot++];
     });
   }
+  if (boss === 'iron') {
+    // The first wave scouts for Iron. His spears follow before the full escort.
+    waves[1].push('lanceroSombra');
+    waves[2].push('guardiaSombra', 'lanceroSombra');
+    waves[3] = [boss, 'guardiaSombra', 'lanceroSombra', 'guardiaSombra', 'lanceroSombra',
+      'guardiaSombra', 'lanceroSombra', 'heraldo', 'verdugoInfernal'];
+  }
   return {boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0};
 }
 
@@ -177,7 +187,8 @@ export function legionCall(h:Horde,escorts:number,requested:number):HordeMember[
   if(!isLegionLord(h.boss)||h.reserves)return [];
   const n=Math.max(0,Math.min(requested,10-escorts,24-h.called));
   const pack:HordeMember[]=[];
-  const line:HordeMember[]=h.boss==='kharven'?['segadorAscua','lanceroFosa','segadorAscua','brasero']
+  const line:HordeMember[]=h.boss==='iron'?['guardiaSombra','lanceroSombra']
+    :h.boss==='kharven'?['segadorAscua','lanceroFosa','segadorAscua','brasero']
     :['arpiaHumo','lamiaLuto','arpiaHumo','segadorAscua'];
   for(let i=0;i<n;i++)pack.push(line[h.called++%line.length]);
   if(n)h.call=0;

@@ -85,7 +85,7 @@ export type EnemyKind = import('./northern-bosses').NorthernBoss | import('./rea
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
   | 'kensei' | 'tengu' | 'raijin'
   | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon'
-  | 'iron' | 'ironMaldito' | 'shidenCarmesi' | 'shidenHielo' | 'shidenFuego';
+  | 'guardiaSombra' | 'lanceroSombra' | 'iron' | 'ironMaldito' | 'shidenCarmesi' | 'shidenHielo' | 'shidenFuego';
 export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invocador' | 'errante' | 'espinoso';
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
 

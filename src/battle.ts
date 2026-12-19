@@ -213,7 +213,7 @@ export function onEnrage(boss: Enemy) {
   if (isWezaemon(boss.kind) || boss.kind === 'lycaon' || boss.kind === 'grifo') { boss.swings = 0; return; }
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
-  if (isHordeBoss(boss.kind)) {
+  if (isHordeBoss(boss.kind) && (boss.kind !== 'iron' || boss.camp.massAttack)) {
     boss.swings = 0;
     const left = enemies.filter(e => e.camp === boss.camp && e !== boss && e.hp > 0).length;
     // each phase opens with a pack of its own, bigger in the last one

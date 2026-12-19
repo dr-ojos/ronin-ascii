@@ -11,6 +11,7 @@ import { createHunterModel } from './hunter-model';
 import { finalizeCompanionRoot, type CompanionModel } from './companion-models';
 import { glyphShader } from './surface-glyphs';
 import { eligibleShadow, shadowColor } from './shadow-bonds';
+import { shidenShadowTone } from './shadow-shiden-palette';
 import { shadowShells, addShadowShells, shadowPlumes } from './shadow-fire';
 import { summonSeal } from './summon-seal';
 import { companionMist } from './companion-shadow';
@@ -26,11 +27,15 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   const def = KINDS[kind];
   if (!def.look || !eligibleShadow(kind, def)) throw new Error('Jefe sin sombra');
   const glow = shadowColor(kind);
-  const edge = kind === 'ironMaldito' ? 0xffca6c : 0xb8ffff;
+  const crimson = kind === 'shidenCarmesi';
+  const edge = crimson ? shidenShadowTone(kind).core : kind === 'ironMaldito' ? 0xffca6c : 0xb8ffff;
   const look = { ...def.look, big: def.heavy, tint: 0x03060c, mask: 0x081426, eye: glow, neonTrim: glow, shadowBond: true };
   const bespoke = !!def.human?.shiden || isIron(kind);
-  const actor = isIron(kind) ? createIron(kind) : !rigGltf ? null : def.human
-    ? createHunterModel(rigGltf, def.human.shiden ? { ...def.human, shiden: { ribbon: 0x00a6cd } } : def.human, look, glow)
+  const human = def.human?.shiden
+    ? { ...def.human, shiden: { ribbon: crimson ? def.human.shiden.ribbon : 0x00a6cd, crimson } }
+    : def.human;
+  const actor = isIron(kind) ? createIron(kind) : !rigGltf ? null : human
+    ? createHunterModel(rigGltf, human, look, glow)
     : createOniWarrior(rigGltf, look);
   const root = (actor?.root as THREE.Group | undefined) ?? proceduralOni({ ...def, look, maskC: look.mask }).g;
   if (actor) actor.ring.visible = false;
@@ -75,7 +80,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
     return mat;
   }
   const palette = { glow: new THREE.Color(glow), edge: new THREE.Color(edge) };
-  const { outline, fire, fireTime, fireGain } = shadowShells(false, kind === 'ironMaldito' ? palette : undefined);
+  const { outline, fire, fireTime, fireGain } = shadowShells(false, crimson || kind === 'ironMaldito' ? palette : undefined);
   const shells: THREE.Mesh[] = [];
   root.traverseVisible(o => {
     if (!(o instanceof THREE.Mesh) || o === actor?.ring || o.material instanceof THREE.ShaderMaterial) return;
@@ -91,7 +96,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   const bones: THREE.Bone[] = [];
   root.traverse(o => { if ((o as THREE.Bone).isBone && !SMALL_BONE.test(o.name)) bones.push(o as THREE.Bone); });
   // The bespoke models already carry their own flames.
-  const plumes = bespoke && actor ? undefined : shadowPlumes(root, bones, fireTime, fireGain);
+  const plumes = bespoke && actor ? undefined : shadowPlumes(root, bones, fireTime, fireGain, crimson ? 'crimson' : 'cyan');
   const mist = companionMist(root, .58, 2.05);
   let embers = 0;
   const at = new THREE.Vector3();

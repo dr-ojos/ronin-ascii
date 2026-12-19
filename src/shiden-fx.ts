@@ -10,22 +10,27 @@ import { spiritSword } from './spirit-sword';
 import type { EnemyAttack } from './enemy-moves';
 import { rnd } from './utils';
 
-export type ShidenElement = 'neon' | 'flame' | 'ice';
+export type ShidenElement = 'neon' | 'crimson' | 'flame' | 'ice';
 /** `accent`: a second element that sparks through the cuts once he is pressed (phase 2 and 3) */
 export interface Palette { core: number; mid: number; edge: number; spark: ParticleKind; hot?: boolean; accent?: number; accentSpark?: ParticleKind }
 export const SHIDEN_PALETTES: Record<ShidenElement, Palette> = {
   neon: { core: 0xeaffff, mid: 0x2ef0ff, edge: 0x0a5cff, spark: 'plasma' },
+  crimson: { core: 0xff95a3, mid: 0xff0738, edge: 0xb00023, hot: true, spark: 'plasma' },
   flame: { core: 0xfff1c0, mid: 0xff7a24, edge: 0xd0181a, hot: true, spark: 'plasma' },
   ice: { core: 0xffffff, mid: 0xa8ecff, edge: 0x3c8fd8, spark: 'plasma' }
 };
 // How each form burns as the fight goes on: the neon blade turns to a violet storm with embers in it
-// (his fire reflection), the crimson one from orange to a white-hot crimson with frost at its edge
-// (his ice reflections). The reflections keep a single tone.
+// (his fire reflection). The red portal boss intensifies from ruby to a white-hot crimson.
 const TONES: Record<ShidenElement, [Palette, Palette, Palette]> = {
   neon: [
     SHIDEN_PALETTES.neon,
     { core: 0xffffff, mid: 0x5cf4ff, edge: 0x6a2cff, spark: 'plasma', accent: 0xff9a3a, accentSpark: 'plasma' },
     { core: 0xffffff, mid: 0x8af8ff, edge: 0x9a1cff, spark: 'plasma', accent: 0xff7a24, accentSpark: 'plasma' }
+  ],
+  crimson: [
+    SHIDEN_PALETTES.crimson,
+    { ...SHIDEN_PALETTES.crimson, core: 0xffb2bd, mid: 0xff1035, accent: 0xff2346 },
+    { ...SHIDEN_PALETTES.crimson, core: 0xffdae2, mid: 0xff143d, accent: 0xff5265 }
   ],
   flame: [
     SHIDEN_PALETTES.flame,

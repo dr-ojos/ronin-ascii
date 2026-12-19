@@ -10,7 +10,7 @@ import { CLS, tagMat } from './materials';
 
 /** The red-portal boss wears its plume burning, its ice reflection frozen, the wanderer's fire
  *  reflection is all embers (shiden-boss.ts). */
-export type ShidenVariant = 'neon' | 'flame' | 'ice' | 'ember';
+export type ShidenVariant = 'neon' | 'crimson' | 'flame' | 'ice' | 'ember';
 
 const TAU = Math.PI * 2;
 const { lerp, smoothstep } = THREE.MathUtils;
@@ -183,9 +183,11 @@ function flameSparks(meshes: THREE.Mesh[]) {
 function shidenKnot(color: number, variant: ShidenVariant, standalone = false) {
   ribbon ??= fabricTexture(true);
   const burning = variant === 'flame' || variant === 'ember', clock = { value: Math.random() * 10 };
+  const crimson = variant === 'crimson';
   const red = burning ? flameMaterial(clock, standalone ? color : undefined) : new THREE.MeshPhysicalMaterial({
-    color, ...ribbon, bumpScale:.003, roughness:.38,
-    emissive: new THREE.Color(color).multiplyScalar(.54), emissiveIntensity:.74, sheen:.72, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff),.18), side:THREE.DoubleSide
+    color, ...ribbon, bumpScale:.003, roughness: crimson ? .62 : .38,
+    specularIntensity: crimson ? .24 : 1,
+    emissive: new THREE.Color(color).multiplyScalar(.54), emissiveIntensity:.74, sheen:.72, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), crimson ? .015 : .18), side:THREE.DoubleSide
   });
   const group = new THREE.Group();
   group.name = 'shiden-knot';
@@ -224,7 +226,7 @@ function shidenKnot(color: number, variant: ShidenVariant, standalone = false) {
   // a flame rises and never hangs still: upward pull and a constant flicker through the band
   const physics = burning
     ? { gravity: -2.4, drape: 20, drapeMoving: 11, drag: 4.4, flutter: 3.6 }
-    : { gravity: 1.85, drape: 24, drapeMoving: 12, drag: 3.5, flutter: variant === 'neon' ? 3.8 : 0 };
+    : { gravity: 1.85, drape: 24, drapeMoving: 12, drag: 3.5, flutter: variant === 'neon' || crimson ? 3.8 : 0 };
   const tail = (path: number[][], width: number, twist: number) => {
     const cloth = new HangingCloth({
       cols: TAIL_COLS, rows: TAIL_ROWS, closed: false, material: tailMaterial,
@@ -244,7 +246,7 @@ function shidenKnot(color: number, variant: ShidenVariant, standalone = false) {
     update(dt: number, speed: number, colliders: Capsule[], ground: number, emitSparks = true) {
       const moving = THREE.MathUtils.clamp(speed / 5, 0, 1);
       clock.value = (clock.value + dt) % 600;
-      if (variant === 'neon' || variant === 'flame') {
+      if (variant === 'neon' || crimson || variant === 'flame') {
         const t = clock.value;
         group.rotation.x = .065*Math.sin(t*3.7) + .036*Math.sin(t*6.1) + .22*moving;
         group.rotation.y = .14*Math.sin(t*2.85) + .063*Math.cos(t*5.3);
@@ -866,6 +868,7 @@ export function shidenSword(weapon: THREE.Object3D, steel: THREE.MeshStandardMat
 
 /** Cold mist rises from the shoulder and waist plates and drifts in world space. */
 const VAPOR_TONES: Record<ShidenVariant, [number, number]> = {
+  crimson: [0xff6076, 0xf0002c],
   neon: [0x8ffbff, 0x00cde8], flame: [0xffb878, 0xff4a1e], ice: [0xf0fcff, 0x8fe6ff], ember: [0xffc07a, 0xff5a1e]
 };
 

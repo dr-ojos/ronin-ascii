@@ -3,22 +3,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseArt, isShidenShadow, SHADOW_ARTS, PASO_RANGE, CHAIN } from '../src/shadow-shiden-arts.ts';
 import { shadowSchools } from '../src/boss-shadow-arts.ts';
-import { SHADOW_BLADE, SHADOW_FINISHER, shidenShadowInk } from '../src/shadow-shiden-palette.ts';
-import { SHADOW_CYAN } from '../src/shadow-bonds.ts';
+import { shidenShadowTone, shidenShadowInk } from '../src/shadow-shiden-palette.ts';
+import { SHADOW_CYAN, shadowColor } from '../src/shadow-bonds.ts';
 
-test('both Shiden shadows keep cyan through their sword arts and every linked move', () => {
+test('Shiden keeps his own neon colour through sword arts and linked moves', () => {
   const cyan = c => (c >> 16) < ((c >> 8) & 255) && (c >> 16) < (c & 255);
-  for (const tone of [SHADOW_BLADE, SHADOW_FINISHER]) {
-    assert.ok([tone.core, tone.mid, tone.edge, tone.accent].every(cyan));
-  }
+  const crimson = c => (c >> 16) > (c & 255) && (c & 255) > ((c >> 8) & 255);
   for (const kind of ['shidenNeon', 'shidenCarmesi']) {
+    const matches = kind === 'shidenNeon' ? cyan : crimson;
+    const glow = shadowColor(kind);
+    assert.equal(glow, kind === 'shidenNeon' ? SHADOW_CYAN : 0xff0738);
+    assert.equal(shidenShadowTone(kind).mid, glow);
+    for (const finisher of [false, true]) {
+      const tone = shidenShadowTone(kind, finisher);
+      assert.ok([tone.core, tone.mid, tone.edge, tone.accent].every(matches));
+    }
     for (const part of ['basic', 'duel', 'group', 'finisher']) {
       for (const move of shadowSchools[kind][part].moves) {
         const ink = shidenShadowInk(kind, move);
-        assert.equal(ink.glow, SHADOW_CYAN);
-        assert.ok(cyan(ink.edge));
+        assert.equal(ink.glow, glow);
+        assert.ok(matches(ink.edge));
         assert.equal(ink.id, kind === 'shidenNeon' ? 'rayo' : move === 'crescent' ? 'hielo' : 'fuego');
-        if (ink.id === 'fuego') assert.ok(cyan(ink.smoke));
+        if (ink.id === 'fuego') assert.ok(matches(ink.smoke));
       }
     }
   }

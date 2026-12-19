@@ -10,7 +10,7 @@ import { inLake, lineDist, PLACES, RIVER, ALL_ROADS as ROADS, inland } from './m
 import { groundY } from './terrain';
 import { sam } from './avatar';
 import { snapCamera } from './camera';
-import { advanceDungeonHorde, BREATHER, hordeRooms, planDungeonHorde, reinforcementSpots, releaseDungeonWave } from './dungeon-waves';
+import { shadowGuard, advanceDungeonHorde, BREATHER, hordeRooms, planDungeonHorde, reinforcementSpots, releaseDungeonWave } from './dungeon-waves';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, isElite } from './enemies';
 import { clearEnemyHazards } from './enemy-ai';
@@ -65,7 +65,7 @@ const DUNGEON_BOSSES: BossPreset[] = [
   { kind: 'iron', escort: ['escudero', 'espectro'], portalColors: PORTAL_PALETTES.iron, colorHex: '#31edff', lightColor: 0x31edff },
   { kind: 'ironMaldito', escort: ['escudero', 'piromante'], portalColors: PORTAL_PALETTES.ironMaldito, colorHex: '#ff601b', lightColor: 0xff4812 },
   // every red portal ends in Shiden's throne room (shiden-boss.ts)
-  { kind: 'shidenCarmesi', escort: ['sombra', 'duelista'], portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff5a1e', lightColor: 0xff4a1e },
+  { kind: 'shidenCarmesi', escort: shadowGuard(8), portalColors: PORTAL_PALETTES.enma, hardPortal: true, colorHex: '#ff5a1e', lightColor: 0xff4a1e },
   { kind: 'daimyoHueso', escort: ['espectro', 'escudero', 'arquero'], portalColors: PORTAL_PALETTES.daimyoHueso, colorHex: '#74ffc2', lightColor: 0x52ffb4 }
 ];
 
@@ -883,7 +883,7 @@ function rollDungeonSubBosses(archetype: DungeonArchetype, boss: BossPreset) {
 function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossPreset, subBoss?: EnemyKind, horde = false): { kinds: EnemyKind[]; elite?: EnemyKind } {
   const extraFoes = boss.hardPortal ? RED_PORTAL_COMBAT.reinforcements : 0;
   if (sp.bossRoom) {
-    if (boss.kind === 'mordrath') return { kinds: [boss.kind, ...boss.escort] };
+    if (boss.kind === 'mordrath' || boss.kind === 'shidenCarmesi') return { kinds: [boss.kind, ...boss.escort] };
     const extraPool: EnemyKind[] = ['espectro', 'duelista', 'piromante', 'hechicero', 'sombra', 'escudero', 'guadanero'];
     const count = 2 + Number(Math.random() < 0.65) + extraFoes;
     const extras = Array.from({ length: count }, () => pickFrom(extraPool));
@@ -926,6 +926,7 @@ function rollDungeonSquad(sp: DungeonArchetype['roomSpecs'][number], boss: BossP
       elite = pickFrom(ELITES);
     }
     if (elite) out.push(elite);
+    if (elite === 'shidenNeon') out.push(...shadowGuard(6));
     if (elite === 'dargoth') out.push('golemBrasa');
     if (elite === 'ossyra') out.push('golemAnima');
   }
@@ -967,7 +968,7 @@ function populateDungeonRun() {
 
   for (const sp of archetype.roomSpecs) {
     const tier = sp.bossRoom ? (inKuroCastle ? 0.85 : 0.76) : sp.bossKind ? 0.68 : 0.44 + Math.min(0.28, Math.abs(sp.lz) / 1000);
-    const count = sp.bossRoom && boss.kind === 'mordrath' ? 3 : hordes?.get(sp.id);
+    const count = sp.bossRoom && (boss.kind === 'mordrath' || boss.kind === 'shidenCarmesi') ? 3 : hordes?.get(sp.id);
     const rolled = rollDungeonSquad(sp, boss, subBosses.get(sp.id), !!count);
     const dungeonHorde = count ? planDungeonHorde(sp, rolled.kinds, count, !!boss.hardPortal) : undefined;
     // Count reserves immediately so kills and room rewards use one roster.
@@ -1058,12 +1059,13 @@ function updateDungeonHordes(dt: number) {
     const step = advanceDungeonHorde(h, camp.roster.length, nearby, dt);
     if (!step) continue;
     const next = h.waves[h.released];
-    const titan = next[0] === 'mordrath';
+    const arrivingBoss = camp.finalBoss && next[0] === camp.boss;
     const title = `OLEADA ${h.released+1}/${h.waves.length}`;
     if (step === 'warning') {
       sfx.taiko(.92);
-      if (titan) {
-        showMsg(`${title} · La fragua se abre\n¡Mórdrath y su guardia se acercan!`, BREATHER);
+      if (arrivingBoss) {
+        const warning = next[0] === 'shidenCarmesi' ? 'La guardia carmesí\n¡Shiden entra en batalla!' : 'La fragua se abre\n¡Mórdrath y su guardia se acercan!';
+        showMsg(`${title} · ${warning}`, BREATHER);
         continue;
       }
       showMsg(`${title} · ¡Llegan ${next.length} refuerzos!\n${camp.roster.length === h.reserves
@@ -1074,13 +1076,13 @@ function updateDungeonHordes(dt: number) {
       .map(e => e.g.position);
     const angle = Math.atan2(player.pos.z-camp.z,player.pos.x-camp.x) + (h.released === 1 ? Math.PI/2 : .35);
     const spots = reinforcementSpots(camp, player.pos, occupied, next.length, angle,
-      (x,z,margin) => onDungeonFloor(x,z,margin+.35) && isFree(x,z,margin), titan);
+      (x,z,margin) => onDungeonFloor(x,z,margin+.35) && isFree(x,z,margin), !!arrivingBoss);
     if (!spots) { h.countdown = .25; continue; }
 
     const heal = camp.roster.length === h.reserves ? Math.min(15, player.maxHp-player.hp) : 0;
     player.hp += heal;
     const wave = releaseDungeonWave(h);
-    const color = currentInterior().boss.lightColor;
+    const color = camp.boss === 'shidenCarmesi' ? 0xff0738 : currentInterior().boss.lightColor;
     for (const [i,kind] of wave.entries()) {
       const {x,z} = spots[i];
       spawnEnemy(camp, kind, x, z);
@@ -1090,12 +1092,12 @@ function updateDungeonHordes(dt: number) {
       e.t = .7 + .08*i;
       e.cd = Math.max(e.cd, e.t);
       burst(new THREE.Vector3(x,dungeonFloorY(x,z)+.55,z),color,16,2.6,.12);
-      if (kind === 'mordrath') {
+      if (arrivingBoss && i === 0) {
         sfx.foe(kind, 'alert', panOf(x,z), true);
         impactRing(e.g.position, color, 5);
       }
     }
-    const priority = titan ? KINDS.mordrath.name : wave.includes('heraldo') ? '¡Derriba al heraldo!' : wave.includes('tambor')
+    const priority = arrivingBoss ? KINDS[next[0]].name : wave.includes('heraldo') ? '¡Derriba al heraldo!' : wave.includes('tambor')
       ? '¡Silencia al tambor!' : '¡Atacan por los flancos!';
     sfx.waveStart(!h.reserves);
     showMsg(`${title}${heal ? ` · +${Math.round(heal)} vida` : ''}\n${priority}`, 1.8);
@@ -1390,7 +1392,10 @@ export function updateDungeon(dt: number, elapsed = dt) {
       const d = Math.hypot(player.pos.x - camp.x, player.pos.z - camp.z);
       if (d < camp.r + 18) {
         spawnDungeonRoom(camp);
-        if (camp.boss === 'mordrath') {
+        if (camp.boss === 'shidenCarmesi') {
+          sfx.waveStart(false);
+          showMsg('GUARDIA CARMESÍ · OLEADA 1/3\n¡Rompe las filas de Shiden!', 3.6);
+        } else if (camp.boss === 'mordrath') {
           sfx.waveStart(false);
           showMsg('FRAGUA ABISAL · OLEADA 1/3\n¡Rompe las filas de gólems de Brasa y Ánima!', 3.6);
         } else if (camp.dungeonRoom === 'trono') {
