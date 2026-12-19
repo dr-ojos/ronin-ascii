@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { legionCall, planHorde, nextWave, bossCall, pickHordeBoss, HORDE_BOSSES, HORDE_LORDS, HORDE_CAP, CALL_LIMIT } from '../src/hordes.ts';
+import { legionCall, planHorde, planVillageHorde, nextWave, bossCall, pickHordeBoss, HORDE_BOSSES, HORDE_LORDS, HORDE_CAP, CALL_LIMIT } from '../src/hordes.ts';
 import { hordeMoves, lordMoves, lunarRing, specialLane } from '../src/horde-moves.ts';
 import { attackLanes } from '../src/shiden-techniques.ts';
 import { minionMoves, EMBER_DEATH, BANNER } from '../src/horde-minions.ts';
@@ -239,4 +239,21 @@ test('Iron arrives with six guards and shares one reserve across phases, calls a
   }
   assert.equal(h.called,24);
   assert.deepEqual(legionCall(h,0,1), []);
+});
+
+test('Village defenses send two different bosses together after both vanguards', () => {
+  for (let rank=0;rank<=3;rank++) for (let i=0;i<60;i++) {
+    const {horde:h,second} = planVillageHorde(rank,i/60);
+    assert.notEqual(h.boss,second);
+    assert.equal(h.waves.length,3);
+    assert.deepEqual(h.waves.flat().filter(k=>HORDE_BOSSES.includes(k)),[h.boss,second]);
+    assert.deepEqual(h.waves.at(-1).slice(0,2),[h.boss,second]);
+    assert.equal(h.reserves,h.waves.flat().length);
+    for (const wave of h.waves) {
+      assert.ok(wave.length<=HORDE_CAP);
+      assert.equal(nextWave(h,h.reserves,4),wave);
+    }
+    assert.equal(h.reserves,0);
+    assert.equal(nextWave(h,0,100),undefined);
+  }
 });

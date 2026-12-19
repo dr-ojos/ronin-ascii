@@ -228,3 +228,21 @@ export function bossCall(h: Horde, escorts: number, phase: number, dt: number): 
   h.called += pack.length;
   return pack;
 }
+
+/** Two hosts converge on the square. Keep the last escort small so both
+ * bosses can fight together and their attack warnings remain readable. */
+export function planVillageHorde(rank: number, roll: number) {
+  const pairs = [
+    ['vorag', 'noctiluma'], ['ulkra', 'hielmora'], ['grathul', 'azhrak'],
+    ['vorag', 'hielmora'], ['ulkra', 'noctiluma'], ['grathul', 'hielmora']
+  ] as const;
+  const [boss, second] = pairs[Math.floor(roll * pairs.length)];
+  const line = (n: number): HordeMember[] => Array(n + rank).fill('desollado');
+  const waves: HordeMember[][] = [
+    [...line(7), 'segadorAscua', 'segadorAscua', 'lanceroFosa', HORDE_LORDS[boss].own, 'brasero'],
+    [...line(6), 'arieteBasalto', 'arieteBasalto', 'heraldo', 'arpiaHumo', 'arpiaHumo', HORDE_LORDS[second].own, 'verdugoInfernal'],
+    [boss, second, 'segadorAscua', 'lanceroFosa', 'desollado', 'desollado']
+  ];
+  const horde: Horde = { boss, waves, released: 0, elapsed: 0, reserves: waves.flat().length, spots: [], call: 0, called: 0 };
+  return { horde, second };
+}

@@ -20,7 +20,7 @@ import { sanctums, TRAILS, ROADS as innerRoads } from './map';
 import { altarDistance, inValley, GATE_Z, GATE_RADIUS, gatePost, northWidth } from './eclipse-valley';
 import { isLegion, legion } from './legion';
 import { shadowGuard } from './dungeon-waves';
-import { HORDE_LORDS, valleyLord, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
+import { HORDE_LORDS, valleyLord, bossCall, nextWave, pickHordeBoss, planHorde, planVillageHorde, type HordeBoss, type HordeMember } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
 import { addVfxProp } from './vfx-art';
@@ -55,6 +55,7 @@ import { resetSpecial } from './special';
 import { resetCompanions } from './companions';
 import { isTownLiberated, registerTownCamp, resetLiberation, type TownId } from './liberation';
 import { activeWorldEvent, compassDir, resetWorldEvents } from './world-events';
+import { pickRaidTarget, raidApproaches, RAID_JOIN, RAID_RESPONSE, RAID_WARNING } from './village-raids';
 import { resetDungeon } from './dungeon';
 import { encounterTier, marketDistance, REFUGE, SOUTH, START_POINT } from './market-villages';
 import { player, state } from './state';
@@ -429,6 +430,9 @@ export function reset() {
   resetScore();
   resetLiberation();
   resetWorldEvents();
+  raid = undefined;
+  lastVillage = undefined;
+  raidTimer = rnd(60, 100);
   resetDungeon();
   discovered.clear(); discovered.add(SOUTH.id);
   if (state.eclipseOpen && state.refugeFound) discovered.add(REFUGE.id);
@@ -473,6 +477,12 @@ function releaseWave(c: Camp, dt: number) {
   // Every wave fights a little better than the last: shorter wind-ups and rests.
   spawnPack(c, localWave(c,wave), h.released * 5, 1 - .06 * (h.released - 1));
   const final = h.released === h.waves.length;
+  if (c.villageRaid) {
+    sfx.waveStart(final);
+    const line = final ? raidBossNames(c) : h.released === 1 ? '¡La horda ha llegado!' : '¡Llegan refuerzos!';
+    showMsg(`DEFENSA · ${c.name}\n${line} · Oleada ${h.released}/${h.waves.length}`, 2.2);
+    return;
+  }
   const i=provinceAt(c.x,c.z);
   const name = i<0?HORDE_LORDS[h.boss].host:realms[i].temple;
   const own = HORDE_LORDS[h.boss].own;
@@ -503,6 +513,7 @@ function callPack(c: Camp, dt: number) {
 }
 
 function localWave(c:Camp,wave:HordeMember[]):EnemyKind[]{
+  if (c.villageRaid) return wave;
   const i=provinceAt(c.x,c.z);
   if(i<0)return wave;
   const squad=retinue(i,wave.length);
@@ -545,7 +556,7 @@ function spawnPack(c: Camp, kinds: EnemyKind[], rotate: number, tempo: number) {
 }
 
 function tryMassAttack(px: number, pz: number) {
-  if (activeWorldEvent()?.fighting) return false;
+  if (raid || activeWorldEvent()?.fighting) return false;
   if (camps.some(c => c.roster.length && (c.massAttack || Math.hypot(c.x - px, c.z - pz) < (c.worldEvent ? 95 : 50)))) return false;
   const nearbyPlaces = PLACES.filter(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 30);
   if (nearbyPlaces.some(p => Math.hypot(p.x - px, p.z - pz) < p.r + 15)) return false;
@@ -591,6 +602,100 @@ function tryMassAttack(px: number, pz: number) {
   camps.push(camp);
   releaseWave(camp, 0);
   return true;
+}
+
+// ------------------------------------------------------------ village defenses
+// A distant raid starts on the deadline. Like occupation camps, it only
+// needs enemy models and combat AI once the player reaches the village.
+let raid: { camp: Camp; warning: number; response: number } | undefined;
+let lastVillage: string | undefined;
+let raidTimer = 0;
+export const villageRaidPending = () => !!raid;
+
+function raidBossNames(c: Camp) {
+  return [c.boss!, c.villageRaid!.second].filter(k => c.roster.includes(k))
+    .map(k => KINDS[k].name.split(',')[0]).join(' y ');
+}
+
+export function villageRaidStatus() {
+  if (!raid || state.inDungeon || state.dead || !state.playing) return;
+  const { camp: c, warning, response } = raid;
+  const dx = c.x - player.pos.x, dz = c.z - player.pos.z;
+  const dist = Math.hypot(dx, dz);
+  return {
+    name: c.name!, x: c.x, z: c.z, kanji: '⚔', colorHex: warning > 0 ? '#ffbf64' : '#ff7864',
+    warning: Math.ceil(warning), response: Math.ceil(response), fighting: c.active,
+    compass: compassDir(dx, dz), dist: Math.round(dist), nearby: dist <= RAID_JOIN,
+    bosses: raidBossNames(c), bossesLeft: Number(c.roster.includes(c.boss!)) + Number(c.roster.includes(c.villageRaid!.second)),
+    remaining: c.roster.length
+  };
+}
+
+function announceRaid() {
+  const target = pickRaidTarget(lastVillage);
+  if (!target) return false;
+  const { horde, second } = planVillageHorde(foeRank(), Math.random());
+  const count = Math.max(...horde.waves.map(w => w.length));
+  horde.spots = raidApproaches(target, count + 5);
+  if (horde.spots.length < count) return false;
+  const camp = makeCamp(target.x, target.z, horde.waves.flat(), 10, {
+    name: target.name, temp: true, massAttack: horde, leash: MASS_ATTACK_LEASH,
+    villageRaid: { id: target.id, second }
+  });
+  prepareRoster(camp);
+  raid = { camp, warning: RAID_WARNING, response: RAID_RESPONSE };
+  lastVillage = target.id;
+  sfx.warn();
+  showMsg(`⚠ ${target.name} ⚠\nLa horda atacará en ${RAID_WARNING} segundos con dos jefes\nN · Abre el mapa para ir en ayuda`, 3);
+  return true;
+}
+
+function endRaid(message?: string) {
+  const c = raid!.camp;
+  if (camps.includes(c)) deactivate(c);
+  raid = undefined;
+  raidTimer = rnd(180, 300);
+  if (message) showMsg(`${c.name}\n${message}`, 2.4);
+}
+
+function updateVillageRaid(dt: number, elapsed: number) {
+  if (!raid) {
+    if ((raidTimer -= elapsed) > 0 || state.indoors || state.bigMap || veiled) return;
+    // Once due, retry at most once per second during other battles.
+    raidTimer = 1;
+    if (activeWorldEvent()) return;
+    if (enemies.some(e => e.errant || (e.state !== 'idle' && e.state !== 'return'))
+      || camps.some(c => c.active && (c.massAttack || c.hunter || c.wezaemonVisit))) return;
+    if (!announceRaid()) raidTimer = 5;
+    return;
+  }
+  const c = raid.camp;
+  if (!c.roster.length) return endRaid(); // campCleared already awarded the victory
+  const distance = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+  if (c.active) {
+    if (distance > c.leash + 4) return endRaid('Te retiraste de la defensa');
+    if (c.massAttack!.reserves) releaseWave(c, dt);
+    return;
+  }
+  if (raid.warning > 0) {
+    const before = raid.warning;
+    raid.warning = Math.max(0, before - elapsed);
+    if (raid.warning > 0) {
+      if (before > 5 && raid.warning <= 5) sfx.warn();
+      return;
+    }
+    camps.push(c);
+    if (distance > RAID_JOIN) {
+      sfx.waveStart(true);
+      showMsg(`⚠ ${c.name} BAJO ATAQUE ⚠\nN · Aún puedes ir en ayuda`, 2.5);
+    }
+  } else if ((raid.response -= elapsed) <= 0) {
+    return endRaid('La horda saqueó la aldea y se retiró');
+  }
+  if (distance <= RAID_JOIN) {
+    c.active = true;
+    releaseWave(c, 0);
+  }
 }
 
 // ------------------------------------------------------------ Lycaon, roaming the outskirts
@@ -837,16 +942,18 @@ export function forceSupreme() {
 }
 export const forceHorde = () => tryMassAttack(player.pos.x, player.pos.z);
 
-export function updateEncounters(dt: number) {
+export function updateEncounters(dt: number, elapsedPlay = dt) {
   updateLordSites(scene,camps,enemies,player.pos,state.inDungeon,state.time,surfaceY,dt);
   updateScore(dt);
   updateLoot(dt);
   if (state.inDungeon) {
+    if (raid?.camp.massAttack?.released) endRaid();
     clearErrantMist();
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
     restRegen(fighting, dt);
     return;
   }
+  updateVillageRaid(dt, elapsedPlay);
   const errant = enemies.find(e => e.errant && e.hp > 0);
   if (errant && !state.dead) updateErrant(errant);
   updateErrantMist(dt, errant);
@@ -865,6 +972,7 @@ export function updateEncounters(dt: number) {
     scan = SCAN_INTERVAL;
     for (let i = camps.length - 1; i >= 0; i--) {
       const c = camps[i], d = Math.hypot(player.pos.x - c.x, player.pos.z - c.z);
+      if (c.villageRaid) continue; // its own arrival, wave and withdrawal rules
       if (c.eclipseGuard) {
         // A loaded save starts with an inactive camp. Only the altar can activate it
         // after unlocking. Abandoning a rematch clears the roster without closing the pass.
@@ -912,7 +1020,7 @@ export function updateEncounters(dt: number) {
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && !errant && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || (c.boss && isLycaon(c.boss))) && c.active)) {
+    if (!raid && !fighting && !errant && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || (c.boss && isLycaon(c.boss))) && c.active)) {
       const { x, z } = player.pos;
       if (!state.indoors && player.moving >= .5 && state.time >= lycaonReadyAt
         && marketDistance(x,z) > SAFE_R + 72 && encounterTier(x,z,WORLD_R) >= LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {

@@ -235,7 +235,7 @@ export function updateVillagers(dt: number) {
   if (player.attackT >= 0 || player.dancing || state.time - state.lastHurt < 0.6 || state.rangedCharges < lastCharges) threats.push(player.pos);
   lastCharges = state.rangedCharges;
   for (const e of enemies) {
-    if (e.hp > 0 && (e.state === 'windup' || e.state === 'charge' || e.state === 'recover')) threats.push(e.g.position);
+    if (e.hp > 0 && (e.camp.villageRaid || e.state === 'windup' || e.state === 'charge' || e.state === 'recover')) threats.push(e.g.position);
   }
   free.clear();
   for (const v of residents) {

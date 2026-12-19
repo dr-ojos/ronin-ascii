@@ -30,3 +30,9 @@
 }
 #map-travel button:disabled {color:#c5c2b8; border-color:#756957; cursor:default}
 #map-travel button:disabled svg {color:#aa9780}
+#map-travel .travel-aid {height:29px; font-variant-numeric:tabular-nums}
+#map-travel .travel-aid:enabled, #map-travel .threatened:enabled {
+  border-color:#f89b64; color:#ffd9a3; background:#381c18;
+}
+#map-travel .threatened svg {display:none}
+#map-travel .threatened::before {content:'⚔'; font-size:17px; color:#ffab71}

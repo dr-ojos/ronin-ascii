@@ -1235,6 +1235,14 @@ function campCleared(camp: Camp, last: Enemy['kind'], relicName: string | null =
   // (a guardian killed before its escort was already paid for)
   const eliteLast = camp.elite && camp.chest?.state === 'sealed';
   const hunterLast = !!camp.hunter && camp.elite === last;
+  if (camp.villageRaid) {
+    const bonus = POINTS.camp * camp.size + 2 * POINTS.bossCamp;
+    addPoints(bonus, 'aldea defendida');
+    player.hp = Math.min(player.maxHp, player.hp + 20);
+    sfx.chime(true);
+    showMsg(`✦ ${camp.name} A SALVO ✦\n+${bonus} puntos · +20 vida${relicName ? '\n✦ ' + relicName : ''}`, 3);
+    return;
+  }
   const bonus = camp.massAttack ? POINTS.camp * camp.size + POINTS.bossCamp : camp.boss ? POINTS.bossCamp : eliteLast || hunterLast ? POINTS.eliteCamp + POINTS.camp * (camp.size - 1) : POINTS.camp * camp.size;
   const label = camp.wezaemonVisit ? 'duelo superado' : camp.massAttack ? 'horda derrotada' : camp.temp ? 'emboscada superada' : camp.route ? 'patrulla abatida' : 'guarida limpia';
   addPoints(bonus, camp.hunter ? 'subjefe errante' : label);

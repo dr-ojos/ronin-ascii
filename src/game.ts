@@ -90,7 +90,7 @@ export function update(dt: number, elapsed = dt) {
   if (challenge) return;
   if (state.dead) return updateDeath(dt);
   updateBattle(dt);
-  updateEncounters(dt);
+  updateEncounters(dt, elapsed);
   if (challenge) return;
   // Portal deadlines use active play time even during hit stop or slow frames.
   updateDungeon(dt, elapsed);

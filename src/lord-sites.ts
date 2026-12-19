@@ -383,7 +383,7 @@ export function updateLordSites(scene:T.Scene,camps:Camp[],foes:Enemy[],hero:T.V
     const lord=hordeBoss(c);
     if(!kind||!styles[kind]||(lord&&kind!==lord))return;
     const d=(hero.x-c.x)**2+(hero.z-c.z)**2;
-    const compact=!!(c.route||c.hunter||c.town||(!c.name&&!c.finalBoss&&!c.massAttack&&!c.worldEvent&&!c.temp&&!inside&&c.z>-1300));
+    const compact=!!(c.route||c.hunter||c.town||c.villageRaid||(!c.name&&!c.finalBoss&&!c.massAttack&&!c.worldEvent&&!c.temp&&!inside&&c.z>-1300));
     const range=(compact?30:inside?43:70)+(loaded.has(c)?9:0);
     if(d>range*range)return;
     const score=lord?-Infinity:d-(active?800:0)-(kind===c.boss?500:0)-(loaded.has(c)?90:0);

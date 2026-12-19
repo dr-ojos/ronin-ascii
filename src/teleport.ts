@@ -110,7 +110,7 @@ export function mapTravelBlock() {
   return cooldown > 0 ? `Teletransporte disponible en ${Math.ceil(cooldown)} s` : '';
 }
 
-export function tryMapTravel(destination: typeof MAP_DESTINATIONS[number]) {
+export function tryMapTravel(destination: { name: string; landing: readonly [number, number] }) {
   if (mapTravelBlock()) return false;
   const [x,z] = destination.landing;
   clearOrigin();

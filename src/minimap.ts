@@ -16,7 +16,7 @@ import { HALF, SIZE, inland, PLACES, ALL_ROADS as ROADS, RIVER, TEMPLE_GLYPH, TO
 import { groundY } from './terrain';
 import { enemies, KINDS } from './enemies';
 import { showMsg } from './hud';
-import { discovered, camps } from './encounters';
+import { discovered, camps, villageRaidStatus } from './encounters';
 import { isTownLiberated, isTownMissionStarted, townCampsOf, type TownId } from './liberation';
 import { activeWorldEvent } from './world-events';
 import { activeDungeonPortal, dungeonMapData, dungeonZoneName } from './dungeon';
@@ -400,7 +400,7 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
     text(kind.glyph, x, z);
   }
   // active random calamity boss event: always visible with a pulsing beacon ring (even in fog)
-  const ev = activeWorldEvent();
+  const ev = villageRaidStatus() ?? activeWorldEvent();
   if (ev && (state.eclipseOpen||sameChart(ev.x,ev.z))) {
     const [ex, ey] = proj(ev.x, ev.z);
     const pulse = (state.time * 0.9) % 1;
@@ -560,7 +560,7 @@ function drawMinimap() {
   stamp(ctx, proj, 12, false, mapYaw);
   drawTravelerMap(ctx,proj,W,H,false,(x,z)=>sameChart(x,z) && fogAt(x,z)>=128);
   // if a colossal world event is outside the minimap frame, pin a pulsing directional indicator on the rim
-  const ev = activeWorldEvent();
+  const ev = villageRaidStatus() ?? activeWorldEvent();
   if (ev && (state.eclipseOpen||sameChart(ev.x,ev.z))) {
     const [ex, ey] = proj(ev.x, ev.z);
     const dx = ex - W / 2, dy = ey - H / 2;

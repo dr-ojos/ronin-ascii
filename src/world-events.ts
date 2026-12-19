@@ -10,7 +10,7 @@ import { phaseBreak, summon } from './boss-mechanics';
 import { syncEventBoss } from './enemy-ai';
 import { isLycaon } from './event-balance';
 import { calamityPhaseBreak, clearCalamityWards, updateCalamityWards } from './calamity-ward';
-import { camps } from './encounters';
+import { camps, villageRaidPending } from './encounters';
 import { collide, isFree } from './physics';
 import { marketDistance } from './market-villages';
 import { WORLD_R, inland, PLACES, RIVER, inLake, lineDist } from './map';
@@ -302,7 +302,7 @@ function spawnCalamity(def: WorldEventDef, x: number, z: number, tier: number) {
 
 /** Spawn a random (or specific) colossal boss world event near the player. */
 export function triggerWorldEvent(forcedId?: WorldEventId, forceNear = false): boolean {
-  if (active || state.dead) return false;
+  if (active || state.dead || villageRaidPending()) return false;
   const spot = findEventSpot(forceNear);
   if (!spot) return false;
   const [x, z] = spot;
@@ -433,6 +433,7 @@ export function updateWorldEvents(dt: number) {
   if (!state.playing || state.dead) return;
   updateCalamityWards(dt);
   if (!active) {
+    if (villageRaidPending()) return;
     if (camps.some(c => (c.massAttack || c.wezaemonVisit || (c.boss && isLycaon(c.boss))) && c.active && c.roster.length)) return;
     // Only tick down the timer while roaming outside the starting clearing
     if (marketDistance(player.pos.x, player.pos.z) > SAFE_R - 15) {

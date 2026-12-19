@@ -215,6 +215,8 @@ export interface Camp {
   temp?: boolean;
   /** roster includes the reserves until the last wave enters the fight */
   massAttack?: import('./hordes').Horde;
+  /** A temporary defense, independent of the town's occupation camps. */
+  villageRaid?: { id: string; second: import('./hordes').HordeBoss };
   /** Highest escort wave already fielded by a permanent northern boss. */
   northernWave?: number;
   wezaemonVisit?: import('./wezaemon-visit').WezaemonVisit;

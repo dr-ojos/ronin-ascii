@@ -12,7 +12,7 @@ export function isLycaon(kind: EnemyKind) {
 export function eventRole(kind: EnemyKind, camp: Camp) {
   if (isWezaemon(kind) || kind === 'xiakeMaldito') return 'wezaemon';
   if (isLycaon(kind)) return 'lycaon';
-  if (camp.boss !== kind) return;
+  if (camp.boss !== kind && camp.villageRaid?.second !== kind) return;
   if (camp.northernWave) return 'northern';
   if (camp.worldEvent) return 'calamity';
   if (camp.massAttack) return 'horde';

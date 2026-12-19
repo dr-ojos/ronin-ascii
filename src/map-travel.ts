@@ -1,3 +1,4 @@
+import { villageRaidStatus } from './encounters';
 import { MAP_DESTINATIONS } from './map';
 import { player, state } from './state';
 import { canReturnFromShop, mapTravelBlock, nearTravelGate, tryMapTravel, tryShopTravel } from './teleport';
@@ -8,9 +9,16 @@ layer.id = 'map-travel';
 layer.hidden = true;
 layer.setAttribute('aria-label','Viaje rápido');
 layer.innerHTML = `<div class="travel-instruction"><b>VIAJE RÁPIDO</b><span></span>
-  <button type="button" class="travel-return" hidden>Volver al punto de partida</button></div>`;
+  <button type="button" class="travel-return" hidden>Volver al punto de partida</button>
+  <button type="button" class="travel-aid" hidden></button></div>`;
 const hint = layer.querySelector('span')!;
 const back = layer.querySelector('button')!;
+const aid = layer.querySelector<HTMLButtonElement>('.travel-aid')!;
+aid.onclick = () => {
+  const raid = villageRaidStatus();
+  if (!raid || raid.fighting || raid.nearby) return;
+  if (tryMapTravel({ name: raid.name, landing: [raid.x, raid.z] })) layer.hidden = true;
+};
 back.onclick = () => {
   if (state.bigMap && canReturnFromShop() && tryShopTravel()) {
     state.bigMap = false;
@@ -63,6 +71,15 @@ export function drawTravelMap(ctx: CanvasRenderingContext2D, side: number, proje
   if (layer.hidden) return;
   const reason = mapTravelBlock(), currentGate = nearTravelGate();
   back.hidden = !canReturnFromShop();
+  const raid = villageRaidStatus();
+  aid.hidden = !raid || raid.fighting;
+  if (raid && !aid.hidden) {
+    const action = raid.nearby ? 'Defiende la plaza' : 'Ir en ayuda';
+    const time = raid.warning ? `Ataque en ${raid.warning} s` : `Bajo ataque · ${raid.response} s`;
+    const label = `⚔ ${action} · ${raid.name} · ${time}`;
+    if (aid.textContent !== label) aid.textContent = label;
+    aid.disabled = !!reason || raid.nearby;
+  }
   const left = (innerWidth-side)/2, top = (innerHeight-side)/2;
   let previous = 0, shown = 0;
   ctx.save();
@@ -80,6 +97,14 @@ export function drawTravelMap(ctx: CanvasRenderingContext2D, side: number, proje
     const labelY = Math.max(previous+36, Math.min(y,side-24));
     previous = labelY;
     button.classList.toggle('right',right);
+    // At world scale the torii covers the beacon. Flag its clickable label too.
+    const threatened = raid && raid.x === destination.landing[0] && raid.z === destination.landing[1];
+    button.classList.toggle('threatened', !!threatened);
+    const name = threatened ? raid.name : destination.name;
+    if (button.lastChild!.textContent !== name) {
+      button.lastChild!.textContent = name;
+      button.setAttribute('aria-label', 'Viajar a ' + name);
+    }
     button.style.left = (left+labelX)+'px';
     button.style.top = (top+labelY)+'px';
     const here = currentGate===destination || Math.hypot(player.pos.x-destination.landing[0],player.pos.z-destination.landing[1])<3;
@@ -93,6 +118,6 @@ export function drawTravelMap(ctx: CanvasRenderingContext2D, side: number, proje
     ctx.stroke();
   }
   ctx.restore();
-  const text = reason || (shown ? 'Elige un torii en el mapa' : 'Aleja el mapa para ver los torii');
+  const text = reason || (!aid.hidden ? '' : shown ? 'Elige un torii en el mapa' : 'Aleja el mapa para ver los torii');
   if (hint.textContent !== text) hint.textContent = text;
 }

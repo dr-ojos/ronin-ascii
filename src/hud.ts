@@ -10,7 +10,7 @@ import { liberationStatus, liberatedCount } from './liberation';
 import { dungeonStatus } from './dungeon';
 import { activeWorldEvent } from './world-events';
 import { DEFEAT_MENU_DELAY, player, state } from './state';
-import { camps, discovered, placeCount, chestsLeft } from './encounters';
+import { camps, discovered, placeCount, chestsLeft, villageRaidStatus } from './encounters';
 import { upgradeList } from './upgrades';
 import { look } from './look';
 import { weapon, type Weapon } from './weapons';
@@ -528,8 +528,18 @@ function updateTHud() {
   }
 
   const ev = activeWorldEvent();
-  r.eventCard.hidden = !ev;
-  if (ev) {
+  const raid = villageRaidStatus();
+  r.eventCard.hidden = !ev && !raid;
+  if (raid) {
+    r.eventCard.style.setProperty('--ev', raid.colorHex);
+    r.evKanji.textContent = raid.kanji;
+    r.evTitle.textContent = raid.name;
+    r.evBoss.textContent = raid.warning ? `Ataque en ${raid.warning} s · 2 jefes`
+      : raid.fighting ? `${raid.remaining} restantes · Jefes vivos ${raid.bossesLeft}/2` : `¡Bajo ataque! · Quedan ${raid.response} s`;
+    r.evWhere.textContent = raid.bosses || 'Acaba con la escolta';
+    r.evPrize.hidden = raid.fighting;
+    r.evPrize.textContent = raid.nearby ? 'Defiende la plaza' : `${raid.compass} · ${raid.dist} m · N para ir en ayuda`;
+  } else if (ev) {
     r.eventCard.style.setProperty('--ev', ev.colorHex);
     r.evKanji.textContent = ev.kanji;
     r.evTitle.textContent = `EVENTO · ${ev.name.toUpperCase()}`;
