@@ -19,7 +19,11 @@ export function xiaKasa() {
   hat.name = 'xia-kasa';
   hat.userData.part = 'kasa';
   hat.position.z = -.009;
-  hat.rotation.x = -.052;
+  hat.rotation.x = -.125;
+  const brim = new T.Group();
+  brim.scale.set(.74,.88,.74);
+  brim.position.y = .022;
+  hat.add(brim);
   const straw = texture(1024, 192, x => {
     x.fillStyle = '#b78b50'; x.fillRect(0,0,1024,192);
     for (let i=0; i<256; i++) {
@@ -43,18 +47,18 @@ export function xiaKasa() {
   cord.userData.role='scarf';
   const gilt = new T.MeshStandardMaterial({color:0xe5b665, metalness:.68, roughness:.33});
   const profile = [[.302,.026],[.298,.036],[.273,.049],[.229,.065],[.175,.083],[.13,.102],[.095,.12],[.06,.128],[0,.13]];
-  hat.add(new T.Mesh(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),96),weave));
+  brim.add(new T.Mesh(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),96),weave));
   function band(r:number,y:number,thickness:number,m:T.Material) {
     const ring=new T.Mesh(new T.TorusGeometry(r,thickness,6,80),m);
-    ring.rotation.x=Math.PI/2; ring.position.y=y; hat.add(ring);
+    ring.rotation.x=Math.PI/2; ring.position.y=y; brim.add(ring);
   }
   band(.302,.026,.006,ink); band(.298,.036,.002,gilt);
   band(.245,.06,.006,cord); band(.235,.064,.002,gilt);
   band(.063,.128,.005,ink); band(.051,.13,.0025,gilt);
-  band(.089,.062,.009,ink);
+  band(.119,.062,.009,ink);
   for(const s of [-1,1]){
-    const path = new T.CatmullRomCurve3([new T.Vector3(s*.093,.064,0), new T.Vector3(s*.08,-.019,.046),
-      new T.Vector3(s*.045,-.093,.064), new T.Vector3(0,-.108,.06)]);
+    const path = new T.CatmullRomCurve3([new T.Vector3(s*.097,.103,0), new T.Vector3(s*.094,-.019,.053),
+      new T.Vector3(s*.052,-.101,.075), new T.Vector3(0,-.121,.071)]);
     hat.add(new T.Mesh(new T.TubeGeometry(path,14,.003,6),cord));
   }
   return hat;
@@ -251,7 +255,7 @@ export function xiaKimono() {
   const sleeves=new T.Group(),arms=[-1,1].map(s=>{
     const g=new T.PlaneGeometry(1,1,24,18);
     const m=new T.Mesh(g,silk);m.frustumCulled=false;sleeves.add(m);
-    const inner=new T.Mesh(new T.CylinderGeometry(.053,.081,1,18,1,true),binding);
+    const inner=new T.Mesh(new T.CylinderGeometry(.057,.086,1,18,1,true),binding);
     sleeves.add(inner);
     return {g,inner,side:s<0?'Right':'Left',s};
   });
@@ -264,24 +268,24 @@ export function xiaKimono() {
       bones[side+'Arm'].getWorldPosition(a).applyMatrix4(inv);
       bones[side+'ForeArm'].getWorldPosition(b).applyMatrix4(inv);
       bones[side+'Hand'].getWorldPosition(c).applyMatrix4(inv);
-      inner.position.lerpVectors(b,c,.44);
-      inner.scale.y=b.distanceTo(c)*1.03;
+      inner.position.lerpVectors(b,c,.46);
+      inner.scale.y=b.distanceTo(c)*1.04;
       inner.quaternion.setFromUnitVectors(y.set(0,1,0),axis.subVectors(c,b).normalize());
       const pos=g.attributes.position;
       for(let j=0;j<=18;j++){
         const t=j/18,f=T.MathUtils.smoothstep(t,.48,.77);
-        mid.lerpVectors(a,b,Math.min(1,t*1.55)).addScaledVector(axis.subVectors(c,b),Math.max(0,t-.645)*1.64);
+        mid.lerpVectors(a,b,Math.min(1,t*1.55)).addScaledVector(axis.subVectors(c,b),Math.max(0,t-.645)*1.30);
         axis.subVectors(b,a).lerp(x.subVectors(c,b),f).normalize();
         x.set(s,0,0).addScaledVector(axis,-s*axis.x);
         if(x.lengthSq()<.01)x.set(0,0,1);
         x.normalize();y.crossVectors(axis,x).normalize();
-        const flare=T.MathUtils.smoothstep(t,0,.24),r=.102+.022*flare+.015*t;
+        const flare=T.MathUtils.smoothstep(t,0,.24),r=.106+.014*flare-.015*t;
         mid.y+=.042*(1-flare);mid.x-=s*.052*(1-flare);
         for(let i=0;i<=24;i++){
           const u=tau*i/24,w=r+.011*Math.sin(7*u+3*t)+.007*Math.sin(4*u-6*t);
           v.copy(mid).addScaledVector(x,w*Math.cos(u)).addScaledVector(y,w*Math.sin(u));
           const drop=T.MathUtils.clamp(.5+(mid.y-v.y)*4,0,1)*flare;
-          v.y-=.22*drop*t;v.x+=s*(.044*flare+.074*t*drop);
+          v.y-=.22*drop*t;v.x+=s*(.025*flare+.056*t*drop);
           pos.setXYZ(j*25+i,v.x,v.y,v.z);
         }
       }

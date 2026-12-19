@@ -633,7 +633,10 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
   const elfReady = key([-0.32, .96, .21], [-.56, .24, .79], [0,-1,0]);
   // Present the engraved face to the portrait lens without changing the combat guard.
   const roadReady = key([-.04,1.035,.4], [.74,.47,.47], [.5,-.82,.06]);
-  const jadeReady = key([-.114,.956,.385], [.85,-.47,.32], [-.47,-.85,.08]);
+  const jadeReady = key([-.045,1.045,.425], [-.82,-.32,.48], [.39,-.87,.02]);
+  const jadeShow = key([-.025,1.10,.43], [-.75,.60,.3], [-.62,-.78,.04]);
+  const jadeGuard = key([-.05,1.09,.47], [-.38,.49,.79], [0,-1,0]);
+  const jadeRun = key([-.09,1.05,.43], [-.26,.30,.92], [0,-1,0]);
   const flowerReady = key([.015,1.035,.4], [.58,.68,.44], [.72,-.62,.08]);
   const pilgrimReady = key([-.245,.96,.24], [.72,.61,.32], [.63,-.72,.08]);
   const knightReady = key([0.03, 1.09, 0.38], [0.65, 0.51, 0.62], [0,-1,0]);
@@ -770,6 +773,74 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     };
   }
   const fitRight = glovedHand('Right',rightPalm,heroR), fitLeft = glovedHand('Left',leftPalm,heroL);
+  // Both palms must reach the same rigid hilt. Solve the translation once in
+  // holder space, then pose the arms without moving the sword a second time.
+  function xiaHand(prefix: 'Left' | 'Right', neutral: THREE.Quaternion, guide: THREE.Vector3, data: typeof heroR) {
+    const upper = B[prefix+'Arm'], fore = B[prefix+'ForeArm'], wrist = B[prefix+'Hand'];
+    return { upper, fore, wrist, neutral, guide, data, rest: wrist.quaternion.clone(),
+      axis: wrist.position.clone().normalize(), start: new V(), target: new V(), bend: new V(),
+      roll: new V(), rotation: new Q(), reach: 0, frame: -1 };
+  }
+  const xiaRight = xiaHand('Right',rightPalm,POLE_R,heroR), xiaLeft = xiaHand('Left',leftPalm,POLE_L,heroL);
+  const bothHands = [xiaRight,xiaLeft], mainHand = [xiaRight], secondHand = [xiaLeft];
+  const hiltShift = new V(), residual = new V();
+  function fitXiaBlade(prop: THREE.Object3D, hands: typeof bothHands, front = 0, rear = 0) {
+    rigFromWorld.copy(rig.holder.matrixWorld).invert();
+    crossAxis.set(0,0,1).transformDirection(prop.matrixWorld).transformDirection(rigFromWorld);
+    for (const h of hands) {
+      h.start.setFromMatrixPosition(h.upper.matrixWorld).applyMatrix4(rigFromWorld);
+      elbow.setFromMatrixPosition(h.fore.matrixWorld).applyMatrix4(rigFromWorld);
+      hand.setFromMatrixPosition(h.wrist.matrixWorld).applyMatrix4(rigFromWorld);
+      h.reach = h.start.distanceTo(elbow) + elbow.distanceTo(hand) - .004;
+      h.target.set(0,0,h === xiaRight ? front : rear).applyMatrix4(prop.matrixWorld).applyMatrix4(rigFromWorld);
+      h.bend.copy(h.guide).transformDirection(body.matrixWorld).transformDirection(rigFromWorld);
+      palmAxis.subVectors(h.target,h.start).addScaledVector(h.bend,-.32).projectOnPlane(crossAxis);
+      // Carry the last palm direction through cuts parallel to the forearm.
+      h.roll.projectOnPlane(crossAxis);
+      if (h.frame === gripFrame-1 && h.roll.lengthSq() > 1e-6) {
+        h.roll.normalize();
+        const angle = Math.atan2(fistNormal.crossVectors(h.roll,palmAxis).dot(crossAxis),h.roll.dot(palmAxis));
+        const step = gripDt * 9 * THREE.MathUtils.smoothstep(palmAxis.length(),.015,.14);
+        h.roll.applyAxisAngle(crossAxis,clamp(angle,-step,step));
+      } else {
+        if (palmAxis.lengthSq() < 1e-6) {
+          palmAxis.set(0,1,0);
+          if (Math.abs(crossAxis.y) > .9) palmAxis.set(0,0,1);
+          palmAxis.projectOnPlane(crossAxis);
+        }
+        h.roll.copy(palmAxis).normalize();
+      }
+      h.frame = gripFrame;
+      fistNormal.crossVectors(h.roll,crossAxis);
+      h.rotation.setFromRotationMatrix(gripMatrix.makeBasis(h.roll,crossAxis,fistNormal)).multiply(h.neutral).normalize();
+      gripScale.setFromMatrixScale(rigFromBone.multiplyMatrices(rigFromWorld,h.wrist.matrixWorld));
+      h.target.sub(hand.copy(h.data.palmCenter).multiply(gripScale).applyQuaternion(h.rotation));
+    }
+    hiltShift.set(0,0,0);
+    for (let pass=0;pass<4;pass++) {
+      let moved = false;
+      for (const h of hands) {
+        const d = residual.subVectors(h.target,h.start).add(hiltShift).length();
+        if (d > h.reach + 1e-6) {
+          hiltShift.addScaledVector(residual,h.reach/d-1);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    prop.position.add(hand.copy(hiltShift).multiply(rig.holder.scale).applyQuaternion(rig.holder.quaternion));
+    prop.updateMatrixWorld(true);
+    for (const h of hands) {
+      ik2(h.upper,h.fore,h.wrist,h.target.add(hiltShift),h.bend,1,rig.holder);
+      rigFromBone.multiplyMatrices(rigFromWorld,h.fore.matrixWorld);
+      gripParent.setFromRotationMatrix(gripMatrix.extractRotation(rigFromBone)).invert();
+      h.wrist.quaternion.copy(gripParent.multiply(h.rotation));
+      transferTwist(h.wrist.quaternion,h.rest,h.axis,twist);
+      h.fore.quaternion.multiply(twist);
+      for (const {joint,closed} of h.data.fingers) joint.quaternion.copy(closed);
+      h.fore.updateMatrixWorld(true);
+    }
+  }
   const showRightHand = previewHand('Right', rightPalm, POLE_R);
   const showLeftHand = previewHand('Left', leftPalm, POLE_L);
 
@@ -1320,7 +1391,8 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     const showingWeapon = s.showWeapon === true;
     const jin = s.jinBlade && !showingWeapon;
     const mount = fistMount(katana, s);
-    const fittedHands = s.style === 'jinwoo' || s.style === 'lumen';
+    const xiaSword = s.style === 'xia' && (form === 'katana' || form === 'dual' || form === 'odachi' || form === 'broad');
+    const fittedHands = xiaSword || s.style === 'jinwoo' || s.style === 'lumen';
     fistSlant = fittedHands ? .11 : .38;
     rightHandData = fittedHands ? heroR : standardR;
     leftHandData = fittedHands ? heroL : standardL;
@@ -1455,6 +1527,9 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         rotateBoneWorld(B.Neck, fwd, -hit.roll * .48);
       }
     }
+    // The captured guard blends slightly non-unit rotations. Restore rigid
+    // bone lengths before measuring either arm against Xiákè's hilt.
+    if (xiaSword) for (const { bone } of sampled) bone.quaternion.normalize();
     root.updateMatrixWorld(true);
     if (s.fall) {
       // Once supine, local Z is height above the floor. Bring both heels
@@ -1481,24 +1556,25 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
     }
     else if (atk) sampleKeys(ATTACKS[atk.combo].keys, p, tPos, tQ);
     else if (showingWeapon) {
-      const pose = s.style === 'lumen' || s.style === 'jinwoo' ? showShort : SHOW_WEAPON;
+      const pose = xiaSword ? jadeShow : s.style === 'lumen' || s.style === 'jinwoo' ? showShort : SHOW_WEAPON;
       tPos.copy(pose.pos); tQ.copy(pose.q);
     }
     else if (s.dash) { tPos.copy(DASH.pos); tQ.copy(DASH.q); }
     else {
-      tPos.lerpVectors(LOW.pos, LOW_RUN.pos, m); tQ.slerpQuaternions(LOW.q, LOW_RUN.q, m);
+      const guard = xiaSword ? jadeGuard : LOW, running = xiaSword ? jadeRun : LOW_RUN;
+      tPos.lerpVectors(guard.pos, running.pos, m); tQ.slerpQuaternions(guard.q, running.q, m);
       sinkWithGuard(tPos);
       tPos.y += Math.sin(t * 1.9) * 0.008 * (1 - L.move);             // breathing at rest
       // sword arm swings with the stride: forward with the left foot, back with the right
       const g = gait, amp = L.move * (0.07 + 0.06 * L.runW);
-      tPos.z += g * amp;
+      tPos.z += g * amp * (xiaSword ? .55 : 1);
       tPos.y += (Math.abs(Math.sin(TAU * loco.phase)) - 0.5) * 0.025 * L.move + g * amp * 0.25;
       swQ.setFromAxisAngle(AX_X, -g * (0.16 + 0.1 * L.runW) * L.move);
       tQ.premultiply(swQ);
     }
     if (!jin || override) {
       tPos.y *= ky;
-      katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? LOW, ky);
+      katanaAnimation.blendWeapon(tPos, tQ, s, grip?.idle ?? (xiaSword ? jadeGuard : LOW), ky);
     }
     const portrait = s.portrait && (s.style === 'lumen' && form === 'dual' ? elfReady
       : s.style === 'sohei' && form === 'staff' ? pilgrimReady
@@ -1563,6 +1639,11 @@ export function createRealSamurai(gltf: GLTF, tailoredOutfit?: TailoredOutfit): 
         body.localToWorld(wristTarget.set(.61, .99, -.08));
         ik2(B.LeftArm, B.LeftForeArm, B.LeftHand, wristTarget, pole.copy(POLE_L).applyQuaternion(bq), s.fall);
       }
+    } else if (xiaSword) {
+      if (form === 'dual') {
+        fitXiaBlade(katana,mainHand);
+        fitXiaBlade(offhand,secondHand);
+      } else fitXiaBlade(katana,bothHands,.06,form === 'katana' ? -.065 : -.11);
     } else if (showingWeapon) {
       const [rightZ, leftZ] = previewGripOffsets[form];
       rigFromWorld.copy(rig.holder.matrixWorld).invert();

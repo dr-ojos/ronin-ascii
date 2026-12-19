@@ -992,6 +992,10 @@ if (faceMount) {
   for (const part of [...faceMount.children]) if (part.userData.part !== 'mask') faceMount.remove(part);
   for (const id of ['ronin', 'sohei', 'xia', 'hwarang'] as const) {
     const face = warriorFace(id);
+    if (id === 'xia') {
+      face.scale.multiplyScalar(1.18);
+      face.position.y = .11;
+    }
     face.userData.portrait = id;
     faceMount.add(finish(face));
   }
