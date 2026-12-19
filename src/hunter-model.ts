@@ -191,7 +191,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
 
   const torsoCapsule = { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0.18 };
   const colliders = [torsoCapsule];
-  const field = helmet && !ice ? shidenAura(root, B, helmet.knot, helmet.tails) : undefined;
+  const field = helmet && !ice ? shidenAura(root, B, helmet.knot, helmet.tails, 1, oni.shadowBond) : undefined;
   const vapor = shiden ? shidenVapor(root, B.Spine2, B.Hips, variant) : undefined;
   let t = Math.random() * 10, last: 'windup' | 'strike' | 'idle' = 'idle', combo = 0, chain = 0, p = 0, settle = 0;
   type Flair = 'dash' | 'rain' | 'riposte' | 'heavy' | null;

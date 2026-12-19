@@ -27,7 +27,7 @@ export function createShadowModel(kind: EnemyKind): CompanionModel {
   const look = { ...def.look, big: def.heavy, tint: 0x03060c, mask: 0x081426, eye: glow, neonTrim: glow, shadowBond: true };
   const bespoke = !!def.human?.shiden || isIron(kind);
   const actor = isIron(kind) ? createIron(kind) : !rigGltf ? null : def.human
-    ? createHunterModel(rigGltf, def.human.shiden ? { ...def.human, shiden: { ribbon: kind === 'shidenCarmesi' ? 0xcf1745 : 0xff142b } } : def.human, look, glow)
+    ? createHunterModel(rigGltf, def.human.shiden ? { ...def.human, shiden: { ribbon: 0x00a6cd } } : def.human, look, glow)
     : createOniWarrior(rigGltf, look);
   const root = (actor?.root as THREE.Group | undefined) ?? proceduralOni({ ...def, look, maskC: look.mask }).g;
   if (actor) actor.ring.visible = false;

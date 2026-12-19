@@ -3,8 +3,8 @@ import { CLS, tagMat } from './materials';
 import { NOISE_GLSL } from './vfx-art';
 
 // One draw for both colours. The armour emits from the animated joints, the
-// red streamers from the crest and from the simulated folds of the two tails.
-export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> | null, knot: T.Group, tails: T.Mesh[], size = 1) {
+// streamers from the crest and from the simulated folds of the two tails.
+export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> | null, knot: T.Group, tails: T.Mesh[], size = 1, shadow = false) {
   const shapes: number[] = [];
   const sources: { parent: T.Object3D; local: T.Vector3; vertex?: number; count: number }[] = [];
   function emit(parent: T.Object3D, width: number, height: number, spread: number, count: number,
@@ -28,7 +28,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
     emit(bones.Spine2, .202, .49, .234, 4);
     emit(bones.Head, .102, .248, .104, 2);
   }
-  // A negative height selects the red field. The crest and its tails share
+  // A negative height selects the crest field. The crest and its tails share
   // a rising current but the tips follow the cloth instead of the head bone.
   emit(knot, .182, -.384, .09, 4, new T.Vector3(.03, .205, -.19));
   emit(knot, .15, -.341, .069, 3, new T.Vector3(.09, .062, -.408));
@@ -47,7 +47,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
   geometry.setAttribute('source', centers);
   const clock = {value: 0}, surge = {value: 0}, speed = {value: 0};
   const material = tagMat(new T.ShaderMaterial({
-    defines: bones ? {} : { FIRE_CREST: 1 },
+    defines: shadow ? { SHADOW_CREST: 1 } : bones ? {} : { FIRE_CREST: 1 },
     uniforms: {clock, surge, speed}, transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: /* glsl */`
       attribute vec3 source;
@@ -55,7 +55,7 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
       uniform float clock, surge, speed;
       varying vec4 field;
       void main() {
-        float red = step(shape.z, 0.);
+        float crest = step(shape.z, 0.);
         float h = position.y, seed = shape.w;
         float pulse = .94 + .14*sin(clock*5.2+seed) + .085*cos(clock*8.4-seed);
         vec4 p = modelViewMatrix * vec4(source,1.);
@@ -64,10 +64,10 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
         float height = abs(shape.z)*pulse*(1.+surge*.16+farView*.145);
         float flare = shape.x*(.84+.6*h) + h*.05*sin(4.*clock+seed);
         p.xy += scale*vec2(flare+position.x*shape.y*(1.+.2*farView), (h-.24)*height);
-        // Let the armour occlude the centre. The red current blows aft as he runs.
-        p.z -= scale*mix(.076,.029,red);
-        p.xyz -= modelViewMatrix[2].xyz * h*(.045+.19*speed)*(.42+.87*red);
-        field = vec4(position.xy,seed,red);
+        // Let the armour occlude the centre. The crest current blows aft as he runs.
+        p.z -= scale*mix(.076,.029,crest);
+        p.xyz -= modelViewMatrix[2].xyz * h*(.045+.19*speed)*(.42+.87*crest);
+        field = vec4(position.xy,seed,crest);
         gl_Position = projectionMatrix*p;
       }`,
     fragmentShader: /* glsl */`
@@ -75,8 +75,8 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
       uniform float clock, surge;
       varying vec4 field;
       void main() {
-        float x = field.x, h = field.y, seed = field.z, red = field.w;
-        float time = clock*(1.65+.65*red);
+        float x = field.x, h = field.y, seed = field.z, crest = field.w;
+        float time = clock*(1.65+.65*crest);
         vec2 p = vec2(x*2.+seed, h*3.2-time);
         float bend = vnoise(p*.78+vec2(0.,seed))-.5;
         float noise = vnoise(p*vec2(2.5,1.6)+bend)-.5;
@@ -89,12 +89,15 @@ export function shidenAura(root: T.Object3D, bones: Record<string, T.Object3D> |
         float fade = smoothstep(.0,.24,h)*(1.-smoothstep(.49,1.,h))*(1.-smoothstep(.76,1.,abs(x)));
         float intensity = clamp(.69*core + .67*wisp + .25*noise,0.,1.);
         vec3 cyan = mix(vec3(.0,.42,.90), vec3(.08,1.55,2.), intensity);
-        vec3 ruby = mix(vec3(.78,.0,.032), vec3(2.,.033,.057), intensity);
-        #ifdef FIRE_CREST
-          ruby = mix(vec3(.83,.009,.001), vec3(1.45,.33,.018), intensity*intensity);
+        #ifdef SHADOW_CREST
+          vec3 plume = mix(vec3(.0,.62,.94), vec3(.12,1.85,2.), intensity);
+        #elif defined(FIRE_CREST)
+          vec3 plume = mix(vec3(.83,.009,.001), vec3(1.45,.33,.018), intensity*intensity);
+        #else
+          vec3 plume = mix(vec3(.78,.0,.032), vec3(2.,.033,.057), intensity);
         #endif
         float opacity = (.51*fog + .45*core + .38*wisp)*fade;
-        gl_FragColor = vec4(mix(cyan,ruby,red), min(.94,opacity*(.83+.28*surge)));
+        gl_FragColor = vec4(mix(cyan,plume,crest), min(.94,opacity*(.83+.28*surge)));
       }`
   }), CLS.fx);
   const mesh = new T.Mesh(geometry, material);
