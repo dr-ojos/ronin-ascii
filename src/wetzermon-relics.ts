@@ -54,6 +54,7 @@ export const eclipseKatana: Weapon = {
   name: 'Katana de Wetzermon Oscuro',
   desc: 'Hoja del eclipse. Golpea más rápido que la del Trueno, carga más técnica y aturde durante más tiempo.',
   dmg: 16,
+  maxDmg: 23,
   speed: 0.72,
   reach: 1.4,
   charge: 0.06,

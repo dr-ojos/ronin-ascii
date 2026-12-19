@@ -18,9 +18,10 @@ test('Dark duel rolls 15% for the blade and 10% for the chest, excluding reserve
 });
 
 test('Dark relics outperform the white set at the same level', () => {
-  // both blades share base damage and ceiling, so damage ties; the dark one wins everywhere else
-  for (const stat of ['dmg', 'maxDmg']) assert.equal(eclipseKatana[stat], thunderKatana[stat]);
+  // both blades share base damage, but the dark one tempers up to a higher ceiling
+  assert.equal(eclipseKatana.dmg, thunderKatana.dmg);
   assert.equal(thunderKatana.maxDmg, 19.2);
+  assert.equal(eclipseKatana.maxDmg, 23);
   for (const stat of ['reach', 'charge', 'daze']) assert.ok(eclipseKatana[stat] > thunderKatana[stat]);
   assert.ok(eclipseKatana.speed < thunderKatana.speed);
   for (const stat of ['hp', 'guard', 'regen', 'run']) assert.ok(eclipseArmor[stat] > thunderArmor[stat]);
