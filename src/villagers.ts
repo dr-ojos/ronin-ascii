@@ -9,18 +9,19 @@ import { marketStalls } from './settlements';
 import { villageDoors } from './structures';
 import { groundY } from './terrain';
 import { collide, collidersAt } from './physics';
-import { villagerArt } from './villager-art';
+import { marketParcel, villagerArt } from './villager-art';
+import { planVisits, updateVisit, visitSpeed, type Local } from './villager-life';
 import type { XZ } from './types';
 
 const TAU = 2 * Math.PI;
-type Role = 'seller' | 'visitor' | 'neighbour' | 'walker';
 type Route = (distance: number, p: XZ) => number;
 type Refuge = {path: XZ[]; step: number; inside: boolean; quiet: number; returning: boolean};
-type Resident = ReturnType<typeof villagerArt> & {
-  role: Role; phase: number; facing: number; yaw: number; walk: number; travel: number;
+type Resident = ReturnType<typeof villagerArt> & Local & {
+  walk: number; travel: number; stride: number; bundle?: ReturnType<typeof marketParcel>;
   route?: Route; refuge?: Refuge; town: ReturnType<typeof place>;
 };
 const residents: Resident[] = [];
+const groups = new Map<ReturnType<typeof place>, Resident[]>();
 const towns = [place('aldea'), place('pueblo'), ...MARKETS.map(m=>place(m.id))];
 const doors = new Set<number>();
 const key = (x: number, z: number) => x * 8192 + z;
@@ -29,7 +30,9 @@ const distance = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);
 function populate() {
   for (const [x, z] of villageDoors) doors.add(key(Math.round(x), Math.round(z)));
   for (const town of towns) {
-    const add = (role: Role, style: number, x: number, z: number, yaw: number, route?: Route) => {
+    const locals: Resident[] = [];
+    groups.set(town, locals);
+    const add = (role: Local['role'], style: number, x: number, z: number, yaw: number, route?: Route, lane = '') => {
       const art = villagerArt(style), phase = residents.length * 2.4;
       art.root.position.set(x, 0, z);
       art.root.scale.setScalar(0.97 + 0.055 * Math.sin(phase));
@@ -37,35 +40,63 @@ function populate() {
       // The closed Eclipse gate would push the refuge's residents back to the pass.
       if (role !== 'seller' && (town.id !== REFUGE.id || state.eclipseOpen)) collide(art.root.position, 0.32);
       scene.add(art.root);
-      residents.push({...art, town, role, phase, facing: yaw, yaw, route, walk: phase, travel: 0});
+      const person = {...art, town, role, phase, facing: yaw, yaw, route, walk: phase, travel: 0, stride: 0,
+        pos: art.root.position, lane, heading: yaw, pace: 1.06 + .16 * Math.sin(phase * 1.7),
+        cooldown: role === 'seller' ? 0 : 1.5 + 1.4 * Math.cos(phase), parcel: 0, waiting: false};
+      residents.push(person);
+      locals.push(person);
+    };
+    const walk = (style: number, lane: string, route: Route) => {
+      const start = {x: 0, z: 0}, yaw = route(0, start);
+      add('walker', style, start.x, start.z, yaw, route, lane);
     };
     const market = MARKETS.findIndex(m=>m.id===town.id);
+    const shoppers: number[] = [];
     marketStalls.filter(s => distance(s, town) < (market<0 ? 15 : 25)).forEach(({x, z, yaw}, i) => {
       const dx = Math.sin(yaw), dz = Math.cos(yaw);
       add('seller', [2, 4, 5, 1, 6][i % 5], x - dx * 1.24, z - dz * 1.24, yaw);
-      if (market >= 0 || i % 2 === 0) add('visitor', (i + 1) % 8, x + dx * 2.16, z + dz * 2.16, yaw + Math.PI);
+      if (market >= 0 || i % 2 === 0) shoppers.push((i + 1) % 8);
     });
     if (market>=0) {
-      const ring = marketRings[market].pts, n = ring.length-1;
-      const marketStyles = [3, 6, 0, 7];
-      for (const [i, style] of marketStyles.entries()) {
-        const offset = .04 + i / marketStyles.length;
-        const route: Route = (travel,p) => {
-          const t = (travel+n*offset)%n, j=Math.floor(t);
-          const [x,z]=ring[j], [u,v]=ring[j+1];
-          p.x=x+(u-x)*(t-j); p.z=z+(v-z)*(t-j);
-          return Math.atan2(u-x,v-z);
-        };
-        const start={x:0,z:0}, yaw=route(0,start);
-        add('walker',style,start.x,start.z,yaw,route);
-      }
+      // The fence separates the stalls from the outer road. Customers
+      // circulate inside the courtyard, between the shop and the counters.
+      const m = MARKETS[market];
+      shoppers.forEach((style, i) => {
+        const r = .54, length = 11, half = length + Math.PI * r;
+        walk(style, 'market', (travel, p) => {
+          const t = (travel + (i ? half + 4.6 : 1.1)) % (2 * half);
+          const s = t < half ? 1 : -1, u = t % half, a = Math.max(0, u - length) / r;
+          p.x = m.x - 6.21 - s * r * Math.cos(a);
+          p.z = m.z - 23 - s * (Math.min(length, u) - length / 2 + r * Math.sin(a));
+          return (s > 0 ? Math.PI : 0) - a;
+        });
+      });
+      const ring = marketRings[market].pts, n = ring.length - 1;
+      const normals = ring.map((_, i) => {
+        const [x,z] = ring[(i+n-1)%n], [u,w] = ring[(i+1)%n];
+        const scale = .56 / Math.hypot(u-x, w-z);
+        return {x: (w-z)*scale, z: (x-u)*scale};
+      });
+      [3, 6, 0, 7].forEach((style, i) => {
+        const sign = i % 2 ? -1 : 1;
+        const offset = [.03, .17, .53, .78][i];
+        walk(style, sign > 0 ? 'clockwise' : 'counter', (travel, p) => {
+          const t = (n * (1 + offset) + sign * (travel % n)) % n, j = Math.floor(t);
+          const [x,z] = ring[j], [u,w] = ring[j+1];
+          const a = normals[j], b = normals[j+1];
+          const dx = u-x + sign*(b.x-a.x), dz = w-z + sign*(b.z-a.z);
+          p.x = x + sign*a.x + dx*(t-j);
+          p.z = z + sign*a.z + dz*(t-j);
+          return Math.atan2(sign*dx, sign*dz);
+        });
+      });
       continue;
     }
     for (const s of [-1, 1]) {
       add('neighbour', s < 0 ? 1 : 5, town.x + s * 0.77, town.z + 3, -s * Math.PI / 2);
       add('neighbour', s < 0 ? 2 : 4, town.x - 3, town.z + s * 0.78, s < 0 ? 0 : Math.PI);
     }
-    const plazaStyles = [3, 6, 0, 7, 4, 2];
+    const plazaStyles = [3, 6, 0, 7, 4, 2, ...shoppers];
     for (const [i, style] of plazaStyles.entries()) {
       const radius = i % 2 ? 5.02 : 6.13, sign = i % 2 ? 1 : -1;
       const circuit: Route = (travel, p) => {
@@ -73,8 +104,7 @@ function populate() {
         p.x = town.x + radius * Math.sin(a); p.z = town.z + radius * Math.cos(a);
         return a + sign * Math.PI / 2;
       };
-      const start = {x: 0, z: 0}, yaw = circuit(0, start);
-      add('walker', style, start.x, start.z, yaw, circuit);
+      walk(style, i % 2 ? 'inner' : 'outer', circuit);
     }
     // Long loops along both sides of each avenue, with semicircular turns.
     const walkersPerAvenue = 7;
@@ -89,8 +119,7 @@ function populate() {
         p.x = town.x + along * dx + across * dz; p.z = town.z + along * dz - across * dx;
         return angle + a + (s < 0 ? Math.PI : 0);
       };
-      const start = {x: 0, z: 0}, yaw = street(0, start);
-      add('walker', (i + axis * 3) % 8, start.x, start.z, yaw, street);
+      walk((i + axis * 3) % 8, 'street' + axis, street);
     }
   }
 }
@@ -143,11 +172,14 @@ function move(v: Resident, dt: number, threats: XZ[]) {
     const d = distance(a, p);
     if (d < closest) { closest = d; danger = a; }
   }
+  updateVisit(v, dt, !!danger);
   if (danger && !trip) trip = v.refuge = escapeRoute(p, danger, v.phase);
   if (!trip) {
+    const visit = visitSpeed(v, dt);
+    if (visit !== undefined) return visit;
     if (!v.route) return 0;
-    v.travel += dt * 1.02;
-    v.yaw = v.route(v.travel, p);
+    v.travel += dt * v.pace;
+    v.heading = v.yaw = v.route(v.travel, p);
     // Loot can spawn in a walking lane. Ease sideways before reaching it,
     // then rejoin the same circuit without changing the patrol's progress.
     const dx = Math.sin(v.yaw), dz = Math.cos(v.yaw);
@@ -156,11 +188,19 @@ function move(v: Resident, dt: number, threats: XZ[]) {
       const x = p.x - c.x, z = p.z - c.z, along = x * dx + z * dz, across = x * dz - z * dx;
       const gap = c.r + 0.36;
       if (Math.abs(across) >= gap || Math.abs(along) >= 2 * gap) continue;
-      const offset = (across < 0 ? -1 : 1) * (gap - Math.abs(across)) * (1 - (along / (2 * gap)) ** 2) ** 2;
+      // A chest on the centreline of a curved path can change sides twice
+      // during one pass. Keep each lane on one side for the entire bend.
+      let side = across < 0 ? -1 : 1;
+      if (v.lane === 'outer' || v.lane === 'inner') {
+        const radius = distance(c, v.town);
+        const outside = v.lane === 'outer' ? radius < 6.65 : radius < 4.5;
+        side = (outside ? 1 : -1) * (v.lane === 'outer' ? 1 : -1);
+      }
+      const offset = (side * gap - across) * (1 - (along / (2 * gap)) ** 2) ** 2;
       p.x += dz * offset; p.z -= dx * offset;
     }
     collide(p, 0.3);
-    return 1.02;
+    return v.pace;
   }
   const route = trip.path;
   const alarm = danger || threats.some(a => distance(a, route[0]) < 19);
@@ -203,26 +243,64 @@ function animate(v: Resident, speed: number, dt: number, dist: number) {
   const t = state.time + phase, run = speed > 2, walk = speed > 0;
   const turn = v.yaw - root.rotation.y;
   root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 14);
-  v.walk += dt * (run ? 13.4 : 6.1);
-  const swing = walk ? Math.sin(v.walk) : 0;
-  const talk = walk || v.refuge ? 0 : Math.max(0, Math.sin(1.6 * t));
-  hips.position.y = 0.86 - (run ? 0.065 : 0.026) * swing ** 2;
-  body.rotation.set((run ? 0.34 : 0.042) + 0.025 * Math.sin(t * 2), swing * 0.15 + talk * 0.13, 0);
-  head.rotation.x = -body.rotation.x * 0.68 + 0.09 * talk;
+  v.walk += dt * (run ? 13.4 : 5.9 * speed);
+  v.stride += ((walk ? 1 : 0) - v.stride) * Math.min(1, dt * 12);
+  const swing = v.stride * Math.sin(v.walk);
+  const m = v.meeting;
+  let talk = 0, nod = 0, reach = 0;
+  if (m && m.time > 0) {
+    const progress = m.time / m.duration;
+    // Speaker and listener trade places each beat. At the counter, point,
+    // pay, then let the seller lean forward to hand over the purchase.
+    const beat = progress * (m.shopping ? 4 : 3);
+    const pulse = Math.sin(Math.PI * (beat % 1)) ** 2;
+    const speaking = (Math.floor(beat) % 2 === 0) === (v === m.first);
+    if (speaking) talk = pulse;
+    else nod = pulse * (.6 + .4 * Math.cos(beat * 4 * Math.PI));
+    if (m.shopping) {
+      const centre = v === m.first ? .57 : .71;
+      reach = Math.max(0, 1 - Math.abs(progress - centre) / .18);
+    }
+  }
+  hips.position.y = .86 - (run ? .065 : .026) * swing ** 2;
+  body.rotation.set((run ? .34 : .042) + .025 * Math.sin(t * 2) + .24 * reach + .08 * nod,
+    swing * .15 + talk * .2, -.035 * talk);
+  head.rotation.x = -body.rotation.x * .68 + .12 * talk + .25 * nod;
   const glance = Math.atan2(player.pos.x - root.position.x, player.pos.z - root.position.z) - root.rotation.y;
-  head.rotation.y = !v.refuge && dist < 3.5 && Math.cos(glance) > 0.25
-    ? 0.64 * Math.sin(glance) : 0.19 * Math.sin(t * 1.24);
+  head.rotation.y = m ? -.14 * talk : !v.refuge && dist < 3.5 && Math.cos(glance) > .25
+    ? .64 * Math.sin(glance) : .19 * Math.sin(t * 1.24);
+  if (v.parcel && !v.bundle) v.bundle = marketParcel(limbs[0].elbow);
+  if (v.bundle) {
+    v.bundle.visible = v.parcel > 0;
+    v.bundle.scale.setScalar(Math.min(1, v.parcel * 2));
+  }
   for (const {side, arm, leg, knee, elbow} of limbs) {
-    const wave = side > 0 ? talk : 0;
-    leg.rotation.x = side * swing * (run ? 0.81 : 0.34) - 0.062;
-    knee.rotation.x = 0.12 + (walk ? Math.max(0, side * Math.cos(v.walk)) * (run ? 1.06 : 0.41) : 0);
-    arm.rotation.set(-side * swing * (run ? 0.82 : 0.29) - wave * 0.46, 0, side * (0.14 + wave * 0.23));
-    elbow.rotation.x = run ? -1.31 : -0.31 - wave * 0.87 - (v.role === 'seller' ? 0.36 : 0);
+    const wave = side > 0 ? talk : 0, give = side > 0 ? reach : 0;
+    leg.rotation.x = side * swing * (run ? .81 : .34) - .062;
+    knee.rotation.x = .12 + v.stride * Math.max(0, side * Math.cos(v.walk)) * (run ? 1.06 : .41);
+    if (side < 0 && v.parcel) {
+      arm.rotation.set(-.28 + swing * .06, -.18, -.23);
+      elbow.rotation.x = -1.24;
+    } else {
+      arm.rotation.set(-side * swing * (run ? .82 : .29) - wave * .59 - give * .94, 0, side * (.14 + wave * .33));
+      elbow.rotation.x = run ? -1.31 : -.31 - wave * .88 - give * .3 - (v.role === 'seller' ? .36 : 0);
+    }
   }
   v.setFaceDetail(dist <= 14);
 }
 
-let lastCharges = 0;
+function clearApproach(from: XZ, to: XZ) {
+  const n = Math.ceil(distance(from, to) / .24);
+  for (let i = 1; i <= n; i++) {
+    const x = from.x + (to.x-from.x)*i/n, z = from.z + (to.z-from.z)*i/n;
+    const p = {x, z};
+    collide(p, .31);
+    if (p.x !== x || p.z !== z) return false;
+  }
+  return true;
+}
+
+let lastCharges = 0, nextVisit = 0;
 export function updateVillagers(dt: number) {
   const near = !state.inDungeon && towns.some(town => distance(player.pos, town) < town.r + 72);
   if (!near) {
@@ -237,13 +315,19 @@ export function updateVillagers(dt: number) {
   for (const e of enemies) {
     if (e.hp > 0 && (e.camp.villageRaid || e.state === 'windup' || e.state === 'charge' || e.state === 'recover')) threats.push(e.g.position);
   }
+  if (dt && (nextVisit -= dt) <= 0) {
+    nextVisit = .2;
+    for (const [town, locals] of groups) {
+      if (distance(town, player.pos) < town.r + 72) planVisits(locals, clearApproach);
+    }
+  }
   free.clear();
   for (const v of residents) {
     const p = v.root.position, dist = distance(p, player.pos);
     v.root.visible = dist < 68;
     // Off-screen walkers still advance around their loop. Freezing at the
     // visibility boundary would drain the avenues of people over time.
-    if (!v.root.visible && !v.refuge && (!v.route || distance(v.town, player.pos) > v.town.r + 72)) continue;
+    if (!v.root.visible && !v.refuge && !v.meeting && (!v.route || distance(v.town, player.pos) > v.town.r + 72)) continue;
     if (!dt) {
       if (v.refuge?.inside && v.refuge.step >= v.refuge.path.length) v.root.visible = false;
       continue;

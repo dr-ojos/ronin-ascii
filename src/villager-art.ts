@@ -18,6 +18,35 @@ const costumes = new Map<number, THREE.BufferGeometry>();
 const faces = new Map<number, THREE.Group>();
 const ivory = 0xf4dfb4, straw = 0xc39354, ink = 0x221d29;
 
+// A cloth-wrapped purchase sits on the bent forearm. All shoppers share
+// one mesh geometry, including the crossed ribbons and the knot.
+let bundle: THREE.BufferGeometry | undefined;
+export function marketParcel(elbow: THREE.Bone) {
+  if (!bundle) {
+    const parts: THREE.BufferGeometry[] = [];
+    const piece = (geo: THREE.BufferGeometry, color: number) => {
+      const count = geo.attributes.position.count, rgb = new Float32Array(3 * count);
+      const tint = new THREE.Color(color);
+      for (let i = 0; i < count; i++) tint.toArray(rgb, 3 * i);
+      parts.push(geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3)));
+    };
+    piece(new THREE.SphereGeometry(1, 12, 8).scale(.19,.155,.135), 0xe89742);
+    piece(new THREE.BoxGeometry(.036,.309,.245), ivory);
+    piece(new THREE.BoxGeometry(.378,.035,.245), ivory);
+    for (const s of [-1, 1]) {
+      piece(new THREE.SphereGeometry(1, 8, 5).scale(.078,.045,.039)
+        .rotateY(-s * .6).translate(s * .045, 0, .153), 0xbc3826);
+    }
+    bundle = mergeGeometries(parts);
+  }
+  const parcel = shadowTree(tagTree(new THREE.Mesh(bundle, fabric), CLS.actor));
+  parcel.name = 'market-parcel';
+  parcel.layers.enable(ACTOR_LAYER);
+  parcel.position.set(0, -.27, .15);
+  elbow.add(parcel);
+  return parcel;
+}
+
 export function villagerArt(style: number) {
   const [robe, sash, skirt] = dyes[style], hair = style === 5 ? 0x76716d : ink;
   const skin = style % 3 ? 0xcf906c : 0xb07351;
