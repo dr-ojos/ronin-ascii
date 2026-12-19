@@ -8,13 +8,16 @@ test('event scaling excludes escorts, ordinary camps and dungeon versions of hor
   const camp = { boss: 'gashadokuro', worldEvent: 'eclipse' };
   assert.equal(eventRole(camp.boss, camp), 'calamity');
   assert.equal(eventRole('oni', camp), undefined);
+  const north = {boss:'neruma', northernWave:1};
+  assert.equal(eventRole('neruma',north),'northern');
+  assert.equal(eventRole('sirenaAbisal',north),undefined);
   assert.equal(eventRole('vorag', { boss: 'vorag', massAttack: {} }), 'horde');
   assert.equal(eventRole('vorag', { boss: 'vorag', dungeonRoom: 1 }), undefined);
   assert.equal(eventRole('kagutsuchi', { boss: 'kagutsuchi' }), undefined);
   for (const kind of ['wezaemon', 'lycaon']) assert.equal(eventRole(kind, { boss: kind }), kind);
 });
 
-for (const role of ['calamity', 'horde', 'wezaemon', 'lycaon']) {
+for (const role of ['calamity', 'horde', 'northern', 'wezaemon', 'lycaon']) {
   test(role + ' grows with both level and effective damage, while better weapons still help', () => {
     for (const lv of [1, 25, 70, 100, 105, 149]) {
       for (const blade of [1, 3, 7.5, 12]) {

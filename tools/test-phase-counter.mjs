@@ -6,6 +6,7 @@ import { dungeonFights } from '../src/dungeon-bosses.ts';
 import { elements } from '../src/melee-elements.ts';
 
 const bosses = [
+  'veyrak', 'neruma', 'sarghel',
   'saurel', 'mordrath', 'vorag', 'noctiluma', 'ulkra', 'grathul', 'hielmora', 'azhrak',
   'jefe', 'kuro', 'kuroCapitan', 'kuroOnmyoji', 'kuroJuggernaut', 'kuroSombra',
   'tenguMayor', 'raijinMayor', 'guardianViento', 'guardianFuego', 'guardianAgua', 'guardianRayo',

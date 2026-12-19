@@ -8,6 +8,7 @@ export function eventRole(kind: EnemyKind, camp: Camp) {
   if (isWezaemon(kind)) return 'wezaemon';
   if (kind === 'lycaon') return kind;
   if (camp.boss !== kind) return;
+  if (camp.northernWave) return 'northern';
   if (camp.worldEvent) return 'calamity';
   if (camp.massAttack) return 'horde';
 }
@@ -26,6 +27,7 @@ export function calamityPowerAt(lv: number) {
 export function eventPower(role: Role, lv: number, blade: number) {
   const n = lv - 1;
   const base = role === 'calamity' ? calamityPowerAt(lv)
+    : role === 'northern' ? { hp: 1.45 + .004 * Math.min(n, 150), dmg: 1.09 + .0006 * n }
     : role === 'horde' ? { hp: 1.1 + .008 * n, dmg: 1 + .001 * n }
     : role === 'lycaon' ? { hp: 2.5 + .027 * n, dmg: 1.42 + .002 * n }
     : { hp: 1.35 + .012 * n, dmg: 1 + .0006 * n };

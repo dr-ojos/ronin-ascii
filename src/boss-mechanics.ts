@@ -21,6 +21,7 @@ import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { shidenStruck, updateShidenBoss } from './shiden-boss';
 import { isRonin, roninStruck, RONIN_DAZE, RONIN_STAGGER, updateRoninMaldito } from './ronin-maldito';
+import { spreadSpawn } from './lair-packs';
 import { isNorthernBoss } from './northern-bosses';
 import { isWarded } from './calamity-ward';
 import type { Affix, Enemy, EnemyKind } from './types';
@@ -142,6 +143,9 @@ import {isRegional,lookOf,retinue} from './realms';
 export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
   if(isRegional(around.kind))kinds=retinue(lookOf(around.kind).i,2);
   const camp = around.camp, b = around.g.position;
+  const northern = !!camp.northernWave && around.kind === camp.boss;
+  const placed = northern ? enemies.filter(e => e.camp===camp).map(e => ({x:e.g.position.x,z:e.g.position.z})) : undefined;
+  const bearing = northern ? Math.atan2(player.pos.z-b.z,player.pos.x-b.x) : 0;
   if (camp.dungeonRoom && around.kind === 'mordrath') {
     const guards = enemies.filter(e => e.camp === camp && e !== around && e.hp > 0).length;
     n = Math.min(n, 6 - guards);
@@ -152,20 +156,36 @@ export function summon(around: Enemy, kinds: EnemyKind[], n: number) {
   }
   for (let i = 0; i < n; i++) {
     const kind = kinds[i % kinds.length];
-    let x = b.x, z = b.z;
-    for (let k = 0; k < 10; k++) {
-      const a = Math.random() * Math.PI * 2, r = rnd(4, 7);
-      x = b.x + Math.cos(a) * r; z = b.z + Math.sin(a) * r;
-      if (isFree(x, z, 1)) break;
+    let p;
+    if (placed) {
+      // Leave the approach open. Fall back towards the arena if the boss
+      // has charged to the leash or a pillar is blocking this lane.
+      p = spreadSpawn(placed, attempt => {
+        const a = bearing + (i+1)*2*Math.PI/(n+1) + rnd(-.16,.16);
+        const center = attempt<10 ? b : camp;
+        const r = rnd(6,9);
+        const point = {x:center.x+Math.cos(a)*r, z:center.z+Math.sin(a)*r};
+        collide(point,.6);
+        return point;
+      }, (x,z) => Math.hypot(x-camp.x,z-camp.z)<camp.leash-1
+        && Math.hypot(x-player.pos.x,z-player.pos.z)>=3 && isFree(x,z,1));
+    } else {
+      let x = b.x, z = b.z;
+      for (let k = 0; k < 10; k++) {
+        const a = Math.random() * Math.PI * 2, r = rnd(4, 7);
+        x = b.x + Math.cos(a) * r; z = b.z + Math.sin(a) * r;
+        if (isFree(x, z, 1)) break;
+      }
+      p = { x, z };
     }
-    const p = { x, z };
     if (state.inDungeon) pullOntoDungeonFloor(p, b);   // isFree ignores walls seen from behind
     collide(p, 0.6);
     spawnEnemy(camp, kind, p.x, p.z);
     const e = enemies[enemies.length - 1];
-    e.state = 'chase'; e.t = rnd(0.4, 1);
+    e.state = 'chase'; e.t = northern ? 1.15 + .19*i : rnd(0.4, 1);
     camp.roster.push(kind);
-    burst(new THREE.Vector3(p.x, e.g.position.y + 1, p.z), 0xff4a30, 40, 5, 0.14);
+    const color = northern ? KINDS[around.kind].boss?.aura ?? 0xff4a30 : 0xff4a30;
+    burst(new THREE.Vector3(p.x, e.g.position.y + 1, p.z), color, 40, 5, 0.14);
   }
 }
 

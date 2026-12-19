@@ -24,7 +24,23 @@ const vortex = {shape:'arc',radius:9.5,innerRadius:3.2,angle:Math.PI,range:9,win
 const reap = {shape:'arc',radius:5.4,angle:1.82,range:4.85,windup:.96,minWindup:.69,recovery:1.35,power:1.09,color:blood} satisfies Move;
 const sickles = {...reap,spokes:4,angle:.39,radius:8.6,range:8,windup:1.28,minWindup:.94} satisfies Move;
 
+// A lethal burst still has to cross both health thresholds. The existing
+// phase transition consumes the threshold on the same simulation tick.
+export function northernHealth(hp:number, maxHp:number, phase:number) {
+  if (phase>=3) return hp;
+  return Math.max(hp,maxHp*(phase===1?.66:.33));
+}
+
+// Phase III changes the dodge pattern. Commit to the final hit, then
+// leave a punish window even at maximum attack speed.
 export const northernMoves = {
+  skyTempest:{...thunder,layout:'ring',title:'Tormenta del fin',windup:1.44,minWindup:1.03,
+    next:{...swoop,motion:'flank',next:{...reap,color:storm,motion:'crush',angle:Math.PI,radius:6.3,windup:1.29,minWindup:.94,power:1.23,recovery:2.5}}},
+  deepTomb:{...wave,fan:7,spread:.34,title:'Sepulcro de sal',
+    next:{...thunder,color:tide,effect:'curse',layout:'cross',radius:1.6,
+      next:{...vortex,radius:11,innerRadius:3.7,recovery:2.7}}},
+  redEclipse:{...swoop,motion:'flank',color:blood,title:'Eclipse de las hoces',
+    next:{...sickles,spokes:6,angle:.27,next:{...sickles,spokes:6,angle:.27,turn:Math.PI/6,power:1.17,recovery:2.5}}},
   skyDive:{...swoop,title:'Picado del trueno'},
   skyBolt:{...thunder,title:'Espina de relámpagos'},
   skyJaw:{...reap,color:storm,angle:1.26,radius:5,title:'Mordida celeste'},
@@ -40,3 +56,25 @@ export const northernMoves = {
   redClock:{...sickles,title:'Reloj de los caídos',windup:1.64,minWindup:1.11,
     next:{...sickles,turn:Math.PI/4,next:{...reap,angle:Math.PI,windup:1.29,minWindup:.91}}}
 } satisfies Record<string,Move>;
+
+// Fixed escorts, separate from wandering mass attacks. The camp remembers
+// which waves arrived even if the boss goes home and recovers its health.
+function waves(guard:import('./realms').RealmKind, caster:import('./realms').RealmKind) {
+  return [
+    [guard,guard,caster],
+    [guard,caster,guard,guard],
+    [guard,caster,guard,caster,guard]
+  ] as const;
+}
+export const northernWaves = {
+  veyrak:waves('custodioSol','oraculoAlba'),
+  neruma:waves('corsarioSal','sirenaAbisal'),
+  sarghel:waves('falangeRota','dracoPedernal')
+} satisfies Record<NorthernBoss,ReturnType<typeof waves>>;
+
+export function northernReinforcements(kind:NorthernBoss, phase:number, camp:{northernWave?:number}) {
+  if (camp.northernWave===undefined || phase<=camp.northernWave || phase>3) return [];
+  const incoming = northernWaves[kind].slice(camp.northernWave,phase).flat();
+  camp.northernWave=phase;
+  return incoming;
+}

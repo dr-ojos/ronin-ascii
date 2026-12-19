@@ -7,6 +7,9 @@ import type { EnemyKind } from './types';
 type Beat = 'fan' | 'split' | 'blade' | 'rush' | 'leap' | 'flank' | 'cut' | 'slam' | 'mark' | 'cross' | 'line' | 'ring' | 'arrows';
 type Pattern = readonly [string, Beat, Beat, Beat, Beat];
 const patterns = {
+  veyrak:['Cólera del cielo','line','leap','slam','cross'],
+  neruma:['Canto de las profundidades','ring','split','line','fan'],
+  sarghel:['Diezmo de sangre','blade','flank','cut','ring'],
   hrim:['Alud','leap','cut','flank','line'],
   aurion:['Juicio del mediodía','split','line','rush','cross'],
   cerniel:['Raíces cautivas','mark','ring','fan','blade'],

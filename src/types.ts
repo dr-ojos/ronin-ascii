@@ -214,6 +214,8 @@ export interface Camp {
   temp?: boolean;
   /** roster includes the reserves until the last wave enters the fight */
   massAttack?: import('./hordes').Horde;
+  /** Highest escort wave already fielded by a permanent northern boss. */
+  northernWave?: number;
   wezaemonVisit?: import('./wezaemon-visit').WezaemonVisit;
   /** The permanent sentry on the southern approach, never a wandering duel. */
   eclipseGuard?: boolean;

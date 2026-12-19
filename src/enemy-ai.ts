@@ -1,5 +1,6 @@
 // Camp aggro, enemy attack cycles, projectiles, retreat and rewards.
 import { dungeonFight, dungeonPhase, inArc, phaseNumbers } from './dungeon-bosses';
+import { isNorthernBoss, northernHealth } from './northern-bosses';
 import { announce } from './announce';
 import { warningDisc } from './ground-warning';
 import { HORDE_LORDS, hordeSpirit, isHordeBoss } from './hordes';
@@ -770,6 +771,7 @@ export function updateEnemies(dt: number) {
     const en = enemies[i], g = en.g, camp = en.camp, def = KINDS[en.kind];
     unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
     if (en.eventPower) syncEventBoss(en);
+    if (def.boss && isNorthernBoss(en.kind)) en.hp = northernHealth(en.hp, en.maxHp, en.phase ?? 1);
     guardWard(en);      // a calamity titan's elemental ward takes the blows meant for it (calamity-ward.ts)
     if (en.eclipseGuards) {
       en.knock.set(0, 0, 0);
@@ -859,7 +861,7 @@ export function updateEnemies(dt: number) {
     }
     // Open the new Shiden phase with its signature attack, even if a previous
     // wind-up still has to land. Counters and follow-ups never consume a turn.
-    if (en.phase && en.phase !== curPhase && (en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
+    if (en.phase && en.phase !== curPhase && (isNorthernBoss(en.kind) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
       en.swings = 0;
       if (en.attack) en.attack.skipTurn = true;
     }

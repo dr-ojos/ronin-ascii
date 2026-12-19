@@ -6,7 +6,7 @@
 //  - reinforcements: a boss that loses half its life calls more of its own to the fight
 //  - bosses and guardians: stagger bar and affixes (boss-mechanics.ts)
 //  - the end: slow motion on the last kill, then a summary with a rank and bonus points
-import { isNorthernBoss } from './northern-bosses';
+import { isNorthernBoss, northernReinforcements } from './northern-bosses';
 import { isWezaemon } from './event-balance';
 import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss } from './hordes';
 import * as THREE from 'three';
@@ -78,6 +78,7 @@ const engagedNow = () => combatRoster().filter(e => e.hp > 0 && e.state !== 'idl
 
 /** bosses, guardians, beasts and shooters do not wait for a turn */
 export function freeAgent(en: Enemy) {
+  if (en.camp.northernWave && en.kind!==en.camp.boss) return false;
   if (forgeHorde(en.camp) && en.kind!=='mordrath') return false;
   if ((en.kind === 'arana' || en.kind === 'escorpion') && wavesOf(en.camp)) return false;
   if (en.kind === 'escorpion' && (en.camp.boss === 'karvax' || en.camp.boss === 'selyth')) return false;
@@ -107,6 +108,14 @@ export function takeTurn(en: Enemy) {
   if (freeAgent(en)) return true;
   releaseTokens();
   if (tokens.has(en)) return true;
+  if (en.camp.northernWave) {
+    // A single ranged wind-up at a time leaves gaps between the boss's tells.
+    let engaged = 0;
+    for (const other of tokens.keys()) if (other.camp === en.camp) {
+      if (KINDS[other.kind].ranged && KINDS[en.kind].ranged) return false;
+      if (++engaged >= (en.camp.northernWave===3 ? 3 : 2)) return false;
+    }
+  }
   // Leave room to dodge the lord's charge while its escort circles.
   if (forgeHorde(en.camp)) {
     // The giant is free to strike. Only one caster may line up a volley
@@ -123,14 +132,18 @@ export function takeTurn(en: Enemy) {
   return true;
 }
 /** how far from you a foe waiting its turn keeps */
-export const ringRadius = (en: Enemy) => 3.3 + 0.9 * en.scale;
+export const ringRadius = (en: Enemy) => en.camp.northernWave
+  ? (KINDS[en.kind].ranged ? 8 : 4.8) + en.seed * .1
+  : 3.3 + 0.9 * en.scale;
 
 /** wait for a turn: circle around you at the edge of the fight, working round to your back and sides
  *  (each to its own spot) so you have to turn and move. (dx, dz) is the way to the player, d the distance;
  *  returns the walking speed */
 export function circle(en: Enemy, dx: number, dz: number, d: number, speed: number, dt: number) {
   if (d < 1e-3) return 0;
-  const spot = en.camp.massAttack ? player.face + en.seed * 2.4
+  // Spread the reserves over both flanks, clear of the player's line of attack.
+  const spot = en.camp.northernWave ? player.face + (en.seed < 5 ? -1 : 1) * (.7 + en.seed % 5 * .36)
+    : en.camp.massAttack ? player.face + en.seed * 2.4
     : player.face + Math.PI + (Math.floor(en.seed * 10) % 3 - 1) * 0.95;   // behind you, or to a flank
   const side = THREE.MathUtils.clamp(angDiff(spot, Math.atan2(-dx, -dz)) * 1.5, -1, 1);
   const radial = THREE.MathUtils.clamp((d - ringRadius(en)) * 0.9, -1, 1);
@@ -187,8 +200,17 @@ export function onEnrage(boss: Enemy) {
     sfx.waveStart(true);
     return;
   }
-  // A solo duel. Each phase starts with its signature chain.
-  if (isNorthernBoss(boss.kind) || isWezaemon(boss.kind) || boss.kind === 'lycaon' || boss.kind === 'grifo') { boss.swings = 0; return; }
+  // Each northern phase has a fixed regional escort and a signature chain.
+  if (isNorthernBoss(boss.kind)) {
+    boss.swings = 0;
+    const wave = northernReinforcements(boss.kind, boss.phase ?? 1, boss.camp);
+    if (wave.length) {
+      summon(boss,wave,wave.length);
+      sfx.waveStart(true);
+    }
+    return;
+  }
+  if (isWezaemon(boss.kind) || boss.kind === 'lycaon' || boss.kind === 'grifo') { boss.swings = 0; return; }
   // Shiden calls no oni: each new phase he raises ice reflections of himself (shiden-boss.ts)
   if (boss.kind === 'shidenCarmesi') { conjureReflections(boss, 2); sfx.waveStart(true); return; }
   if (isHordeBoss(boss.kind)) {
