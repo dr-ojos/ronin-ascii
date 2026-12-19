@@ -203,7 +203,7 @@ function mountTHud(): THudRefs {
         `<span class="th-boss-rank" data-r="bossRank" role="img"><b data-r="bossRankL"></b><i data-r="bossLv"></i></span>` +
         `<progress class="th-bar th-bhp" data-r="bossHp" max="100" value="100" aria-label="Vida del jefe"></progress>` +
       `</div>` +
-      `<div class="th-ward-row" data-r="bossWardRow" hidden><span class="th-ward-name" data-r="bossWardName"></span><progress class="th-bar th-bward" data-r="bossWard" max="1" value="1" aria-label="Escudo del titán"></progress></div>` +
+      `<div class="th-ward-row" data-r="bossWardRow" hidden><span class="th-ward-name" data-r="bossWardName"></span><progress class="th-bar th-bward" data-r="bossWard" max="1" value="1" aria-label="Escudo del enemigo"></progress></div>` +
       `<div class="th-stagger-row" data-r="bossStgRow"><progress class="th-bar th-bstg" data-r="bossStg" max="100" value="0" aria-label="Aturdimiento"></progress></div>` +
       `<div class="th-boss-affix" data-r="bossAffix"></div>` +
       `<div class="th-dazed" data-r="bossDazed" hidden>¡ ATURDIDO ! · VULNERABLE</div>` +
@@ -584,7 +584,7 @@ function updateTHud() {
     const affix = affixLabel(foe);
     const technique = def.boss && chargingBreaker(foe) ? 'Onda expansiva · esquiva'
       : foe === veiled ? 'Velo del eclipse'
-      : (def.boss || def.creature) && foe.state === 'windup' ? foe.attack?.move.title : undefined;
+      : (def.boss || def.creature || foe.kind === 'xiakeMaldito') && foe.state === 'windup' ? foe.attack?.move.title : undefined;
     r.bossAffix.hidden = !affix && !technique;
     r.bossAffix.textContent = technique ? '⚠ ' + technique.toUpperCase() : affix;
     r.bossAffix.dataset.warn = technique ? '1' : '0';

@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test tools/test-errant-duel.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerChallenge, breakTruce, challenge, duelDamage, errantMistLevel, holdsMist, inviteToDuel, peacefulErrant } from '../src/errant-duel.ts';
+import { answerChallenge, breakTruce, challenge, duelDamage, errantMistLevel, holdsMist, inviteToDuel, nextErrantWard, peacefulErrant } from '../src/errant-duel.ts';
 
 const wanderer = () => ({ kind: 'xiakeMaldito' });
 
@@ -120,26 +120,50 @@ test('the wanderer shares dark duel scaling but never acquires the gate or the s
   assert.equal(eclipseAction({ ...foe, hp: 1, maxHp: 100 }, false), undefined);
 });
 
-test('the solo wanderer hits harder after armour, with a separate 14% ceiling', () => {
+test('the three veils are sequential even on a lethal burst and do not depend on enrage', () => {
+  for (const errant of ['duel','vendetta']) {
+    const foe = {...wanderer(), errant, state:'windup', maxHp:1000, errantWards:0};
+    for (const [threshold,share] of [[750,.12],[500,.16],[250,.20]]) {
+      foe.hp = threshold + 1;
+      assert.equal(nextErrantWard(foe),undefined);
+      foe.hp = threshold;
+      assert.equal(nextErrantWard(foe).share,share);
+      foe.hp = -100;
+      assert.equal(nextErrantWard(foe).at,threshold/1000);
+      foe.errantWards++;
+    }
+    assert.equal(nextErrantWard(foe),undefined);
+  }
+});
+
+test('no veils during a truce, return, or another duel', () => {
+  const foe = {...wanderer(), hp:100, maxHp:500, state:'chase'};
+  for (const errant of ['approach','mist','passing'])
+    assert.equal(nextErrantWard({...foe,errant}),undefined);
+  assert.equal(nextErrantWard({...foe,state:'return'}),undefined);
+  assert.equal(nextErrantWard({...foe,kind:'wezaemonOscuro'}),undefined);
+});
+
+test('the solo wanderer hits harder after armour, with a separate 20% ceiling', () => {
   const foe = wanderer();
   assert.equal(eclipseHit(foe, 0, 500), 0);
-  assert.equal(eclipseHit(foe, 100, 500), 40);
-  assert.equal(eclipseHit(foe, 1200, 500), 70);
-  assert.equal(eclipseHit(foe, 1200, 250), 35);
+  assert.ok(Math.abs(eclipseHit(foe, 100, 500) - 56) < 1e-8);
+  assert.equal(eclipseHit(foe, 1200, 500), 100);
+  assert.equal(eclipseHit(foe, 1200, 250), 50);
   assert.equal(eclipseHit({ kind: 'wezaemonOscuro' }, 1200, 500), 40);
 });
 
-test('five heavy hits reach the mercy offer in normal difficulty and it only interrupts once', () => {
+test('four heavy hits reach the mercy offer in normal difficulty and it only interrupts once', () => {
   const foe = { ...wanderer(), errant: 'duel' };
   let hp = 500;
   const hit = eclipseHit(foe, 1200, hp);
-  for (let i = 0; i < 4; i++) hp -= duelDamage(foe, hp, 500, hit);
-  assert.equal(hp, 220);
+  for (let i = 0; i < 3; i++) hp -= duelDamage(foe, hp, 500, hit);
+  assert.equal(hp, 200);
   assert.equal(challenge, undefined);
   hp -= duelDamage(foe, hp, 500, hit);
   assert.equal(hp, 166);
   assert.equal(answerChallenge(true), foe);
-  assert.equal(duelDamage(foe, hp, 500, hit), 70);
+  assert.equal(duelDamage(foe, hp, 500, hit), 100);
   assert.equal(challenge, undefined);
 });
 

@@ -6,7 +6,7 @@ export const eclipseBosses = ['enma', 'yukiOnna'] as const;
 export function eclipseHit(attacker: Pick<Enemy, 'kind' | 'eclipseMaster'> | undefined, damage: number, maxHp: number) {
   // The Errant fights alone. Both light and capped hits should threaten the player
   // without changing his shared health and speed scaling or the gate encounter.
-  if (attacker?.kind === 'xiakeMaldito') return Math.min(damage * .4, maxHp * .14);
+  if (attacker?.kind === 'xiakeMaldito') return Math.min(damage * .56, maxHp * .20);
   if (attacker?.kind === 'wezaemonOscuro') return Math.min(damage * .25, maxHp * .08);
   if (attacker?.eclipseMaster) return Math.min(damage * .25, maxHp * .05);
   return damage;

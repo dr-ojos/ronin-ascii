@@ -47,7 +47,7 @@ import { chargeKill, bolt, skyFlash } from './special';
 import { circle, onEnrage, onKill, takeTurn } from './battle';
 import { affixLabel, phaseBreak } from './boss-mechanics';
 import { eclipseAction, eclipseBosses, guardSpot } from './eclipse-duel';
-import { bindEclipseWard, endEclipseWard, guardWard, shieldRadius } from './calamity-ward';
+import { bindEclipseWard, endEclipseWard, errantPoise, guardWard, shieldRadius } from './calamity-ward';
 import { onTownCampCleared, startTownMission } from './liberation';
 import { onDungeonCampCleared } from './dungeon';
 import { onWorldEventBossDefeat, onWorldEventBossPhase } from './world-events';
@@ -115,6 +115,7 @@ export function provoke(en: Enemy) {
 }
 
 export function staggerEnemy(en: Enemy, duration: number) {
+  if (errantPoise(en)) return;
   if (poiseHolds(en, duration)) return;   // a boss keeps its armour through a swing, and breaks free when held (boss-breaker.ts)
   clearEnemyAttack(en);
   en.state = 'recover';
@@ -783,7 +784,9 @@ export function updateEnemies(dt: number) {
     unshakeEnemy(en);   // the logic runs on the true position; the hit shake is put back after it
     if (en.eventPower) syncEventBoss(en);
     if (def.boss && isNorthernBoss(en.kind)) en.hp = northernHealth(en.hp, en.maxHp, en.phase ?? 1);
-    guardWard(en);      // a calamity titan's elemental ward takes the blows meant for it (calamity-ward.ts)
+    // A delayed or lethal first strike also breaks the truce before the first veil.
+    if (peacefulErrant(en) && en.hp < en.maxHp - .0001) provoke(en);
+    guardWard(en);
     if (en.eclipseGuards) {
       en.knock.set(0, 0, 0);
       en.flash = 0; en.model?.setFlash(0);
@@ -800,8 +803,6 @@ export function updateEnemies(dt: number) {
     }
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
     if (en.killedByCompanion) en.killedByCompanion = false; // the ward absorbed the lethal hit
-    // Also catch delayed damage from techniques that don't call provoke directly.
-    if (peacefulErrant(en) && en.hp < en.maxHp - .0001) provoke(en);
     const neutral = peacefulErrant(en), vendetta = en.errant === 'vendetta';
     const trial = camp.trial && en.kind === camp.boss ? templeFights[camp.trial.place.technique] : undefined;
     const ranged = !!def.ranged && !trial;

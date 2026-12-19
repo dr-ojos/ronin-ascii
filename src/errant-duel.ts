@@ -8,6 +8,19 @@ export function peacefulErrant(foe: Enemy) {
   return foe.errant === 'approach' || foe.errant === 'mist' || foe.errant === 'passing';
 }
 
+// Each barrier holds its threshold even if a single burst would skip it or kill him.
+const veils = [
+  { at: .75, share: .12, name: 'Velo lunar I', mode: 3, color: 0xadebff },
+  { at: .50, share: .16, name: 'Velo lunar II', mode: 1, color: 0xb7bcff },
+  { at: .25, share: .20, name: 'Velo lunar III', mode: 2, color: 0xffc680 },
+] as const;
+
+export function nextErrantWard(foe: Enemy) {
+  if (foe.kind !== 'xiakeMaldito' || peacefulErrant(foe) || foe.state === 'return') return;
+  const veil = veils[foe.errantWards ?? 0];
+  if (veil && foe.hp <= foe.maxHp * veil.at) return veil;
+}
+
 export function holdsMist(foe: Enemy) {
   return foe.hp > 0 && (foe.errant === 'mist' || foe.errant === 'vendetta' ||
     (foe.errant === 'duel' && foe.state !== 'return' && foe.state !== 'idle'));

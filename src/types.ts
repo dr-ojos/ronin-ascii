@@ -129,6 +129,7 @@ export interface EnemyModel {
 
 interface EnemyBase {
   errant?: 'approach' | 'mist' | 'passing' | 'duel' | 'vendetta';
+  errantWards?: number; // barriers raised this duel, independent of the enrage cycle
   eventPower?: import('./event-balance').EventPower;
   fixedLevel?: number;
   kind: EnemyKind;

@@ -17,6 +17,7 @@ import { player, state } from './state';
 import { surfaceY } from './structures';
 import { rnd } from './utils';
 import { WARD_SHARE } from './ward-boundary';
+import { nextErrantWard } from './errant-duel';
 import type { Enemy } from './types';
 import type { WorldEventId } from './world-events';
 
@@ -217,7 +218,7 @@ let wallGeo: THREE.CylinderGeometry | null = null;
 interface Ward {
   en: Enemy;
   el: Element;
-  phase: 2 | 3;
+  minPhase: number;
   hp: number;
   max: number;
   bossMax: number;
@@ -259,7 +260,7 @@ let stunEl: Element | null = null;
 let stunSprayT = 0;
 const tmp = new THREE.Vector3();
 
-const wardRadius = (en: Enemy) => (en.kind === 'wezaemonOscuro' ? 1.34 : 1.8) * en.scale;
+const wardRadius = (en: Enemy) => (en.kind === 'wezaemonOscuro' || en.kind === 'xiakeMaldito' ? 1.34 : 1.8) * en.scale;
 const wardCenter = (en: Enemy, out: THREE.Vector3) => out.set(en.g.position.x, en.g.position.y + 1.15 * en.scale, en.g.position.z);
 
 // Attacks touch the shield's surface. The temporary pulse pushes bodies a
@@ -279,14 +280,14 @@ export function solidWard() {
 export function calamityPhaseBreak(en: Enemy, id: WorldEventId, phase: 2 | 3, onBreak: () => void) {
   const el = ELEMENTS[id];
   clearWard(en);
-  raiseWard(en, el, phase, onBreak);
+  raiseWard(en, el, phase, WARD_SHARE[phase], onBreak);
   launchWave(en, el, phase);
 }
 
 // A bound ward has no shockwave or damage budget. Each guardian sustains half.
 export function bindEclipseWard(en: Enemy) {
   clearWard(en);
-  raiseWard(en, ELEMENTS.eclipse, 2, () => showMsg('Escudo roto · Wetzermon Oscuro vuelve al combate', 2.2));
+  raiseWard(en, ELEMENTS.eclipse, 2, WARD_SHARE[2], () => showMsg('Escudo roto · Wetzermon Oscuro vuelve al combate', 2.2));
 }
 
 export function endEclipseWard(en: Enemy, retreat: boolean) {
@@ -296,7 +297,7 @@ export function endEclipseWard(en: Enemy, retreat: boolean) {
   else shatter(w);
 }
 
-function raiseWard(en: Enemy, el: Element, phase: 2 | 3, onBreak: () => void) {
+function raiseWard(en: Enemy, el: Element, minPhase: number, share: number, onBreak: () => void) {
   sphereGeo ??= new THREE.SphereGeometry(1, 64, 40);
   const mat = fxShader({
     uTime: { value: 0 }, uMode: { value: el.mode }, uHit: { value: 0 }, uDmg: { value: 0 }, uBreak: { value: 0 },
@@ -307,8 +308,8 @@ function raiseWard(en: Enemy, el: Element, phase: 2 | 3, onBreak: () => void) {
   mesh.renderOrder = 6;
   mesh.frustumCulled = false;
   scene.add(mesh);
-  const max = Math.round(en.maxHp * WARD_SHARE[phase]);
-  const w: Ward = { en, el, phase, hp: max, max, bossMax: en.maxHp, lock: en.hp, mesh, mat, fade: 0, hit: 0, breakT: 0, sparkT: 0, soundT: 0, onBreak };
+  const max = Math.max(1, Math.round(en.maxHp * share));
+  const w: Ward = { en, el, minPhase, hp: max, max, bossMax: en.maxHp, lock: en.hp, mesh, mat, fade: 0, hit: 0, breakT: 0, sparkT: 0, soundT: 0, onBreak };
   wards.set(en, w);
   placeWard(w);
 }
@@ -339,9 +340,37 @@ function launchWave(en: Enemy, el: Element, phase: 2 | 3) {
   });
 }
 
-/** Called for every foe at the top of its update, before the death and phase checks: a warded titan's
- *  lost life is given back and taken from the ward instead. */
+// Protect the attack on the crossing hit too, before the next AI tick creates the mesh.
+export const errantPoise = (en: Enemy) => en.kind === 'xiakeMaldito' && (isWarded(en) || !!nextErrantWard(en));
+
+function guardErrant(en: Enemy) {
+  if (en.state === 'return' || (en.state === 'idle' && en.hp === en.maxHp)) {
+    clearWard(en);
+    en.errantWards = 0;
+    return;
+  }
+  if (isWarded(en)) {
+    en.knock.set(0, 0, 0);
+    return;
+  }
+  const veil = nextErrantWard(en);
+  if (!veil) return;
+  clearWard(en); // a previous veil may still be dissolving
+  en.errantWards = (en.errantWards ?? 0) + 1;
+  en.hp = en.maxHp * veil.at;
+  en.knock.set(0, 0, 0);
+  en.stagger = en.dazedT = 0;
+  if (en.state === 'recover') en.t = Math.min(en.t, .2);
+  // No sentries, shockwave or phase stun. Leave the current attack and its target intact.
+  const el = { ...ELEMENTS.invierno, ward: veil.name, mode: veil.mode, a: veil.color };
+  raiseWard(en, el, 1, veil.share, () => showMsg('Velo lunar roto', 1.1));
+  impactRing(en.g.position.clone(), el.a, wardRadius(en));
+  sfx.taiko(.7);
+}
+
+/** Resolve shields before death and phase checks. */
 export function guardWard(en: Enemy) {
+  if (en.kind === 'xiakeMaldito') guardErrant(en);
   const w = wards.get(en);
   if (!w || w.breakT > 0) return;
   // A stronger weapon or a level gained from the escort changes both bars proportionally.
@@ -392,7 +421,7 @@ function shatter(w: Ward) {
   state.shake = Math.max(state.shake, 0.8);
   sfx.crystalShatter(panOf(c.x, c.z));
   sfx.taiko(1.3);
-  if (!w.en.eclipseGuards) showMsg(`¡ ESCUDO ROTO · ${w.el.ward.toUpperCase()} !\nel titán se tambalea · ¡ataca!`, 2.2);
+  if (!w.en.eclipseGuards && w.en.kind !== 'xiakeMaldito') showMsg(`¡ ESCUDO ROTO · ${w.el.ward.toUpperCase()} !\nel titán se tambalea · ¡ataca!`, 2.2);
   w.onBreak();
 }
 
@@ -500,7 +529,7 @@ export function updateCalamityWards(dt: number) {
 
   for (const w of wards.values()) {
     const en = w.en;
-    if (en.hp <= 0 || !enemies.includes(en) || (en.phase ?? 1) < w.phase) { clearWard(en); continue; }
+    if (en.hp <= 0 || !enemies.includes(en) || (en.phase ?? 1) < w.minPhase) { clearWard(en); continue; }
     placeWard(w);
     w.mat.uniforms.uTime.value = state.time;
     w.mat.uniforms.uGround.value = surfaceY(en.g.position.x, en.g.position.z);

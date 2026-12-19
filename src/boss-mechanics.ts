@@ -23,7 +23,7 @@ import { shidenStruck, updateShidenBoss } from './shiden-boss';
 import { isRonin, roninStruck, RONIN_DAZE, RONIN_STAGGER, updateRoninMaldito } from './ronin-maldito';
 import { spreadSpawn } from './lair-packs';
 import { isNorthernBoss } from './northern-bosses';
-import { isWarded } from './calamity-ward';
+import { errantPoise, isWarded } from './calamity-ward';
 import type { Affix, Enemy, EnemyKind } from './types';
 
 const DAZE = { boss: 3.4, elite: 2.0 };   // seconds stunned when the bar fills
@@ -93,7 +93,7 @@ export function addStagger(en: Enemy, amount: number) {
   const rank = strong(en);
   if (!rank || en.hp <= 0) return;
   affixesOf(en);
-  if ((en.dazedT ?? 0) > 0 || isWarded(en)) return;   // blows on a calamity ward do not shake the titan
+  if ((en.dazedT ?? 0) > 0 || isWarded(en) || errantPoise(en)) return;
   en.stagger = (en.stagger ?? 0) + amount;
   lastStagger.set(en, state.time);
   if (en.stagger < en.staggerNeed!) return;
