@@ -104,7 +104,9 @@ export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undef
     aoeRadius: 3.25, stagger: .5
   };
   return {
-    ...common, role: 'Duelista', desc: 'Persigue a su presa y encadena cortes rápidos que alcanzan hasta a dos enemigos.',
+    ...common, role: 'Duelista', desc: kind === 'roninMaldito'
+      ? 'Atraviesa a su presa, encadena tres cortes y marca en cruz a los grupos. Contraataca al recibir un golpe entre ataques.'
+      : 'Persigue a su presa y encadena cortes rápidos que alcanzan hasta a dos enemigos.',
     hpRatio: SHADOW_HP_RATIO, dmg: 1.88, speed: 9.6, reach: 2.6, windup: .23, attackCd: .88, rechargeTime: 28,
     stagger: .36
   };

@@ -1,4 +1,4 @@
-// Shiden's shadow at your side (C): the boss's own arts, turned on your foes, in the shadow's cyan.
+// Shadow sword arts (C). Shiden and the Rōnin Maldito share the cast, hit and recovery phases.
 // The choice of art and its numbers are in shadow-shiden-arts.ts; here, the wind-up, the light and
 // the blows. Every art gathers before it lands (a closing ring, motes drawn in, the glint on the edge),
 // so a special reads at a glance among the rest of the fight:
@@ -24,11 +24,12 @@ import {
   shidenWave, shidenWaveTrail, shidenWindupFx, type Palette
 } from './shiden-fx';
 import {
-  chooseArt, COUNTER_CD, COUNTER_CHANCE, ECLIPSE_HOLLOW, ECLIPSE_RADIUS, FILOS_MARKS, FILOS_RADIUS, FILOS_RANGE,
+  chooseArt, chooseRoninArt, IAI_RANGE, isRoninDash, COUNTER_CD, COUNTER_CHANCE, ECLIPSE_HOLLOW, ECLIPSE_RADIUS, FILOS_MARKS, FILOS_RADIUS, FILOS_RANGE,
   LUNAS_COUNT, LUNAS_RANGE, LUNAS_SPEED, LUNAS_WIDTH, PASO_PAST, PASO_RANGE, SHADOW_ARTS, SPECIAL_CD, type ShadowArt
 } from './shadow-shiden-arts';
 import { rnd } from './utils';
 import { shieldRadius } from './calamity-ward';
+import { castJudgment, CURSED, drawThrough, judgmentTarget, roninDistance, clearCut } from './shadow-ronin';
 import type { Enemy, EnemyAnimStyle, EnemyKind } from './types';
 
 /** a blow of the shadow on one foe: `power` over its own damage, pushed away from `from` (negative: pulled in) */
@@ -39,7 +40,7 @@ export interface ArtBody {
   pos: THREE.Vector3;
   face: number;
   target: Enemy | null;
-  def: { shadow?: EnemyKind; scale: number };
+  def: { shadow?: EnemyKind; scale: number; radius: number };
 }
 
 interface ArtState {
@@ -54,6 +55,7 @@ interface ArtState {
   marks: Enemy[];
   /** forehand or backhand */
   dir: number;
+  pass?: (dt: number) => void;
 }
 const states = new WeakMap<ArtBody, ArtState>();
 function stateOf(c: ArtBody) {
@@ -69,7 +71,8 @@ const CRIMSON: Palette = { ...NEON, accent: 0xff5a1e, accentSpark: 'plasma' };
 /** the finishers burn hotter, toward violet */
 const STORM: Palette = { core: 0xffffff, mid: 0x5cf4ff, edge: 0x7a2cff, spark: 'plasma', accent: 0xb8ffff, accentSpark: 'plasma' };
 const STORM_CRIMSON: Palette = { ...STORM, accent: 0xff7a24, accentSpark: 'plasma' };
-const toneOf = (c: ArtBody, hot = false) => c.def.shadow === 'shidenCarmesi' ? (hot ? STORM_CRIMSON : CRIMSON) : (hot ? STORM : NEON);
+const toneOf = (c: ArtBody, hot = false) => c.def.shadow === 'roninMaldito' ? CURSED
+  : c.def.shadow === 'shidenCarmesi' ? (hot ? STORM_CRIMSON : CRIMSON) : (hot ? STORM : NEON);
 
 export const currentArt = (c: ArtBody) => states.get(c)?.art ?? null;
 
@@ -80,6 +83,12 @@ const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z -
 export function pickShadowArt(c: ArtBody, dist: number, reach: number): ShadowArt | null {
   const s = stateOf(c), t = c.target;
   if (!t) return null;
+  if (c.def.shadow === 'roninMaldito') {
+    const ready = state.time >= s.specialAt;
+    const mark = ready && dist <= IAI_RANGE && s.last !== 'juicio' ? judgmentTarget(c, t) : null;
+    if (mark?.best) c.target = mark.best;
+    return chooseRoninArt({ dist, reach, cluster: mark?.count ?? 1, ready, last: s.last });
+  }
   let near = 0, cluster = 0;
   for (const e of enemies) {
     if (!alive(e)) continue;
@@ -92,8 +101,15 @@ export function pickShadowArt(c: ArtBody, dist: number, reach: number): ShadowAr
 /** How the body carries the art (hunter-model.ts picks its cut and lean from it). */
 export function artCarriage(c: ArtBody): { style: EnemyAnimStyle; move: { shape: string; power: number; angle?: number; fan?: number; parry?: boolean; effect?: string } } | undefined {
   switch (currentArt(c)) {
+    case 'luna':
+    case 'reves':
     case 'corte': return { style: 'sweep', move: { shape: 'arc', power: 1, angle: 1.6 } };
+    case 'retorno':
+    case 'mediaLuna': return { style: 'spin', move: { shape: 'arc', power: 1.2, angle: Math.PI } };
+    case 'juicio': return { style: 'cast', move: { shape: 'zones', power: 1, effect: 'curse' } };
     case 'kesa': return { style: 'overhead', move: { shape: 'arc', power: 1.45, angle: 1.6 } };
+    case 'iai':
+    case 'sentencia':
     case 'paso': return { style: 'charge', move: { shape: 'charge', power: 1.6 } };
     case 'lunas': return { style: 'spin', move: { shape: 'wave', power: 1, fan: LUNAS_COUNT } };
     case 'filos': return { style: 'cast', move: { shape: 'zones', power: 1, effect: 'blades' } };
@@ -111,7 +127,14 @@ const GATHER: Record<ShadowArt, { ring: number; motes: number; glintAt: number; 
   lunas:   { ring: 3,   motes: 110, glintAt: .78, glint: 2.2 },
   filos:   { ring: 1.6, motes: 60,  glintAt: .8,  glint: 1.6 },
   eclipse: { ring: 4,   motes: 130, glintAt: .78, glint: 2.4 },
-  contra:  { ring: 0,   motes: 0,   glintAt: .3,  glint: 1.8 }
+  contra:  { ring: 0,   motes: 0,   glintAt: .3,  glint: 1.8 },
+  iai:       { ring: 1.4, motes: 70, glintAt: .72, glint: 1.8 },
+  retorno:   { ring: 0, motes: 32, glintAt: .5, glint: 1.4 },
+  luna:      { ring: 1.7, motes: 55, glintAt: .7, glint: 1.4 },
+  reves:     { ring: 0, motes: 18, glintAt: .45, glint: 1 },
+  mediaLuna: { ring: 2.6, motes: 80, glintAt: .6, glint: 2 },
+  juicio:    { ring: 2.2, motes: 80, glintAt: .75, glint: 1.8 },
+  sentencia: { ring: 0, motes: 55, glintAt: .5, glint: 1.6 }
 };
 
 /**
@@ -123,7 +146,8 @@ export function beginShadowArt(c: ArtBody, art: ShadowArt, going: () => boolean,
   s.art = art;
   s.dir = -s.dir;
   const tone = toneOf(c, art === 'eclipse' || art === 'lunas');
-  const lane = art === 'paso' && c.target ? Math.min(PASO_RANGE, flat(c.target.g.position, c.pos)) + PASO_PAST : undefined;
+  const lane = isRoninDash(art) ? Math.min(IAI_RANGE, roninDistance(c))
+    : art === 'paso' && c.target ? Math.min(PASO_RANGE, flat(c.target.g.position, c.pos)) + PASO_PAST : undefined;
   shidenWindupFx(tone, {
     at: () => c.pos, yaw: () => c.face, scale: sc, progress, alive: going,
     ring: g.ring * sc, motes: g.motes, glintAt: g.glintAt, glint: g.glint, lane
@@ -133,19 +157,21 @@ export function beginShadowArt(c: ArtBody, art: ShadowArt, going: () => boolean,
   if (def.special) {
     s.specialAt = state.time + SPECIAL_CD;
     s.last = art;
-    announce({ kind: 'ally', eyebrow: 'Sombra', title: def.title!, color: tone.mid, hold: def.windup + .35 });
+    announce({ kind: 'ally', eyebrow: c.def.shadow === 'roninMaldito' ? 'Sombra del Rōnin Maldito' : 'Sombra', title: def.title!, color: tone.mid, hold: def.windup + .35 });
     sfx.warn(panOf(c.pos.x, c.pos.z));
   }
   return def.windup;
 }
 
-/** Struck between its own attacks, Shiden's shadow may draw straight back at whoever hit it. */
+/** The Rōnin always answers in melee when ready. Shiden rolls for a counter. */
 export function shadowCounter(c: ArtBody, from?: THREE.Vector3) {
   const s = stateOf(c);
-  if (s.art || state.time < s.counterAt || Math.random() > COUNTER_CHANCE) return false;
+  const ronin = c.def.shadow === 'roninMaldito';
+  if (s.art || state.time < s.counterAt || (!ronin && Math.random() > COUNTER_CHANCE)) return false;
   let foe: Enemy | null = null, best = 4.2;
   for (const e of enemies) {
     if (!alive(e)) continue;
+    if (ronin && flat(e.g.position, c.pos) > 3.2 + .35 * e.scale) continue;
     const d = Math.min(flat(e.g.position, c.pos), from ? flat(e.g.position, from) + .5 : Infinity);
     if (d < best) { best = d; foe = e; }
   }
@@ -168,7 +194,9 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
   let lunge = 2.6;
   const landed: Enemy[] = [];
   const strike = (e: Enemy, power: number, from: THREE.Vector3, o?: { knock?: number; stun?: number }) => {
-    if (hit(e, power, from, o)) landed.push(e);
+    if (!hit(e, power, from, o)) return false;
+    landed.push(e);
+    return true;
   };
   /** every foe in an arc of `radius` and half-angle `span` before the shadow */
   const sweep = (radius: number, span: number, power: number, knock: number) => {
@@ -177,11 +205,37 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
       const dx = e.g.position.x - origin.x, dz = e.g.position.z - origin.z, d = Math.hypot(dx, dz);
       if (d > radius + (shieldRadius(e) || .45 * e.scale)) continue;
       if (span < Math.PI && d > .5 && Math.acos(THREE.MathUtils.clamp((dx * fx + dz * fz) / d, -1, 1)) > span + .2) continue;
+      if (c.def.shadow === 'roninMaldito' && !clearCut(origin, e.g.position)) continue;
       strike(e, power, origin, { knock });
     }
   };
 
   switch (art) {
+    case 'iai':
+    case 'sentencia':
+      s.pass = drawThrough(c, def.strike, def.power, hit);
+      lunge = 0;
+      break;
+    case 'juicio':
+      castJudgment(c, def.power, strike);
+      lunge = 0;
+      break;
+    case 'retorno':
+    case 'luna':
+    case 'reves':
+    case 'mediaLuna': {
+      const finish = art === 'retorno' || art === 'mediaLuna';
+      const radius = art === 'mediaLuna' ? 5.1 : art === 'retorno' ? 4.2 : art === 'reves' ? 3.8 : 3.45;
+      const span = finish ? 2.6 : 1.4;
+      shidenSlash('neon', origin, yaw, radius, span, sc, finish, {
+        tone, dir, roll: dir * (finish ? .09 : .42), life: finish ? .46 : .29, inner: finish ? .5 : .33
+      });
+      sweep(radius, span, def.power, finish ? 5.4 : 1.1);
+      sfx.swing({ power: finish ? 1.3 : .8, pan });
+      if (finish && landed.length) weight(.23);
+      lunge = finish ? 0 : 1.8;
+      break;
+    }
     case 'corte':
     case 'contra': {
       const counter = art === 'contra';
@@ -282,13 +336,23 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
   return { strike: def.strike, recovery: def.recovery, lunge };
 }
 
-/** The blow is over: the next cut in the chain (a special starts the chain again). */
+export function advanceRoninDash(c: ArtBody, dt: number) {
+  states.get(c)?.pass?.(dt);
+}
+
+/** Only link a fresh wind-up if the next blade can still reach a live foe. */
 export function endShadowArt(c: ArtBody) {
   const s = stateOf(c);
+  const next = s.art && SHADOW_ARTS[s.art].next;
   if (s.art === 'corte' || s.art === 'contra') s.chain++;
   else s.chain = 0;
   s.art = null;
+  s.pass = undefined;
   s.marks = [];
+  if (next && c.target) {
+    const range = isRoninDash(next) ? IAI_RANGE : next === 'mediaLuna' ? 5.5 : 4.4;
+    if (roninDistance(c) <= range && clearCut(c.pos, c.target.g.position)) return next;
+  }
 }
 
 /** a stray end: dismissed or fallen mid-art */
