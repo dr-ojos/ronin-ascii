@@ -1,4 +1,4 @@
-// Masa's shop, inside the shrine at the start (world.ts hollows it out and gives it a door): a counter,
+// Masa's shop, in both villages (world.ts hollows it out and gives it a door): a counter,
 // a rack of blades, armour on stands, a lantern, a sign by the steps. Masa hammers at his anvil and turns
 // to you when you come to the counter. Press E there: he sells the blades of weapons.ts and the armour
 // of armor.ts for mon, and lets you restyle your ronin (custom.ts). The roof hides while you are inside.
@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { scene } from './renderer';
 import { ACTOR_LAYER } from './ascii';
 import { M, CLS, tagMat, tagTree, shadowTree } from './materials';
-import { addCollider } from './physics';
-import { addLight } from './lights';
+import { court, courtCollider, courtLight } from './market-court';
+import { nearestMarket } from './market-villages';
 import { shrineRoof } from './world';
 import { finish, firelight } from './courtyard-art';
 import { bronzeTrim } from './dungeon-finishes';
@@ -51,7 +51,7 @@ import './shop.css';
 export { smithPos } from './shop-stage';
 
 export const SMITH_NAME = 'Masa';
-/** the shrine's room (world coordinates) and the height of its boards */
+/** the shrine's room (court coordinates) and the height of its boards */
 const ROOM = { x0: -3.95, x1: 3.95, z0: -26.6, z1: -21.6 };
 const TALK_R = 2.6;
 const inRoom = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > ROOM.z0 && z < ROOM.z1;
@@ -75,7 +75,7 @@ const C = (p: THREE.Object3D, r: number, h: number, m: THREE.Material, x: number
 // counter, with a blade laid out on a cloth
 B(room, 3.8, 0.95, 0.6, W.wood, 0, FY, -25.0); B(room, 4.0, 0.07, 0.75, W.dark, 0, FY + 0.95, -25.0);
 B(room, 1.6, 0.01, 0.4, W.cord, -0.6, FY + 1.02, -25.0); B(room, 1.2, 0.03, 0.05, W.steel, -0.55, FY + 1.03, -25.0); B(room, 0.28, 0.05, 0.06, W.black, -1.3, FY + 1.03, -25.0);
-addCollider({ seg: [-1.9, -25.0, 1.9, -25.0], r: 0.35, top: FY + 1.02 });
+courtCollider({ seg: [-1.9, -25.0, 1.9, -25.0], r: 0.35, top: FY + 1.02 });
 // the rack on the back wall: blades of every length, and two spears
 const rackX = 1.29;
 const rackSteel = tagMat(M(0x9299a1, { metalness: 0.69, roughness: 0.44, emissive: 0x343137, emissiveIntensity: 0.22 }), CLS.wood);
@@ -104,7 +104,7 @@ function stand(x: number, z: number, ry: number, lac: number, trim: number, horn
   const shikoro = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.25, 0.12, 14, 1, true), lacM); shikoro.position.y = 1.36; g.add(shikoro);
   if (horns) for (const s of [-1, 1]) { const h = B(g, 0.03, 0.3, 0.02, W.gold, s * 0.08, 1.45, 0.16); h.rotation.z = -s * 0.45; }
   else B(g, 0.06, 0.1, 0.02, W.gold, 0, 1.47, 0.17);
-  addCollider({ x, z, r: 0.42, top: FY + 1.7 });
+  courtCollider({ x, z, r: 0.42, top: FY + 1.7 });
 }
 stand(-3.25, -22.6, Math.PI / 2, 0x5a3e28, 0x2a1a10, false);      // ashigaru
 stand(-3.25, -24.3, Math.PI / 2, 0xe8e4dc, 0xb3261e, false);      // fox
@@ -114,8 +114,8 @@ stand(3.25, -24.3, -Math.PI / 2, 0x22336e, 0xffd060, true);       // the general
 {
   const lan = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), W.chochin); lan.scale.y = 1.3; lan.position.set(-2.4, FY + 2.15, -25.7); room.add(lan);
   C(room, 0.01, 0.35, W.dark, -2.4, FY + 2.5, -25.7);
-  addLight({ x: -1.5, y: FY + 2.0, z: -24.2, color: 0xffa050, intensity: 7, distance: 9, decay: 1.3 });
-  addLight({ x: 1.25, y: FY + 1.0, z: -25.6, color: 0xff7a2a, intensity: 3, distance: 4, decay: 1.5, flicker: 0.6 });
+  courtLight({ x: -1.5, y: FY + 2.0, z: -24.2, color: 0xffa050, intensity: 7, distance: 9, decay: 1.3 });
+  courtLight({ x: 1.25, y: FY + 1.0, z: -25.6, color: 0xff7a2a, intensity: 3, distance: 4, decay: 1.5, flicker: 0.6 });
   for (const s of [-1, 1]) {
     const n = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.55), W.noren);
     n.position.set(s * 0.88, FY + 2.0, -21.5); room.add(n);
@@ -143,10 +143,10 @@ stand(3.25, -24.3, -Math.PI / 2, 0x22336e, 0xffd060, true);       // the general
   const board = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.1), tagMat(new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xe0c4a6, emissiveIntensity: .8, roughness: 1, side: THREE.DoubleSide }), CLS.wood));
   board.position.set(0, 1.0, 0.05); sign.add(board);
   B(sign, 0.8, 0.06, 0.12, W.dark, 0, 1.58, 0);
-  addCollider({ x: 2.3, z: -18.7, r: 0.4, top: 1.7 });
+  courtCollider({ x: 2.3, z: -18.7, r: 0.4, top: 1.7 });
 }
 shadowTree(room); hot.castShadow = false;
-scene.add(room);
+court.add(room);
 
 const eira = createSmith(true);
 eira.root.position.copy(eiraPos);
@@ -155,15 +155,16 @@ scene.add(tagTree(shadowTree(eira.root),CLS.actor));
 const worktop = eiraPos.clone().add(new THREE.Vector3(.97,1.1,0));
 let hammerBeat = 0, inForge = false;
 function atForgeDoor() {
-  return player.pos.y < 3.42 && inWorkshop(player.pos.x,player.pos.z);
+  const m = nearestMarket(player.pos.x,player.pos.z);
+  return player.pos.y-m.y < 3.42 && inWorkshop(player.pos.x-m.x,player.pos.z-m.z);
 }
 function updateEira(dt:number) {
-  const d = player.pos.distanceTo(eiraPos);
+  const d = player.pos.distanceTo(eira.root.position);
   eira.root.visible = d < 100;
   if (!eira.root.visible) return;
   const t=state.time, meeting = inForge && shopStageActive(), target=meeting ? shopRoninPos : player.pos;
   const near = meeting || d < 3.6;
-  const yaw = near ? Math.atan2(target.x-eiraPos.x,target.z-eiraPos.z) : Math.PI/2;
+  const yaw = near ? Math.atan2(target.x-eira.root.position.x,target.z-eira.root.position.z) : Math.PI/2;
   eira.root.rotation.y = THREE.MathUtils.damp(eira.root.rotation.y,yaw,7,dt);
   const beat = (t*1.15)%1, working = !near && t%8<5.1;
   const lift = working ? Math.sin(Math.PI*Math.pow(beat,1.6)) : 0;
@@ -192,20 +193,31 @@ tagTree(smith, CLS.actor);
 scene.add(smith);
 
 const ANVIL_FACE = Math.atan2(1.25, 0);   // he turns to the anvil (to his right) to hammer
+let roomMarket: ReturnType<typeof nearestMarket> | undefined;
 let face = 0, beat = 0, greeted = false;
 const anvil = new THREE.Vector3(1.25, FY + 0.78, -25.85);
 /** every frame while playing: hammer, or turn to you at the counter; the roof; the "press E" hint */
 export function updateShop(dt: number) {
-  const inShrine = player.pos.y < 3.45 && inRoom(player.pos.x, player.pos.z);
+  const m = nearestMarket(player.pos.x,player.pos.z);
+  if (roomMarket !== m) {
+    roomMarket = m;
+    smith.position.set(m.x+smithPos.x,m.y+smithPos.y,m.z+smithPos.z);
+    eira.root.position.set(m.x+eiraPos.x,m.y+eiraPos.y,m.z+eiraPos.z);
+    worktop.copy(eira.root.position);
+    worktop.x += .97; worktop.y += 1.1;
+    anvil.set(m.x+1.25,m.y+FY+.78,m.z-25.85);
+    greeted = false;
+  }
+  const inShrine = player.pos.y-m.y < 3.45 && inRoom(player.pos.x-m.x, player.pos.z-m.z);
   state.indoors = inShrine || atForgeDoor();
   shrineRoof.visible = !inShrine;
   updateEira(dt);
-  const dx = player.pos.x - smithPos.x, dz = player.pos.z - smithPos.z, d = Math.hypot(dx, dz);
+  const dx = player.pos.x - smith.position.x, dz = player.pos.z - smith.position.z, d = Math.hypot(dx, dz);
   const vis = d < 160; smith.visible = room.visible = vis;
   if (!vis) return;
   const trading = !inForge && shopStageActive(), near = trading || d < 3.8;
   const target = trading ? shopRoninPos : player.pos;
-  const facing = near ? Math.atan2(target.x - smithPos.x, target.z - smithPos.z) : ANVIL_FACE;
+  const facing = near ? Math.atan2(target.x - smith.position.x, target.z - smith.position.z) : ANVIL_FACE;
   face += angDiff(facing, face) * (1 - Math.exp(-5 * dt));
   smith.rotation.y = face;
   const t = state.time;
@@ -603,11 +615,11 @@ export function openShop(at = 1, workshop = false) {
 /** E pressed: talk to Masa if you are at his counter (true when you were) */
 export function tryTalk() {
   if (!state.playing || state.dead || state.menu) return false;
-  if (!state.inDungeon && atForgeDoor() && player.pos.distanceTo(eiraPos) < TALK_R) {
+  if (!state.inDungeon && atForgeDoor() && player.pos.distanceTo(eira.root.position) < TALK_R) {
     openShop(1,true);
     return true;
   }
-  if (!state.indoors || Math.hypot(player.pos.x - smithPos.x, player.pos.z - smithPos.z) > TALK_R) return false;
+  if (!state.indoors || Math.hypot(player.pos.x - smith.position.x, player.pos.z - smith.position.z) > TALK_R) return false;
   const rows = shopRows();
   let at = rows.findIndex(r => r.cost !== undefined && !r.disabled);
   if (at < 0) at = rows.findIndex(r => r.cost !== undefined);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { scene } from './renderer';
 import { alpine, provinceAt, TOP } from './frontier';
+import { SOUTH } from './market-villages';
 import { createKit, POND, rng, type Kit, type KitMesh } from './nature';
 import { removeSurfaceVariant } from './surfaces';
 import { addCollider, removeColliders, isFree } from './physics';
@@ -164,6 +165,19 @@ function buildChunk(i: number, j: number): Chunk {
         sy: d<0 ? rnd(.72,1.85)+ridge*2.25 : rnd(.34,.68),
         sx: rnd(.58,1), sz: rnd(.62,1), y: d<0 ? radius*.4 : 0
       });
+    }
+  }
+  // The gardens belong to the chunk containing each root. They return with
+  // the same branches when the player comes back from the central sanctuary.
+  if (Math.abs(x0-SOUTH.x)<CH+40 && Math.abs(z0-SOUTH.z)<CH+50) {
+    const here = (x:number,z:number) => x>=x0 && x<x0+CH && z>=z0 && z<z0+CH;
+    for (const [u,v] of [[-7,-11.6],[9,-12],[23,-34],[-23,-34],[-26,7],[21,6]]) {
+      const x=SOUTH.x+u,z=SOUTH.z+v;
+      if (here(x,z)) kit.sakura(x,z);
+    }
+    for (const side of [-1,1]) for (const v of [-13,-10,-8,-7,-1,2.6,4]) {
+      const x=SOUTH.x+side*2.5,z=SOUTH.z+v;
+      if (here(x,z)) kit.flowerBank(x,z,v<-5?0xe04a24:0xffb526,32,.85);
     }
   }
   const group = new THREE.Group(), meshes = kit.build();

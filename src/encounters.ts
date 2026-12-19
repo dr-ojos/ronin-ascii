@@ -46,6 +46,7 @@ import { resetCompanions } from './companions';
 import { isTownLiberated, registerTownCamp, resetLiberation, type TownId } from './liberation';
 import { activeWorldEvent, compassDir, resetWorldEvents } from './world-events';
 import { resetDungeon } from './dungeon';
+import { marketDistance, SOUTH, START_POINT } from './market-villages';
 import { player, state } from './state';
 import { rnd } from './utils';
 import type { Camp, EnemyKind } from './types';
@@ -53,7 +54,7 @@ import type { Camp, EnemyKind } from './types';
 const SPAWN_R = 85;       // oni appear when you come this close to their group...
 const DESPAWN_R = 130;    // ...and vanish beyond this (if they are not fighting you)
 const RESPAWN = 240;      // seconds a cleared camp stays empty (and only while you are far away)
-const SAFE_R = 75;        // nothing attacks you around the shrine you start at
+const SAFE_R = 75;
 const BOSS_CAMPS = 0.28;  // extra chance that a camp of the wilds (past tier 0.3) is led by a boss
 const BOSS_PATROLS = 0.5; // chance that a patrol away from the shrine (past tier 0.3) is led by a boss
 const BOSS_AMBUSH = 0.2;  // chance that an ambush away from the shrine (past tier 0.35) is led by a boss
@@ -124,7 +125,7 @@ function prepareRoster(c: Camp) {
   }
 }
 function makeCamp(x: number, z: number, kinds: EnemyKind[], r: number, extra: Partial<Camp> = {}): Camp {
-  const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
+  const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
   return { x, z, r, leash: r + 18, size: kinds.length, boss: kinds.find(isBoss), elite: kinds.find(isElite), tier, kinds, roster: kinds.slice(), active: false, clearedAt: -1, ...extra };
 }
 /** which sub-boss guards a chest (the thunder oni only far from the shrine) */
@@ -237,20 +238,22 @@ function buildCamps() {
   // patrols of 5-6 along the roads (two on the long ones), each led by a captain: a guardian, or a boss
   for (const road of innerRoads.concat(TRAILS)) {
     if (road === TORII_PATH || TEMPLE_PATHS.includes(road)) continue;
-    const len = routeLen(road.pts);
+    // Turn patrols back before they enter the southern starting village.
+    const route = road === TRAILS[6] ? road.pts.filter(([x,z]) => marketDistance(x,z) > SAFE_R + 20) : road.pts;
+    const len = routeLen(route);
     for (let k = 0; k < (len > 260 ? 2 : 1); k++) {
-      const t0 = Math.random() * len * 2, [x, z] = routeAt(road.pts, len, t0);
-      const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
+      const t0 = Math.random() * len * 2, [x, z] = routeAt(route, len, t0);
+      const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
       const boss = tier > 0.3 && Math.random() < BOSS_PATROLS;
       const index=provinceAt(x,z);
-      const c = makeCamp(x, z, index<0?patrolRoster(5 + Math.floor(Math.random() * 2), Math.max(0.3, tier), boss):retinue(index,5), 9, { route: road.pts, routeT: t0 });
+      const c = makeCamp(x, z, index<0?patrolRoster(5 + Math.floor(Math.random() * 2), Math.max(0.3, tier), boss):retinue(index,5), 9, { route, routeT: t0 });
       lens.set(c, len); camps.push(c);
     }
   }
   // hidden chests: half of those out in the wilds have a guardian (with an escort, far out)
   for (const [x, z, ry] of HIDDEN_CHESTS) {
-    const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
-    if (Math.hypot(x, z) < GUARD_MIN || Math.random() > 0.5) { makeChest(x, z, ry, 'oculto', tier, false); continue; }
+    const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
+    if (marketDistance(x, z) < GUARD_MIN || Math.random() > 0.5) { makeChest(x, z, ry, 'oculto', tier, false); continue; }
     const escort = tier > 0.7 ? 3 : tier > 0.45 ? 2 : 1;
     const index=provinceAt(x,z);
     const c = makeCamp(x, z, index<0?[pickElite(tier), ...roster(escort, tier, false)]:retinue(index,4), 8);
@@ -262,6 +265,7 @@ function buildCamps() {
     guardianViento: ['sombra', 'sombra', 'duelista', 'hechicero', 'escudero'],
     guardianFuego: ['coloso', 'piromante', 'tambor', 'guadanero', 'escudero'],
     guardianAgua: ['espectro', 'espectro', 'hechicero', 'duelista', 'escudero'],
+    yukiOnna: ['espectro', 'espectro', 'sombra', 'hechicero', 'escudero'],
     guardianRayo: ['raiju', 'coloso', 'duelista', 'hechicero', 'escudero']
   };
   for (const t of TEMPLES) if (t.guardian) {
@@ -359,7 +363,7 @@ export function reset() {
   Object.assign(player, { hp: baseHp(), maxHp: baseHp(), attackT: -1, combo: 0, dashT: 0, dashCd: 0, invuln: 1, snareT: 0, stunT: 0, jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false });
   Object.assign(player, { face: Math.PI, moving: 0, rushing: false, melee: false, orbCast: null, lastAttackEnd: -9 });
   Object.assign(state, { deathTime: 0, photo: false, bigMap: false, indoors: false, prompt: '', shake: 0, hitStop: 0 });
-  player.pos.set(0, 0, 4); state.yaw = 0; state.dead = false; state.lastHurt = -99; state.chests = 0;
+  player.pos.set(START_POINT.x, START_POINT.y, START_POINT.z); state.yaw = 0; state.dead = false; state.lastHurt = -99; state.chests = 0;
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('grifo')) {
     const {x,z}=place('aerie');
     player.pos.set(x,surfaceY(x,z+24),z+24);
@@ -373,7 +377,7 @@ export function reset() {
   resetLiberation();
   resetWorldEvents();
   resetDungeon();
-  discovered.clear(); discovered.add('claro');
+  discovered.clear(); discovered.add(SOUTH.id);
   wezaemonT = rnd(36, 78);
   ambushT = rnd(20, 35);
   massAttackT = rnd(24, 38); lastHorde = undefined;
@@ -383,14 +387,14 @@ export function reset() {
 // ------------------------------------------------------------ ambushes
 let ambushT = 40;
 function tryAmbush() {
-  const px = player.pos.x, pz = player.pos.z, d0 = Math.hypot(px, pz);
+  const px = player.pos.x, pz = player.pos.z, d0 = marketDistance(px, pz);
   if (d0 < SAFE_R + 40 || player.moving < 0.5) return false;
   if (camps.some(c => c.roster.length && Math.hypot(c.x - px, c.z - pz) < 45)) return false;   // there is a camp around already
   if (PLACES.some(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 20)) return false;
   // a little ahead of where you are heading, off to one side
   const a = player.face + rnd(-0.7, 0.7), dist = rnd(26, 34), x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
   if (inland(x, z) < 20 || inLake(x, z, 4) || lineDist(x, z, RIVER) < 8) return false;
-  const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
+  const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
   const boss = tier > 0.35 && Math.random() < BOSS_AMBUSH;
   const index=provinceAt(x,z);
   const c = makeCamp(x,z,index<0?roster(4+Math.floor(Math.random()*(1+tier*2)),tier,boss):retinue(index,6),9,{temp:true});
@@ -481,7 +485,7 @@ function tryMassAttack(px: number, pz: number) {
   const nearbyPlaces = PLACES.filter(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 30);
   if (nearbyPlaces.some(p => Math.hypot(p.x - px, p.z - pz) < p.r + 15)) return false;
 
-  const tier = Math.min(1, Math.hypot(px, pz) / WORLD_R);
+  const tier = Math.min(1, marketDistance(px, pz) / WORLD_R);
   const valley=state.eclipseOpen && inValley(px,pz);
   if(valley && northWidth(GATE_Z-pz)-Math.abs(px)<28)return false;
   const boss = valley ? valleyLord(lastHorde, Math.random()) : pickHordeBoss(tier, lastHorde, Math.random());
@@ -633,14 +637,14 @@ let hunterT = HUNTER_FIRST[1], lastHunter: EnemyKind | undefined;
 /** a sub-boss appears on its own near you (out of sight, never too close) and comes straight for you */
 function tryHunter() {
   const px = player.pos.x, pz = player.pos.z;
-  if (Math.hypot(px, pz) < SAFE_R + 30) return false;
+  if (marketDistance(px, pz) < SAFE_R + 30) return false;
   if (camps.some(c => c.hunter && c.active && enemies.some(e => e.camp === c))) return false;   // one at a time
   if (PLACES.some(p => p.flat > 0 && Math.hypot(p.x - px, p.z - pz) < p.r + 10)) return false;
   for (let k = 0; k < 10; k++) {
     // to one side or behind you: you hear it before you see it
     const a = player.face + Math.PI * rnd(0.45, 1.55), dist = rnd(17, 23), x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
     if (inland(x, z) < 20 || inLake(x, z, 3) || lineDist(x, z, RIVER) < 6 || !isFree(x, z, 1.4)) continue;
-    const tier = Math.min(1, Math.hypot(x, z) / WORLD_R);
+    const tier = Math.min(1, marketDistance(x, z) / WORLD_R);
     const pool = HUNTERS.filter(([kind, t]) => tier >= t && kind !== lastHunter).map(([kind]) => kind);
     const kind = pool[Math.floor(Math.random() * pool.length)] ?? HUNTERS[0][0];
     lastHunter = kind;
@@ -731,23 +735,23 @@ export function updateEncounters(dt: number) {
         if (c.clearedAt >= 0 && state.time - c.clearedAt > RESPAWN && d > DESPAWN_R && !won) {
           c.roster = c.kinds.slice(); c.threat = undefined; c.clearedAt = -1;
         }
-      } else if (!c.active && d < SPAWN_R && Math.hypot(c.x, c.z) > SAFE_R) activate(c);
+      } else if (!c.active && d < SPAWN_R && marketDistance(c.x, c.z) > SAFE_R) activate(c);
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
     if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || c.boss === 'lycaon') && c.active)) {
       const { x, z } = player.pos;
       if (!state.indoors && player.moving >= .5 && state.time >= lycaonReadyAt
-        && Math.hypot(x,z) >= WORLD_R * LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {
+        && marketDistance(x,z) >= WORLD_R * LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {
         lycaonT = rnd(12, 30);
         if (tryLycaon(x,z)) return;
       }
-      if (!state.indoors && player.moving >= .5 && Math.hypot(x, z) > SAFE_R + 65 && (wezaemonT -= elapsed) <= 0) {
+      if (!state.indoors && player.moving >= .5 && marketDistance(x, z) > SAFE_R + 65 && (wezaemonT -= elapsed) <= 0) {
         const started = tryWezaemon(x, z);
         wezaemonT = started ? rnd(150, 250) : rnd(4, 9);
         if (started) return;
       }
-      if (!state.indoors && player.moving >= 0.5 && Math.hypot(x, z) > SAFE_R + MASS_ATTACK_LEASH + 4
+      if (!state.indoors && player.moving >= 0.5 && marketDistance(x, z) > SAFE_R + MASS_ATTACK_LEASH + 4
         && (massAttackT -= elapsed) <= 0) {
         const started = tryMassAttack(x, z);
         massAttackT = started ? rnd(68, 105) : rnd(3, 6);

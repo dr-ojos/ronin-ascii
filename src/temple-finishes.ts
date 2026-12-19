@@ -151,16 +151,17 @@ export function templePaving() {
   return inlay(surfaceMaterial(M(0xd0d1d5, { map, bumpMap: map, bumpScale: .045, roughness: .69 }), 'flagstone'), CLS.ground);
 }
 
-// Four cut-metal mon, also used as the backlit roundels in the prayer hall.
+// Cut-metal mon, also used as the backlit roundels in the prayer hall.
 const schools = {
   viento: { dye: '#12493c', tile: 0x1b3334, mark: 'M-73 -24 Q-34 -99 38 -65 C76 -43 49 1 17 -19 C-1 -33 11 -51 26 -49 Q-20 -65 -73 -24' },
   fuego: { dye: '#791c10', tile: 0x342125, mark: 'M-9 70 C-76 45 -50 2 -39 -12 Q-40 7 -28 10 C-34 -23 9 -34 -2 -76 Q37 -52 28 -6 Q43 -10 44 -30 C74 23 39 59 13 69 Q34 35 4 10 Q-22 41 -9 70Z' },
   agua: { dye: '#123c66', tile: 0x182942, mark: 'M-73 12 C-36 16 -26 -60 29 -50 Q62 -46 61 -14 Q45 -34 21 -19 Q-6 3 59 26 M-68 36 Q-46 45 -13 4 Q20 48 68 44 M-38 58 L-13 35 Q4 53 31 62' },
+  hielo: { dye: '#205268', tile: 0xa8cfe4, mark: 'M0 0 V-83 M-22 -65 L0 -46 L22 -65 M-12 -32 L0 -21 L12 -32' },
   rayo: { dye: '#452358', tile: 0x292039, mark: 'M19 -76 L-49 12 H-6 L-23 76 L52 -13 H5 Z M-54 -22 L-28 -56 M53 19 L28 52' }
 };
 
 export function templeFinishes(temple: TemplePlace) {
-  const { dye, tile, mark } = schools[temple.orb], color = TECHNIQUES[temple.technique].color;
+  const { dye, tile, mark } = schools[temple.technique], color = TECHNIQUES[temple.technique].color;
   const seal = canvas(256, 256);
   seal.translate(128, 128); seal.fillStyle = '#1c191b'; seal.fillRect(-128, -128, 256, 256);
   for (const r of [94, 115, 125]) circle(seal, r, 3, '#e7b563');
@@ -168,7 +169,10 @@ export function templeFinishes(temple: TemplePlace) {
     seal.rotate(tau / 32); seal.fillStyle = '#e7b563'; seal.fillRect(-2, -111, 4, 11);
   }
   seal.strokeStyle = '#fff1c9'; seal.lineCap = seal.lineJoin = 'round'; seal.lineWidth = 9;
-  if (temple.orb === 'viento') {
+  if (temple.technique === 'hielo') {
+    seal.strokeStyle = '#c7f6ff';
+    for (let i = 0; i < 6; i++) { seal.stroke(new Path2D(mark)); seal.rotate(tau / 6); }
+  } else if (temple.technique === 'viento') {
     seal.lineWidth = 6;
     for (let i = 0; i < 3; i++) { seal.stroke(new Path2D(mark)); seal.rotate(tau / 3); }
   } else seal.stroke(new Path2D(mark));

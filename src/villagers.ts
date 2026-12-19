@@ -1,7 +1,8 @@
 // Civilians are scenery actors. Their paths use the world's collision map, but
 // they never become targets, mission enemies or obstacles for the player.
 import { scene } from './renderer';
-import { place } from './map';
+import { MARKETS } from './market-villages';
+import { marketRings, place } from './map';
 import { player, state } from './state';
 import { enemies } from './enemies';
 import { marketStalls } from './settlements';
@@ -20,7 +21,7 @@ type Resident = ReturnType<typeof villagerArt> & {
   route?: Route; refuge?: Refuge; town: ReturnType<typeof place>;
 };
 const residents: Resident[] = [];
-const towns = [place('aldea'), place('pueblo')];
+const towns = [place('aldea'), place('pueblo'), ...MARKETS.map(m=>place(m.id))];
 const doors = new Set<number>();
 const key = (x: number, z: number) => x * 8192 + z;
 const distance = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -37,11 +38,26 @@ function populate() {
       scene.add(art.root);
       residents.push({...art, town, role, phase, facing: yaw, yaw, route, walk: phase, travel: 0});
     };
-    marketStalls.filter(s => distance(s, town) < 15).forEach(({x, z, yaw}, i) => {
+    const market = MARKETS.findIndex(m=>m.id===town.id);
+    marketStalls.filter(s => distance(s, town) < (market<0 ? 15 : 25)).forEach(({x, z, yaw}, i) => {
       const dx = Math.sin(yaw), dz = Math.cos(yaw);
       add('seller', [2, 4, 5, 1, 6][i % 5], x - dx * 1.24, z - dz * 1.24, yaw);
       if (i % 2 === 0) add('visitor', (i + 1) % 8, x + dx * 2.16, z + dz * 2.16, yaw + Math.PI);
     });
+    if (market>=0) {
+      const ring = marketRings[market].pts, n = ring.length-1;
+      for (const [i,offset] of [.04,.37,.78].entries()) {
+        const route: Route = (travel,p) => {
+          const t = (travel+n*offset)%n, j=Math.floor(t);
+          const [x,z]=ring[j], [u,v]=ring[j+1];
+          p.x=x+(u-x)*(t-j); p.z=z+(v-z)*(t-j);
+          return Math.atan2(u-x,v-z);
+        };
+        const start={x:0,z:0}, yaw=route(0,start);
+        add('walker',[3,6,7][i],start.x,start.z,yaw,route);
+      }
+      continue;
+    }
     for (const s of [-1, 1]) {
       add('neighbour', s < 0 ? 1 : 5, town.x + s * 0.77, town.z + 3, -s * Math.PI / 2);
       add('neighbour', s < 0 ? 2 : 4, town.x - 3, town.z + s * 0.78, s < 0 ? 0 : Math.PI);
@@ -232,7 +248,7 @@ export function updateVillagers(dt: number) {
     const x = Math.abs(v.town.x - p.x), z = Math.abs(v.town.z - p.z);
     const town = v.town.id === 'pueblo';
     const plaza = town ? Math.max(x, z) < 16 : Math.hypot(x, z) < 15;
-    const lane = town && (Math.min(x, z) < 4 || Math.abs(z - 44) < 2.5);
+    const lane = MARKETS.some(m=>m.id===v.town.id) || town && (Math.min(x, z) < 4 || Math.abs(z - 44) < 2.5);
     p.y = groundY(p.x, p.z) + (plaza ? 0.065 : lane ? 0.04 : -0.15);
     animate(v, speed, dt, dist);
   }

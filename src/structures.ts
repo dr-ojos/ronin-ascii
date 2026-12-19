@@ -18,7 +18,7 @@ import { banner, bannerMat } from './banner';
 import { groundY, lakeLevel } from './terrain';
 import { roadPuddles } from './road-puddles';
 import { riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
-import { ALL_ROADS, ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
+import { KURO, stoneSections, vnoise, ALL_ROADS, ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
 import { reclaimYard } from './kuro-yard';
 import { keepWindows, courtPiers, gatehouse, keepFacade, kuroMasonry, kuroWall, rampart } from './kuro-exterior';
@@ -289,13 +289,14 @@ const puddles = roadPuddles();
 export function roadPuddleAt(x: number, z: number) {
   return puddles.at(x, z, weatherUniforms.uWet.value);
 }
+const approaches = ['claro', 'alba', 'aldea', 'castillo', 'pueblo', 'pagoda', 'inari'].map(place);
 function buildRoads() {
   const c = new THREE.Color();
-  const approaches = ['claro', 'aldea', 'castillo', 'pueblo', 'pagoda', 'inari'].map(place);
   for (const [i, road] of ALL_ROADS.entries()) {
     puddles.add(road);
     // A slight separation prevents two road surfaces flickering at a fork.
-    const columns = 3;
+    const stone = stoneSections.get(road);
+    const columns = stone ? 6 : 3;
     const mesh = ribbon(road, road.width, MT.road, 0.038 + (i % 11) * 0.0014, (x, z) => {
       const v = 0.5 + Math.sin(x * 1.7 + z * 0.9) * 0.08 + Math.sin(x * 0.37 - z * 1.3) * 0.08;
       return c.setRGB(0.3 * v, 0.29 * v, 0.31 * v);
@@ -303,6 +304,12 @@ function buildRoads() {
     const paving = new Float32Array(mesh.geometry.attributes.position.count);
     for (const [j, [x, z]] of road.pts.entries()) {
       let strength = road === TORII_PATH || TEMPLE_PATHS.includes(road) ? 1 : road.width > 3 ? 0.39 : 0;
+      // The old highway from the shrine and the new stretch share slate courses.
+      // Eroded stretches expose the ruts and dirt between islands of paving.
+      if (stone && j >= stone.start && j <= stone.end) {
+        const wear = vnoise(x * .047, z * .047) * .75 + vnoise(x * .18, z * .18) * .25;
+        strength = .96 - .56 * THREE.MathUtils.smoothstep(wear, .38, .82);
+      }
       for (const p of approaches) {
         const d = Math.hypot(x - p.x, z - p.z);
         strength = Math.max(strength, 1 - THREE.MathUtils.smoothstep(d, p.r * 0.58, p.r + 16));
@@ -311,10 +318,19 @@ function buildRoads() {
     }
     mesh.geometry.setAttribute('aPaving', new THREE.BufferAttribute(paving, 1));
   }
-  // stone lanterns every ~38 m, alternating sides; none inside places, on bridges or by the lake
+  roadLanterns(ROADS.filter(r => !TEMPLE_PATHS.includes(r)));
+}
+
+// Add the outer paths' colliders after the seeded landmarks. Changing their
+// length must not shift other lanterns or reroll camps and hidden chests.
+export function buildTempleLanterns() {
+  roadLanterns(TEMPLE_PATHS);
+}
+
+function roadLanterns(roads: Line[]) {
   const lanterns = new THREE.Group(); lanterns.name = 'road-lanterns';
   let side = 1;
-  for (const road of ROADS) {
+  for (const road of roads) {
     if (road === TORII_PATH) continue;
     for (let i = 10; i < road.pts.length - 10; i += 19) {
       const [x0, z0] = road.pts[i], [x1, z1] = road.pts[i + 1];
@@ -552,18 +568,24 @@ function buildVillage() {
 }
 
 // ------------------------------------------------------------ Kuro castle
-const KURO_OUTER_WALL = 50;
-const kuroCastleSite = place('castillo');
-const kuroGatehouseCanopy = new THREE.Group();
+const kuroCastleSite = KURO.site;
+const gateSpans = KURO.sides.map(([nx, nz]) => ({ nx, nz, canopy: new THREE.Group() }));
 let courtyardGate: THREE.Group | undefined;
 
 /** When the low courtyard camera crosses the outer gate, keep its overhead eaves out of the shot. */
 export function updateKuroGatehouseView(camera: THREE.Vector3, target: THREE.Vector3) {
   const { x, z, level } = kuroCastleSite;
-  const beyondArch = target.z < z + KURO_OUTER_WALL - 3.3;
-  const cameraNearArch = Math.abs(camera.z - z - KURO_OUTER_WALL) < 8
-    && Math.abs(camera.x - x) < 10.6 && camera.y < level! + 12;
-  kuroGatehouseCanopy.visible = !(beyondArch && cameraNearArch);
+  for (const { nx, nz, canopy } of gateSpans) {
+    // Project the sightline onto this gate's local normal, from either direction.
+    const from = (target.x-x)*nx + (target.z-z)*nz - KURO.half;
+    const to = (camera.x-x)*nx + (camera.z-z)*nz - KURO.half;
+    const t = THREE.MathUtils.clamp(-from / (to-from || .001), 0, 1);
+    const across = (THREE.MathUtils.lerp(target.x,camera.x,t)-x)*nz
+      - (THREE.MathUtils.lerp(target.z,camera.z,t)-z)*nx;
+    const height = THREE.MathUtils.lerp(target.y,camera.y,t)-level!;
+    canopy.visible = !(Math.abs(THREE.MathUtils.lerp(from,to,t)) < 3.5 && Math.abs(across) < 10
+      && height < 12 && (height > 3.8 || Math.abs(from) < 3.5 || Math.abs(to) < 3.5));
+  }
   if (!courtyardGate) return;
   // Cut away the foreground span when the camera backs through a pier.
   const gateZ = z + KURO_TORII_Z;
@@ -582,8 +604,7 @@ function buildCastle() {
   const paving = tagMat(surfaceMaterial(M(0x777570, { roughness: .89 }), 'kuroPath'), CLS.ground);
   const fabric = dungeonFinishes('castilloKuro').banner;
   const darkLacquer = tagMat(surfaceMaterial(M(0x482b2e, { roughness: 0.72 }), 'wood'), CLS.building);
-  // outer stone wall (gate to the south, where the road arrives), corner towers
-  const H = KURO_OUTER_WALL, wallH = 4.2, th = 2.2, gate = 6;
+  const { half: H, thickness: th, opening: gate } = KURO, wallH = 4.2;
   const wall = (x0: number, z0: number, x1: number, z1: number) => {
     const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0);
     kuroWall(g, th, wallH, len, (x0 + x1) / 2, 0, (z0 + z1) / 2, ang);
@@ -591,22 +612,26 @@ function buildCastle() {
     box(g, th + 0.5, 0.5, len, MT.stoneD, (x0 + x1) / 2, wallH, (z0 + z1) / 2, ang);
     addCollider({ seg: [cx + x0, cz + z0, cx + x1, cz + z1], r: th / 2, top: y + wallH + 0.5 });
   };
-  wall(-H, -H, H, -H); wall(-H, -H, -H, H); wall(H, -H, H, H);
-  wall(-H, H, -gate, H); wall(gate, H, H, H);
+  for (const { nx, nz, canopy } of gateSpans) {
+    const arch = new THREE.Group();
+    arch.rotation.y = Math.atan2(nx, nz);
+    g.add(arch);
+    arch.add(canopy);
+    kuroWall(canopy, gate * 2 + 5, 2.2, 4.4, 0, 6, H);
+    gatehouse(canopy, H);
+    pyr(canopy, gate * 2 + 8, 2.4, 7, MT.roof, 0, 8.1, H);
+    for (const s of [-1, 1]) {
+      wall(nx*H + nz*s*gate, nz*H - nx*s*gate, nx*H + nz*s*H, nz*H - nx*s*H);
+      kuroWall(arch, 3, 6, 4, s * (gate + 1.2), 0, H);
+      hangingLantern(canopy, s * 3.2, 4.4, H + 2.4, .8);
+      post(canopy, .026, 1.14, MT.black, s * 3.2, 4.69, H + 2.4);
+      const [x,z] = toWorld(cx, cz, arch.rotation.y, s * 3.2, H + 2.6);
+      addLight({ x, y: y + 4.4, z, color: 0xff8a3a, intensity: 6, distance: 15, decay: 1.4 });
+    }
+  }
   for (const sx of [-H, H]) for (const sz of [-H, H]) {
     kuroWall(g, 7, 5, 7, sx, 0, sz); kuroWall(g, 6, 3.2, 6, sx, 5, sz); pyr(g, 8.4, 2.8, 8.4, MT.roof, sx, 8.1, sz);
     solidBox(cx + sx, cz + sz, 7, 7, 0, true);
-  }
-  // gatehouse
-  for (const s of [-1, 1]) { kuroWall(g, 3, 6, 4, s * (gate + 1.2), 0, H); }
-  g.add(kuroGatehouseCanopy);
-  kuroWall(kuroGatehouseCanopy, gate * 2 + 5, 2.2, 4.4, 0, 6, H);
-  gatehouse(kuroGatehouseCanopy, H);
-  pyr(kuroGatehouseCanopy, gate * 2 + 8, 2.4, 7, MT.roof, 0, 8.1, H);
-  for (const s of [-1, 1]) {
-    hangingLantern(kuroGatehouseCanopy, s * 3.2, 4.4, H + 2.4, .8);
-    post(kuroGatehouseCanopy, .026, 1.14, MT.black, s * 3.2, 4.69, H + 2.4);
-    addLight({ x: cx + s * 3.2, y: y + 4.4, z: cz + H + 2.6, color: 0xff8a3a, intensity: 6, distance: 15, decay: 1.4 });
   }
   // ishigaki: the sloped stone base of the keep
   kuroMasonry(g, new THREE.CylinderGeometry(15 * Math.SQRT2, 19 * Math.SQRT2, 8, 4, 1).rotateY(Math.PI / 4), 0, 4, -8);

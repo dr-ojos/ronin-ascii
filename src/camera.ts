@@ -1,4 +1,3 @@
-import { eclipseView } from './eclipse-art';
 // Third-person camera (zoom, photo mode, shake, pulled in front of buildings) and the on-screen
 // moonlight direction used by the ASCII pass for lit / shadowed contours.
 import * as THREE from 'three';
@@ -7,6 +6,9 @@ import { camera } from './renderer';
 import { kuroCourtyardFraming } from './kuro-castle';
 import { updateKuroGatehouseView, updatePavilionView } from './structures';
 import { updateDungeonView } from './dungeon-architecture';
+import { START_POINT } from './market-villages';
+import { updateTravelGateView } from './waysides';
+import { eclipseView } from './eclipse-art';
 import { updateTempleView } from './temple-grounds';
 import { bufSize, cellMat } from './ascii';
 import { nearBlockers, moonDir, keyLight } from './world';
@@ -69,6 +71,7 @@ function orbitFallen() {
 
 function updateArchitecture() {
   updateKuroGatehouseView(camera.position, camTarget);
+  updateTravelGateView(camera.position, camTarget);
   updatePavilionView(camera.position, camTarget);
   updateTempleView(camera.position, camTarget);
 }
@@ -153,7 +156,15 @@ export function updateCamera(dt: number, bladeLength: number) {
       * smooth(-camTarget.z,1190,1220) * (1-smooth(-camTarget.z,1237,1249))
       * smooth(state.camDistUser,10,19) * (1-smooth(Math.abs(state.pitch-.92),.04,.31))
     : 0;
-  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(state.pitch, .32, approach), .40, courtyard)-.63*arc;
+  // See both workshops from the starting steps, then ease back to the
+  // normal overhead view before crossing the torii or turning onto the road.
+  const arrival = forgeView && !state.inDungeon && !state.menu
+    ? (1-smooth(Math.hypot(camTarget.x-START_POINT.x,camTarget.z-START_POINT.z),2,14))
+      * smooth(Math.cos(state.yaw),.84,.99) * smooth(state.camDistUser,10,19)
+      * (1-smooth(Math.abs(state.pitch-.92),.04,.31))
+    : 0;
+  const outside = THREE.MathUtils.lerp(state.pitch, .44, arrival);
+  const pitch = THREE.MathUtils.lerp(THREE.MathUtils.lerp(outside, .32, approach), .40, courtyard)-.63*arc;
   const basePt = state.photo ? (0.3 + Math.min(0.5, (state.photoDist - 3.2) * 0.025)) * (1 - close) - 0.03 * close : portrait ? 0.082 : dress ? 0.32 : pitch + (cine?.pitch ?? 0);
   const pt = THREE.MathUtils.lerp(basePt, 0.22, fw), cp = Math.cos(pt);
   camera.position.set(
@@ -191,7 +202,7 @@ export function updateCamera(dt: number, bladeLength: number) {
     lookTarget.y += forgeWeight * 2.92 - griffinWeight * 1.69;
     lookTarget.x -= Math.sin(state.yaw)*griffinWeight*3;
     lookTarget.z -= Math.cos(state.yaw)*griffinWeight*3;
-    lookTarget.z -= courtyard * 11.5;
+    lookTarget.z -= courtyard * 11.5 + arrival * 3.6;
     lookTarget.y += courtyard * 0.65;
     camera.lookAt(lookTarget);
   }

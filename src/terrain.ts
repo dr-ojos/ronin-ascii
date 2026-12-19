@@ -2,11 +2,12 @@
 // that enclose the passes. One height grid feeds the CPU (groundY: feet, trees, buildings) and the GPU
 // (grass, wind and the ground mesh) with the same bilinear filter, so everything sits on the same ground.
 import * as THREE from 'three';
+import { SOUTH } from './market-villages';
 import { menuSlice } from './loading';
 import { alpine, inland, coastDistance, TOP,DEPTH, provinceAt } from './frontier';
 import { localPoint,mountain } from './highland';
 import { realms } from './realms';
-import { sanctums,HALF, SIZE, PLACES, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
+import { sanctums,HALF, SIZE, PLACES, originalClearings, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
 import { cutRoad, GATE_Z, northHeight, trackDistance } from './eclipse-valley';
 import { surfaceMaterial } from './surfaces';
 
@@ -61,7 +62,8 @@ function rawHeight(x: number, z: number) {
 }
 
 // levels of the places (their raw height, unless fixed), computed once before any flattening
-for (const p of PLACES) if (p.level === undefined && p.flat > 0) p.level = Math.round(rawHeight(p.x, p.z) * 2) / 2;
+const levelSites = PLACES.concat(originalClearings);
+for (const p of levelSites) if (p.level === undefined && p.flat > 0) p.level = Math.round(rawHeight(p.x, p.z) * 2) / 2;
 for(const s of sanctums){
   const p=place(realms[s.i].ids[0]);
   const x=s.x+Math.sin(s.ry)*(s.foot+35),z=s.z+Math.cos(s.ry)*(s.foot+35);
@@ -72,7 +74,7 @@ export const lakeLevel = LAKES.map(() => place('lago').level!);
 
 // Preserve the original slope checks for seeded landmark placement. A
 // single changed roll would move unrelated camps and renumber saved chests.
-const beforeAerie=new Map<number,number>();
+const beforeGrading=new Map<number,number>();
 function height(x: number, z: number, nearby: typeof PLACES) {
   let h = rawHeight(x, z);
   for (const p of nearby) {
@@ -88,11 +90,17 @@ function height(x: number, z: number, nearby: typeof PLACES) {
   });
   // Keep the same ground under the fighters, grass, debris and camera.
   if(Math.abs(x-nest.x)<105 && Math.abs(z-nest.z)<105){
-    beforeAerie.set((z+TOP)/HCELL*HN+(x+HALF)/HCELL, Math.fround(h));
+    beforeGrading.set((z+TOP)/HCELL*HN+(x+HALF)/HCELL, Math.fround(h));
     const u=x-nest.x,v=z-nest.z,d=Math.hypot(u,v);
     const ridge=sm(d,28,64)*(1-sm(v,3,58));
     const noise=fbm(u*.067,v*.067,4);
     h=THREE.MathUtils.lerp(23+1.25*noise+ridge*(6+noise*19),h,sm(d,49,105));
+  }
+  // Blend the southern court into the hills without moving seeded landmarks.
+  if (Math.abs(z-SOUTH.z+12)<78 && Math.abs(x-SOUTH.x)<78) {
+    const d = Math.hypot(x-SOUTH.x,z-SOUTH.z+12);
+    beforeGrading.set((z+TOP)/HCELL*HN+(x+HALF)/HCELL, Math.fround(h));
+    h = THREE.MathUtils.lerp(SOUTH.y,h,sm(d,49,78));
   }
   if(z< -2280)for(const s of sanctums){
     if(Math.abs(s.x-x)>354||Math.abs(s.z-z)>354)continue;
@@ -114,7 +122,7 @@ export const heights = new Float32Array(HN * ROWS);
 const terrainSlice = menuSlice();
 for (let j = 0; j < ROWS; j++) {
   const z = -TOP + j * HCELL;
-  const nearby = PLACES.filter(p => p.flat > 0 && Math.abs(z - p.z) < p.flat + p.blend);
+  const nearby = levelSites.filter(p => p.flat > 0 && Math.abs(z - p.z) < p.flat + p.blend);
   for (let i = 0; i < HN; i++) heights[j * HN + i] = height(-HALF + i * HCELL, z, nearby);
   const pause = terrainSlice();
   if (pause) await pause;
@@ -125,7 +133,7 @@ export function groundY(x: number, z: number) {
   return sampleGround(x,z,false);
 }
 export function landmarkY(x:number,z:number){
-  return sampleGround(x,z,Math.abs(x-nest.x)<112 && Math.abs(z-nest.z)<112);
+  return sampleGround(x,z,(Math.abs(x-nest.x)<112 && Math.abs(z-nest.z)<112) || Math.abs(z-SOUTH.z+12)<85);
 }
 function sampleGround(x:number,z:number,layout:boolean) {
   const gx = (x + HALF) / HCELL, gz = (z + TOP) / HCELL;
@@ -134,8 +142,8 @@ function sampleGround(x:number,z:number,layout:boolean) {
   const k=j*HN+i;
   let a=heights[k], b=heights[k+1], c=heights[k+HN], d=heights[k+HN+1];
   if(layout){
-    a=beforeAerie.get(k)??a; b=beforeAerie.get(k+1)??b;
-    c=beforeAerie.get(k+HN)??c; d=beforeAerie.get(k+HN+1)??d;
+    a=beforeGrading.get(k)??a; b=beforeGrading.get(k+1)??b;
+    c=beforeGrading.get(k+HN)??c; d=beforeGrading.get(k+HN+1)??d;
   }
   const y = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
   return z < -1090 && Math.abs(x) < 100 ? y + cutRoad(trackDistance(x, GATE_Z-z)) : y;
@@ -261,7 +269,7 @@ export function buildSkyline() {
       for (const height of [-0.25, 0, h * 0.48, h]) {
         pos.push(x * radius, height * radius, z * radius);
         const relief = THREE.MathUtils.smoothstep(height, 0.005, 0.072) * (0.70 + 0.30 * crags);
-        haze.push(1 - (0.22 + 0.24 * layer) * relief);
+        haze.push(1 - (0.13 + 0.22 * layer) * relief);
       }
       if (i < n) for (let j = k; j < k + 3; j++) idx.push(j, j + 4, j + 1, j + 1, j + 4, j + 5);
     }

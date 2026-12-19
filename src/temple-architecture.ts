@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { engrave } from './lord-materials';
 import { addRoof } from './physics';
 import { CLS, M, tagMat } from './materials';
 import { add, box, G, MT, post } from './structures';
@@ -18,6 +19,10 @@ const paper = lanternPaper();
 const roundel = new THREE.CircleGeometry(.5, 64);
 const bell = new THREE.CylinderGeometry(.24, .5, 1, 10);
 const tip = new THREE.CylinderGeometry(.02, .5, 1, 8);
+const frost = tagMat(engrave(M(0xdaf5ff, { roughness: .68 }), 'ice', .56, .37), CLS.building);
+const ice = tagMat(engrave(M(0x8dd5f5, {
+  emissive: 0x28779a, emissiveIntensity: .41, flatShading: true, roughness: .18,
+}), 'ice', .48, .83), CLS.building);
 const rim = new THREE.TorusGeometry(1, .065, 6, 40);
 const halfPipe = new THREE.CylinderGeometry(.5, .5, 1, 8, 1, true);
 const joint = new THREE.CylinderGeometry(.5, .5, 1, 5, 1, true);
@@ -80,11 +85,22 @@ function roofTier(temple: TemplePlace, g: Group, panels: Group, f: Finish, y: nu
     panel.computeVertexNormals();
     add(panels, panel, f.roof, 0, 0, 0, 1, 1, 1, yaw);
 
+    if (temple.technique === 'hielo') {
+      const random = seeded(73 + face + Math.floor(y * 10));
+      for (let x = -a + .2; x < a; x += .11 + random() * .24) {
+        const h = .19 + .83 * random() ** 2, r = .06 + h * .11;
+        add(frame, tip, ice, x, point(x/a,0).y - .16 - h/2, b + .05, r, h, r).rotation.z = Math.PI;
+      }
+    }
+
     // Deep shadow line, bronze piping and ridge tiles with individual round end caps.
     for (let j = 0; j < cols; j++) {
       const l = point(2 * j / cols - 1, 0), r = point(2 * (j + 1) / cols - 1, 0);
       const beam = box(frame, r.distanceTo(l) + .02, .28, .24, iron, (l.x + r.x) / 2, (l.y + r.y) / 2 - .265, b - .09);
       beam.rotation.z = Math.atan2(r.y - l.y, r.x - l.x);
+      if (temple.technique === 'hielo') {
+        rod(frame, l, r, .13, frost);
+      }
       l.y -= .2; r.y -= .2; l.z = r.z = b + .04;
       rod(frame, l, r, .029, bronze);
     }
@@ -150,10 +166,10 @@ function shimenawa(g: Group, span: number, y: number, z: number) {
 }
 
 function canopy(f: Finish, temple: TemplePlace) {
-  const school = temple.orb;
+  const school = temple.technique;
   const g = new THREE.Group(), panels = new THREE.Group();
-  const lift = { viento: .96, fuego: .76, agua: .57, rayo: .88 }[school];
-  const peak = { viento: 8.46, fuego: 8.92, agua: 8.22, rayo: 9.33 }[school];
+  const lift = { viento: .96, fuego: .76, agua: .57, rayo: .88, hielo: 1.22 }[school];
+  const peak = { viento: 8.46, fuego: 8.92, agua: 8.22, rayo: 9.33, hielo: 10.35 }[school];
   box(g, 10.7, .22, 9.55, timber, 0, 3.98, 0);
   roofTier(temple, g, panels, f, 4.18, 1.47, 7.24, 5.92, 3.52, 2.45, lift);
   box(g, 7.12, 1.14, 4.99, MT.siding, 0, 5.53, 0);
@@ -324,11 +340,39 @@ function border(g: Group) {
 
 export const courtLamps = [[5, 11.7], [3.8, 18.6]] as const;
 
+// Faceted crystal clusters grow from the kerb, outside the fighting circle.
+export const iceBeds = [[8.8, 2], [8.8, 9], [8.8, 16], [6.6, 22]] as const;
+function winterCourt(g: Group, lintel: Group) {
+  const random = seeded(131);
+  const shard = new THREE.LatheGeometry([
+    new THREE.Vector2(.24, 0), new THREE.Vector2(.42, .62),
+    new THREE.Vector2(.39, .78), new THREE.Vector2(0, 1),
+  ], 6);
+  for (const side of [-1, 1]) for (const [x,z] of iceBeds) {
+    add(g, G.sphere, frost, side*x, .08, z, 2.45, .56, 2.15);
+    for (let i = -3; i <= 3; i++) {
+      const h = (3.6 - Math.abs(i) * .82) * (.76 + .52 * random());
+      const w = .36 + .14 * h;
+      const spire = add(g, shard, i % 3 ? ice : frost, side*x+i*.16, .08, z+random()-.5, w, h, w, random()*.65);
+      spire.rotation.z = -.19*i;
+      spire.rotation.x = random()*.38-.19;
+    }
+  }
+  for (let j = -12; j < 12; j++) {
+    const rise = (n: number) => 5.34 + .52 * (n / 12) ** 4;
+    rod(lintel, new THREE.Vector3(j*.35,rise(j),21.7), new THREE.Vector3((j+1)*.35,rise(j+1),21.7), .17, frost);
+    if (Math.abs(j) < 3) continue;
+    const h = .25 + random() * .66;
+    add(lintel, tip, ice, j*.35, rise(j)-.28-h/2, 22.1, .16, h, .16).rotation.z = Math.PI;
+  }
+}
+
 export function templeArchitecture(temple: TemplePlace, f: Finish) {
   const fixed = new THREE.Group(), lintel = new THREE.Group();
   hall(fixed, f);
   border(fixed);
   gate(fixed, lintel, f);
+  if (temple.technique === 'hielo') winterCourt(fixed, lintel);
   for (const s of [-1, 1]) for (const [x, z] of courtLamps) toro(fixed, s * x, z, f);
   add(fixed, roundel, f.mosaic, 0, .064, 14, 2.12, 2.12, 1).rotation.x = -Math.PI / 2;
   return { hall: batchTemple(fixed), roof: canopy(f, temple), gate: batchTemple(lintel) };

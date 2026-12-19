@@ -101,7 +101,7 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
   box(g, 1.92, 0.22, 0.76, MT.stone, door, -0.05, front + 0.42);
   const side = door < 0 ? 1 : -1;
   planter(g, side * (w / 2 - 1), front + 0.49, MAT.produce[motif % 3]);
-  townhouse(g, w, d, door, lit, R() < 0.5, PRISM);
+  townShell(g, w, d, door, lit, R() < 0.5, wx, wz, ry, p.position.y + y);
   const sx = (w / 2 - rnd(0.65, 1.35)) * side;
   box(g, 0.12, 0.12, 1.52, MT.black, sx, 2.84, front + 0.74);
   const sign = new THREE.Group(); sign.position.set(sx, 2.11, front + 1.04); sign.rotation.y = Math.PI / 2; g.add(sign);
@@ -112,7 +112,11 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
     const [lx, lz] = toWorld(wx, wz, ry, door, d / 2 + 1.5);
     addLight({ x: lx, y: groundY(lx, lz) + 2.2, z: lz, color: 0xffa050, intensity: 4.5, distance: 11, decay: 1.4 });
   }
-  const base = p.position.y + y;
+}
+
+// Shared by the market and roadside houses, without registering extra village doors.
+export function townShell(g: Obj, w: number, d: number, door: number, lit: boolean, pale: boolean, wx: number, wz: number, ry: number, base: number) {
+  townhouse(g, w, d, door, lit, pale, PRISM);
   solidBox(wx, wz, w + 0.3, d + 0.3, ry, true, base + 3.2);
   solidBox(wx - .7 * Math.sin(ry), wz - .7 * Math.cos(ry), w - .2, d - 1.4, ry, false, base + 5.45);
   const [ex, ez] = toWorld(wx, wz, ry, 0, d / 2 + .55);
@@ -123,15 +127,18 @@ function machiya(p: Obj, x: number, y: number, z: number, ry: number, w: number,
 /** a thatched cottage for the back lanes */
 function cottage(p: Obj, x: number, y: number, z: number, ry: number, w: number, d: number, lit: boolean, wx: number, wz: number) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
-  ruralHouse(g, w, d, lit, false);
+  cottageShell(g, w, d, lit, wx, wz, ry, p.position.y + y);
   if (R() < 0.4) add(g, G.cyl, village.cedar, w / 2 + 0.8, 0.4, d / 2 - 0.4, 0.7, 0.8, 0.7);
-  const base = p.position.y + y;
+}
+
+export function cottageShell(g: Obj, w: number, d: number, lit: boolean, wx: number, wz: number, ry: number, base: number) {
+  ruralHouse(g, w, d, lit, false);
   solidBox(wx, wz, w + 0.6, d + 0.6, ry, true, base + 2.55);
   addRoof(wx, wz, w + 2.2, d + 2.2, ry, (u, v) =>
     base + 5.55 - 6 * Math.max(Math.abs(u) / (w + 2.2), Math.abs(v) / (d + 2.2)));
 }
 export const marketStalls: {x: number; z: number; yaw: number}[] = [];
-function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number, index: number, village = false) {
+export function marketStall(p: Obj, x: number, y: number, z: number, ry: number, wx: number, wz: number, index: number, village = false) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
   marketStalls.push({x: wx, z: wz, yaw: ry});
   for (const sx of [-1.3, 1.3]) for (const sz of [-1.18, 0.9]) {

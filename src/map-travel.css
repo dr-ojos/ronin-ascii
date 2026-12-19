@@ -1,0 +1,32 @@
+#map-travel {
+  position:fixed; inset:0; z-index:6;
+  --ink:#ffdf99;
+  font:600 13px/1.2 system-ui,sans-serif;
+  color:var(--ink);
+}
+#map-travel[hidden],#map-travel button[hidden],body[data-menu] #map-travel,body[data-title] #map-travel {display:none}
+#map-travel .travel-instruction {
+  position:absolute; left:0; right:0; top:0; height:35px;
+  display:flex; align-items:center; justify-content:center; gap:13px;
+  color:#ddd4c2; font-weight:500;
+}
+#map-travel .travel-instruction b {
+  font:700 12px Georgia,serif; letter-spacing:.14em; color:var(--ink)
+}
+#map-travel button {
+  background:#101921f5; border:1px solid #b7965a; color:var(--ink);
+  font:inherit; cursor:pointer; padding:0 10px; border-radius:3px;
+}
+#map-travel .travel-return {height:27px}
+#map-travel .travel-pin {
+  position:absolute; display:flex; gap:7px; height:32px; align-items:center;
+  white-space:nowrap; translate:-100% -50%;
+  box-shadow:0 2px 7px #0009, inset 0 0 0 2px #080e15;
+}
+#map-travel .travel-pin.right {translate:0 -50%}
+#map-travel .travel-pin svg {width:18px; height:18px; color:#ff985f}
+#map-travel button:enabled:is(:hover,:focus-visible) {
+  outline:1px solid #ffe29b; background:#392e20; color:#fff5d9
+}
+#map-travel button:disabled {color:#c5c2b8; border-color:#756957; cursor:default}
+#map-travel button:disabled svg {color:#aa9780}

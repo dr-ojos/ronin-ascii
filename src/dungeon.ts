@@ -22,6 +22,7 @@ import { addPoints } from './score';
 import { skyFlash } from './special';
 import { saveVault } from './vault';
 import { buildPortalGateway, PORTAL_PALETTES, type PortalVisual } from './portal-art';
+import { SOUTH } from './market-villages';
 import { DUNGEON_ORIGIN, dungeonElev, dungeonFloorY, player, state } from './state';
 import { bakeStonework, clearDungeonView, dungeonColumn, gate, medallion, registerPassage, registerWall, wallBay } from './dungeon-architecture';
 import { excludeLightPlanes, grotto } from './dungeon-vaults';
@@ -78,7 +79,7 @@ function findPortalSpot(previous?: PortalSpot): PortalSpot | null {
   const { x: px, z: pz } = player.pos;
   const inRange = (x: number, z: number) => {
     const d = Math.hypot(x - px, z - pz);
-    return d >= 85 && d <= 225 && inland(x, z) > 24
+    return d >= 85 && d <= 225 && inland(x, z) > 24 && Math.hypot(x-SOUTH.x,z-SOUTH.z+11)>62
       && (!previous || Math.hypot(x - previous.x, z - previous.z) >= 65);
   };
   const paths = ROADS.flatMap(r => r.pts.filter(([x, z], i) => i % 4 === 0 && inRange(x, z)));

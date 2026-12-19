@@ -5,7 +5,7 @@ import { player } from './state';
 import { addCollider } from './physics';
 import { add, floors, G, site, solidBox, toWorld } from './structures';
 import { createTempleMonk, type TempleMonkRig } from './temple-monks';
-import { courtLamps, templeArchitecture } from './temple-architecture';
+import { courtLamps, iceBeds, templeArchitecture } from './temple-architecture';
 import { templeFinishes, templePaving } from './temple-finishes';
 
 const courtZ = 8;
@@ -88,10 +88,14 @@ export function buildTemples() {
       for (const pz of [-4.25, 0.5, 4.25]) {
         const [px, wz] = worldAt(side * 4.95, pz); addCollider({ x: px, z: wz, r: 0.33, top: y + 4 });
       }
+      if (temple.technique === 'hielo') for (const [lx, lz] of iceBeds) {
+        const [wx, wz] = worldAt(side * lx, lz);
+        addCollider({ x: wx, z: wz, r: 1.08, top: y + 3.5 });
+      }
       for (const [lx, lz] of courtLamps) {
         const [wx, wz] = worldAt(side * lx, lz);
         addCollider({ x: wx, z: wz, r: 0.39, top: y + 2.62 });
-        addLight({ x: wx, y: y + 1.46, z: wz, color: 0xff8a36, intensity: 6, distance: 10, decay: 1.5, flicker: .45 });
+        addLight({ x: wx, y: y + 1.46, z: wz, color: temple.technique === 'hielo' ? 0x63ceff : 0xff8a36, intensity: 6, distance: 10, decay: 1.5, flicker: .45 });
       }
       const [tx, tz] = worldAt(side * 2.645, 21.7);
       addCollider({ x: tx, z: tz, r: 0.34 });

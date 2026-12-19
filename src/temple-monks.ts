@@ -1,4 +1,4 @@
-// Sculpted elemental temple masters (Haru, Enji, Nami, Shiden) with bespoke procedural PBR
+// Sculpted elemental temple masters (Haru, Enji, Nami, Shiden, Fuyuki) with bespoke procedural PBR
 // textile maps (albedo, tangent-space normal, roughness, emissive), layered monastic vestments
 // (pleated hakama, kosode, overlapping collars, brocade patchwork kesa, obijime cord, juzu beads,
 // elemental headwear, sacred staffs, ground mandalas), and gentle meditative animation.
@@ -18,7 +18,7 @@ const TAU = Math.PI * 2;
 const UP = new THREE.Vector3(0, 1, 0);
 const V = THREE.Vector3;
 
-type ElementKey = 'viento' | 'fuego' | 'agua' | 'rayo';
+type ElementKey = TemplePlace['technique'];
 
 interface MonkPalette {
   key: ElementKey;
@@ -73,6 +73,15 @@ const PALETTES: Record<ElementKey, MonkPalette> = {
     collar: 0xf0f2f7, cord: 0xaecae6, tassel: 0x5aa6e0,
     wood: 0x3b3136, metal: 0xcbd9e8, accent: 0x76c5ff,
     skinTint: 0xebd1be, hair: 0x1b1d26, topknot: true,
+  },
+  hielo: {
+    key: 'hielo',
+    robeBase: '#becfda', robeDark: '#547496', robeMotif: '#f4ffff',
+    kesaBase: '#337491', kesaPatchA: '#69b4bf', kesaPatchB: '#305880', kesaBorder: '#e1f9ff',
+    obiBase: '#172e51', obiAccent: '#90f6ff',
+    collar: 0xffffff, cord: 0xc6e5f6, tassel: 0x58bedc,
+    wood: 0x1c3949, metal: 0xe2f4ff, accent: 0x9de9ff,
+    skinTint: 0xe1cabc, hair: 0xe5eef3, beard: 0xc7d9e3, topknot: false,
   },
   // Shiden — thunder grandmaster in storm-violet robes, royal-gold raimon kesa, Raijin vajra staff
   rayo: {
@@ -195,7 +204,18 @@ function robeTextilePBR(p: MonkPalette): TextilePBR {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = lw;
     ctx.lineCap = 'round';
-    if (p.key === 'agua') {
+    if (p.key === 'hielo') {
+      for (let y = 0; y <= H; y += 64) for (let x = 0; x <= W; x += 64) {
+        ctx.save(); ctx.translate(x + (y % 128 ? 32 : 0), y);
+        for (let i = 0; i < 6; i++) {
+          ctx.rotate(TAU / 6); ctx.beginPath();
+          ctx.moveTo(0,0); ctx.lineTo(0,22);
+          ctx.moveTo(-6,18); ctx.lineTo(0,12); ctx.lineTo(6,18);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else if (p.key === 'agua') {
       // Seigaiha (overlapping wave scales)
       const step = 64;
       for (let row = 0; row <= H / 32 + 1; row++) {
@@ -740,6 +760,14 @@ function addElementalHeadwear(
       head.add(tail);
       swayParts.push(tail);
     }
+  } else if (p.key === 'hielo') {
+    for (let i = -2; i <= 2; i++) {
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(.016), giltMat);
+      crystal.position.set(i*.033, .105 - .008*Math.abs(i), .101 - .011*i*i);
+      crystal.scale.y = 3.2 - .86*Math.abs(i);
+      crystal.rotation.z = -.24*i;
+      head.add(crystal);
+    }
   } else if (p.key === 'agua') {
     // Nami: Crescent silver circlet with luminous moon pearl + draped shrine hood-veil
     const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.006, 8, 28, Math.PI * 1.35), giltMat);
@@ -898,6 +926,14 @@ function buildStaff(
     flame.scale.set(0.8, 1.55, 0.8);
     flame.position.y = 2.04;
     staff.add(flame);
+  } else if (p.key === 'hielo') {
+    const spindle = new THREE.Mesh(new THREE.OctahedronGeometry(.062), coreMat);
+    spindle.scale.y = 2.6; spindle.position.y = 2.06; staff.add(spindle);
+    for (const side of [-1, 1]) {
+      const tine = new THREE.Mesh(new THREE.OctahedronGeometry(.03), metalMat);
+      tine.position.set(side*.058, 2, 0); tine.scale.y = 4; tine.rotation.z = -side*.49;
+      staff.add(tine);
+    }
   } else if (p.key === 'agua') {
     // Lunar crescent tide staff with suspended luminous water pearl & cascading ribbon
     const moon = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 8, 24, Math.PI * 1.35), metalMat);
@@ -1000,8 +1036,7 @@ function buildMotes(p: MonkPalette) {
 
 // ------------------------------------------------------------ main builder
 export function createTempleMonk(temple: TemplePlace): TempleMonkRig {
-  const key = (temple.technique in PALETTES ? temple.technique : 'viento') as ElementKey;
-  const p = PALETTES[key];
+  const p = PALETTES[temple.technique];
   const techColor = TECHNIQUES[temple.technique].color;
 
   const root = new THREE.Group();

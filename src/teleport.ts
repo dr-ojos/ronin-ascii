@@ -1,4 +1,4 @@
-// One round trip per visit to Masa, via B or the on-screen buttons.
+// Masa round trips and map travel share the cooldown and arrival effects.
 import * as THREE from 'three';
 import { sam } from './avatar';
 import { snapCamera } from './camera';
@@ -7,6 +7,8 @@ import { showMsg } from './hud';
 import { sfx } from './sfx';
 import { skyFlash } from './special';
 import { player, state } from './state';
+import { MAP_DESTINATIONS } from './map';
+import { nearestMarket, SANCTUARY } from './market-villages';
 import { surfaceY } from './structures';
 import { abandonShopDungeon, pauseDungeonForShop, resumeDungeonFromShop } from './dungeon';
 
@@ -14,10 +16,16 @@ import { abandonShopDungeon, pauseDungeonForShop, resumeDungeonFromShop } from '
 export const SHOP_EXTERIOR = new THREE.Vector3(0, 0, -15.5);
 const TELEPORT_CD = 10;
 const SHOP_RADIUS = 30;
-const distanceToShop = () => Math.hypot(player.pos.x - SHOP_EXTERIOR.x, player.pos.z - SHOP_EXTERIOR.z);
+function shopMarket() {
+  return state.inDungeon ? SANCTUARY : nearestMarket(player.pos.x,player.pos.z);
+}
+function distanceToShop() {
+  const m = origin?.market ?? shopMarket();
+  return Math.hypot(player.pos.x-m.x-SHOP_EXTERIOR.x,player.pos.z-m.z-SHOP_EXTERIOR.z);
+}
 
 let cooldown = 0;
-let origin: { pos: THREE.Vector3; face: number; yaw: number; dungeon: boolean; warned: boolean } | undefined;
+let origin: { market: typeof SANCTUARY; pos: THREE.Vector3; face: number; yaw: number; dungeon: boolean; warned: boolean } | undefined;
 
 export function canReturnFromShop() {
   return !!origin && !state.inDungeon && distanceToShop() <= SHOP_RADIUS;
@@ -71,12 +79,39 @@ export function tryShopTravel(): boolean {
   clearOrigin();
   const pos = player.pos.clone();
   pos.y -= player.jumpY; // land on the original floor, including rooftops
-  origin = { pos, face: player.face, yaw: state.yaw, dungeon: state.inDungeon, warned: false };
+  const market = shopMarket();
+  origin = { market, pos, face: player.face, yaw: state.yaw, dungeon: state.inDungeon, warned: false };
   if (state.inDungeon) pauseDungeonForShop();
   const destination = SHOP_EXTERIOR.clone();
+  destination.x += market.x; destination.z += market.z;
   destination.y = surfaceY(destination.x, destination.z);
   travel(destination, Math.PI, 0);
   showMsg('Tienda de Masa\nB para volver al punto de partida', 1.85);
+  return true;
+}
+
+export function nearTravelGate() {
+  if (!state.playing || state.dead || state.inDungeon || state.menu || state.photo || state.indoors) return;
+  const p = player.pos;
+  return MAP_DESTINATIONS.find(({x,z})=>Math.abs(p.x-x)<3.2 && Math.abs(p.z-z)<3.6
+    && Math.abs(p.y-surfaceY(x,z))<2.5);
+}
+
+export function mapTravelBlock() {
+  if (!state.playing || state.dead || state.menu || !state.bigMap || state.inDungeon) return 'Viaje no disponible';
+  if (state.photo) return 'Sal del modo foto con F para viajar';
+  if (player.stunT > 0 || player.dancing) return 'Espera para viajar';
+  if (origin?.dungeon) return 'Tienes una sala pendiente · B para volver';
+  return cooldown > 0 ? `Teletransporte disponible en ${Math.ceil(cooldown)} s` : '';
+}
+
+export function tryMapTravel(destination: typeof MAP_DESTINATIONS[number]) {
+  if (mapTravelBlock()) return false;
+  const [x,z] = destination.landing;
+  clearOrigin();
+  state.bigMap = false;
+  travel(new THREE.Vector3(x,surfaceY(x,z),z),Math.PI,0);
+  showMsg(destination.name,1.6);
   return true;
 }
 

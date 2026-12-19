@@ -30,7 +30,7 @@ import { resetMinimap, zoomBigMap } from './minimap';
 import { toggleLevelMenu } from './level-menu';
 import { startRun } from './progression';
 import { toggleInfo } from './info';
-import { resetTeleport, tryShopTravel } from './teleport';
+import { nearTravelGate, resetTeleport, tryShopTravel } from './teleport';
 
 /** camera heading when photo mode was switched on */
 let photoYaw = 0;
@@ -110,6 +110,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (menuKey(e)) return;   // an open menu takes the keys
+  if ((e.target as HTMLElement | null)?.closest?.('#map-travel') && (e.code === 'Enter' || e.code === 'Space')) return;
   if (e.target === inventoryButton && (e.code === 'Enter' || e.code === 'Space')) return;
   keys[e.code] = true;
   // stunned by a calamity's shockwave (calamity-ward.ts): no blows, dodges, techniques or escapes until it passes
@@ -120,7 +121,12 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) tryJump(e.timeStamp); }
   if (!e.repeat && e.code === 'KeyV') tryDash();
   if (!e.repeat && (e.code === 'KeyK' || e.code === 'KeyL')) pressAttackKey(e.code);
-  if (!e.repeat && e.code === 'KeyE' && !tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) tryOpen();
+  if (!e.repeat && e.code === 'KeyE' && !state.bigMap) {
+    if (!tryTalk() && !tryTalkTemple() && !tryUseDungeonPortal()) {
+      if (nearTravelGate()) state.bigMap = true;
+      else tryOpen();
+    }
+  }
   if (!e.repeat && e.code === 'KeyB' && state.playing && !state.dead) tryShopTravel();
   if (!e.repeat && e.code === 'KeyX') tryDrinkPotion();
   if (!e.repeat && e.code === 'KeyZ') pressKi();
@@ -174,7 +180,7 @@ addEventListener('keyup', e => {
 // camera is fixed: the mouse no longer rotates the view
 addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
-  if (!state.playing || state.dead || state.menu || player.stunT > 0) return;
+  if (!state.playing || state.dead || state.menu || state.bigMap || player.stunT > 0) return;
   if (e.button === 0) tryAttack();
   else if (e.button === 2) tryDash();
 });

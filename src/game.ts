@@ -18,6 +18,7 @@ import { updateLiberation } from './liberation';
 import { updateFx } from './fx';
 import { clearSpecialEffects, updateSpecial } from './special';
 import { updateMsg } from './hud';
+import { nearTravelGate } from './teleport';
 import { updateShop } from './shop';
 import { updateTemples } from './temples';
 import { shopStageActive } from './shop-stage';
@@ -92,6 +93,7 @@ export function update(dt: number, elapsed = dt) {
     updateLiberation(dt);
     updateShop(dt);
     updateTemples(dt);
+    if (!state.bigMap && !state.prompt && nearTravelGate()) state.prompt = '[ E ] Torii · elegir destino';
   }
   updateArmor(dt);
   updateSpecial(dt);

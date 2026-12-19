@@ -38,7 +38,7 @@ const slate = finish(0x424855,'villageSlate'), straw = finish(0x725232,'rushes')
 const weathered = finish(0x534432,'rushes'), cedar = finish(0x895336,'villageBoards');
 const trim = bronzeTrim();
 const oak = finish(0x583625,'oldOak'), beam = finish(0x533322,'crossbeam');
-export const village = { glass, oak, beam, cedar };
+export const village = { glass, oak, beam, cedar, stone, slate, iron, ash };
 
 function masonry(g: Obj, w: number, h: number, d: number, y: number) {
   const geo = stoneUV(new THREE.BoxGeometry(w,h,d),0,y+h/2,0);

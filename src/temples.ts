@@ -98,7 +98,7 @@ export function tryTalkTemple() {
       lessonRow(temple.technique, temple),
       ...(temple.lessons ?? []).map(id => lessonRow(id, temple)),
       ...(temple.monkLesson && state.cls === 'sohei' ? [lessonRow(temple.monkLesson, temple)] : []),
-      orbRow(temple.orb),
+      ...(temple.orb ? [orbRow(temple.orb)] : []),
       {
         label: 'Despedirse',
         note: temple.guardian

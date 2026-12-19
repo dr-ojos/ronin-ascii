@@ -11,6 +11,7 @@ import { syncEventBoss } from './enemy-ai';
 import { calamityPhaseBreak, clearCalamityWards, updateCalamityWards } from './calamity-ward';
 import { camps } from './encounters';
 import { collide, isFree } from './physics';
+import { marketDistance } from './market-villages';
 import { WORLD_R, inland, PLACES, RIVER, inLake, lineDist } from './map';
 import { surfaceY } from './structures';
 import { burst, impactRing } from './fx';
@@ -240,7 +241,7 @@ function findEventSpot(allowNearShrine = false): [number, number] | null {
     const a = player.face + spread;
     const dist = rnd(44, 76);
     const x = px + Math.sin(a) * dist, z = pz + Math.cos(a) * dist;
-    const r0 = Math.hypot(x, z);
+    const r0 = marketDistance(x, z);
     if (inland(x, z) < 34) continue;
     if (!allowNearShrine && r0 < SAFE_R) continue;
     if (inLake(x, z, 6) || lineDist(x, z, RIVER) < 12) continue;
@@ -433,7 +434,7 @@ export function updateWorldEvents(dt: number) {
   if (!active) {
     if (camps.some(c => (c.massAttack || c.wezaemonVisit || c.boss === 'lycaon') && c.active && c.roster.length)) return;
     // Only tick down the timer while roaming outside the starting clearing
-    if (Math.hypot(player.pos.x, player.pos.z) > SAFE_R - 15) {
+    if (marketDistance(player.pos.x, player.pos.z) > SAFE_R - 15) {
       nextEventT -= dt;
       if (nextEventT <= 0) {
         if (!triggerWorldEvent()) nextEventT = rnd(8, 15);

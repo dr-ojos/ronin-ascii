@@ -47,16 +47,25 @@ output.material.fragmentShader = output.material.fragmentShader
       float layer = 1.-smoothstep(.12,1.8,p.y-weather.z);
       float veil = smoothstep(.38,.8,fog)*layer*smoothstep(2.,12.,1./wp.w);
       film += haze*veil*.36;
-    } else if (weather.x > .001) {
+    } else if (weather.w > .9) {
       float z = texture2D(depthMap,vUv).r;
       vec4 wp = toWorld * vec4(vec3(vUv,z)*2.-1.,1.);
       vec3 p = wp.xyz / wp.w;
-      // A shallow bank of moving mist. Leave a clear foreground around the player.
-      vec2 uv = p.xz * .014 + vec2(.007,-.003) * weather.y;
-      float cloud = texture2D(mistTile,uv).r * .72 + texture2D(mistTile,uv.yx*1.8).r * .28;
-      float veil = smoothstep(5.,28.,1./wp.w) * (1.-smoothstep(1.,8.,p.y-weather.z));
-      veil *= smoothstep(.23,.81,cloud) * weather.x * .52;
-      film = mix(film,vec3(.107,.148,.202),veil);
+      // A clear first plane, drifting bands between distant trees and a
+      // brighter veil in low ground. Sample in world space so it stays put
+      // when the camera turns. The sky and its ridges have no depth.
+      float distanceZ = 1./wp.w;
+      if (z < .99999 && (distanceZ > 25. || weather.x > .001)) {
+        vec2 uv = p.xz * .014 + vec2(.007,-.003) * weather.y;
+        float cloud = texture2D(mistTile,uv).r * .72 + texture2D(mistTile,uv.yx*1.8).r * .28;
+        float bank = smoothstep(.23,.81,cloud);
+        float low = 1.-smoothstep(1.,12.,p.y-weather.z);
+        float distanceMist = .18*smoothstep(25.,54.,distanceZ) + .24*smoothstep(44.,101.,distanceZ);
+        float veil = distanceMist * (.58+.74*bank*low) * (1.-.74*weather.x);
+        film = mix(film,haze*(1.15+.24*low),veil);
+        float rainMist = smoothstep(5.,28.,distanceZ) * (1.-smoothstep(1.,8.,p.y-weather.z));
+        film = mix(film,vec3(.107,.148,.202),rainMist*bank*weather.x*.52);
+      }
     }
   }
   float y = dot(film,vec3(.2126,.7152,.0722));
@@ -142,7 +151,10 @@ export function finishWorld(source: THREE.WebGLRenderTarget, toScreen = false) {
     const interior = state.inDungeon && !!source.depthTexture;
     if (interior) atmosphere.haze.value.setHex(state.inKuroCastle ? 0x914841 :
       dungeonElev.style === 'catacumbas' ? 0x976bc9 : dungeonElev.style === 'cavernas' ? 0x4397a6 : 0xa07052);
-    atmosphere.weather.value.set(rain, state.time, player.pos.y - player.jumpY, effects ? (interior ? 2 : 1) : 0);
+    else if (scene.fog) atmosphere.haze.value.copy(scene.fog.color);
+    const outdoors = !state.showcase && !state.inDungeon && !!source.depthTexture;
+    atmosphere.weather.value.set(rain, state.time, player.pos.y - player.jumpY,
+      effects ? (interior ? 2 : outdoors ? 1 : .75) : 0);
     atmosphere.glow.value = effects ? scatterLight(source) : null;
     atmosphere.depthMap.value = source.depthTexture;
     atmosphere.mistTile.value = surfaceNoise();

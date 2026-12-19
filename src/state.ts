@@ -1,5 +1,6 @@
 // Shared, mutable game state. Modules import these objects and read / write their fields
 // (an imported `let` can't be reassigned from another module, so loose variables live in `state`).
+import { START_POINT } from './market-villages';
 import * as THREE from 'three';
 import type { DungeonStyle } from './dungeon-finishes';
 import type { AttackKind, EnemyKind } from './types';
@@ -13,7 +14,7 @@ export type MenuId = 'shop' | 'custom' | 'temple' | 'inventory' | 'level' | 'inf
 export type ViewMode = '3d' | 'hybrid';
 
 export const player = {
-  pos: new THREE.Vector3(0, 0, 4), face: Math.PI, hp: 100, maxHp: 100, attackT: -1, attackDur: 0.3, combo: 0, lastAttackEnd: -9,
+  pos: new THREE.Vector3(START_POINT.x, START_POINT.y, START_POINT.z), face: Math.PI, hp: 100, maxHp: 100, attackT: -1, attackDur: 0.3, combo: 0, lastAttackEnd: -9,
   attackKind: 'light' as AttackKind, melee: false, rushing: false, hitDone: false, dashT: 0, dashCd: 0, dashDir: new THREE.Vector3(), invuln: 0, snareT: 0, stunT: 0, walk: 0, moving: 0,
   orbCast: null as { drop: boolean; release: number } | null,
   jumpY: 0, vy: 0, jumpBuf: 0, landT: 0, airDashUsed: false,

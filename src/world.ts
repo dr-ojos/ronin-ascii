@@ -9,21 +9,24 @@ import { finish, firelight, gateHardware, shrineHardware, stoneUV, wallStone } f
 import { buildForgeHouse } from './forge-house';
 import { buildNature, fallingPetalMaterial } from './nature';
 import { preset } from './quality';
-import { addCollider, addRoof, isFree } from './physics';
-import { addLight, updateLights } from './lights';
+import { isFree, addCollider } from './physics';
+import { court, positionCourt, courtLight, courtRoof, courtCollider, courtFloor } from './market-court';
+import { nearestMarket, marketDistance } from './market-villages';
+import { updateLights } from './lights';
 import { buildTerrainMesh, buildSkyline } from './terrain';
-import { addLanternBody, buildStructures, updateStructures, blockers, floors, MT } from './structures';
+import { addLanternBody, buildStructures, buildTempleLanterns, updateStructures, blockers, MT, site } from './structures';
 import { addRoundedSurface, showSurfaceDetail, sunsetSunDir, surfaceWeather, surfaceMaterial } from './surfaces';
 import {TOP,DEPTH,provinceAt,provinces} from "./frontier";
 import {prepareSanctums,updateSanctums} from './realm-art';
 import { aerie, streamAerie } from './aerie';
 import { updateChunks, chunkBlockers } from './chunks';
 import { buildMasks, place, SIZE } from './map';
-import { buildWaysides, dressGate } from './waysides';
+import { buildWaysides, dressGate, buildTravelGates } from './waysides';
 import { eclipseWeight } from './eclipse-valley';
 import { updateEclipse } from './eclipse-art';
 import { buildLandmarks } from './landmarks';
 import { buildSettlements } from './settlements';
+import { buildRoadsideHouses } from './roadside-houses';
 import { buildCanyons } from './canyons';
 import { buildMesas } from './mesas';
 import { buildTemples, templeDusk } from './temple-grounds';
@@ -203,7 +206,7 @@ const ATMOS = {
     hemi: new THREE.Color(0x4b7ec4), ground: new THREE.Color(0x1c1814), hemiI: 0.52,
     rim: new THREE.Color(0xffdfa0), rimI: 1.85,
     key: new THREE.Color(0xffebd0), keyI: 1.6,
-    bg: new THREE.Color(0x5a84b8), fog: new THREE.Color(0x7b98b8), fogD: 0.0105,
+    bg: new THREE.Color(0x5a84b8), fog: new THREE.Color(0x91a8bf), fogD: 0.0118,
     skyline: new THREE.Color(0x3b5374),
     disc: new THREE.Color(0xfff4d0), halo: new THREE.Color(0xffd278),
     exposure: 1.04
@@ -460,9 +463,41 @@ buildTemples();
 buildWaysides();
 await yieldToMenu();
 await buildLandmarks();   // oni camps and corners of the wilds
+buildTempleLanterns();
+await buildRoadsideHouses();
 buildDrift();       // leaves riding the river, petals on the lake
 prepareSanctums();
 await yieldToMenu();
+scene.add(court);
+// torii + stone lanterns
+{
+  const red = finish(0xb42217, 'redPost'), beam = finish(0xa92217, 'redBeam');
+  const blk = finish(0x2e2526, 'crossbeam');
+  const g = new THREE.Group(); g.position.set(0, 0, -11);
+  for (const sx of [-2.3, 2.3]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.4, 24), red); p.position.set(sx, 2.2, 0); g.add(p);
+    addCollider({ x: sx, z: -11, r: 0.35 });
+  }
+  const top = box(6.6, 0.32, 0.55, blk); top.position.y = 4.5; g.add(top);
+  const top2 = box(6.0, 0.25, 0.45, beam); top2.position.y = 4.22; g.add(top2);
+  const nuki = box(5.4, 0.22, 0.3, beam); nuki.position.y = 3.55; g.add(nuki);
+  const gaku = box(0.25, 0.55, 0.2, blk); gaku.position.y = 3.9; g.add(gaku);
+  dressGate(g);
+  gateHardware(g);
+  buildTravelGates(g,red,beam);
+  g.name = 'torii-sanctuary';
+  site(g,0,-11,6);
+  for (const sx of [-3.8, 3.8]) {
+    const l = new THREE.Group(); l.position.set(sx, 0, -8.5);
+    const flame = addLanternBody(l);
+    shadowTree(l);
+    flame.castShadow = false;
+    courtLight({ x: sx, y: 1.4, z: -8.5, color: 0xff8737, intensity: 14, distance: 14, decay: 1.4, flicker: .65 });
+    court.add(l); courtCollider({ x: sx, z: -8.5, r: 0.5 });
+  }
+}
+
+
 buildMasks();
 await yieldToMenu();
 
@@ -494,7 +529,8 @@ const shrinePaving = new THREE.Box3();
 export function shrinePavingLift(point: THREE.Vector3) {
   if (state.inDungeon) return 0;
   const { min, max } = shrinePaving;
-  const edge = Math.min(point.x - min.x, max.x - point.x, point.z - min.z, max.z - point.z);
+  const m = nearestMarket(point.x,point.z), x=point.x-m.x, z=point.z-m.z;
+  const edge = Math.min(x - min.x, max.x - x, z - min.z, max.z - z);
   return max.y * THREE.MathUtils.smoothstep(edge, -.1, .12);
 }
 {
@@ -503,37 +539,11 @@ export function shrinePavingLift(point: THREE.Vector3) {
     const w = rnd(1.9, 2.4), d = rnd(0.65, 0.8);
     const b = box(w, 0.08, d, slab);
     addRoundedSurface(b, wornFlagstone(w, d, i));
-    b.position.set(rnd(-0.12, 0.12), 0.04, z); b.rotation.y = rnd(-0.08, 0.08); b.receiveShadow = true; scene.add(b);
+    b.position.set(rnd(-0.12, 0.12), 0.04, z); b.rotation.y = rnd(-0.08, 0.08); b.receiveShadow = true; court.add(b);
     shrinePaving.expandByObject(b);
   }
   const gravel = new THREE.Mesh(new THREE.PlaneGeometry(30, 16), MT.gravel);
-  gravel.rotation.x = -Math.PI / 2; gravel.position.set(3, 0.02, -23); gravel.receiveShadow = true; scene.add(gravel);
-}
-
-// torii + stone lanterns
-{
-  const red = finish(0xb42217, 'redPost'), beam = finish(0xa92217, 'redBeam');
-  const blk = finish(0x2e2526, 'crossbeam');
-  const g = new THREE.Group(); g.position.set(0, 0, -11);
-  for (const sx of [-2.3, 2.3]) {
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.4, 24), red); p.position.set(sx, 2.2, 0); g.add(p);
-    addCollider({ x: sx, z: -11, r: 0.35 });
-  }
-  const top = box(6.6, 0.32, 0.55, blk); top.position.y = 4.5; g.add(top);
-  const top2 = box(6.0, 0.25, 0.45, beam); top2.position.y = 4.22; g.add(top2);
-  const nuki = box(5.4, 0.22, 0.3, beam); nuki.position.y = 3.55; g.add(nuki);
-  const gaku = box(0.25, 0.55, 0.2, blk); gaku.position.y = 3.9; g.add(gaku);
-  dressGate(g);
-  gateHardware(g);
-  scene.add(shadowTree(g)); camBlockers.push(g);
-  for (const sx of [-3.8, 3.8]) {
-    const l = new THREE.Group(); l.position.set(sx, 0, -8.5);
-    const flame = addLanternBody(l);
-    shadowTree(l);
-    flame.castShadow = false;
-    addLight({ x: sx, y: 1.4, z: -8.5, color: 0xff8737, intensity: 14, distance: 14, decay: 1.4, flicker: .65 });
-    scene.add(l); addCollider({ x: sx, z: -8.5, r: 0.5 });
-  }
+  gravel.rotation.x = -Math.PI / 2; gravel.position.set(3, 0.02, -23); gravel.receiveShadow = true; court.add(gravel);
 }
 
 // shrine with glowing shoji: hollow, with the middle doors slid open. Inside is Masa's shop (shop.ts);
@@ -610,22 +620,22 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
   for (const x of [-5.3, 5.3]) for (const r of [0.6, -0.6]) { const c = add(new THREE.BoxGeometry(0.1, 1.1, 0.1), roofM, x, 5.6, 0, shrineRoof); c.rotation.z = r; }
   shadowTree(g);
   g.traverse(o => { if ((o as THREE.Mesh).material === shoji || (o as THREE.Mesh).material === chochin) o.castShadow = false; });
-  addLight({ x: 0, y: 2.2, z: -19, color: 0xffa050, intensity: 9, distance: 16, decay: 1.3 });
-  scene.add(g); camBlockers.push(g);
-  addRoof(0, -24, 11, 8.5, 0, (x, z) => {
+  courtLight({ x: 0, y: 2.2, z: -19, color: 0xffa050, intensity: 9, distance: 16, decay: 1.3 });
+  court.add(g); camBlockers.push(g);
+  courtRoof(0, -24, 11, 8.5, (x, z) => {
     const run = Math.abs(z);
     const curl = shrineEaveRise(x, (run - 2.06) / Math.cos(0.5));
     return run < 0.22 ? 5.44 : 4.28 + (2.06 - run) * Math.tan(0.5) + curl;
   });
   // Low platform edges and full-height walls share the same footprint as before.
-  const seg = (x0: number, z0: number, x1: number, z1: number, top = 0.88) => addCollider({ seg: [x0, z0, x1, z1], r: 0.1, top });
+  const seg = (x0: number, z0: number, x1: number, z1: number, top = 0.88) => courtCollider({ seg: [x0, z0, x1, z1], r: 0.1, top });
   seg(-5, -27.5, 5, -27.5); seg(-5, -27.5, -5, -20.05); seg(5, -27.5, 5, -20.05);
   seg(-5, -20.05, -1.4, -20.05); seg(1.4, -20.05, 5, -20.05); seg(-1.4, -20.05, -1.4, -19.2); seg(1.4, -20.05, 1.4, -19.2);
   seg(-3.95, -26.6, 3.95, -26.6, 3.45); seg(-3.95, -26.6, -3.95, -21.6, 3.45); seg(3.95, -26.6, 3.95, -21.6, 3.45);
   seg(-3.95, -21.6, -1.85, -21.6, 3.45); seg(1.85, -21.6, 3.95, -21.6, 3.45);
-  for (const x of [-4, -2, 2, 4]) addCollider({ x, z: -21.45, r: 0.18, top: 3.65 });
+  for (const x of [-4, -2, 2, 4]) courtCollider({ x, z: -21.45, r: 0.18, top: 3.65 });
   // the boards you walk on, and the stone steps up to them
-  floors.push((x, z) => {
+  courtFloor((x, z) => {
     if (Math.abs(x) < 5 && z > -27.5 && z < -20.05) return 0.88;
     if (Math.abs(x) < 1.4 && z >= -20.05 && z < -19.2) return 0.88 * (-19.2 - z) / 0.85;
     return null;
@@ -647,16 +657,17 @@ function bendShrineRoof(geometry: THREE.BufferGeometry, sign: number, atEave?: n
     for (const y of [0.45, 0.95]) {
       const rail = box(0.07, 0.09, len, fenceM); rail.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); rail.rotation.y = ang; g.add(rail);
     }
-    addCollider({ top: 1.15, rect: [Math.min(x0, x1) - 0.1, Math.max(x0, x1) + 0.1, Math.min(z0, z1) - 0.1, Math.max(z0, z1) + 0.1] });
+    courtCollider({ top: 1.15, rect: [Math.min(x0, x1) - 0.1, Math.max(x0, x1) + 0.1, Math.min(z0, z1) - 0.1, Math.max(z0, z1) + 0.1] });
   };
   run(-12, -15.2, -2.2, -15.2); run(2.2, -15.2, 18, -15.2);
-  run(-12, -15.2, -12, -31); run(18, -15.2, 18, -31); run(-12, -31, 18, -31);
+  run(-12, -15.2, -12, -31); run(18, -15.2, 18, -16); run(18, -19, 18, -31); run(-12, -31, 18, -31);
   shadowTree(g); g.traverse(o => { if ((o as THREE.Mesh).material === capM) o.castShadow = false; });
-  scene.add(g);
+  court.add(g);
 }
 
 await yieldToMenu();
-const updateForgeHouse = buildForgeHouse(scene);
+const updateForgeHouse = buildForgeHouse(court);
+positionCourt(player.pos.x,player.pos.z);
 
 // trees, grass, bushes, flowers, pond, fireflies (nature.js)
 await yieldToMenu();
@@ -667,7 +678,8 @@ updateChunks(player.pos.x, player.pos.z, 99);
 
 /** per frame: stream forest chunks, hide far landmarks, hand the lantern lights to the nearest lanterns */
 export function updateWorld() {
-  updateForgeHouse(player.pos.x, player.pos.y, player.pos.z, state.time);
+  const m = positionCourt(player.pos.x,player.pos.z);
+  updateForgeHouse(player.pos.x-m.x, player.pos.y-m.y, player.pos.z-m.z, state.time);
   const wantAtmos = state.inDungeon ? (state.inKuroCastle ? 'kuro' : dungeonElev.style) : null;
   const nextKuroWeight = kuroOpeningLightWeight();
   const dusk = !wantAtmos && sunsetMode ? templeDusk(player.pos.x, player.pos.z) : 0;
@@ -711,7 +723,7 @@ export function updateWorld() {
 const near: THREE.Object3D[] = [];
 export function nearBlockers(x: number, z: number) {
   near.length = 0;
-  if (Math.hypot(x, z) < 90) near.push(...camBlockers);
+  if (marketDistance(x,z) < 90) near.push(...camBlockers);
   for (const b of blockers) if (b.o.visible && Math.hypot(b.x - x, b.z - z) < b.r + 30) near.push(b.o);
   chunkBlockers(x, z, near);
   return near;

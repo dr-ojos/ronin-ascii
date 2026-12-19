@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
-import { state } from './state';
+import { state, player } from './state';
+import { nearestMarket } from './market-villages';
 
 export const SHOP_FLOOR = 0.86;
 export const smithPos = new Vector3(0, SHOP_FLOOR, -25.85);
@@ -12,8 +13,9 @@ export const shopStageActive = () => state.menu === 'shop' || (state.menu === 'c
 export const FORGE_X = 11.5, FORGE_Z = -24, FORGE_FLOOR = .27;
 export const eiraPos = new Vector3(FORGE_X, FORGE_FLOOR, FORGE_Z - 1.89);
 export function setWorkshopStage(workshop: boolean) {
-  const x = workshop ? FORGE_X : 0, y = workshop ? FORGE_FLOOR : SHOP_FLOOR;
-  shopRoninPos.set(x-.55,y,-24.38);
-  shopCameraPos.set(x+.80,y+1.40,-21.37);
-  shopFocus.set(x-.43,y+1.08,-25.02);
+  const m = nearestMarket(player.pos.x,player.pos.z);
+  const x = m.x+(workshop ? FORGE_X : 0), y = m.y+(workshop ? FORGE_FLOOR : SHOP_FLOOR);
+  shopRoninPos.set(x-.55,y,m.z-24.38);
+  shopCameraPos.set(x+.80,y+1.40,m.z-21.37);
+  shopFocus.set(x-.43,y+1.08,m.z-25.02);
 }

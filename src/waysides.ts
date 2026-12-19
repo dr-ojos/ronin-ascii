@@ -1,8 +1,13 @@
 // Details at walking height. All coordinates are in the same space as the roads.
+import { SOUTH, START_POINT } from './market-villages';
 import * as THREE from 'three';
+import { finish } from './courtyard-art';
 import { CLS, M, tagMat } from './materials';
 import { addCollider } from './physics';
-import { place, seeded, pavedRect, pavedDisc } from './map';
+import { place, seeded, pavedRect, pavedDisc, TRAVEL_GATES, FOOTPRINTS } from './map';
+import { bake } from './building-parts';
+import { groundY } from './terrain';
+import { addLight } from './lights';
 import { MT, G, add, hangingLantern, post, site } from './structures';
 
 const straw = tagMat(M(0xb08a4a, { roughness: 1 }), CLS.wood);
@@ -36,6 +41,61 @@ export function dressGate(g: THREE.Group) {
     post(g, 0.39, 0.27, MT.foundation, x, 0, 0);
     post(g, 0.28, 0.55, MT.black, x, 0.26, 0);
     for (const y of [0.78, 3.28, 3.36]) post(g, 0.29, 0.045, straw, x, y, 0);
+  }
+}
+
+// The travel torii share the sanctuary's lacquer, cast fittings and rope.
+// Bake in local space so both arches use the same geometry and materials.
+const travelArches: THREE.Group[] = [];
+export function buildTravelGates(sanctuary: THREE.Group, postWood: THREE.Material, beamWood: THREE.Material) {
+  const model = sanctuary.clone();
+  model.position.set(0,0,0);
+  for (const s of [-1,1]) {
+    post(model,.022,.67,MT.black,s*1.85,2.85,0);
+    hangingLantern(model,s*1.85,2.61,0,.74);
+  }
+  const arch = bake(model), scale = 1.6;
+  // Bright cinnabar against the cherry trees of Alba. Keep the lacquer grain
+  // and the dark iron fittings of the other arches.
+  const red = finish(0xf73212,'redPost'), lintel = finish(0xe9310f,'redBeam');
+  for (const mat of [red,lintel]) {
+    mat.emissive.setHex(0xff2606);
+    mat.emissiveIntensity = .23;
+  }
+  for (const { id, x, z } of TRAVEL_GATES) {
+    const root = new THREE.Group(), gate = arch.clone();
+    const elevation = groundY(x,z);
+    if (id==='start') for (const mesh of gate.children) {
+      if (!(mesh instanceof THREE.Mesh)) continue;
+      if (mesh.material===postWood) mesh.material=red;
+      if (mesh.material===beamWood) mesh.material=lintel;
+    }
+    root.name = 'torii-'+id;
+    root.position.set(x,elevation,z);
+    gate.scale.setScalar(scale);
+    root.add(gate);
+    travelArches.push(gate);
+    for (const s of [-1,1]) {
+      const dx = s*2.3*scale, h = groundY(x+dx,z)-elevation;
+      // The sunken pass has higher shoulders than the centre of the paving.
+      post(root,.68,.72,MT.foundation,dx,h-.54,0);
+      post(root,.58,.25,MT.stoneD,dx,h+.15,0);
+      addCollider({ x:x+dx, z, r:.68 });
+      FOOTPRINTS.discs.push([x+dx,z]); FOOTPRINTS.discR.push(.84);
+      addLight({x:x+s*1.85*scale,y:elevation+2.61*scale,z,color:0xff993d,intensity:12,distance:12,decay:1.45,flicker:.32});
+    }
+    site(root,x,z,8);
+  }
+}
+
+export function updateTravelGateView(camera: THREE.Vector3, target: THREE.Vector3) {
+  for (const gate of travelArches) {
+    const { x,y,z } = gate.parent!.position;
+    const t = THREE.MathUtils.clamp((z-target.z)/(camera.z-target.z || .001),0,1);
+    const height = THREE.MathUtils.lerp(target.y,camera.y,t)-y;
+    const dx = Math.abs(THREE.MathUtils.lerp(target.x,camera.x,t)-x);
+    gate.visible = !(Math.abs(THREE.MathUtils.lerp(target.z,camera.z,t)-z)<.6 &&
+      dx < 5.5 && height < 8 && (height>3.4 || Math.abs(dx-3.68)<.64));
   }
 }
 
@@ -83,8 +143,21 @@ export function buildWaysides() {
   // The entry path and the shrine court already have exact limits in grassKeep.
   pavedRect([0, -4.4, 3.12, 21.4, 0], false);
   pavedRect([0, -23, 24, 16, 0], false);
+  pavedRect([SOUTH.x, SOUTH.z-4.4, 3.12, 21.4, 0]);
+  pavedRect([SOUTH.x+3, SOUTH.z-23, 30.5, 16.6, 0]);
+  FOOTPRINTS.clearings.push([SOUTH.x,SOUTH.z-11,37]);
   stoneRing(g, 0, 0.058, 9, 3.79, 0.32);
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(3.12, 21.4), MT.lane);
   bed.rotation.x = -Math.PI / 2; bed.position.set(0, 0.009, -4.4); g.add(bed);
+  const landing = new THREE.Group(), step = court.clone();
+  const {x,y,z}=START_POINT;
+  step.position.set(x,y+.06,z);
+  landing.add(step);
+  stoneRing(landing,x,y+.06,z,3.78,.34);
+  pavedDisc(x,z,3.85,4.05);
+  site(landing,x,z,4,false);
+  const southBed = bed.clone();
+  southBed.position.set(SOUTH.x,SOUTH.y+.009,SOUTH.z-4.4);
+  site(southBed,SOUTH.x,SOUTH.z-4.4,14,false);
   site(g, 0, -2, 17, false);
 }

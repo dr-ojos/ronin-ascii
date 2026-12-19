@@ -77,7 +77,7 @@ function siteGeometry(style:Style,camp:Camp,kind:EnemyKind,height:Height,compact
   root.userData.kind=kind;
   const x0=camp.x,z0=camp.z,y0=height(x0,z0);
   root.position.set(x0,y0,z0);
-  const temple=TEMPLES.find(p=>p.guardian===kind);
+  const temple=TEMPLES.find(p=>p.guardian===kind && p.technique===camp.technique);
   const province=realms.findIndex(r=>r.ids[0]===kind);
   const angle=temple?.facing??sanctums[province]?.ry??0;
   root.rotation.y=angle;

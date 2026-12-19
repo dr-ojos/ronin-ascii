@@ -1,4 +1,4 @@
-import { sanctums } from './map';
+import { KURO, stoneSections, sanctums } from './map';
 import { realms } from './realms';
 import { provinces, inNorth, southernRegions, TOP, DEPTH } from './frontier';
 // The world drawn in characters: a minimap in the corner (follows the player) and a full map (N).
@@ -8,6 +8,7 @@ import { provinces, inNorth, southernRegions, TOP, DEPTH } from './frontier';
 // Both maps are drawn at the screen's device pixel ratio so the characters stay crisp.
 // Also announces each place as you walk into it (the first time, it counts as discovered and gives points).
 // What you uncover stays uncovered from one run to the next (and across reloads): map-memory.ts keeps it.
+import { drawTravelMap, drawNearbyGates, hideTravelMap } from './map-travel';
 import { drawAtlas, compass } from './atlas';
 import { inValley } from './eclipse-valley';
 import { HALF, SIZE, inland, PLACES, ALL_ROADS as ROADS, RIVER, TEMPLE_GLYPH, TORII_PATH, BRIDGES, biomeAt, groundAt, treeBlocked, rockZone, rockyGround, onMesaCliff, type Place } from './map';
@@ -20,6 +21,7 @@ import { activeWorldEvent } from './world-events';
 import { activeDungeonPortal, dungeonMapData, dungeonZoneName } from './dungeon';
 import { POIS } from './landmarks';
 import { chests } from './loot';
+import { MARKETS, SOUTH } from './market-villages';
 import { smithPos, eiraPos } from './shop-stage';
 import type { Camp, Wildlife } from './types';
 import { addPoints, POINTS } from './score';
@@ -159,6 +161,7 @@ function classify(x: number, z: number, step: number): number {
   const [road, water, built] = groundAt(x, z);
   if (water > 120) return gid(hash(x, z) < 0.5 ? '~' : '≈', COL.water);
   if (built > 120) {
+    if (Math.abs(x-KURO.site.x) <= KURO.half+4 && Math.abs(z-KURO.site.z) <= KURO.half+4) return BLANK;
     // in the rocky country, "built" is bare stone or the rock walls of a canyon
     if (rockZone(x, z) > 0.3 || PLACES.some(p => p.id.startsWith('desfiladero') && Math.hypot(x - p.x, z - p.z) < p.r) || onMesaCliff(x, z)) return gid(rockyGround(x, z) ? ':' : '#', COL.rock);
     return gid('#', COL.built);
@@ -191,6 +194,7 @@ class Grid {
     };
     along(RIVER.pts, gid('~', COL.water));
     for (const r of ROADS) along(r.pts, r === TORII_PATH ? gid('n', '#ff6a4a') : gid('=', COL.road));
+    for (const {pts} of highway) along(pts, BLANK);
     along(BRIDGES.map(b => [b.x, b.z]), gid('H', '#ff6a4a'));
   }
   z(j:number){return -TOP+(j+.5)*this.m;}
@@ -229,6 +233,78 @@ function cellGlyph(g: Grid, i: number, j: number): [number, number] | null {
 type Proj = (x: number, z: number) => [number, number];
 const placeKnown = (p: Place) => p.id === 'eclipse' && state.eclipseOpen
   || (!inValley(p.x,p.z) || state.eclipseOpen) && (discovered.has(p.id) || fogAt(p.x, p.z) >= 128);
+// Cull short stretches before projecting them on the rotating minimap.
+const highway = Array.from(stoneSections).flatMap(([road, {start, end}]) => {
+  const spans = [];
+  for (let i = start; i < end; i += 48) {
+    const pts = road.pts.slice(i, Math.min(i+48,end)+1);
+    const [x,z] = pts[Math.floor(pts.length/2)];
+    spans.push({ pts, x, z });
+  }
+  return spans;
+});
+
+// Continuous strokes keep both forks and the gate openings legible even
+// when a single map character spans several metres.
+function drawHighway(ctx: CanvasRenderingContext2D, proj: Proj, scale: number, yaw = 0, radius = Infinity) {
+  const { site, half, opening, thickness } = KURO;
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const span of highway) {
+    if (Math.abs(player.pos.x-span.x) > radius+55 || Math.abs(player.pos.z-span.z) > radius+55) continue;
+    const { pts } = span;
+    let visible = false;
+    for (const [x,z] of pts) {
+      if (fogAt(x,z) < 70) { visible = false; continue; }
+      const [u,v] = proj(x,z);
+      if (visible) ctx.lineTo(u,v); else ctx.moveTo(u,v);
+      visible = true;
+    }
+  }
+  const width = Math.max(1.4, 2.5 * scale);
+  ctx.lineWidth = width + 1.6; ctx.strokeStyle = '#21180f'; ctx.stroke();
+  ctx.lineWidth = width; ctx.strokeStyle = COL.road; ctx.stroke();
+
+  const [cx,cz] = proj(site.x,site.z);
+  ctx.translate(cx,cz); ctx.rotate(yaw);
+  ctx.lineCap = 'butt';
+  if (placeKnown(site) && scale > .35) {
+    // A footprint for the keep and barracks, clear of the approach and gate gaps.
+    ctx.fillStyle = '#343641'; ctx.strokeStyle = '#afa997'; ctx.lineWidth = 1.3;
+    for (const [x,z,w,d] of [[0,-8,38,38],[-32,14,11,8],[32,14,11,8]]) {
+      ctx.fillRect((x-w/2)*scale,(z-d/2)*scale,w*scale,d*scale);
+      ctx.strokeRect((x-w/2)*scale,(z-d/2)*scale,w*scale,d*scale);
+    }
+  }
+  const h = Math.max(8, half * scale), gap = Math.max(2.2, opening * scale);
+  const wall = Math.max(1.6, thickness * scale);
+  const tower = Math.max(3, 7 * scale);
+  for (const [nx,nz] of KURO.sides) {
+    if (!placeKnown(site) && fogAt(site.x + nx*half,site.z + nz*half) < 128) continue;
+    ctx.save(); ctx.rotate(-Math.atan2(nx,nz));
+    ctx.beginPath();
+    for (const s of [-1,1]) {
+      ctx.moveTo(s*gap,h); ctx.lineTo(s*h,h);
+    }
+    ctx.lineWidth = wall + 2; ctx.strokeStyle = '#11141c'; ctx.stroke();
+    ctx.lineWidth = wall; ctx.strokeStyle = '#e4d6bb'; ctx.stroke();
+    ctx.fillStyle = '#e4d6bb'; ctx.lineWidth = 1.2;
+    ctx.fillRect(h-tower/2,h-tower/2,tower,tower);
+    ctx.strokeRect(h-tower/2,h-tower/2,tower,tower);
+    if (h > 15) {
+      ctx.fillStyle = '#ffb74f';
+      for (const s of [-1,1]) {
+        const x = s*gap - (s < 0 ? wall : 0);
+        ctx.fillRect(x,h-wall,wall,2*wall);
+        ctx.strokeRect(x,h-wall,wall,2*wall);
+      }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawPlayer(ctx: CanvasRenderingContext2D, sx: number, sy: number, dx: number, dy: number, size: number) {
   ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(dx, -dy));
   ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(size * 0.72, size * 0.78); ctx.lineTo(0, size * 0.36); ctx.lineTo(-size * 0.72, size * 0.78); ctx.closePath();
@@ -270,11 +346,13 @@ function stamp(ctx: CanvasRenderingContext2D, proj: Proj, fs: number, isBig: boo
     ctx.fillStyle = c.kind === 'eclipse' ? '#c650ff' : c.kind === 'guardian' ? (c.state === 'sealed' ? '#7a5a9a' : '#d0a0ff') : c.state === 'sealed' ? '#8a7440' : '#ffd060';
     text('$', c.x, c.z);
   }
-  // Masa's shop, in the shrine at the start
-  if (near(smithPos.x, smithPos.z, 400) && fogAt(smithPos.x, smithPos.z) >= 128) { ctx.fillStyle = '#8fb4ff'; text('†', smithPos.x, smithPos.z); }
-  if (near(eiraPos.x, eiraPos.z, 400) && fogAt(eiraPos.x, eiraPos.z) >= 128) {
-    const [x,z] = proj(eiraPos.x,eiraPos.z), [sx,sz] = proj(smithPos.x,smithPos.z);
-    if (Math.hypot(x-sx,z-sz) > fs*.74) { ctx.fillStyle = '#ffad49'; text('F',eiraPos.x,eiraPos.z); }
+  for (const m of MARKETS) {
+    const sx=m.x+smithPos.x, sz=m.z+smithPos.z, fx=m.x+eiraPos.x, fz=m.z+eiraPos.z;
+    if (near(sx,sz,400) && fogAt(sx,sz)>=128) { ctx.fillStyle='#8fb4ff'; text('†',sx,sz); }
+    if (near(fx,fz,400) && fogAt(fx,fz)>=128) {
+      const [x,z]=proj(fx,fz), [u,v]=proj(sx,sz);
+      if (Math.hypot(x-u,z-v)>fs*.74) { ctx.fillStyle='#ffad49'; text('F',fx,fz); }
+    }
   }
   // Dynamic dungeon portal (only drawn while open; disappears when sealed until a new one spawns)
   const dPortal = activeDungeonPortal();
@@ -470,6 +548,8 @@ function drawMinimap() {
   }
   ctx.font = `bold 9px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
   flush(ctx);
+  drawHighway(ctx, proj, 1/MINI_PX, mapYaw, half);
+  drawNearbyGates(ctx,proj);
   stamp(ctx, proj, 12, false, mapYaw);
   // if a colossal world event is outside the minimap frame, pin a pulsing directional indicator on the rim
   const ev = activeWorldEvent();
@@ -573,6 +653,7 @@ function renderBig(V: BigView) {
     bucket(cell[0], cell[1], px, py);
   }
   flush(ctx);
+  drawHighway(ctx, proj, V.pxm);
   ctx.restore();
   if(V.zoom===1) {
     ctx.save();
@@ -617,13 +698,27 @@ function renderBig(V: BigView) {
     ctx.globalAlpha = been ? 1 : 0.6;
     ctx.strokeText(p.glyph, px, py); ctx.fillText(p.glyph, px, py);
     ctx.globalAlpha=1;
-    if(V.zoom===1)continue;
+    if (V.zoom===1) {
+      // Names on the outer capes sit just beyond the island, away from
+      // the regional labels. Unexplored temples stay under the fog of war.
+      if (temple && been && !V.second) {
+        const element = p.name.split(' ').at(-1)!;
+        ctx.font = 'bold '+fs+'px Georgia,serif';
+        const margin=ctx.measureText(element).width/2+3;
+        const tx=clamp(px,margin,S-margin);
+        const ty=py+(p.id==='templo-brasas' || p.id==='templo-marea' ? 16 : -16);
+        ctx.strokeText(element,tx,ty); ctx.fillText(element,tx,ty);
+      }
+      continue;
+    }
     const label = been ? p.name.toLowerCase() + (townFree ? ' ✓' : '') : '?';
-    const left = (temple && p.x < 100) || p.id === 'osario' || px + (label.length*.61 + 1)*fs > S;
-    ctx.font = `bold ${fs}px ${FONT}`; ctx.textAlign = left ? 'right' : 'left';
+    ctx.font = `bold ${fs}px ${FONT}`;
+    const width = ctx.measureText(label).width+fs*1.3;
+    const left = px+width>S || (px>=width && ((temple && p.x<100) || p.id==='osario'));
+    ctx.textAlign = left ? 'right' : 'left';
     if (inValley(p.x,p.z) && V.zoom < 4 && p.id !== 'abadia') continue;
-    const lx = px + fs * (left ? -1.3 : 1.3);
-    const ly = py + (temple && !left ? fs * 0.55 : p.id === 'abadia' ? -fs*.85 : 0);
+    const lx = px + (p.id === 'castillo' ? KURO.half * V.pxm + fs : fs * 1.3) * (left ? -1 : 1);
+    const ly = py + (p.id === 'castillo' ? fs*1.55 : temple && !left ? fs * 0.55 : p.id === 'abadia' ? -fs*.85 : 0);
     ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
     ctx.globalAlpha = 1;
   }
@@ -672,6 +767,7 @@ function drawBigMap() {
   bigX.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   bigX.save(); bigX.beginPath(); bigX.rect(0, 0, V.side, V.side); bigX.clip();
   stamp(bigX, bigProj(V), Math.round(V.cell * 1.9), true);
+  drawTravelMap(bigX,V.side,bigProj(V));
   bigX.restore();
 }
 
@@ -724,6 +820,7 @@ export function saveMinimap() {
 addEventListener('beforeunload', saveMinimap);
 addEventListener('visibilitychange', () => { if (document.hidden) saveMinimap(); });
 export function updateMinimap(dt: number) {
+  if (!state.bigMap || state.inDungeon || state.menu || state.dead || !state.playing) hideTravelMap();
   t -= dt; placeT -= dt; saveT -= dt;
   if (t > 0) return; t = 0.05;
   paintQueued(6);
@@ -782,7 +879,7 @@ export function updateMinimap(dt: number) {
   // lift the fog: you see further from high ground; a settlement you enter is mapped whole
   const h = groundY(player.pos.x, player.pos.z);
   reveal(player.pos.x, player.pos.z, 80 + clamp(h - 6, 0, 70) * 0.9);
-  for (const p of PLACES) if (p.flat > 0 && discovered.has(p.id) && fogAt(p.x, p.z) < 255) reveal(p.x, p.z, p.r + 18);
+  for (const p of PLACES) if ((p.flat > 0 || p.id === SOUTH.id) && discovered.has(p.id) && fogAt(p.x, p.z) < 255) reveal(p.x, p.z, p.r + 18);
   // camps count as seen once they stand on ground you have uncovered
   for (const c of camps) if (!seen.has(c) && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 140 && fogAt(c.x, c.z) >= 70) seen.add(c);
   // minimap window around the player, turned with the camera so "up" is always straight ahead

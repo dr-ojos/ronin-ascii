@@ -13,7 +13,7 @@ import { campfire } from './campfire';
 import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY, landmarkY } from './terrain';
-import { nearAscent, WORLD_R, PLACES, ROADS, TRAILS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
+import { nearAscent, WORLD_R, layoutFlats, layoutRoads as ROADS, TRAILS, RIVER, FOOTPRINTS, inLake, lineDist, place, seeded, type P2 } from './map';
 import { MT, G, add, box, post, pyr, stoneLantern, site, solidBox, disc } from './structures';
 import { ruinPillar, carvedStone } from './ruin-pillar';
 import { batchTemple } from './temple-architecture';
@@ -50,7 +50,7 @@ function spotOk(x: number, z: number, r: number, gap: number, roadGap = 6, front
   } else if(d<SAFE_R || d>WORLD_R-25-r || inland(x,z)<25+r)return false;
   if (inLake(x, z, r + 6) || lineDist(x, z, RIVER) < r + 8) return false;
   if (ROADS.some(rd => lineDist(x, z, rd) < r + roadGap)) return false;
-  if (PLACES.some(p => p.flat > 0 && Math.hypot(x - p.x, z - p.z) < p.r + r + 12)) return false;
+  if (layoutFlats.some(p => Math.hypot(x - p.x, z - p.z) < p.r + r + 12)) return false;
   const h = landmarkY(x, z);
   if (Math.abs(landmarkY(x + r, z) - h) > r * 0.35 || Math.abs(landmarkY(x, z + r) - h) > r * 0.35) return false;
   if (!isFree(x, z, r)) return false;

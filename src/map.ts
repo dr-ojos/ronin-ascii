@@ -1,10 +1,11 @@
+import { SOUTH, START_POINT, MARKETS } from './market-villages';
 import {ascent,localPoint,START,RUN,type Ridge} from './highland';
 // The open world's layout: size, named places, roads, lakes, the river and its bridges, forest
 // biomes, and the rasterised masks (no grass on roads / water / plazas, no trees near them).
 // Pure data + a few lookups: terrain.ts, structures.ts, chunks.ts and the minimap all read from here.
 import { GATE_Z, northRoad, sideRoad } from './eclipse-valley';
 import * as THREE from 'three';
-import type { JadeTechniqueId, TempleTechniqueId } from './techniques';
+import type { JadeTechniqueId } from './techniques';
 import type { OrbElement } from './elemental-orb';
 import type { EnemyKind } from './types';
 
@@ -19,9 +20,9 @@ export type P2 = [number, number];
 /** places with their own name (HUD + minimap). flat: radius of the levelled ground around it */
 export interface Place { id: string; name: string; x: number; z: number; r: number; flat: number; blend: number; level?: number; glyph: string }
 export interface TemplePlace extends Place {
-  technique: TempleTechniqueId; lessons?: JadeTechniqueId[]; master: string; facing: number;
+  technique: OrbElement | 'hielo'; lessons?: JadeTechniqueId[]; master: string; facing: number;
   /** elemental ranged orb (Ñ) sold at this temple */
-  orb: OrbElement;
+  orb?: OrbElement;
   /** a technique this master only teaches to the sōhei (classes.ts) */
   monkLesson?: JadeTechniqueId;
   /** a temple whose technique is won, not bought: this guardian waits in its courtyard */
@@ -29,14 +30,16 @@ export interface TemplePlace extends Place {
 }
 export const TEMPLE_GLYPH = '◆';
 export const TEMPLES: TemplePlace[] = [
-  { id: 'templo-viento', name: 'TEMPLO DEL VIENTO', x: -181, z: -72, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'viento', orb: 'viento', lessons: ['tornado'], monkLesson: 'sutras', master: 'Haru', facing: Math.PI / 2, guardian: 'guardianViento' },
-  { id: 'templo-brasas', name: 'TEMPLO DE LAS BRASAS', x: 238, z: -21, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
+  { id: 'templo-viento', name: 'TEMPLO DEL VIENTO', x: -2200, z: 416, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
+    technique: 'viento', orb: 'viento', lessons: ['tornado'], monkLesson: 'sutras', master: 'Haru', facing: 0, guardian: 'guardianViento' },
+  { id: 'templo-brasas', name: 'TEMPLO DE LAS BRASAS', x: 2200, z: -165, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
     technique: 'fuego', orb: 'fuego', lessons: ['cuatroLlamas', 'meteoro'], master: 'Enji', facing: -Math.PI / 2, guardian: 'guardianFuego' },
-  { id: 'templo-marea', name: 'TEMPLO DE LA MAREA', x: 97, z: 272, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
-    technique: 'agua', orb: 'agua', lessons: ['hielo', 'espectros'], master: 'Nami', facing: Math.PI / 2, guardian: 'guardianAgua' },
-  { id: 'templo-rayo', name: 'TEMPLO DEL RAYO', x: 345, z: -305, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
+  { id: 'templo-marea', name: 'TEMPLO DE LA MAREA', x: -1878, z: 1804, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
+    technique: 'agua', orb: 'agua', lessons: ['espectros'], master: 'Nami', facing: Math.PI / 2, guardian: 'guardianAgua' },
+  { id: 'templo-rayo', name: 'TEMPLO DEL RAYO', x: 1340, z: -1880, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
     technique: 'rayo', orb: 'rayo', lessons: ['tierra'], master: 'Shiden', facing: 0, guardian: 'guardianRayo' },
+  { id: 'templo-hielo', name: 'TEMPLO DEL HIELO', x: -1116, z: -1940, r: 29, flat: 32, blend: 26, glyph: TEMPLE_GLYPH,
+    technique: 'hielo', master: 'Fuyuki', facing: 0, guardian: 'yukiOnna' },
 ];
 export const PLACES: Place[] = [
   { id: 'claro', name: 'EL CLARO DEL SANTUARIO', x: 0, z: -8, r: 50, flat: 62, blend: 55, level: 0, glyph: 'H' },
@@ -75,6 +78,7 @@ export const PLACES: Place[] = [
   { id: 'hoguera', name: 'PATIO DE LAS PIRAS', x: 84, z: -1331, r: 44, flat: 0, blend: 0, glyph: '♨' },
   { id: 'aerie', name: 'NIDO DE LAS CUMBRES', x: 650, z: -650, r: 67, flat: 0, blend: 0, glyph: 'G' },
   ...TEMPLES,
+  { id: SOUTH.id, name: 'ALDEA DEL ALBA', x: SOUTH.x, z: SOUTH.z-11, r: 50, flat: 0, blend: 0, glyph: 'H' },
   ...southernRegions.concat(provinces).map(([id,name,x,z,r])=>({id,name,x,z,r,flat:0,blend:0,glyph:'◇'}))
 ];
 export const place = (id: string) => PLACES.find(p => p.id === id)!;
@@ -143,18 +147,36 @@ const ROAD_CTRL: P2[][] = [
 export const ROADS: Line[] = ROAD_CTRL.map(c => ({ pts: smoothLine(c, 2), width: 3.8 }));
 /** the stone stairway of the thousand torii (also a road) */
 export const TORII_PATH: Line = { pts: smoothLine([[392, 238], [410, 280], [440, 330], [468, 385]], 1.5), width: 2.8 };
-const TEMPLE_ROADS: P2[][] = [
+// Keep the old clearings and road samples solely for deterministic placement.
+// Camp, discovery and chest indices must survive moving or adding courts.
+const originalSites: P2[] = [[-181,-72],[238,-21],[97,272],[345,-305]];
+export const originalClearings = originalSites.map(([x,z],i) => ({...TEMPLES[i],x,z}));
+const originalPaths: P2[][] = [
   [[-120, -60], [-138, -65], [-159, -72]],
   [[150, -60], [180, -44], [201, -26], [216, -21]],
   [[150, 255], [137, 259], [119, 272]],
   [[352, -165], [348, -225], [345, -283]],
 ];
-export const TEMPLE_PATHS: Line[] = TEMPLE_ROADS.map(points => ({ pts: smoothLine(points, 2), width: 3.3 }));
+// Cardinal last stretches pass through the gate on the courtyard axis.
+const templeRoutes: P2[][] = [
+  [[-2170,546],[-2192,533],[-2206,501],[-2199,470]],
+  [[2110,-120],[2129,-126],[2140,-152],[2154,-165]],
+  // Follow the narrow neck of the southwest peninsula, then curve south of the grove.
+  [[-792,1360],[-867,1332],[-923,1346],[-967,1290],[-1006,1263],[-1042,1235],[-1085,1240],[-1114,1268],[-1201,1301],
+   [-1272,1324],[-1348,1412],[-1423,1441],[-1498,1517],[-1555,1551],[-1636,1593],
+   [-1683,1667],[-1740,1704],[-1810,1738],[-1814,1781],[-1833,1804]],
+  [[1380,-1810],[1368,-1823],[1348,-1829],[1340,-1840]],
+  [[-1090,-1840],[-1078,-1860],[-1089,-1880],[-1110,-1887],[-1116,-1898]]
+];
+export const TEMPLE_PATHS: Line[] = TEMPLES.map(({x,z,facing},i) => {
+  const approach = (d:number):P2 => [x+Math.sin(facing)*d,z+Math.cos(facing)*d];
+  return {pts:smoothLine([...templeRoutes[i],approach(32),approach(22)],1.5),width:3.3};
+});
 ROADS.push(TORII_PATH, ...TEMPLE_PATHS);
 
 // ------------------------------------------------------------ canyon paths (built by canyons.ts)
 /** a winding path between rock walls: the main way through, side trails, and the nooks they end in */
-export interface Canyon { id: string; main: Line; branches: Line[]; nooks: P2[]; width: number }
+export interface Canyon { id: string; approach: Line; main: Line; branches: Line[]; nooks: P2[]; width: number }
 export const CANYONS: Canyon[] = [];
 {
   const specs: { id: string; from: P2; to: P2; approach: P2[]; seed: number }[] = [
@@ -191,10 +213,18 @@ export const CANYONS: Canyon[] = [];
       const pts = path.slice(0, cut);
       branches.push({ pts, width: W }); nooks.push(pts[pts.length - 1]); k++;
     }
-    CANYONS.push({ id: sp.id, main: { pts: main, width: W }, branches, nooks, width: W });
-    ROADS.push({ pts: smoothLine([...sp.approach, sp.from], 2), width: 2.8 }, { pts: main, width: W }, ...branches);
+    const approach = { pts: smoothLine([...sp.approach, sp.from], 2), width: 2.8 };
+    const through = { pts: main, width: W };
+    CANYONS.push({ id: sp.id, approach, main: through, branches, nooks, width: W });
+    ROADS.push(approach, through, ...branches);
   }
 }
+
+export const layoutRoads = ROADS.flatMap(road => {
+  const i = TEMPLE_PATHS.indexOf(road);
+  if (i < 0) return [road];
+  return originalPaths[i] ? [{pts:smoothLine(originalPaths[i],2),width:road.width}] : [];
+});
 
 // Keep the original road list stable for seeded landmarks and old discoveries.
 const trails: P2[][] = [
@@ -260,7 +290,83 @@ export function nearAscent(x:number,z:number,pad=0){
   });
 }
 export const approaches:Line[]=sanctums.map(s=>({pts:smoothLine(ascent(s),1.25),width:4.6}));
-export const ALL_ROADS=ROADS.concat(TRAILS,approaches);
+// Outward normals, in the same order as the gatehouses around the keep.
+export const KURO = {
+  site: place('castillo'), half: 50, opening: 6, thickness: 2.2,
+  sides: [[0, 1], [1, 0], [0, -1], [-1, 0]] as P2[]
+};
+
+// A clear landing on the near side of each arch, looking along the road.
+export const MAP_DESTINATIONS = [
+  { id: 'eclipse', name: 'Paso del Eclipse', x: northRoad(-134), z: GATE_Z+134, landing: [northRoad(-142),GATE_Z+142] },
+  { id: 'kuro', name: 'Castillo Kuro', x: KURO.site.x+.5, z: KURO.site.z+80, landing: [KURO.site.x+.6,KURO.site.z+88] },
+  { id: 'sanctuary', name: 'Santuario', x: 0, z: -11, landing: [0,4] },
+  { id: 'start', name: 'Punto de partida', x: SOUTH.x, z: SOUTH.z-11, landing: [START_POINT.x,START_POINT.z] }
+] as const;
+
+export const TRAVEL_GATES = MAP_DESTINATIONS.filter(d => d.id !== 'sanctuary');
+
+// Leave the original road list and its sampling intact for seeded placements.
+// Both halves of the bailey bypass the keep, inside the guardhouses at the back
+// and outside them at the front. They meet the existing south road at the flags.
+const court = (x: number, z: number): P2 => [KURO.site.x + x, KURO.site.z + z];
+const stoneRoad = (width: number, points: P2[]): Line => ({ width, pts: smoothLine(points, 1) });
+const fork: P2 = [77, -751], ridge: P2 = [44, -854], junction: P2 = [22, -1060];
+const passStart = -147;
+export const PASS=[
+  Array.from({length:262},(_,i):P2=>[northRoad(passStart+i),GATE_Z-(passStart+i)]),
+  Array.from({length:179},(_,i):P2=>[i-89,GATE_Z-sideRoad(i-89)])
+];
+const spine = stoneRoad(4.8, [
+  court(0,-38), court(0,-KURO.half), [58,-620], [32,-652], [49,-697], fork,
+  [57,-778], [28,-808], [37,-838], ridge, [85,-878], [87,-904], [53,-919],
+  [30,-941], [32,-981], [43,-1019], junction, [26,-1080], [4,-1095], [0,-1099], PASS[0][0]
+]);
+// Follow the sunken bed exactly up to the threshold, leaving the far side intact.
+spine.pts.push(...PASS[0].slice(1, 1-passStart));
+export const KURO_ROADS = [
+  spine,
+  // The east fork crosses the old road to the canyon, then rejoins the spine.
+  stoneRoad(3.9, [court(31,0), court(KURO.half,0), [134,-541], [160,-558],
+    [165,-597], [119,-655], [105,-701], fork]),
+  // The western trail winds around the low knoll before the pass.
+  stoneRoad(3.6, [ridge, [33,-882], [12,-895], [-24,-910], [-36,-977], [-22,-1019], junction]),
+  stoneRoad(3.8, [ROADS[5].pts.at(-1)!, [6,-536], court(-KURO.half,0), court(-31,0)]),
+  ...[-1,1].map(s => stoneRoad(3.8, [
+    court(0,43), court(16*s,43), court(34*s,34), court(43*s,18), court(42*s,6),
+    court(31*s,0), court(28*s,-18), court(21*s,-34), court(0,-38)
+  ]))
+];
+// Pedestrian lanes stay separate from the patrol routes. Both wrap around
+// the workshops. The eastern fork in Alba joins the northbound highway.
+export const marketRings = MARKETS.map(m => stoneRoad(2.45, [
+  [0,-4],[-6,-5],[-13,-10],[-15,-19],[-15,-30],[-10,-34],
+  [4,-35],[17,-34],[21,-27],[21,-17],[15,-9],[7,-5],[0,-4]
+].map(([x,z]):P2 => [m.x+x,m.z+z])));
+const lanes = marketRings.concat(MARKETS.map(m => stoneRoad(2.5, [
+  [m.x+11.5,m.z-17.5],[m.x+18,m.z-17.5],[m.x+21,m.z-17]
+])));
+lanes.push(stoneRoad(2.7, [[-13,-10],[-17,-4],[-15,5]]),
+  stoneRoad(3.25, [[SOUTH.x,SOUTH.z+4],[538,2018],[545,2020]]),
+  stoneRoad(3.35, [[555,1994],[556,1994],[557.4,1994]]));
+export const ALL_ROADS=ROADS.concat(TRAILS,approaches,KURO_ROADS,lanes);
+
+// Reuse the southern trails up to each junction. Splitting the original lines
+// would change patrol routes, lantern spacing and seeded landmark placement.
+export const stoneSections = new Map<Line, { start: number; end: number }>();
+function pave(road: Line, start = 0, end = road.pts.length - 1) {
+  stoneSections.set(road, { start, end });
+}
+for (const road of KURO_ROADS.concat(lanes)) pave(road);
+pave(ROADS[2]); // shrine junction to the south gate
+pave(ROADS[3],0,ROADS[3].pts.findIndex(([x])=>x<=-15));
+pave(ROADS[1], 0, ROADS[1].pts.findIndex(([x]) => x >= 70));
+pave(ROADS[0], 0, ROADS[0].pts.findIndex(([,z]) => z >= 506));
+pave(ROADS[13], ROADS[13].pts.findIndex(([x]) => x <= 520) - 1); // plains to the cemetery
+const raven = CANYONS.find(c => c.id === 'desfiladero-cuervo')!;
+pave(raven.approach);
+pave(raven.main);
+pave(TRAILS[6]); // canyon exit to Páramo de Ascuas
 
 // ------------------------------------------------------------ bridges (where a road crosses the river)
 export interface Bridge { x: number; z: number; dir: number; len: number; width: number }
@@ -359,16 +465,16 @@ export function biomeAt(x: number, z: number): Biome {
 
 // ------------------------------------------------------------ rocky country and small hills
 const ROCKY = ['pedregal', 'riscos', 'canchal', 'ascuas', 'umbral', 'cenital'].map(place);
-const FLATS = () => PLACES.filter(p => p.flat > 0);
-let flats: Place[] | null = null;
+export const layoutFlats = PLACES.filter(p => p.flat>0 && p.glyph!==TEMPLE_GLYPH).concat(originalClearings);
+const flats = layoutFlats.concat(TEMPLES);
 /** 0..1: how rocky the land is here (the three rocky regions, plus scattered stony patches everywhere) */
-export function rockZone(x: number, z: number) {
+export function rockZone(x: number, z: number, clearings = flats) {
   let v = 0;
   for (const p of ROCKY) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r * 1.15) v = Math.max(v, 1 - THREE.MathUtils.smoothstep(d, p.r * 0.55, p.r * 1.15)); }
   if (v < 0.75) v = Math.max(v, THREE.MathUtils.smoothstep(fbm(x * 0.0045 + 11, z * 0.0045 - 5, 3), 0.63, 0.73) * 0.75);
   if (v <= 0) return 0;
   // never in the towns, temples and shrines
-  for (const p of (flats ??= FLATS())) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.flat + p.blend) v *= THREE.MathUtils.smoothstep(d, p.flat, p.flat + p.blend); }
+  for (const p of clearings) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.flat + p.blend) v *= THREE.MathUtils.smoothstep(d, p.flat, p.flat + p.blend); }
   return v;
 }
 /** bare rock showing through the ground (no grass), in patches across the rocky country */
@@ -386,9 +492,9 @@ export const mesaRadius = (m: Mesa, a: number) => m.R * (1 + 0.16 * Math.sin(3 *
   const fits = (x: number, z: number, reach: number) => {
     const d = Math.hypot(x, z);
     if (d < 150 || d > WORLD_R - 110 || inland(x,z) < reach + 24) return false;
-    if (PLACES.some(p => p.flat > 0 && Math.hypot(x - p.x, z - p.z) < p.flat + p.blend + reach + 8)) return false;
+    if (layoutFlats.some(p => Math.hypot(x - p.x, z - p.z) < p.flat + p.blend + reach + 8)) return false;
     if (MESAS.some(m => m.base === 0 && Math.hypot(m.x - x, m.z - z) < m.R * 1.3 + m.L + reach + 10)) return false;
-    return !(inLake(x, z, reach + 15) || lineDist(x, z, RIVER) < reach + 16 || ROADS.some(rd => lineDist(x, z, rd) < reach + 12));
+    return !(inLake(x, z, reach + 15) || lineDist(x, z, RIVER) < reach + 16 || layoutRoads.some(rd => lineDist(x, z, rd) < reach + 12));
   };
   const add = (x: number, z: number, big: boolean) => {
     const Rr = big ? 24 + R() * 14 : 12 + R() * 14, H = 4 + R() * (big ? 5 : 4), climb = big || R() < 0.4;
@@ -473,12 +579,12 @@ export const HILLS: Hill[] = [];
   const R = seeded(5151);
   for (let t = 0; HILLS.length < 360 && t < 9000; t++) {
     const a = R() * Math.PI * 2, d = Math.sqrt(R()) * (WORLD_R - 70), x = Math.cos(a) * d, z = Math.sin(a) * d;
-    const rz = rockZone(x, z), rocky = rz > 0.35 || R() < 0.18;
+    const rz = rockZone(x, z, layoutFlats), rocky = rz > 0.35 || R() < 0.18;
     const r = rocky ? 16 + R() * 20 : 24 + R() * 34, H = rocky ? 9 + R() * 14 : 5 + R() * 9;
-    if (d < 90 || PLACES.some(p => p.flat > 0 && Math.hypot(x - p.x, z - p.z) < p.flat + p.blend + r)) continue;
+    if (d < 90 || layoutFlats.some(p => Math.hypot(x - p.x, z - p.z) < p.flat + p.blend + r)) continue;
     if (HILLS.some(h => Math.hypot(h.x - x, h.z - z) < (h.R + r) * 0.85)) continue;
     if (MESAS.some(m => Math.hypot(m.x - x, m.z - z) < m.R * 1.3 + m.L + r + 6)) continue;
-    if (inLake(x, z, r * 1.4 + 10) || lineDist(x, z, RIVER) < r * 1.4 + 10 || ROADS.some(rd => lineDist(x, z, rd) < r * 1.35 + 6)) continue;
+    if (inLake(x, z, r * 1.4 + 10) || lineDist(x, z, RIVER) < r * 1.4 + 10 || layoutRoads.some(rd => lineDist(x, z, rd) < r * 1.35 + 6)) continue;
     HILLS.push({ x, z, R: r, H, rocky });
   }
 }
@@ -488,7 +594,7 @@ export const HILLS: Hill[] = [];
   for(let i=0,added=0;i<10000 && added<420;i++){
     const x=R()*SIZE-HALF,z=R()*SIZE-HALF;
     if(sanctums.some(s=>Math.hypot(s.x-x,s.z-z)<105)||Math.hypot(x,z)<1340||inland(x,z)<65)continue;
-    const rocky=rockZone(x,z)>.4||R()<.27,r=rocky?20+R()*18:32+R()*31;
+    const rocky=rockZone(x,z,layoutFlats)>.4||R()<.27,r=rocky?20+R()*18:32+R()*31;
     if(HILLS.some(h=>(h.x-x)**2+(h.z-z)**2<(.82*(r+h.R))**2))continue;
     if(TRAILS.some(l=>lineDist(x,z,l)<r*1.3+9)||lineDist(x,z,RIVER)<r+12)continue;
     HILLS.push({x,z,R:r,H:rocky?14+R()*17:6+R()*13,rocky});
@@ -579,16 +685,11 @@ function canvasFor(res: number) {
   return ctx;
 }
 
-export const PASS=[
-  Array.from({length:262},(_,i):P2=>[northRoad(i-147),GATE_Z-(i-147)]),
-  Array.from({length:179},(_,i):P2=>[i-89,GATE_Z-sideRoad(i-89)])
-];
 export let groundMask: Uint8Array<ArrayBuffer> = new Uint8Array(4);
 let treeMask: Uint8Array = new Uint8Array(1);
 /** draw both masks; call once structures.ts has registered its footprints */
 export function buildMasks() {
-  // Keep this separate from ROADS. The new pass has no paving or random patrols,
-  // and does not change the seeded placement of hills and camps elsewhere.
+  // The unpaved fork and the far side of the pass also need clear verges.
   const [trail,fork]=PASS;
   const g = canvasFor(MASK_RES);
   g.globalCompositeOperation = 'lighter';

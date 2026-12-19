@@ -41,6 +41,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Hablar · abrir cofres', 'E'],
     ['Ir a la tienda de Masa o volver al punto de partida', 'B'],
     ['Mapa grande', 'N'],
+    ['Elegir destino en el mapa', 'N o E junto al torii'],
     ['Zoom del mapa', '+ / −']
   ]],
   ['TU GUERRERO', [
@@ -64,7 +65,7 @@ const TIPS = [
   'Cada jefe reclutable aporta una sola sombra. Las calamidades no dejan sombra.',
   `Rōnin Maldito, Hannya, Yama-uba, Gōriki y Shiden de Neón tienen un ${HUNTER_SHADOW_CHANCE * 100} % de probabilidad de dejar sombra al caer.`,
   'Con los sellos aprendes técnicas en los templos ◆ del mapa.',
-  'Masa, el armero del santuario, vende y templa armas y armaduras.',
+  'Encontrarás a Masa y la Fragua del Alba en la aldea del sur y en el santuario central.',
   'Las armas mejoran hasta +15 al combatir con ellas o en la forja de Masa; con piezas de enemigos, hasta +20.',
   'Cada mejora en la forja cuesta más mon. Puedes refinar el daño, la velocidad y el alcance del arma.',
   'Los jefes de evento se adaptan a tu nivel y al daño del arma. Esquiva la Ruptura cuando aparezca el círculo.',

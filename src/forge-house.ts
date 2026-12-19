@@ -1,23 +1,21 @@
-// The eastern workshop in the starting court. The gable, porch and roof lift off together.
+// The eastern workshop in both villages. The gable, porch and roof lift off together.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, M, tagMat, CLS, shadowTree } from './materials';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { finish, firelight, stoneUV, wallStone } from './courtyard-art';
 import { bronzeTrim } from './dungeon-finishes';
-import { addCollider, addRoof } from './physics';
-import { addLight } from './lights';
-import { floors } from './structures';
+import { courtLight, courtCollider, courtFloor, courtRoof } from './market-court';
 import { FORGE_X as X, FORGE_Z as Z, FORGE_FLOOR as Y } from './shop-stage';
 
 export const inWorkshop = (x:number,z:number) => Math.abs(x-X)<3.91 && z>Z-3.4 && z<Z+3.48;
 
-export function buildForgeHouse(scene:T.Scene) {
+export function buildForgeHouse(parent:T.Group) {
   const house=new T.Group(), shell=new T.Group(), room=new T.Group();
   house.name='Fragua del Alba';
   house.position.set(X,0,Z);
   house.add(room,shell);
-  scene.add(house);
+  parent.add(house);
   const stone=wallStone(), rock=finish(0x95877a,'ruinStone'), basalt=finish(0x544e50,'ruinStone');
   const oak=finish(0x70402b,'oldOak'), ash=finish(0x492f27,'crossbeam'), board=finish(0x754632,'oakPlanks');
   const slate=finish(0x385568,'forgeSlate'), pavers=finish(0x776c63,'flagstone');
@@ -75,7 +73,7 @@ export function buildForgeHouse(scene:T.Scene) {
     band(shell,copper,x,2.41,4.18,.218,.14,.062);
     band(shell,iron,x,1.965,4.18,.07,.105,.178);
     for(let i=0;i<6;i++) band(shell,iron,x+.143*Math.cos(i*Math.PI/3),2.18,4.18+.143*Math.sin(i*Math.PI/3),.012,.37);
-    addLight({x:X+x,y:2.17,z:Z+4.18,color:0xff8e3a,intensity:5,distance:5,decay:1.55,flicker:.54});
+    courtLight({x:X+x,y:2.17,z:Z+4.18,color:0xff8e3a,intensity:5,distance:5,decay:1.55,flicker:.54});
   }
   // Deep blue slate courses and copper battens. Each eave projects beyond the masonry.
   const slope=.58, angle=Math.atan(slope), ridge=5.96;
@@ -139,7 +137,7 @@ export function buildForgeHouse(scene:T.Scene) {
     block(g,trim,x,.39,z+.873,2.01,.136,.027);
     block(g,rock,x,.385,z+.4,2.08,.26,.93);
     block(g,oak,x,2.545,z+.263,2.14,.2,.83);
-    addLight({x:X+x,z:Z+z+.95,y:1.18,color:0xff560e,intensity:15,distance:6,decay:1.32,flicker:1});
+    courtLight({x:X+x,z:Z+z+.95,y:1.18,color:0xff560e,intensity:15,distance:6,decay:1.32,flicker:1});
   }
   hearth(shell,-2.67,3.77); hearth(room,-2.14,-3);
   block(shell,stone,-2.67,4.515,3.06,1.17,4.3,1.22);
@@ -199,17 +197,17 @@ export function buildForgeHouse(scene:T.Scene) {
     shell.add(puff);return puff;
   });
   const wall=(x0:number,z0:number,x1:number,z1:number,top=3.5)=>
-    addCollider({rect:[X+x0,X+x1,Z+z0,Z+z1],top});
+    courtCollider({rect:[X+x0,X+x1,Z+z0,Z+z1],top});
   wall(-4.06,-3.56,4.06,-3.29); wall(-4.06,-3.52,-3.8,3.57); wall(3.8,-3.52,4.06,3.57);
   wall(-4.06,3.23,-1.24,4.47); wall(1.24,3.23,4.06,4.52);
   wall(-2.01,-1.421,2.01,-.61,Y+1); wall(-3.2,-3.29,-1.12,-2.1,2.68);
   wall(.58,-2.21,1.36,-1.51,Y+1.1);wall(1.21,-3.29,3.54,-2.74,2.8);
-  floors.push((x,z)=>{
+  courtFloor((x,z)=>{
     const u=Math.abs(x-X),v=z-Z;
     if(u<4.06&&v>=-3.54&&v<=3.54) return Y;
     return u<=1.5&&v>3.54&&v<4.47 ? Y*(4.47-v)/.93 : null;
   });
-  addRoof(X,Z,9.18,8.86,0,u=>ridge+.154-Math.abs(u)*slope);
+  courtRoof(X,Z,9.18,8.86,u=>ridge+.154-Math.abs(u)*slope);
   return (x:number,y:number,z:number,time:number)=>{
     house.visible=Math.hypot(x-X,z-Z)<210;
     if(!house.visible) return;
