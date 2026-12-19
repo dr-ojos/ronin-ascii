@@ -74,6 +74,7 @@ export function weaponStatBars(w: Weapon, eq: Weapon, isEq: boolean): StatBar[] 
       label: 'Daño',
       value: clamp01(dmg / Math.max(5, dmg, eqDmg)),
       text: `×${fmt(dmg)}`,
+      base: clamp01(eqDmg / Math.max(5, dmg, eqDmg)),
       delta: Math.abs(dDmg) > 0.005 ? dDmg : 0,
       deltaText: Math.abs(dDmg) > 0.005 ? `${dDmg > 0 ? '+' : '−'}${fmt(Math.abs(dDmg))}` : undefined
     },
@@ -81,6 +82,7 @@ export function weaponStatBars(w: Weapon, eq: Weapon, isEq: boolean): StatBar[] 
       label: 'Velocidad',
       value: clamp01((1 / spd) / 1.6),
       text: speedLabel(w, spd),
+      base: clamp01((1 / eqSpd) / 1.6),
       delta: Math.abs(dSpdPct) >= 2 ? dSpd : 0,
       deltaText: Math.abs(dSpdPct) >= 2 ? `${dSpdPct > 0 ? '+' : '−'}${Math.abs(dSpdPct)}%` : undefined
     },
@@ -88,6 +90,7 @@ export function weaponStatBars(w: Weapon, eq: Weapon, isEq: boolean): StatBar[] 
       label: 'Alcance',
       value: clamp01(rch / Math.max(3.6, rch, eqRch)),
       text: Math.abs(rch) > 0.005 ? `${rch > 0 ? '+' : '−'}${fmt(Math.abs(rch))} m` : 'Normal',
+      base: clamp01(eqRch / Math.max(3.6, rch, eqRch)),
       delta: Math.abs(dRch) > 0.01 ? dRch : 0,
       deltaText: Math.abs(dRch) > 0.01 ? `${dRch > 0 ? '+' : '−'}${fmt(Math.abs(dRch))} m` : undefined
     },
@@ -127,6 +130,7 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
       label: 'Vida máx.',
       value: hp ? clamp01(hp / 360) : 0,
       text: hp ? `+${hp}` : 'Sin bono',
+      base: clamp01(armorHp(eq) / 360),
       delta: dHp,
       deltaText: dHp ? `${dHp > 0 ? '+' : '−'}${Math.abs(dHp)}` : undefined
     },
@@ -134,6 +138,7 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
       label: 'Defensa',
       value: guard ? clamp01(guard / 0.7) : 0,
       text: guard ? `−${Math.round(guard * 100)}% daño` : '0%',
+      base: clamp01(armorGuardOf(eq) / 0.7),
       delta: dGuard,
       deltaText: dGuard ? `${dGuard > 0 ? '+' : '−'}${Math.abs(dGuard)}%` : undefined
     },
@@ -141,6 +146,7 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
       label: 'Movilidad',
       value: clamp01((mob - 0.7) / 0.65),
       text: mob > 1.05 ? 'Ágil' : mob < 0.96 ? 'Pesada' : 'Equilibrada',
+      base: clamp01((eqMob - 0.7) / 0.65),
       delta: Math.abs(dMob) >= 2 ? dMob : 0,
       deltaText: Math.abs(dMob) >= 2 ? `${dMob > 0 ? '+' : '−'}${Math.abs(dMob)}%` : undefined
     }

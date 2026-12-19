@@ -14,7 +14,8 @@ import { bronzeTrim } from './dungeon-finishes';
 import { sparkBurst } from './katana-fx';
 import { sfx, panOf } from './sfx';
 import { showMsg } from './hud';
-import { closeMenu, openMenu, menuStatus, type MenuRow } from './menu';
+import { closeMenu, goToRow, openMenu, menuStatus, type MenuRow } from './menu';
+import { icon } from './shop-icons';
 import { canReturnFromShop, tryShopTravel } from './teleport';
 import { openCustom } from './custom';
 import { dressUp } from './outfit';
@@ -46,7 +47,6 @@ import {
   armorChips, armorStatBars, cap, companionStatBars, fmt, hex, itemImage, speedLabel, weaponChips, weaponStatBars
 } from './equipment-ui';
 import { angDiff } from './utils';
-import './shop.css';
 
 export { smithPos } from './shop-stage';
 
@@ -262,6 +262,11 @@ function offer(cost: number, action: string, required = 0, jade = 0, relic = fal
   const locked = low || unproven, poor = cost > state.mon, noJade = jade > state.jade;
   return {
     cost, jade: jade || undefined,
+    status: locked ? 'locked' : poor || noJade ? 'poor' : 'ready',
+    goal: low ? { label: 'Tu nivel', text: `${level()} de ${required}`, value: level() / required }
+      : unproven ? undefined
+      : poor ? { label: 'Tu bolsa', text: `${state.mon.toLocaleString('es-CL')} de ${mon(cost)}`, value: state.mon / cost }
+      : noJade ? { label: 'Tu jade', text: `${state.jade} de ${seals(jade)}`, value: state.jade / jade } : undefined,
     value: low ? `Nv. ${required}` : unproven ? 'Calamidad' : jade ? `${mon(cost)} + ${jade} jade` : mon(cost),
     cls: locked ? 'd' : poor || noJade ? 'r' : 'y',
     disabled: locked || poor || noJade,
@@ -272,10 +277,15 @@ function offer(cost: number, action: string, required = 0, jade = 0, relic = fal
 }
 function owned(on: boolean, label: string): Partial<MenuRow> {
   return {
+    status: 'owned',
     value: on ? 'Equipada' : 'En posesión', cls: on ? 'eq' : 'b',
     equipped: on, disabled: on, cta: on ? label : 'Equipar'
   };
 }
+/** the stat a tab ranks by is always the first bar: damage for blades, life for armour */
+const gainOf = (stats: MenuRow['stats']) => stats?.[0].delta || undefined;
+const rarity = (tag: string | undefined): Partial<MenuRow> => ({ tag, rare: Boolean(tag) });
+const SHOP = 'Comprar', SMITHY = 'Herrería';
 let corePick = 0, runePick = 0;
 function workshopRows(): MenuRow[] {
   const eq = weapon();
@@ -283,7 +293,7 @@ function workshopRows(): MenuRow[] {
     {label:'Núcleo',values:CORES.map(c => c.name),selected:corePick,choose(i:number){corePick=i;}},
     {label:'Runa',values:RUNES.map(r => r.name),selected:runePick,choose(i:number){runePick=i;}}
   ];
-  const rows: MenuRow[] = [{label:'Crear', kanji:'✦', head:true, sub:weaponDisplayName(eq)}];
+  const rows: MenuRow[] = [{label:'Crear armas', short:'Crear', icon:'craft', group:SMITHY, gainLabel:'Más daño', head:true, sub:weaponDisplayName(eq)}];
   for (const f of FAMILIES) {
     const w = commission(f, CORES[corePick], runePick);
     const q = orderDetails(w.design);
@@ -292,11 +302,12 @@ function workshopRows(): MenuRow[] {
     const action = q.known ? 'Activar y equipar' : q.owned ? 'Grabar y equipar' : 'Forjar y equipar';
     const terms = q.known ? owned(on, 'Runa equipada') : offer(q.cost,action,q.level);
     if (q.known && !on) terms.cta = action;
-    if (need.length && !terms.disabled) { terms.disabled = true; terms.cta = 'Faltan materiales'; terms.balance = undefined; }
+    if (need.length && !terms.disabled) { terms.disabled = true; terms.status = 'poor'; terms.cta = 'Faltan materiales'; terms.balance = undefined; }
+    const stats = weaponStatBars(w,eq,on);
     rows.push({
       label:weaponDisplayName(w), sub:f.label + (q.owned ? ' · En colección' : ' · Nv. ' + q.level),
       ...terms, choices, image:itemImage('armas',w.id), accent:hex(w.glow),
-      tag:f.label + ' · ' + CORES[corePick].name, desc:w.desc, stats:weaponStatBars(w,eq,on),
+      tag:f.label + ' · ' + CORES[corePick].name, desc:w.desc, stats, gain:gainOf(stats),
       chips:recipeEntries(q.parts).map(([id,n]) =>
         PARTS[id].short + ' ' + partCount(id) + '/' + n + (partCount(id) >= n ? ' ✓' : '')),
       note:need.length ? need.map(([id]) => PARTS[id].short + ' en ' + PARTS[id].from).join(' · ')
@@ -320,20 +331,21 @@ function retailRows(): MenuRow[] {
   const personal = (w: Weapon) => w.sigil || (state.cls === 'xia' && w.cls === 'xia');
   const commissions = stock.filter(personal);
   const rows: MenuRow[] = [];
-  if (commissions.length) rows.push({ label: state.cls === 'xia' ? 'Armas de Xiákè' : cls().name, kanji: cls().kanji, head: true, sub: weaponDisplayName(eqW) });
+  if (commissions.length) rows.push({ label: state.cls === 'xia' ? 'Armas de Xiákè' : cls().name, icon: 'sword', group: SHOP, gainLabel: 'Más daño', head: true, sub: weaponDisplayName(eqW) });
   const general = stock.filter(w => !personal(w));
   for (const w of [...commissions, ...general]) {
-    if (w === general[0]) rows.push({ label: 'Armas', kanji: 'A', head: true, sub: weaponDisplayName(eqW) });
-    const mine = owns(w.id), on = state.weapon === w.id;
+    if (w === general[0]) rows.push({ label: 'Armas', icon: 'sword', group: SHOP, gainLabel: 'Más daño', head: true, sub: weaponDisplayName(eqW) });
+    const mine = owns(w.id), on = state.weapon === w.id, stats = weaponStatBars(w, eqW, on);
     rows.push({
       label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
       sub: w.sigil ? `${w.form === 'dual' ? 'Espadas dobles' : 'Espada corta'} · ×${fmt(weaponDmg(w))}`
         : `Daño ×${fmt(weaponDmg(w))} · ${speedLabel(w, weaponSpeed(w))}`,
-      sparkColors: w.fx.sparks, tag: w.jade ? 'Suprema' : levelReq(w.id) >= 40 ? 'Legendaria' : undefined,
-      desc: cap(w.desc), stats: weaponStatBars(w, eqW, on), chips: weaponChips(w),
+      sparkColors: w.fx.sparks, ...rarity(w.jade ? 'Suprema' : levelReq(w.id) >= 40 ? 'Legendaria' : undefined),
+      desc: cap(w.desc), stats, gain: gainOf(stats), chips: weaponChips(w),
       note: w.jade && !mine ? `Encargo supremo: nivel ${levelReq(w.id)}, ${mon(w.price)} y ${seals(w.jade)}`
         + (w.calamity ? ', y Masa quiere ver antes una reliquia de Calamidad.' : '.') : undefined,
       ...mine ? owned(on, 'Arma equipada') : offer(w.price, 'Comprar y equipar', levelReq(w.id), w.jade, w.calamity),
+      ...mine ? { altCta: 'Mejorar en la forja', altAct: () => goToRow('forja:' + w.id) } : undefined,
       preview() { applyWeapon(w); dressUp(); },
       act() {
         if (mine) { equip(w.id); sfx.swing({ power: 0.8, pan: 0 }); }
@@ -343,28 +355,9 @@ function retailRows(): MenuRow[] {
       }
     });
   }
-  const { capacity, fullHeal } = rules();
-  rows.push({ label: 'Pociones', kanji: '✚', head: true });
-  rows.push({
-    label: 'Poción de vida', image: POTION_IMAGE, accent: '#ff6868',
-    sub: `Llevas ${state.potions} de ${capacity}`,
-    desc: fullHeal ? 'Recupera toda tu vida al instante.' : 'Recupera el 40 % de tu vida máxima en 1,5 segundos. La primera parte se aplica al instante.',
-    chips: ['X para beber', '2 s entre usos'],
-    note: 'Para esta partida. También puedes encontrarla en cofres y al derrotar enemigos.',
-    stats: [{ label: 'Pociones', value: state.potions / capacity, text: `${state.potions}/${capacity}` }],
-    ...potionsFull() ? { cost: POTION_PRICE, value: 'Máx.', cls: 'eq', disabled: true, cta: 'Reserva llena' }
-      : offer(POTION_PRICE, 'Comprar 1 poción'),
-    preview: restoreGear,
-    act() {
-      if (!buyPotion()) return menuStatus('No se pudo comprar la poción.');
-      sfx.chime(false);
-      menuStatus(`+1 poción de vida · ${state.potions}/${capacity}`);
-    }
-  });
-  rows.push(...workshopRows());
   {
     const hero = hasFixedArmor();
-    rows.push({ label: state.cls === 'xia' ? 'Trajes de Xiákè' : hero ? `Armaduras de ${cls().name}` : 'Armaduras', kanji: 'A', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
+    rows.push({ label: state.cls === 'xia' ? 'Trajes de Xiákè' : hero ? `Armaduras de ${cls().name}` : 'Armaduras', icon: 'armor', group: SHOP, short: 'Armaduras', gainLabel: 'Más vida', head: true, sub: hero && state.armor === 'kimono' ? cls().garbName : armorDisplayName(eqA) });
     // a hero's own garb is always there to go back to
     if (hero) {
       const on = state.armor === 'kimono';
@@ -377,13 +370,14 @@ function retailRows(): MenuRow[] {
       });
     }
     for (const a of armorsForSale()) {
-      const mine = ownsArmor(a.id), on = state.armor === a.id;
+      const mine = ownsArmor(a.id), on = state.armor === a.id, stats = armorStatBars(a, eqA, on);
       rows.push({
         label: armorDisplayName(a), image: itemImage('armaduras', a.id), accent: a.hero ? hex(a.hero.glow) : undefined,
         sub: a.hp ? `Vida +${armorHp(a)} · Defensa ${Math.round(armorGuardOf(a) * 100)}%` : 'Vestimenta ligera',
-        desc: cap(a.desc), stats: armorStatBars(a, eqA, on), chips: armorChips(a),
-        tag: a.hero ? (a.tier >= 3 ? 'Legendaria' : undefined) : levelReq(a.id) >= 40 ? 'Legendaria' : undefined,
+        desc: cap(a.desc), stats, gain: gainOf(stats), chips: armorChips(a),
+        ...rarity(a.hero ? (a.tier >= 3 ? 'Legendaria' : undefined) : levelReq(a.id) >= 40 ? 'Legendaria' : undefined),
         ...mine ? owned(on, 'Armadura equipada') : offer(a.price, 'Comprar y equipar', levelReq(a.id)),
+        ...mine && a.hp > 0 ? { altCta: 'Mejorar el temple', altAct: () => goToRow('temple:' + a.id) } : undefined,
         preview() { dressUp(a); applyWeapon(); },
         act() {
           if (mine) { wearArmor(a.id); sfx.dash(); }
@@ -395,7 +389,7 @@ function retailRows(): MenuRow[] {
     }
   }
   if (state.cls === 'jinwoo') {
-    rows.push({ label: 'Capas', kanji: '◆', head: true });
+    rows.push({ label: 'Capas', icon: 'cape', group: SHOP, head: true });
     for (const c of CAPES) {
       const mine = state.ownedCapes.includes(c.id);
       rows.push({
@@ -410,107 +404,40 @@ function retailRows(): MenuRow[] {
       });
     }
   }
+  const { capacity, fullHeal } = rules();
+  rows.push({ label: 'Pociones', icon: 'potion', group: SHOP, head: true });
+  const refill = Math.min(capacity - state.potions, Math.floor(state.mon / POTION_PRICE));
+  rows.push({
+    label: 'Poción de vida', image: POTION_IMAGE, accent: '#ff6868',
+    sub: `Llevas ${state.potions} de ${capacity}`,
+    desc: fullHeal ? 'Recupera toda tu vida al instante.' : 'Recupera el 40 % de tu vida máxima en 1,5 segundos. La primera parte se aplica al instante.',
+    chips: ['X para beber', '2 s entre usos'],
+    note: 'Para esta partida. También puedes encontrarla en cofres y al derrotar enemigos.',
+    stats: [{ label: 'Pociones', value: state.potions / capacity, text: `${state.potions}/${capacity}` }],
+    ...potionsFull() ? { value: 'Máx.', cls: 'eq', equipped: true, disabled: true, cta: 'Reserva llena' }
+      : offer(POTION_PRICE, 'Comprar 1 poción'),
+    ...refill > 1 ? {
+      altCta: `Comprar ${refill} por ${mon(refill * POTION_PRICE)}`,
+      altAct() {
+        let got = 0;
+        while (got < refill && buyPotion()) got++;
+        sfx.chime(true);
+        menuStatus(`+${got} pociones de vida · ${state.potions}/${capacity}`);
+      }
+    } : undefined,
+    preview: restoreGear,
+    act() {
+      if (!buyPotion()) return menuStatus('No se pudo comprar la poción.');
+      sfx.chime(false);
+      menuStatus(`+1 poción de vida · ${state.potions}/${capacity}`);
+    }
+  });
   return rows;
 }
 
-function shopRows(): MenuRow[] {
-  // Eira uses the same transactions as Masa, but her workshop only handles weapons.
-  const rows = inForge ? workshopRows() : retailRows(), eqW = weapon();
-  const ownedBlades = [eqW, ...WEAPONS.filter(w => w.id !== eqW.id && owns(w.id))];
-  if (ownedBlades.length) {
-    rows.push({ label: 'Forja', kanji: 'F', head: true });
-    for (const w of ownedBlades) {
-      const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL, awaken = !maxed && isAwakening(lv);
-      const recipe = awaken ? awakenRecipe(lv - MASTERY_MAX) : null;
-      const lacking = recipe && !hasRecipe(recipe);
-      const buy = maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Despertar máximo' }
-        : offer(weaponUpgradeCost(w), awaken ? `Despertar a +${lv + 1}` : `Templar a +${lv + 1}`);
-      // the parts are checked after the mon: what is still missing goes on the button
-      if (lacking && !buy.disabled) Object.assign(buy, { cls: 'r', disabled: true, cta: 'Faltan piezas', balance: undefined });
-      rows.push({
-        label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
-        sub: cap(weaponMasteryText(w.id)), sparkColors: w.fx.sparks,
-        desc: maxed ? 'Has alcanzado el despertar máximo.' : awaken
-          ? `Despertar con piezas · ${weaponNextBonusText(w)}`
-          : `Bonos ${weaponNextBonusText(w)}`,
-        chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
-        stats: weaponStatBars(w, w, true),
-        note: maxed ? undefined : recipe
-          ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `Masa fundirá ${recipeText(recipe)}.`)
-          : lv === MASTERY_MAX - 1 ? `Desde +${MASTERY_MAX} Masa despierta el arma con piezas que sueltan ciertos enemigos.`
-          : 'Al templar se reinicia la maestría del nivel actual.',
-        parts: recipe ? recipeEntries(recipe).map(([id, n]) => partLabel(id, n)).join(', ') : undefined,
-        ...buy,
-        preview() { applyWeapon(w); dressUp(); },
-        act() {
-          const res = forgeWeapon(w);
-          if (res === 'parts' && recipe) return menuStatus(`Faltan piezas: ${missingText(recipe)}`);
-          if (res !== 'ok') return menuStatus('No se pudo templar esta arma.');
-          sparkBurst(inForge ? worktop : anvil, awaken ? 36 : 18, awaken ? 6 : 4.5);
-          sfx.anvil(0, 0.9);
-          sfx.chime(true);
-          if (awaken) sfx.taiko(1);
-          menuStatus(awaken ? `«El acero despierta.» · ${weaponDisplayName(w)}` : `«Acero más puro.» · ${weaponDisplayName(w)}`);
-        }
-      });
-    }
-  }
-  {
-    // refinements for the blade in hand: dear, rank by rank (weapon-mods.ts)
-    const w = eqW;
-    rows.push({ label: 'Refinamientos', kanji: 'R', head: true });
-    for (const id of MOD_IDS) {
-      const m = MODS[id], rank = modRank(w.id, id), maxed = rank >= m.max;
-      const now = weaponStatBars(w, w, true);
-      const stats = maxed ? now : withNextRank(w, id, () => weaponStatBars(w, w, true)).map((b, i) =>
-        b.text !== now[i].text ? { ...b, delta: 1, deltaText: `antes ${now[i].text}` } : b);
-      rows.push({
-        label: `${m.name} · ${weaponDisplayName(w)}`, kanji: m.kanji, image: itemImage('armas', w.id), accent: hex(w.glow),
-        sub: `${m.stat} · rango ${rank} de ${m.max}${rank ? ` (${m.bonus(rank)})` : ''}`,
-        desc: `${m.desc} ${maxed ? 'Ya no se puede refinar más.' : `Rango ${rank + 1}: ${m.bonus(rank + 1)} en total.`}`,
-        chips: [`${m.stat}`, `Rango ${rank}/${m.max}`, 'Solo esta arma'],
-        note: 'Se aplica al arma equipada. Puedes cambiarla desde el inventario.',
-        stats,
-        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Refinamiento máximo' }
-          : offer(modCost(w, id), `Refinar a rango ${rank + 1}`),
-        preview() { applyWeapon(w); dressUp(); },
-        act() {
-          if (buyMod(w, id) !== 'ok') return menuStatus('No se pudo refinar esta arma.');
-          sparkBurst(inForge ? worktop : anvil, 26, 5);
-          sfx.anvil(0, 1);
-          sfx.chime(true);
-          menuStatus(`«${m.stat}: ${m.bonus(rank + 1)}.» · ${weaponDisplayName(w)}`);
-        }
-      });
-    }
-  }
-  if (inForge) return rows;
-  const ownedArmors = ARMORS.filter(a => a.hp > 0 && ownsArmor(a.id) && canWear(a));
-  if (ownedArmors.length) {
-    rows.push({ label: 'Temple de armaduras', kanji: 'T', head: true });
-    for (const a of ownedArmors) {
-      const lv = armorLevel(a.id), maxed = lv >= MAX_ARMOR_LEVEL;
-      rows.push({
-        label: armorDisplayName(a), image: itemImage('armaduras', a.id), accent: a.hero ? hex(a.hero.glow) : undefined,
-        sub: `Temple +${lv} de +${MAX_ARMOR_LEVEL}`,
-        desc: maxed ? 'Has alcanzado el temple máximo.' : `Mejora ${armorNextBonusText(a)}${a.hero && a.hero.shine >= 0.5 ? ' · sus luces arden más' : ''}`,
-        stats: armorStatBars(a, a, true),
-        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Temple máximo' }
-          : offer(armorUpgradeCost(a), `Templar a +${lv + 1}`),
-        preview() { dressUp(a); applyWeapon(); },
-        act() {
-          if (temperArmor(a) !== 'ok') return menuStatus('No se pudo templar esta armadura.');
-          sparkBurst(inForge ? worktop : anvil, 18, 4.5);
-          sfx.anvil(0, 0.9);
-          sfx.chime(true);
-          dressUp(a);
-          menuStatus(`«Placas más firmes.» · ${armorDisplayName(a)}`);
-        }
-      });
-    }
-  }
+function companionRows(): MenuRow[] {
   const dual = maxCompanionSlots() >= 2;
-  rows.push({ label: 'Compañeros', kanji: 'C', head: true });
+  const rows: MenuRow[] = [{ label: 'Compañeros', icon: 'companion', group: SHOP, head: true }];
   for (const id of COMPANION_IDS) {
     if (!availableCompanion(id)) continue;
     const c = COMPANIONS[id];
@@ -528,6 +455,7 @@ function shopRows(): MenuRow[] {
       desc: c.desc, stats: companionStatBars(c), chips: traits,
       note: `Pulsa R en combate para invocar. ${dual ? 'Tienes dos ranuras activas.' : `Segunda ranura en el nivel ${DUAL_COMPANION_LEVEL}.`}`,
       ...mine ? {
+        status: 'owned' as const,
         value: slot ? (dual ? `Ranura ${slot}` : 'Equipado') : 'Reclutado',
         cls: slot ? 'eq' : 'b', equipped: Boolean(slot), disabled: Boolean(slot && !dual),
         cta: dual ? `${slot ? 'Mover' : 'Asignar'} a ranura ${to}` : slot ? 'Compañero equipado' : 'Equipar'
@@ -576,14 +504,113 @@ function shopRows(): MenuRow[] {
       });
     }
   }
-  rows.push({ label: 'Aspecto', kanji: 'A', head: true });
+  return rows;
+}
+
+function shopRows(): MenuRow[] {
+  // Eira uses the same transactions as Masa, but her workshop only handles weapons.
+  const rows = inForge ? workshopRows() : [...retailRows(), ...companionRows(), ...workshopRows()], eqW = weapon();
+  const ownedBlades = [eqW, ...WEAPONS.filter(w => w.id !== eqW.id && owns(w.id))];
+  if (ownedBlades.length) {
+    rows.push({ label: 'Forja', icon: 'anvil', group: SMITHY, head: true });
+    for (const w of ownedBlades) {
+      const lv = weaponLevel(w.id), maxed = lv >= MAX_WEAPON_LEVEL, awaken = !maxed && isAwakening(lv);
+      const recipe = awaken ? awakenRecipe(lv - MASTERY_MAX) : null;
+      const lacking = recipe && !hasRecipe(recipe);
+      const buy = maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Despertar máximo' }
+        : offer(weaponUpgradeCost(w), awaken ? `Despertar a +${lv + 1}` : `Templar a +${lv + 1}`);
+      // the parts are checked after the mon: what is still missing goes on the button
+      if (lacking && !buy.disabled) Object.assign(buy, { status: 'poor', cls: 'r', disabled: true, cta: 'Faltan piezas', balance: undefined });
+      rows.push({
+        key: 'forja:' + w.id, label: weaponDisplayName(w), image: itemImage('armas', w.id), accent: hex(w.glow),
+        sub: cap(weaponMasteryText(w.id)), sparkColors: w.fx.sparks,
+        desc: maxed ? 'Has alcanzado el despertar máximo.' : awaken
+          ? `Despertar con piezas · ${weaponNextBonusText(w)}`
+          : `Bonos ${weaponNextBonusText(w)}`,
+        chips: recipe ? recipeEntries(recipe).map(([id, n]) => `${Math.min(partCount(id), n)}/${n} ${n === 1 ? PARTS[id].name : PARTS[id].plural}${partCount(id) >= n ? ' ✓' : ''}`) : undefined,
+        stats: weaponStatBars(w, w, true),
+        note: maxed ? undefined : recipe
+          ? (lacking ? `Te faltan: ${missingText(recipe)}. ${recipeEntries(recipe).filter(([id, n]) => partCount(id) < n).map(([id]) => `${cap(PARTS[id].plural)}: ${PARTS[id].from}`).join(' · ')}.` : `Masa fundirá ${recipeText(recipe)}.`)
+          : lv === MASTERY_MAX - 1 ? `Desde +${MASTERY_MAX} Masa despierta el arma con piezas que sueltan ciertos enemigos.`
+          : 'Al templar se reinicia la maestría del nivel actual.',
+        parts: recipe ? recipeEntries(recipe).map(([id, n]) => partLabel(id, n)).join(', ') : undefined,
+        ...buy,
+        preview() { applyWeapon(w); dressUp(); },
+        act() {
+          const res = forgeWeapon(w);
+          if (res === 'parts' && recipe) return menuStatus(`Faltan piezas: ${missingText(recipe)}`);
+          if (res !== 'ok') return menuStatus('No se pudo templar esta arma.');
+          sparkBurst(inForge ? worktop : anvil, awaken ? 36 : 18, awaken ? 6 : 4.5);
+          sfx.anvil(0, 0.9);
+          sfx.chime(true);
+          if (awaken) sfx.taiko(1);
+          menuStatus(awaken ? `«El acero despierta.» · ${weaponDisplayName(w)}` : `«Acero más puro.» · ${weaponDisplayName(w)}`);
+        }
+      });
+    }
+  }
+  {
+    // refinements for the blade in hand: dear, rank by rank (weapon-mods.ts)
+    const w = eqW;
+    rows.push({ label: 'Refinamientos', short: 'Refinar', icon: 'refine', group: SMITHY, head: true });
+    for (const id of MOD_IDS) {
+      const m = MODS[id], rank = modRank(w.id, id), maxed = rank >= m.max;
+      const now = weaponStatBars(w, w, true);
+      const stats = maxed ? now : withNextRank(w, id, () => weaponStatBars(w, w, true)).map((b, i) =>
+        b.text !== now[i].text ? { ...b, delta: 1, deltaText: `antes ${now[i].text}` } : b);
+      rows.push({
+        label: m.name, tag: weaponDisplayName(w), kanji: m.kanji, image: itemImage('armas', w.id), accent: hex(w.glow),
+        sub: `${m.stat} · rango ${rank} de ${m.max}${rank ? ` (${m.bonus(rank)})` : ''}`,
+        desc: `${m.desc} ${maxed ? 'Ya no se puede refinar más.' : `Rango ${rank + 1}: ${m.bonus(rank + 1)} en total.`}`,
+        chips: [`${m.stat}`, `Rango ${rank}/${m.max}`, 'Solo esta arma'],
+        note: 'Se aplica al arma equipada. Puedes cambiarla desde el inventario.',
+        stats,
+        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Refinamiento máximo' }
+          : offer(modCost(w, id), `Refinar a rango ${rank + 1}`),
+        preview() { applyWeapon(w); dressUp(); },
+        act() {
+          if (buyMod(w, id) !== 'ok') return menuStatus('No se pudo refinar esta arma.');
+          sparkBurst(inForge ? worktop : anvil, 26, 5);
+          sfx.anvil(0, 1);
+          sfx.chime(true);
+          menuStatus(`«${m.stat}: ${m.bonus(rank + 1)}.» · ${weaponDisplayName(w)}`);
+        }
+      });
+    }
+  }
+  if (inForge) return rows;
+  const ownedArmors = ARMORS.filter(a => a.hp > 0 && ownsArmor(a.id) && canWear(a));
+  if (ownedArmors.length) {
+    rows.push({ label: 'Temple de armaduras', short: 'Temple', icon: 'temper', group: SMITHY, head: true });
+    for (const a of ownedArmors) {
+      const lv = armorLevel(a.id), maxed = lv >= MAX_ARMOR_LEVEL;
+      rows.push({
+        key: 'temple:' + a.id, label: armorDisplayName(a), image: itemImage('armaduras', a.id), accent: a.hero ? hex(a.hero.glow) : undefined,
+        sub: `Temple +${lv} de +${MAX_ARMOR_LEVEL}`,
+        desc: maxed ? 'Has alcanzado el temple máximo.' : `Mejora ${armorNextBonusText(a)}${a.hero && a.hero.shine >= 0.5 ? ' · sus luces arden más' : ''}`,
+        stats: armorStatBars(a, a, true),
+        ...maxed ? { value: 'Máx.', cls: 'eq', disabled: true, cta: 'Temple máximo' }
+          : offer(armorUpgradeCost(a), `Templar a +${lv + 1}`),
+        preview() { dressUp(a); applyWeapon(); },
+        act() {
+          if (temperArmor(a) !== 'ok') return menuStatus('No se pudo templar esta armadura.');
+          sparkBurst(inForge ? worktop : anvil, 18, 4.5);
+          sfx.anvil(0, 0.9);
+          sfx.chime(true);
+          dressUp(a);
+          menuStatus(`«Placas más firmes.» · ${armorDisplayName(a)}`);
+        }
+      });
+    }
+  }
+  rows.push({ label: 'Aspecto', icon: 'look', group: 'Guerrero', head: true });
   rows.push({
     label: hasFixedArmor() ? 'Cambiar nombre' : 'Cambiar de aspecto',
     kanji: cls().kanji, sub: cls().name, value: 'Gratis', cta: 'Personalizar',
     desc: hasFixedArmor() ? 'Tu guerrero conserva su atuendo propio. Puedes cambiar su nombre.'
       : 'Personaliza el nombre, los colores y los accesorios de tu guerrero.',
     preview: restoreGear,
-    act() { restoreGear(); openCustom(() => openShop(rows.length - 1)); }
+    act() { restoreGear(); openCustom(() => openShop(shopRows().length - 1)); }
   });
   return rows;
 }
@@ -594,6 +621,15 @@ function partsStock() {
   const pieces = ids.map(id => `<span class="shop-part" title="${PARTS[id].plural}" style="color:${hex(PARTS[id].color)}">${PARTS[id].short} ${partCount(id)}</span>`).join('');
   return `<details class="shop-stock"><summary>Materiales</summary><div>${pieces}</div></details>`;
 }
+/** what you carry; a purchase floats its price off the purse once */
+let purseShown = 0;
+function purse() {
+  const change = state.mon - purseShown; purseShown = state.mon;
+  return `<span class="lv">Nivel <b>${level()}</b></span>${partsStock()}` +
+    (state.jade ? `<span class="jade" title="Sellos de jade">${icon('jade')}<b>${state.jade}</b><span class="sr"> sellos de jade</span></span>` : '') +
+    `<span class="mon">${icon('coin')}<b>${mon(state.mon)}</b>` +
+    (change < 0 ? `<em aria-hidden="true">−${mon(-change)}</em>` : '') + '</span>';
+}
 export function openShop(at = 1, workshop = false) {
   inForge = workshop;
   setWorkshopStage(workshop);
@@ -601,15 +637,16 @@ export function openShop(at = 1, workshop = false) {
   corePick = design ? CORES.indexOf(design.core) : 0;
   runePick = design?.rune ?? 0;
   showMsg('', 0.01);
+  purseShown = state.mon;
   openMenu({
     id: 'shop', title: workshop ? 'Fragua del Alba' : `Tienda de ${SMITH_NAME}`,
-    sub: () => `<span>Nivel ${level()}</span>${partsStock()}<b>${mon(state.mon)}</b>`,
+    sub: purse,
     rows: shopRows, get foot() { return threatLabel(); },
     pinnedAction: !workshop && canReturnFromShop() ? {
       label: 'Volver', key: 'B',
       act() { closeMenu(); tryShopTravel(); }
     } : undefined,
-    hints: [['← →', 'Categoría'], ['↑ ↓', 'Vista previa'], ['E / Enter', 'Confirmar']],
+    hints: [['← →', 'Categoría'], ['↑ ↓', 'Elegir'], ['E', 'Confirmar']],
     onClose() { inForge = false; setWorkshopStage(false); restoreGear(); }
   }, at);
 }

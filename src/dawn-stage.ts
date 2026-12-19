@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Avatar } from './types';
-import { shopRoninPos, shopCameraPos } from './shop-stage';
+import { shopInsets, shopRoninPos, shopCameraPos } from './shop-stage';
 
 // Fit the actual projected outlines between the two shop panels. The model only turns
 // around its long axis, so both hands stay in their animated positions.
@@ -42,10 +42,7 @@ export function frameDesign(camera: T.PerspectiveCamera, sam: Avatar, trading: b
     }
   }
   if (!trading) return;
-  const w = innerWidth, h = innerHeight, portrait = w <= 760 && w <= h;
-  const side = portrait ? 0 : w <= 1160 ? .3*w : Math.min(.28*w,440);
-  const top = h <= 500 && !portrait ? 44 : w <= 950 ? 84 : h <= 690 ? 54 : T.MathUtils.clamp(.09*h,66,86);
-  const bottom = portrait ? Math.min(415,.44*h)+76 : h <= 500 ? 0 : 46;
+  const w = innerWidth, h = innerHeight, { top, bottom, side } = shopInsets();
   const width = 1 - 2*(side+10)/w, height = 1-(top+bottom+20)/h;
   const scale = T.MathUtils.clamp(Math.min(2*width/(bounds.max.x-bounds.min.x),2*height/(bounds.max.y-bounds.min.y)),.1,1);
   const fit = (min:number,max:number,mid:number,half:number) =>

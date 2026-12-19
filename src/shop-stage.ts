@@ -19,3 +19,9 @@ export function setWorkshopStage(workshop: boolean) {
   shopCameraPos.set(x+.80,y+1.40,m.z-21.37);
   shopFocus.set(x-.43,y+1.08,m.z-25.02);
 }
+
+/** What the shop's panels leave for the scene, in pixels. Keep in step with the heights in shop.css. */
+export function shopInsets(w = innerWidth, h = innerHeight) {
+  const low = h <= 690;
+  return { top: low ? 86 : 110, bottom: low ? 34 : 42, side: w <= 1160 ? .3 * w : Math.min(.28 * w, 440) };
+}

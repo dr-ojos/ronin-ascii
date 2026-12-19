@@ -91,15 +91,11 @@ export function updateCamera(dt: number, bladeLength: number) {
       * THREE.MathUtils.smoothstep(state.camDistUser, 8, 17)
       * THREE.MathUtils.smoothstep(cine?.dist ?? 1, 0.76, 1)
     : 0;
-  // The shop leaves the centre clear, or stacks the controls below the scene in portrait.
+  // The shop's panels leave the centre clear.
   const trading = state.menu === 'shop' && !state.photo;
-  const stacked = trading && innerWidth <= 760 && innerWidth <= innerHeight;
-  // In portrait, reserve the header, item strip and the detail sheet (shop.css).
-  const sheet = Math.min(415, innerHeight * 0.44);
-  const stageFraction = 1 - (82 + 76 + sheet) / innerHeight;
   // Leave space above the hat for the tip of a raised ōdachi.
-  const longBlade = THREE.MathUtils.smoothstep(bladeLength, stacked ? 1.54 : 1.05, stacked ? 1.9 : 1.78);
-  const zoom = !trading ? 1 : (1 - .22 * longBlade) * (stacked ? Math.max(0.23, stageFraction) : Math.min(0.88, camera.aspect * 0.73));
+  const longBlade = THREE.MathUtils.smoothstep(bladeLength, 1.05, 1.78);
+  const zoom = !trading ? 1 : (1 - .22 * longBlade) * Math.min(0.85, camera.aspect * 0.7);
   const fov = gameFov + courtyard * 6;
   if (camera.zoom !== zoom || camera.fov !== fov) {
     camera.zoom = zoom;
@@ -113,7 +109,7 @@ export function updateCamera(dt: number, bladeLength: number) {
     shopRight.set(shopCameraPos.z - shopFocus.z, 0, shopFocus.x - shopCameraPos.x).normalize();
     if (trading) {
       camera.lookAt(tmp.copy(shopFocus).addScaledVector(shopRight, -halfWidth * 0.035)
-        .addScaledVector(camera.up, -halfHeight * (stacked ? (sheet - 6) / innerHeight + 0.07 - .06 * longBlade : 0.13 - .19 * longBlade)));
+        .addScaledVector(camera.up, -halfHeight * (0.07 - .19 * longBlade)));
       return;
     }
     const occupied = Math.min(440, innerWidth * 0.41) + 24;

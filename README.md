@@ -27,6 +27,7 @@ Con el servidor de desarrollo activo, abre el [bestiario de las guaridas](http:/
 - `src/`: un módulo por responsabilidad (`ascii.ts` efecto ASCII, `world.ts` escenario,
   `player.ts` movimiento y ataques, `enemy-ai.ts` enemigos, `encounters.ts` guaridas, patrullas y emboscadas, `loot.ts` cofres y botín, `upgrades.ts` mejoras, `special.ts` carga y técnicas especiales, `score.ts` puntos y mon, `hud.ts` interfaz...).
 - Tienda y aspecto: `shop.ts` la tienda de Masa dentro del santuario del inicio (se entra por la puerta; el tejado se oculta),
+  `shop-view.ts` + `shop.css` + `shop-icons.ts` su pantalla (pestañas por grupo, filtros, ficha y cuenta),
   `weapons.ts` armas (cada una con su color, halo, estela y chispas en `katana-fx.ts`), `armor.ts` armaduras (`outfit.ts` las viste: peto, hombreras, casco y auras), `menu.ts` menús, `custom.ts` + `look.ts` personalizar al ronin (se guarda en el navegador).
   `state.ts` guarda el estado compartido y `types.ts` los tipos comunes.
 - `src/samurai.ts` y `src/rig.ts`: personajes (procedural y con esqueleto de mocap); `nature.ts`: paisaje (los cerezos y los cedros crecen con el algoritmo de ramas de [EZ-Tree](https://github.com/dgreenheck/ez-tree) en `ez-tree.ts`; `?arboles-a-mano` en la URL vuelve a los de antes, y `tools/preview/trees.html` los compara); `audio.ts`: sonido.
