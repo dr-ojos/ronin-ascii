@@ -26,6 +26,7 @@ test('Dark relics outperform the white set at the same level', () => {
   assert.ok(eclipseKatana.speed < thunderKatana.speed);
   for (const stat of ['hp', 'guard', 'regen', 'run']) assert.ok(eclipseArmor[stat] > thunderArmor[stat]);
   assert.ok(eclipseArmor.dash < thunderArmor.dash);
+  assert.equal(eclipseArmor.guard, 0.75);
   assert.equal(eclipseArmor.fullSuit, 'wetzermonOscuro');
 });
 

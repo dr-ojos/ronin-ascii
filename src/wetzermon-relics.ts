@@ -75,7 +75,7 @@ export const eclipseArmor: Armor = {
   name: 'Armadura de Wetzermon Oscuro',
   desc: 'Coraza del eclipse. Sus placas negras regeneran vida, aceleran la carrera y acortan la espera entre esquivas.',
   hp: 190,
-  guard: 0.53,
+  guard: 0.75,
   regen: 2,
   dash: 0.73,
   run: 1.08,

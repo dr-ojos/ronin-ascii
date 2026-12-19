@@ -136,9 +136,9 @@ export function armorStatBars(a: Armor, eq: Armor, isEq: boolean): StatBar[] {
     },
     {
       label: 'Defensa',
-      value: guard ? clamp01(guard / 0.7) : 0,
+      value: guard ? clamp01(guard / 0.75) : 0,
       text: guard ? `−${Math.round(guard * 100)}% daño` : '0%',
-      base: clamp01(armorGuardOf(eq) / 0.7),
+      base: clamp01(armorGuardOf(eq) / 0.75),
       delta: dGuard,
       deltaText: dGuard ? `${dGuard > 0 ? '+' : '−'}${Math.abs(dGuard)}%` : undefined
     },

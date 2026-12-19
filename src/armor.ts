@@ -199,7 +199,9 @@ export const MAX_ARMOR_LEVEL = 10;
 export const armorLevel = (id: string) => Math.min(MAX_ARMOR_LEVEL, Math.max(0, state.armorLevels[id] || 0));
 /** the armour's numbers with its temper: more life, a little more guard and regeneration */
 export const armorHp = (a: Armor, lv = armorLevel(a.id)) => Math.round(a.hp * (1 + 0.12 * lv));
-export const armorGuardOf = (a: Armor, lv = armorLevel(a.id)) => a.hp ? Math.min(0.6, a.guard + 0.015 * lv) : a.guard;
+/** tempering stops at 60 %; an armour already born above that keeps its own guard */
+const MAX_TEMPERED_GUARD = 0.6;
+export const armorGuardOf = (a: Armor, lv = armorLevel(a.id)) => a.hp ? Math.min(Math.max(MAX_TEMPERED_GUARD, a.guard), a.guard + 0.015 * lv) : a.guard;
 /** every armour heals this many times its listed regen, in combat too */
 const ARMOR_REGEN_BOOST = 3;
 export const armorRegen = (a: Armor, lv = armorLevel(a.id)) => a.regen ? Math.round(a.regen * ARMOR_REGEN_BOOST * (1 + 0.1 * lv) * 100) / 100 : 0;
