@@ -3,6 +3,7 @@ import { glowAt } from './companion-shadow';
 import { aura } from './companion-aura';
 import { packRig, type PackLook } from './wolf-pack-art';
 import { predatorMotion } from './lycaon';
+import { lycaonMoves } from './lycaon-moves';
 import { wolfMoves } from './wolf-moves';
 import type { CompanionAnimInput } from './companion-models';
 
@@ -44,11 +45,12 @@ export function guardianPredator(lion: boolean, member: number) {
       update(
         dt,
         {
-          state,
+          // The pounce lands at contact, with the strike phase reserved for recovery.
+          state: o.predator === 'leap' && state === 'windup' && u >= .32 ? 'strike' : state,
           moving: move,
           speed: o.speed,
-          progress: u,
-          move: lion ? undefined : wolfMoves.bite,
+          progress: o.predator !== 'leap' ? u : state === 'strike' ? 1 : u < .32 ? u / .32 : (u - .32) / .68,
+          move: o.predator === 'leap' ? wolfMoves.wolfPounce : o.predator === 'howl' ? lycaonMoves.lycaonHowl : wolfMoves.bite,
           look:
             clamp((o.turnRate ?? 0) * 0.023, -0.27, 0.27) +
             0.12 * side * attack +

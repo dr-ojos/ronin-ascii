@@ -22,6 +22,7 @@ export interface CompanionAnimInput {
   state: 'idle' | 'windup' | 'strike' | 'dive';
   turnRate?: number;
   attackStyle?: number;
+  predator?: 'howl' | 'leap';
   attackProg?: number;
   /** 0 = walking, 1 = full sprint (matched to player sprint / catch-up speed) */
   sprinting?: number;
