@@ -779,6 +779,7 @@ function buildAura(kind: AuraKind) {
 }
 
 for (const a of ARMORS) {
+  if (a.traveler) continue; // build a trader's unique set only on first wear
   // the wandering monk's robe: ochre linen, a darker mantle for the kesa, 禅 (zen) on the back
   // themed class tunics (fire, whitefire, blackfire, neon) are built lazily per class in ensureClassRobe
   if (a.robe && !a.robe.theme && !a.id.startsWith('xia-')) buildHabit(a.id, { habit: a.robe.linen, kesa: a.robe.mantle, belt: a.robe.sash, cord: 0xdcc79a });
@@ -1140,13 +1141,13 @@ export function dressUp(cur = armor(), capePreview?: string) {
     worn = own!;
     // a hero keeps their own body; an armour of theirs goes on over it, and may re-dye it
     const hero = state.cls as (typeof heroes)[number];
-    const mine = cur.hero && cur.classes?.includes(hero) ? cur : undefined;
+    const mine = cur.hero && (cur.traveler || cur.classes?.includes(hero)) ? cur : undefined;
     if (mine) extra = ensureHeroArmor(hero, mine);
     setHeroDye(hero, mine?.hero?.dye, mine?.hero?.metal, mine ? armorLevel(mine.id) : 0);
     if (extra) setHeroArmorGlow(sets.get(extra)!, armorLevel(cur.id));
   }
   else if (own && (cur.robe?.theme || (plainKimono && cur.robe))) worn = ensureClassRobe(state.cls as NewClassId, cur);
-  else if (samuraiArmor) {
+  else if (samuraiArmor || (cur.traveler && !own)) {
     if (!sets.has(cur.id)) build(cur);
     worn = cur.id;
   }

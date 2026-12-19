@@ -1,6 +1,7 @@
 // Armour sold in Masa's shop (shop.ts): more life, less damage taken, and a gift of its own. One worn at a time;
 // bought with mon and, like the blades, kept from run to run (vault.ts). upgrades.ts folds these numbers into the
 // helpers the rest of the game already reads (hurtMult, dashCdMult, runMult).
+import { travelerRoutes } from './traveler-routes';
 import { player, state } from './state';
 import { readVault, saveVault } from './vault';
 import { shidenPlate } from './shiden-relics';
@@ -51,6 +52,7 @@ export interface Armor {
   id: string; name: string; desc: string; price: number; tier: number;
   /** exclusive relic dropped by defeating a major boss (not sold by Masa) */
   bossDrop?: boolean;
+  traveler?: string;
   fullSuit?: 'shiden' | 'wetzermon' | 'wetzermonOscuro';
   /** optional class restriction for Masa's shop (e.g. special tunics for Sōhei, Xiákè & Hwarang) */
   classes?: readonly ClassId[];
@@ -184,12 +186,13 @@ export const ARMORS: Armor[] = [
   { id: 'coraza-tambor', name: 'Coraza del Tambor Carmesí', desc: 'reliquia del Oni del Tambor: placas doradas y carmesíes que templan el pulso en batalla', bossDrop: true, price: 0, tier: 2.9, hp: 110, guard: 0.36, regen: 0.85, run: 1.02,
     look: { lame: 0x4a1420, lace: 0xd9a036, metal: 0xffd26a, sode: 1.85, helmet: 'sun', shins: true, aura: 'gold', glow: 0.22 } }
 ];
+ARMORS.push(...travelerRoutes.map(r => r.stock.armor));
 const byId = new Map(ARMORS.map(a => [a.id, a]));
 export const armorById = (id: string) => byId.get(id);
 /** the heroes keep their own body and wear only the armours made for them (their own garb is the 'kimono');
  *  every other class wears any armour but the heroes' */
-export const canWear = (a: Armor) => a.id === 'kimono' || !!a.fullSuit || (a.hero || a.id.startsWith('xia-') ? !!a.classes?.includes(state.cls) : !hasFixedArmor());
-export const armorsForSale = () => ARMORS.filter(a => !a.bossDrop && canWear(a) && (!a.classes || a.classes.includes(state.cls))
+export const canWear = (a: Armor) => a.id === 'kimono' || !!a.fullSuit || !!a.traveler || (a.hero || a.id.startsWith('xia-') ? !!a.classes?.includes(state.cls) : !hasFixedArmor());
+export const armorsForSale = () => ARMORS.filter(a => !a.bossDrop && !a.traveler && canWear(a) && (!a.classes || a.classes.includes(state.cls))
   && !(hasFixedArmor() && a.id === 'kimono'));
 export const armor = () => byId.get(state.armor) || ARMORS[0];
 export const ownsArmor = (id: string) => state.ownedArmor.includes(id);
@@ -257,7 +260,8 @@ export function wearArmor(id: string, justBought = false) {
     ? Math.max(1, Math.min(player.maxHp, player.hp + Math.max(0, d)))
     : healthRatio * player.maxHp;
 }
-export function buyArmor(a: Armor): 'ok' | 'poor' | 'owned' {
+export function buyArmor(a: Armor): 'ok' | 'poor' | 'owned' | 'locked' {
+  if (a.traveler) return 'locked';
   if (!canWear(a)) return 'owned';
   if (ownsArmor(a.id)) return 'owned';
   if (state.mon < a.price) return 'poor';

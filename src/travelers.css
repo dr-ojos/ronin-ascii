@@ -1,0 +1,20 @@
+#menu[data-menu="traveler"] {
+  width: min(552px, calc(100vw - 48px));
+  background: radial-gradient(ellipse at top, #232331, #090c14f7 64%);
+  border-color: #715535;
+  padding: 18px 20px 12px;
+}
+#menu[data-menu="traveler"] .mt { color: #ffdc95; font-size: 17px }
+#menu[data-menu="traveler"] .ms { color: #c8c6bc }
+#menu[data-menu="traveler"] .mr { padding: 7px 10px; display: flow-root }
+#menu[data-menu="traveler"] .mr.on { background: linear-gradient(100deg, #65462680, #39324866) }
+#menu[data-menu="traveler"] .mr img {
+  float: left; width: 52px; height: 52px; border-radius: 6px;
+  border: 1px solid #9e7742; background: #0e101a; margin-right: 8px;
+}
+#menu[data-menu="traveler"] .mr:has(img) .ml { color: #ffe19d; font-weight: bold; line-height: 24px }
+#menu[data-menu="traveler"] .mn { clear: none; color: #acb6ca; font-size: 12px; line-height: 16px }
+#menu[data-menu="traveler"] .mr:has(img) .mn { margin-left: 79px }
+#menu[data-menu="traveler"] .mv { font-variant-numeric: tabular-nums }
+#menu[data-menu="traveler"] .mh { color: #e5ba72; border-color: #5a4733; padding-bottom: 4px }
+#menu[data-menu="traveler"] .mf { color: #aeb6c7 }

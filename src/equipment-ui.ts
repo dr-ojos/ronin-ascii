@@ -2,7 +2,8 @@
 import { state } from './state';
 import { RUNES } from './dawn-catalogue';
 import { MODS, MOD_IDS, modRank } from './weapon-mods';
-import { armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
+import { travelerIcon } from './traveler-icons';
+import { armorById, armorGuardOf, armorHp, armorRegen, type Armor } from './armor';
 import type { CompanionDef } from './companions';
 import type { StatBar } from './menu';
 import { weaponById, type Weapon } from './weapons';
@@ -31,6 +32,10 @@ function armorPortrait(id: string) {
   return id.startsWith('tunica-') ? 'sohei/'+id : id;
 }
 export const itemImage = (group: string, id: string) => {
+  if (id.startsWith('ruta-')) {
+    const item = group === 'armas' ? weaponById(id) : armorById(id);
+    if (item?.traveler) return travelerIcon(item);
+  }
   const image = group === 'armaduras' ? armorPortrait(id)
     : group === 'armas' && weaponById(id)?.cls === 'xia' ? 'xiake/' + id
     : IMAGE_KIN[id] ?? id;

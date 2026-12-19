@@ -159,6 +159,7 @@ export function render(revealSelection = false) {
   const scroll = el.querySelector<HTMLElement>('.mrows')?.scrollTop ?? 0;
   const rows = cur.rows();
   sel = Math.max(0, Math.min(rows.length - 1, sel));
+  if (cur.id === 'traveler' && confirmRow !== sel) confirmRow = undefined;
   rows[sel]?.preview?.();
   if (cur.view) {
     el.innerHTML = cur.view(rows, sel, status);
@@ -175,10 +176,11 @@ export function render(revealSelection = false) {
       const val = r.input
         ? `<input class="mi" maxlength="${r.input.max}" value="${esc(r.input.value)}" spellcheck="false"${r.input.secret ? ' type="password" autocomplete="current-password"' : ''} aria-label="${esc(r.label)}">`
         : r.value !== undefined
-          ? (r.left ? `<span class="ma" data-d="-1">‹</span> ` : '') + `<span class="${r.cls || ''}">${esc(r.value)}</span>` + (r.right ? ` <span class="ma" data-d="1">›</span>` : '')
+          ? (r.left ? `<span class="ma" data-d="-1">‹</span> ` : '') + `<span class="${r.cls || ''}">${esc(confirmRow === i && r.confirmCta || r.value)}</span>` + (r.right ? ` <span class="ma" data-d="1">›</span>` : '')
           : '';
       const value = `<span class="mv">${val}</span>`;
-      return `<div class="mr${i === sel ? ' on' : ''}" data-i="${i}">${value}<span class="ml">${i === sel ? '›' : ' '} ${esc(r.label)}${sparksOf(r)}</span>` +
+      const icon = cur?.id === 'traveler' && r.image ? picture(r, false) : '';
+      return `<div class="mr${i === sel ? ' on' : ''}" data-i="${i}">${icon}${value}<span class="ml">${i === sel ? '›' : ' '} ${esc(r.label)}${sparksOf(r)}</span>` +
         (r.note ? `<div class="mn">${esc(r.note)}</div>` : '') + `</div>`;
     }).join('') + '</div>' +
     (cur.pinnedAction

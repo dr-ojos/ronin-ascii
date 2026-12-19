@@ -1,20 +1,24 @@
 // Road traders follow the same splines as patrols. Keep only the actors near the player in the scene.
 import * as T from 'three';
 import { ACTOR_LAYER } from './ascii';
+import './travelers.css';
+import { grantArmor, ownsArmor, type Armor } from './armor';
+import { grantWeapon, owns, type Weapon } from './weapons';
+import { itemImage } from './equipment-ui';
+import { trades, armStroke, type Trade } from './traveler-combat';
+import { travelerRoutes } from './traveler-routes';
 import { battle } from './battle';
 import { damageTaken } from './boss-mechanics';
 import { clearLane } from './companion-path';
-import { canTargetEnemy, enemies, isBoss } from './enemies';
-import { provoke } from './enemy-ai';
+import { canTargetEnemy, enemies, isBoss, isElite } from './enemies';
+import { provoke, staggerEnemy } from './enemy-ai';
 import { addPart, PARTS, partCount, type PartId } from './forge-parts';
 import { inNorth } from './frontier';
 import { burst } from './fx';
-import { ROADS, TRAILS, TEMPLE_PATHS, TORII_PATH } from './map';
+import { spray } from './particles';
 import { CLS, shadowTree, tagTree } from './materials';
 import { closeMenu, menuStatus, openMenu } from './menu';
-import { patrolPath } from './path-queries';
 import { collide, obstacleTop } from './physics';
-import { statDmg } from './progression';
 import { scene } from './renderer';
 import { bladeGeometry, MAT } from './samurai';
 import { sfx } from './sfx';
@@ -25,41 +29,15 @@ import { saveVault } from './vault';
 import { villagerArt } from './villager-art';
 import { koshirae } from './weapon-forge';
 
-const trades = [
-  { weapon: 'Espada', style: 0, blade: 'rapier', speed: 1.46, reach: 1.92, interval: 1.18, damage: 2.2,
-    goods: [['hierro', 650], ['caparazon', 1800], ['obsidiana', 2400]] },
-  { weapon: 'Dagas', style: 3, blade: 'dual', speed: 1.7, reach: 1.42, interval: .68, damage: 1.25,
-    goods: [['seda', 900], ['aguijon', 1500], ['caparazon', 1800]] },
-  { weapon: 'Katana', style: 7, blade: 'katana', speed: 1.58, reach: 2.02, interval: 1.36, damage: 2.6,
-    goods: [['resina', 700], ['cuerno', 1300], ['alma', 7500]] }
-] as const;
-const names = ['Kael', 'Mira', 'Ren', 'Aldo', 'Lía', 'Soren', 'Orin', 'Nara', 'Akio', 'Borin', 'Vera', 'Rin'];
-type Trade = typeof trades[number];
-type Traveler = {
-  trade: Trade; name: string; route: ReturnType<typeof patrolPath>; start: number; travel: number;
-  home: XZ; art?: ReturnType<typeof travelerArt>; stride: number; swing: number; cooldown: number;
-  target?: Enemy; hand: number;
+type Traveler = typeof travelerRoutes[number] & {
+  trade: Trade; travel: number; home: XZ; art?: ReturnType<typeof travelerArt>;
+  stride: number; swing: number; cooldown: number; combo: number; target?: Enemy;
 };
-const roads: Traveler[] = [];
+const roads: Traveler[] = travelerRoutes.map((r,n)=>({
+  ...r, trade: trades[n%trades.length], travel:r.start, home:{x:0,z:0}, stride:n, swing:0, cooldown:0, combo:0
+}));
 const distance = (a: XZ, b: XZ) => Math.hypot(a.x-b.x, a.z-b.z);
 const terrain = { top: obstacleTop, ground: surfaceY };
-
-function planRoutes() {
-  for (const road of [...ROADS, ...TRAILS]) {
-    if (road === TORII_PATH || TEMPLE_PATHS.includes(road)) continue;
-    const route = patrolPath(road.pts);
-    if (route.length < 75) continue;
-    const count = Math.ceil(route.length / 420);
-    for (let i=0; i<count; i++) {
-      const n = roads.length;
-      // The first merchant leaves Alba along the road towards the pass.
-      const alba = road === TRAILS[6] && i === count-1;
-      const start = alba ? route.length + 16 : (i + .32 + .32 * (n * .618 % 1)) * route.length / count;
-      roads.push({ trade: trades[n%3], name: names[n%names.length], route, start, travel: start,
-        home: {x:0,z:0}, stride:n, swing:0, cooldown:0, hand:1 });
-    }
-  }
-}
 
 // Gilt coin with a square hole, visible above traders while their wares are available.
 let token: T.SpriteMaterial | undefined;
@@ -108,14 +86,16 @@ function travelerArt(trade: Trade) {
     sword.traverse(o=>o.layers.enable(ACTOR_LAYER));
     blades.set(trade,sword);
   }
+  const hands = new Map<number, T.Group>();
   for (const limb of art.limbs) {
     if (!dual && limb.side < 0) continue;
     const weapon = sword.clone();
     weapon.position.y = -.292;
     weapon.rotation.set(.92, limb.side * .68, limb.side * .72);
+    hands.set(limb.side,weapon);
     limb.elbow.add(weapon);
   }
-  return {...art, sign};
+  return {...art, sign, hands};
 }
 
 function release(v: Traveler) {
@@ -124,7 +104,7 @@ function release(v: Traveler) {
   if (!pool.has(v.trade)) pool.set(v.trade, []);
   pool.get(v.trade)!.push(v.art);
   v.art = v.target = undefined;
-  v.swing = v.cooldown = 0;
+  v.swing = v.cooldown = v.combo = 0;
 }
 
 export function resetTravelers() {
@@ -139,31 +119,74 @@ function animate(v: Traveler, art: ReturnType<typeof travelerArt>, speed: number
   const { hips, body, head, limbs } = art;
   v.stride += speed * dt * 3.6;
   const step = speed ? Math.sin(v.stride) : 0, run = speed > 2;
-  const attack = Math.sin(v.swing * Math.PI);
-  const cut = Math.sin(v.swing * 2*Math.PI) * attack;
-  hips.position.y = .86 - (run ? .055 : .026) * step**2 - .09*attack;
-  body.rotation.set((run ? .28 : .04) + .16*attack + .02*Math.sin(state.time*2), step*.13 + v.hand*cut*.86, 0);
+  const special = v.combo===3, t = 1-v.swing;
+  const thrust = v.trade.blade==='rapier', dual = v.trade.blade==='dual';
+  const right = armStroke(v.trade,special,1,t), left = armStroke(v.trade,special,-1,t);
+  const drive = Math.max(right.power,left.power);
+  const twist = thrust ? -.3*drive : (right.arc-left.arc)*(dual?.68:special?1.44:1);
+  hips.position.y = .86 - (run ? .055 : .026) * step**2 - .09*drive;
+  hips.position.z = drive*(thrust?.32:.14);
+  body.rotation.set((run ? .28 : .04) + .19*drive + .02*Math.sin(state.time*2), step*.13 + twist, 0);
   head.rotation.set(-body.rotation.x*.65, -body.rotation.y*.62, 0);
   for (const {side, arm, elbow, leg, knee} of limbs) {
-    leg.rotation.x = side * step * (run ? .74 : .35) - .06;
-    knee.rotation.x = .12 + (speed ? Math.max(0,side*Math.cos(v.stride))*(run ? 1 : .41) : 0);
-    const slash = side === v.hand ? attack : 0;
-    arm.rotation.set(-side*step*.24 - 1.23*slash, side*cut, side*(.19+.42*slash));
-    elbow.rotation.x = -.39 - .35*slash - (v.target ? .26 : 0);
+    leg.rotation.x = side * (step * (run ? .74 : .35) - .33*drive) - .06;
+    knee.rotation.x = .12 + (speed ? Math.max(0,side*Math.cos(v.stride))*(run ? 1 : .41) : .36*drive);
+    const {power,arc} = side===1 ? right : left;
+    const sweep = thrust ? 0 : side*arc;
+    arm.rotation.set(-side*step*.24 - power*(thrust?1.42:1.18) - .34*sweep, sweep, side*.19+.65*sweep);
+    elbow.rotation.x = -.39 - (v.target ? .26 : 0) + power*(thrust?.46:.19);
+    const blade = art.hands.get(side);
+    if (!blade) continue;
+    blade.rotation.set(.92+.49*power, side*(.68-.92*power)+sweep, side*.72+.72*sweep);
+    if (power>.42) {
+      const tip = blade.localToWorld(new T.Vector3(0,0,dual?.55:.98));
+      spray('streak',tip,v.trade.color,special?3:1,.65,special?.14:.08,{gravity:0,life:.14,noFloor:true});
+    }
   }
+}
+
+function eligible(v:Traveler, e:Enemy) {
+  return canTargetEnemy(e) && e.state!=='return' && !e.camp.worldEvent && !e.camp.eclipseGuard &&
+    !(e.state==='idle' && isBoss(e.kind)) && distance(e.g.position,player.pos)<=16 && distance(e.g.position,v.home)<=11;
 }
 
 function chooseTarget(v: Traveler, p: T.Vector3) {
   let best: Enemy | undefined, range = 9;
   for (const e of enemies) {
     const pos=e.g.position;
-    if (!canTargetEnemy(e) || e.state === 'return' || e.camp.worldEvent || e.camp.eclipseGuard ||
-        (e.state === 'idle' && isBoss(e.kind)) || distance(pos,player.pos)>16 || distance(pos,v.home)>11) continue;
+    if (!eligible(v,e)) continue;
     const d = distance(p,pos);
     if (d >= range || Math.abs(p.y-pos.y)>2 || !clearLane(terrain,p,pos,.22,false,.4)) continue;
     best=e; range=d;
   }
   return best;
+}
+
+function contact(v:Traveler, root:T.Object3D, target:Enemy, damage:number) {
+  const {trade} = v, special=v.combo===3, p=root.position;
+  const sweep=special && trade.blade==='katana';
+  function inReach(e:Enemy) {
+    const q=e.g.position, d=distance(p,q);
+    return eligible(v,e) && d<=trade.reach+.16 && Math.abs(q.y-p.y)<1.7 &&
+      (q.x-p.x)*Math.sin(root.rotation.y)+(q.z-p.z)*Math.cos(root.rotation.y)>=d*(sweep?.12:.55)
+      && clearLane(terrain,p,q,.16,false,.3);
+  }
+  function hit(e:Enemy, strength:number) {
+    const dealt = strength*damageTaken(e);
+    if (dealt<=0) return;
+    e.hp-=dealt;
+    if (e.hp<=0) e.killedByCompanion=true;
+    e.flash=.8;
+    provoke(e);
+    if (special && trade.blade==='rapier' && e.hp>0 && !isBoss(e.kind) && !isElite(e.kind)
+        && !(e.state==='recover' && e.t>.45)) staggerEnemy(e,.45);
+    burst(e.g.position.clone().add(new T.Vector3(0,.96,0)),trade.color,special?13:6,3.4,.07);
+  }
+  if (enemies.includes(target) && inReach(target)) hit(target,damage);
+  if (sweep) {
+    const second=enemies.find(e=>e!==target && inReach(e));
+    if (second) hit(second, damage*.6);
+  }
 }
 
 function walk(v: Traveler, art: ReturnType<typeof travelerArt>, dt: number) {
@@ -182,20 +205,16 @@ function walk(v: Traveler, art: ReturnType<typeof travelerArt>, dt: number) {
     collide(p,.31);
   }
   p.y=surfaceY(p.x,p.z);
-  if (target && !v.cooldown && d<=reach) {
+  if (target && !v.cooldown && !v.swing && d<=reach) {
     v.swing=1; v.cooldown=trade.interval;
-    if (trade.blade==='dual') v.hand*=-1;
-  }
-  if (v.swing) {
-    const before=v.swing;
-    v.swing=Math.max(0,before-dt/Math.min(.64,trade.interval*.78));
-    if (before>.5 && v.swing<=.5 && target && enemies.includes(target) && canTargetEnemy(target)
-        && target.state!=='return' && d<=reach+.25 && clearLane(terrain,p,goal,.16,false,.3)) {
-      target.hp -= trade.damage * statDmg() * damageTaken(target);
-      if (target.hp<=0) target.killedByCompanion=true;
-      target.flash=.8;
-      provoke(target);
-      burst(target.g.position.clone().add(new T.Vector3(0,.96,0)),0xffd583,10,3.8,.08);
+    v.combo=v.combo%3+1;
+  } else if (!target) v.combo=0;
+  if (v.swing && target) {
+    const move=v.combo===3 ? trade.special : trade.normal;
+    const before=1-v.swing;
+    v.swing=Math.max(0,v.swing-dt/move.duration);
+    for (const at of move.hits) {
+      if (before<at && at<=1-v.swing) contact(v,root,target,move.damage);
     }
   }
   animate(v,art,speed,dt);
@@ -208,7 +227,6 @@ function walk(v: Traveler, art: ReturnType<typeof travelerArt>, dt: number) {
 let merchant: Traveler | undefined;
 export function updateTravelers(dt:number) {
   merchant=undefined;
-  if (!roads.length) planRoutes();
   const north=inNorth(player.pos.x,player.pos.z);
   for (const v of roads) {
     if (!v.target && (!v.art || distance(v.art.root.position,player.pos)>=3.4)) v.travel+=dt*v.trade.speed;
@@ -221,7 +239,7 @@ export function updateTravelers(dt:number) {
     if (!v.art) {
       v.art=pool.get(v.trade)?.pop() ?? travelerArt(v.trade);
       const {root}=v.art;
-      root.name='Viajero · '+v.name;
+      root.name='Viajero · '+v.stock.traveler;
       root.position.set(v.home.x,surfaceY(v.home.x,v.home.z),v.home.z);
       scene.add(root);
     }
@@ -233,7 +251,7 @@ export function updateTravelers(dt:number) {
     state.prompt=tradePrompt(merchant);
 }
 
-const tradePrompt = (v: Traveler) => `[ E ] ${v.name} · Comprar objetos raros`;
+const tradePrompt = (v: Traveler) => `[ E ] ${v.stock.traveler} · Objetos raros y legendarios`;
 const mon = (n:number) => n.toLocaleString('es-CL')+' mon';
 export function tryTrade() {
   const v=merchant;
@@ -247,15 +265,41 @@ export function tryTrade() {
     sfx.chime(true);
     menuStatus('Has comprado '+PARTS[id].name+' · −'+mon(price));
   }
+  const {weapon,armor,goods,traveler}=v.stock, {trade}=v;
+  function gearRow(item:Weapon|Armor) {
+    const blade='dmg' in item;
+    const owned=blade ? owns(item.id) : ownsArmor(item.id);
+    const stats=blade ? trade.weapon+' · Daño ×'+item.dmg.toFixed(2).replace('.',',')
+      : 'Armadura · Vida +'+item.hp+' · Defensa '+Math.round(item.guard*100)+'%';
+    return {
+      label:item.name, image:itemImage(blade?'armas':'armaduras',item.id),
+      value:owned?'En tu poder':mon(item.price), note:stats+' · '+item.desc,
+      disabled:owned, cls:owned?'b':state.mon>=item.price?'y':'r',
+      confirmCta:!owned && state.mon>=item.price ? '¿Comprar por '+mon(item.price)+'?' : undefined,
+      act() {
+        if (blade ? owns(item.id) : ownsArmor(item.id)) return;
+        if (state.mon<item.price) return menuStatus('Te faltan '+mon(item.price-state.mon));
+        state.mon-=item.price;
+        const acquired=blade ? grantWeapon(item.id,false) : grantArmor(item.id,false);
+        if (!acquired) {
+          state.mon+=item.price;
+          return menuStatus('No se pudo adquirir la pieza.');
+        }
+        sfx.chime(true);
+        menuStatus(item.name+' · Pulsa I para equipar');
+      }
+    };
+  }
   openMenu({
-    id:'traveler', title:v.name+' · Mercader itinerante',
-    sub:()=>v.trade.weapon+' · Materiales raros de forja · '+mon(state.mon),
-    rows:()=>[...v.trade.goods.map(([id,price])=>({
+    id:'traveler', title:traveler,
+    sub:()=>trade.weapon+' · '+trade.skill+' · '+mon(state.mon),
+    rows:()=>[...goods.map(({id,price})=>({
       label:PARTS[id].name.replace(/^./,c=>c.toUpperCase()), value:mon(price),
       note:'En tu inventario · '+partCount(id), cls:state.mon>=price?'y':'r',
       act:()=>buy(id,price)
-    })),{label:'Despedirse',act:closeMenu}],
-    foot:'↑ ↓ Elegir · E Comprar una unidad · Esc Salir'
+    })),{head:true,label:'✦ LEGENDARIAS EXCLUSIVAS'},gearRow(weapon),gearRow(armor),
+      {label:'Despedirse',act:closeMenu}],
+    foot:'↑ ↓ Elegir · E Comprar o confirmar · Esc Salir'
   });
   return true;
 }

@@ -79,9 +79,9 @@ export function sculptStock(w:Weapon,left=false) {
   // Xiákè's swords keep the round tsuba and inlays, with no projecting blade ornaments.
   const xiaBlade=w.cls==='xia' && !pole;
   const heavy=w.form==='cleaver'||w.form==='broad', rank=Math.floor(w.tier);
-  const dark=new T.Color(dies[die]).lerp(new T.Color(w.glow),.075).getHex();
-  const celestial=['eunha','osa-mayor','chilseong','sainggeom','estoque-estrella','ame-nuboko'].includes(id);
-  const phoenix=['bonghwang','hoo-tsubasa','cheonma','kusanagi'].includes(id);
+  const dark=new T.Color(w.traveler ? w.steel : dies[die]).lerp(new T.Color(w.glow),.075).getHex();
+  const celestial=w.traveler ? w.fx.extra==='stars' : ['eunha','osa-mayor','chilseong','sainggeom','estoque-estrella','ame-nuboko'].includes(id);
+  const phoenix=w.traveler ? w.fx.extra==='feathers' : ['bonghwang','hoo-tsubasa','cheonma','kusanagi'].includes(id);
   const crown=['dangun','mugen','masamune','tenrai','zanbato-sol'].includes(id);
   const bottom=pole?-1.04:staff?-.88*w.len:heavy||w.form==='odachi'?-.207:dual?-.108:-.145;
   const radius=heavy?.024:dual?.016:.019;

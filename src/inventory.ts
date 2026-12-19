@@ -97,7 +97,7 @@ function inventoryRows(): MenuRow[] {
       cta: equipped ? 'Arma equipada' : 'Equipar arma',
       cls: equipped ? 'y' : 'b',
       equipped,
-      tag: w.design ? 'FRAGUA DEL ALBA' : w.jade ? 'SUPREMA · MASA' : w.sigil && (w.lv ?? 0) >= 40 ? 'LEGENDARIA · MASA' : w.legend ? (w.bossDrop ? 'LEGENDARIA · CALAMIDAD' : 'LEGENDARIA · MASA') : w.bossDrop ? 'RELIQUIA DE JEFE' : undefined,
+      tag: w.traveler ? 'LEGENDARIA · '+w.traveler : w.design ? 'FRAGUA DEL ALBA' : w.jade ? 'SUPREMA · MASA' : w.sigil && (w.lv ?? 0) >= 40 ? 'LEGENDARIA · MASA' : w.legend ? (w.bossDrop ? 'LEGENDARIA · CALAMIDAD' : 'LEGENDARIA · MASA') : w.bossDrop ? 'RELIQUIA DE JEFE' : undefined,
       image: itemImage('armas', w.id),
       accent: hex(w.glow),
       sparkColors: w.fx.sparks,
@@ -133,7 +133,7 @@ function inventoryRows(): MenuRow[] {
         cta: equipped ? 'Armadura puesta' : 'Equipar armadura',
         cls: equipped ? 'y' : 'b',
         equipped,
-        tag: a.bossDrop ? 'RELIQUIA DE JEFE' : hero && a.id === 'kimono' ? 'ATUENDO DE CLASE' : undefined,
+        tag: a.traveler ? 'LEGENDARIA · '+a.traveler : a.bossDrop ? 'RELIQUIA DE JEFE' : hero && a.id === 'kimono' ? 'ATUENDO DE CLASE' : undefined,
         image: itemImage('armaduras', state.cls === 'jinwoo' && a.id === 'kimono' ? 'jin-umbral' : a.id),
         desc: hero && a.id === 'kimono' ? 'Su atuendo de siempre, sin piezas encima.' : cap(a.desc),
         stats: armorStatBars(a, eqA, equipped),
@@ -416,7 +416,7 @@ export function updateInventoryButton(dt: number) {
     notice.dataset.weapon = id;
     notice.style.setProperty('--steel', hex(w.glow));
     notice.innerHTML = `<img src="${itemImage('armas', id)}" alt="">` +
-      `<div><strong>✦ ${w.legend ? 'Arma legendaria' : 'Arma especial'} obtenida</strong>` +
+      `<div><strong>✦ ${w.legend || w.traveler ? 'Arma legendaria' : 'Arma especial'} obtenida</strong>` +
       `<h2>${weaponDisplayName(w)}</h2><p>Daño ×${fmt(weaponDmg(w))} <span>·</span> <kbd>I</kbd> Inventario</p></div>`;
     sfx.taiko(1.1);
   }

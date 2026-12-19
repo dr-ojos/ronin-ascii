@@ -61,7 +61,7 @@ const SECTIONS: [string, [string, string][]][] = [
 
 const TIPS = [
   'Tras vencer a Wetzermon Oscuro en el Paso del Eclipse, usa el altar a la derecha de la puerta para repetir el duelo.',
-  'Los viajeros con una moneda dorada venden materiales de forja fuera de combate. Acércate y pulsa E.',
+  'Pulsa E junto a la moneda dorada de un viajero. Cada uno vende materiales y dos piezas legendarias exclusivas. Equípalas con I.',
   'La sombra de Lycaon cuesta el doble de mon que las demás. El coste en sellos de jade es el mismo.',
   'Los cofres dan mon y sellos de jade.',
   'Compra pociones de vida en la tienda de Masa o recoge las que dejan los enemigos y los cofres.',

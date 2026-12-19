@@ -1,6 +1,7 @@
 // Blades sold by Masa, the smith of Kiri (shop.ts). Each one cuts differently: damage, reach, speed and
 // a gift of its own. The sōhei's staves are here too: each class only wields its own forms (classes.ts). Bought with mon, which are kept in the vault from run to run (vault.ts).
 // player.ts reads the current blade through the helpers below; applyWeapon() reshapes the katana mesh.
+import { travelerRoutes } from './traveler-routes';
 import { CORES, FAMILIES, RUNES, commission, quoteDesign, designId, type Design } from './dawn-catalogue';
 import { resonance } from './dawn-effects';
 import { hasRecipe, spendRecipe } from './forge-parts';
@@ -29,6 +30,7 @@ export interface Weapon {
   id: string; name: string; desc: string; price: number; tier: number;
   /** exclusive relic dropped by defeating a major boss (not sold by Masa; wieldable by any class) */
   bossDrop?: boolean;
+  traveler?: string;
   design?: Design;
   form?: WeaponForm;
   /** a sword from across the sea in the katana's slot (blade-looks.ts), a bespoke Japanese manga broadsword
@@ -206,7 +208,7 @@ export const WEAPONS: Weapon[] = [
     fx: { glow: 0xff622a, hot: 0xffe49c, cool: 0xa81c0e, gravity: -1, halo: 2.1, trail: 2.5, sparks: [0xff5522, 0xffb838, 0xff2820], extra: 'feathers' } }
 ];
 // the rest of the sōhei's, the xiákè's and the hwarang's stock: 21 weapons to buy for every class (arsenal.ts)
-WEAPONS.push(...CLASS_ARSENAL);
+WEAPONS.push(...CLASS_ARSENAL, ...travelerRoutes.map(r => r.stock.weapon));
 for (const w of WEAPONS) {
   if (!w.bossDrop && !w.jinBlade && !w.mangaModel)
     w.stockProfile = stockProfile(w, BLADE_LAYOUT[w.form ?? 'katana'].base);
@@ -219,7 +221,7 @@ const byId = new Map(WEAPONS.map(w => [w.id, w]));
 export const weaponById = (id: string) => byId.get(id);
 export const weapon = () => byId.get(state.weapon) || byId.get(cls().weapon)!;
 /** what Masa can sell you: your class's non-relic weapons */
-export const forSale = () => WEAPONS.filter(w => !w.design && !w.bossDrop && canWield(w)).sort((a, b) => a.price - b.price);
+export const forSale = () => WEAPONS.filter(w => !w.design && !w.bossDrop && !w.traveler && canWield(w)).sort((a, b) => a.price - b.price);
 export const owns = (id: string) => state.owned.includes(id);
 /** a calamity's relic is in the vault: the proof Masa asks for before his supreme commissions */
 export const hasCalamityRelic = () => LEGENDS.some(l => l.bossDrop && owns(l.id));
@@ -244,7 +246,7 @@ export function weaponStats(w: Weapon) {
 
 export function buy(w: Weapon): 'ok' | 'poor' | 'owned' | 'locked' {
   if (owns(w.id)) return 'owned';
-  if (w.design || w.bossDrop || !levelOk(w.id) || !canWield(w) || (w.calamity && !hasCalamityRelic())) return 'locked';
+  if (w.traveler || w.design || w.bossDrop || !levelOk(w.id) || !canWield(w) || (w.calamity && !hasCalamityRelic())) return 'locked';
   if (state.mon < w.price || state.jade < (w.jade ?? 0)) return 'poor';
   state.mon -= w.price;
   state.jade -= w.jade ?? 0;
