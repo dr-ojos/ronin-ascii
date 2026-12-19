@@ -1,8 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eclipseAction, eclipseBosses, guardSpot } from '../src/eclipse-duel.ts';
+import { eclipseAction, eclipseBosses, eclipseHit, guardSpot } from '../src/eclipse-duel.ts';
 
 const duel = () => ({kind: 'wezaemonOscuro', state: 'chase', phase: 1, hp: 51, maxHp: 100});
+
+test('the dark duel quarters smaller hits and caps heavy ones in both phases', () => {
+  for (const phase of [1, 2]) {
+    const boss = { ...duel(), phase };
+    assert.equal(eclipseHit(boss, 20, 500), 5);
+    assert.equal(eclipseHit(boss, 1200, 500), 40);
+    assert.equal(eclipseHit(boss, 1200, 100), 8);
+  }
+});
+
+test('only the summoned pair gets the lower cap, even on delayed hits', () => {
+  const eclipseMaster = { ...duel(), phase: 2 };
+  for (const kind of eclipseBosses) {
+    assert.equal(eclipseHit({ kind, eclipseMaster }, 12, 200), 3);
+    assert.equal(eclipseHit({ kind, eclipseMaster }, 500, 200), 10);
+    assert.equal(eclipseHit({ kind }, 500, 200), 500);
+  }
+  assert.equal(eclipseHit({ kind: 'wezaemon' }, 500, 200), 500);
+  assert.equal(eclipseHit(undefined, 500, 200), 500);
+});
 
 test('only dark Wetzermon must stop at half life, including a lethal hit', () => {
   const boss = duel();

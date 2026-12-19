@@ -157,7 +157,7 @@ function burst(en: Enemy, p: Poise) {
   const dx = player.pos.x - at.x, dz = player.pos.z - at.z, d = Math.hypot(dx, dz);
   // a dash through it (or any other grace) is the answer to the tell
   if (d < r + 0.45 && !state.dead && player.dashT <= 0 && player.invuln <= 0) {
-    hurtPlayer(Math.max(4, Math.round(en.dmg * 0.4)));
+    hurtPlayer(Math.max(4, Math.round(en.dmg * 0.4)), en);
     shove(dx, dz, d, Math.min(4.5, r + 1.8 - d));
     // the swing you were in the middle of is lost
     if (player.attackT >= 0 && !player.dancing) { player.attackT = -1; player.melee = false; player.hitDone = true; }

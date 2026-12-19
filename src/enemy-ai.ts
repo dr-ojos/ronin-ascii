@@ -155,7 +155,7 @@ function shoot(en: Enemy, yaw = 0, target?: THREE.Vector3, dmg = en.dmg) {
   if (!target && player.moving > 0.5) to.addScaledVector(lastMove, 5.6 * flight * 0.6);
   const v = to.sub(from).normalize().multiplyScalar(24).applyAxisAngle(UP, yaw);
   const m = new THREE.Mesh(ARROW, arrowMat); m.position.copy(from); m.lookAt(from.clone().add(v)); scene.add(markCombatFx(m));
-  projectiles.push({ m, v, life: 1.4, dmg, ink: bossInk(en.kind, en.phase) });
+  projectiles.push({ owner: en, m, v, life: 1.4, dmg, ink: bossInk(en.kind, en.phase) });
   if (yaw === 0) sfx.arrow(panOf(from.x, from.z));
 }
 const UP = new THREE.Vector3(0, 1, 0);
@@ -225,7 +225,7 @@ function updateProjectiles(dt: number) {
     if (!gone && hits) {
       gone = true;
       if (player.invuln > 0) burst(p.clone(), 0xffffff, 10, 3, 0.08);   // dodged through it
-      else if (hurtPlayer(a.dmg)) spiritImpact(p,Math.atan2(a.v.x,a.v.z),a.ink ?? steel,a.waveWidth ? .95 : .6);
+      else if (hurtPlayer(a.dmg, a.owner)) spiritImpact(p,Math.atan2(a.v.x,a.v.z),a.ink ?? steel,a.waveWidth ? .95 : .6);
     }
     if (gone) { scene.remove(a.m); projectiles.splice(i, 1); }
   }
@@ -390,7 +390,7 @@ function updateFire(dt: number) {
     if (p.pulse > 0) continue;
     p.pulse = 0.55;
     for (const center of p.centers) burst(center, 0xff793c, 20, 4, 0.14);
-    if (p.centers.some(center => Math.hypot(player.pos.x - center.x, player.pos.z - center.z) < p.radius)) hurtPlayer(p.damage);
+    if (p.centers.some(center => Math.hypot(player.pos.x - center.x, player.pos.z - center.z) < p.radius)) hurtPlayer(p.damage, p.owner);
     for (const comp of getActiveCompanionTargets()) {
       if ((!comp.flying || comp.altitude < 1.8) && p.centers.some(center => Math.hypot(comp.pos.x - center.x, comp.pos.z - center.z) < p.radius + comp.radius)) hurtCompanion(comp.slot, p.damage);
     }
@@ -497,7 +497,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
         tilt:sign*Math.min(.72,.48*en.scale), thrust:move.angle<.48, compact:en.scale<1});
     }
     if (inArc(move, yaw, dx, dz)) {
-      if (hurtPlayer(dmg)) {
+      if (hurtPlayer(dmg, en)) {
         contactFlash(yaw,palette,move.power>1.25 ? 1.1 : .74);
         if (move.pull) pullPlayer(dx, dz, distance, move.pull);
       }
@@ -563,7 +563,7 @@ function executeMove(en: Enemy, attack: EnemyAttack) {
       else burst(p, move.color, 54, 8, 0.18);
     }
     if (centers.some(p => Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < move.radius)) {
-      if (hurtPlayer(dmg) && move.effect === 'web' && !state.dead) player.snareT = Math.max(player.snareT, 1.9);
+      if (hurtPlayer(dmg, en) && move.effect === 'web' && !state.dead) player.snareT = Math.max(player.snareT, 1.9);
     }
     for (const comp of getActiveCompanionTargets()) {
       if ((!comp.flying || comp.altitude < 2.4 || move.effect === 'thunder') && centers.some(p => Math.hypot(comp.pos.x - p.x, comp.pos.z - p.z) < move.radius + comp.radius)) {
@@ -628,7 +628,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     const front = edge ? Math.min(length, distance + edge + .45) : length*progress;
     if (!attack.hit && length > 0 && forward >= prev - 0.2 && forward <= front && Math.abs(dx * fz - dz * fx) < move.width) {
       attack.hit = true;
-      if (hurtPlayer(moveDamage(en, attack))) contactFlash(yaw,ink ?? iron,1.05);
+      if (hurtPlayer(moveDamage(en, attack), en)) contactFlash(yaw,ink ?? iron,1.05);
     }
     if (length > 0) {
       for (const comp of getActiveCompanionTargets()) {
@@ -974,7 +974,7 @@ export function updateEnemies(dt: number) {
             const sign = en.swings%2 ? 1 : -1;
             spiritCut(at,yaw,palette,{radius:reach*1.35,span:sign*(thrust ? .31 : 1.21),
               tilt:sign*.63,thrust,compact:!def.boss});
-            if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < reach * 1.35 && hurtPlayer(en.dmg)) {
+            if (Math.hypot(player.pos.x - g.position.x, player.pos.z - g.position.z) < reach * 1.35 && hurtPlayer(en.dmg, en)) {
               contactFlash(yaw,palette);
             }
             for (const comp of getActiveCompanionTargets()) {

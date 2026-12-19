@@ -49,7 +49,7 @@ const strong = (en: Enemy) => KINDS[en.kind].boss ? 'boss' : KINDS[en.kind].elit
 const lastStagger = new WeakMap<Enemy, number>();
 const summoned = new WeakMap<Enemy, number>();
 const reflectT = new WeakMap<Enemy, number>();
-const frost: { at: THREE.Vector3; t: number; dmg: number }[] = [];
+const frost: { owner: Enemy; at: THREE.Vector3; t: number; dmg: number }[] = [];
 
 /** the affixes of a boss or guardian, rolled the first time they are asked for */
 export function affixesOf(en: Enemy): Affix[] {
@@ -135,7 +135,7 @@ export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
   if (affixesOf(en).includes('espinoso') && (en.dazedT ?? 0) <= 0 && state.time > (reflectT.get(en) ?? 0)) {
     reflectT.set(en, state.time + 1.0);
     burst(player.pos.clone().setY(player.pos.y + 1.2), 0x9cff5a, 20, 4, 0.12);
-    hurtPlayer(Math.max(3, Math.round(en.dmg * 0.26)));
+    hurtPlayer(Math.max(3, Math.round(en.dmg * 0.26)), en);
   }
 }
 
@@ -177,7 +177,7 @@ export function updateBossMechanics(dt: number) {
     frost.splice(i, 1);
     burst(f.at.clone().setY(f.at.y + 0.4), 0xbff4ff, 70, 7, 0.15); impactRing(f.at, 0xbff4ff, 2.6);
     sfx.taiko(0.5);
-    if (Math.hypot(player.pos.x - f.at.x, player.pos.z - f.at.z) < 2.4 && hurtPlayer(f.dmg) && !state.dead) player.snareT = Math.max(player.snareT, 1.3);
+    if (Math.hypot(player.pos.x - f.at.x, player.pos.z - f.at.z) < 2.4 && hurtPlayer(f.dmg, f.owner) && !state.dead) player.snareT = Math.max(player.snareT, 1.3);
   }
   for (const en of enemies) {
     if (!strong(en) || en.hp <= 0 || en.eclipseGuards) continue;
@@ -206,7 +206,7 @@ export function updateBossMechanics(dt: number) {
     if (a === 'gelido') {
       const at = new THREE.Vector3(player.pos.x, surfaceY(player.pos.x, player.pos.z) + 0.05, player.pos.z);
       impactRing(at, 0x7fd8ff, 2.5); burst(at.clone().setY(at.y + 0.3), 0x7fd8ff, 24, 2, 0.1);
-      frost.push({ at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
+      frost.push({ owner: en, at, t: 1.05, dmg: Math.round(en.dmg * 0.48) });
     } else if (a === 'invocador' && (summoned.get(en) ?? 0) < (apex ? 3 : 4)) {
       summoned.set(en, (summoned.get(en) ?? 0) + 1);
       if ((en.kind==='mordrath'||isLegionLord(en.kind)) && en.camp.massAttack) {

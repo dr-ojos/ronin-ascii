@@ -15,11 +15,14 @@ import { kiFromHurt } from './ki';
 
 import { rules } from './difficulty';
 import { resonance } from './dawn-effects';
+import { eclipseHit } from './eclipse-duel';
+import type { Enemy } from './types';
 
-export function hurtPlayer(dmg: number) {
+export function hurtPlayer(dmg: number, attacker?: Enemy) {
   if (player.invuln > 0 || levelGrace() || state.dead) return false;
   if (absorbHit()) return false;   // a sutra of the sōhei's shield takes the blow
-  const taken = resonance.absorb(state.time, dmg * hurtMult() * rules().damage);
+  const hit = eclipseHit(attacker, dmg * hurtMult(), player.maxHp);
+  const taken = resonance.absorb(state.time, hit * rules().damage);
   if (taken === 0) { player.invuln = .5; impactRing(player.pos, 0x79eaff, 1.5); return false; }
   player.hp -= taken; kiFromHurt(taken); onPlayerHurt(); player.invuln = 0.5; state.lastHurt = state.time; breakStreak(); cellMat.uniforms.uHit.value = 1; state.shake = 0.5; sfx.hurt();
   if (player.hp <= 0 && secondWind()) {

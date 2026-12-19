@@ -2,6 +2,13 @@ import type { Enemy, XZ } from './types';
 
 export const eclipseBosses = ['enma', 'yukiOnna'] as const;
 
+// After armour, before difficulty and barriers. The two guards can hit in succession.
+export function eclipseHit(attacker: Pick<Enemy, 'kind' | 'eclipseMaster'> | undefined, damage: number, maxHp: number) {
+  if (attacker?.kind === 'wezaemonOscuro') return Math.min(damage * .25, maxHp * .08);
+  if (attacker?.eclipseMaster) return Math.min(damage * .25, maxHp * .05);
+  return damage;
+}
+
 // Resolve before death so even a lethal opening hit must pass the two sentries.
 export function eclipseAction(boss: Enemy, leaving: boolean) {
   if (boss.kind !== 'wezaemonOscuro') return;
