@@ -31,8 +31,9 @@ import { provoke, staggerEnemy } from './enemy-ai';
 import { addStagger, damageTaken } from './boss-mechanics';
 import { burst, dashGhost, impactRing } from './fx';
 import { shidenSlash } from './shiden-fx';
-import { advanceRoninDash, artCarriage, beginShadowArt, currentArt, endShadowArt, pickShadowArt, releaseShadowArt, shadowCounter, type ArtHit } from './shadow-shiden';
-import { hasShadowArts, isRoninDash, isShidenShadow } from './shadow-shiden-arts';
+import { shadowSchools } from './boss-shadow-arts';
+import { advanceShadowStrike, shadowGuarding, artCarriage, beginShadowArt, currentArt, endShadowArt, pickShadowArt, releaseShadowArt, shadowCounter, type ArtHit } from './shadow-shiden';
+import { hasShadowArts, isShidenShadow } from './shadow-shiden-arts';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
 import { collide } from './physics';
@@ -400,6 +401,8 @@ function loadShadows(v: ReturnType<typeof readVault>) {
   for (const kind of Object.keys(KINDS) as EnemyKind[]) {
     const d = shadowDef(kind, KINDS[kind]);
     if (!d) continue;
+    const school = shadowSchools[kind];
+    if (school) d.desc = school.desc;
     COMPANIONS[d.id] = d;
     eligible.push(kind);
   }
@@ -637,7 +640,8 @@ export function hurtCompanion(key: number, dmg: number, fromPos?: THREE.Vector3)
   if (!c || c.hp <= 0 || c.invuln > 0) return false;
   // a boss shadow is armoured like the hero it follows, and harder still
   const guard = c.def.shadow ? hurtMult() * SHADOW_GUARD : c.def.id === 'golem' ? 0.8 : 1;
-  const reduced = Math.max(1, dmg * guard);
+  const blocking = shadowGuarding(c);
+  const reduced = Math.max(1, dmg * guard * (blocking ? .35 : 1));
   c.hp -= reduced;
   c.invuln = c.def.shadow ? SHADOW_HIT_GRACE : 0.35;
   c.flash = 1;
@@ -647,7 +651,7 @@ export function hurtCompanion(key: number, dmg: number, fromPos?: THREE.Vector3)
   burst(hitAt, 0xff6250, 14, 4.5, 0.12);
   sfx.hit({ heavy: false, pan: panOf(c.pos.x, c.pos.z) });
 
-  if (fromPos && !c.def.flying) {
+  if (fromPos && !c.def.flying && !blocking) {
     const dx = c.pos.x - fromPos.x, dz = c.pos.z - fromPos.z;
     const d = Math.hypot(dx, dz);
     if (d > 0.05) {
@@ -925,7 +929,7 @@ export function trySummonShadow() {
     const c = packs[slot][0];
     if (c && Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) > 8) {
       c.target = null;
-      if (c.def.shadow === 'roninMaldito' && currentArt(c)) endShadowArt(c);
+      if (currentArt(c)) endShadowArt(c);
       c.state = 'follow';
       rallied = true;
     } else if (!c && charge >= 1) {
@@ -1191,8 +1195,8 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   const d = c.def;
   c.attackCd = Math.max(0, c.attackCd - dt);
 
-  const ronin = d.shadow === 'roninMaldito';
-  if (!isAliveEnemy(c.target) || (ronin && c.target.state === 'return') ||
+  const trained = hasShadowArts(d.shadow) || !!(d.shadow && shadowSchools[d.shadow]);
+  if (!isAliveEnemy(c.target) || (trained && c.target.state === 'return') ||
       Math.hypot(c.target.g.position.x - player.pos.x, c.target.g.position.z - player.pos.z) > SEEK_RANGE + 8) {
     c.target = pickEnemy(c);
   }
@@ -1213,7 +1217,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
 
   if (c.state === 'windup') {
     c.t -= dt;
-    if (ronin && !c.target) {
+    if (trained && !c.target) {
       endShadowArt(c);
       c.state = 'follow';
       c.attackCd = .25;
@@ -1222,11 +1226,17 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     if (isAliveEnemy(c.target)) {
       const heading = Math.atan2(c.target.g.position.x - c.pos.x, c.target.g.position.z - c.pos.z);
       // Finish turning by contact, including the 180° return after Iai.
-      const turn = ronin ? (c.t <= 0 ? 1 : dt / (c.t + dt)) : Math.min(1, dt * 14);
+      const turn = trained ? (c.t <= 0 ? 1 : dt / (c.t + dt)) : Math.min(1, dt * 14);
       c.face += angDiff(heading, c.face) * turn;
     }
     if (c.t <= 0 && currentArt(c)) {
-      const blow = releaseShadowArt(c, artHit(c));
+      const blow = releaseShadowArt(c, artHit(c), radius => {
+        for (const ally of allActive()) {
+          if (ally.hp <= 0 || ally.state === 'rise' || ally.pos.distanceTo(c.pos) > radius) continue;
+          ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * .08);
+          impactRing(ally.pos.clone(), 0x7dffcc, 1.4, 'world');
+        }
+      });
       c.state = 'strike';
       c.phaseDur = c.t = blow.strike;
       c.attackCd = blow.recovery;
@@ -1245,8 +1255,8 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     const style = c.comboStep % 4;
     const art = currentArt(c);
     const lunge = art ? c.artLunge ?? 0 : d.ranged ? 0 : d.id === 'golem' ? (style === 2 ? 7.2 : style === 3 ? 2.4 : 3.8) : 2.6;
-    if (isRoninDash(art)) advanceRoninDash(c, dt);
-    else {
+    if (art) advanceShadowStrike(c, dt);
+    if (lunge) {
       c.pos.x += Math.sin(c.face) * lunge * dt;
       c.pos.z += Math.cos(c.face) * lunge * dt;
     }
@@ -1266,9 +1276,9 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     const heading = Math.atan2(dx, dz);
     c.face += angDiff(heading, c.face) * Math.min(1, dt * 12);
 
-    const art = hasShadowArts(d.shadow) && c.attackCd <= 0 ? pickShadowArt(c, dist, reach) : null;
+    const art = trained && c.attackCd <= 0 ? pickShadowArt(c, dist, reach) : null;
     if (art) startArt(c, art);
-    else if (dist <= reach && c.attackCd <= 0 && !hasShadowArts(d.shadow)) {
+    else if (dist <= reach && c.attackCd <= 0 && !trained) {
       c.state = 'windup';
       const style = c.comboStep % 4;
       c.phaseDur = d.id === 'golem' ? (style === 3 ? d.windup * 1.25 : style === 2 ? d.windup * 0.95 : d.windup * 0.78) : d.windup;
@@ -1402,7 +1412,7 @@ function updateMember(c: ActiveCompanion, slot: PackSlot, dt: number) {
       c.flight.x = c.flight.z = 0;
       c.pos.y = surfaceY(c.pos.x, c.pos.z) + (c.def.flying ? (c.def.flyHeight ?? 3.4) : 0);
       c.target = null;
-      if (c.def.shadow === 'roninMaldito' && currentArt(c)) endShadowArt(c);
+      if (currentArt(c)) endShadowArt(c);
       c.state = 'follow';
     }
 

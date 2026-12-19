@@ -253,8 +253,6 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   const { origin, yaw, move } = attack;
   if (en.kind === 'grifo') scatterQuills(origin,yaw,move.shape !== 'arc');
   if (isWezaemon(en.kind)) stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined, en.kind === 'wezaemonOscuro');
-  const height = Math.min(1.85, en.scale * .94);
-  const chest = origin.clone().setY(origin.y + height);
   if (en.kind === 'lycaon') {
     if (move.shape === 'charge') frozenTrack(en,attack,move.width,ink);
     if (move.shape === 'wave' || (move.shape === 'arc' && !move.innerRadius)) {
@@ -265,6 +263,14 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
       spray('streak',point,ink.edge,36,6,.17,{drift,life:.45,gravity:6,color2:ink.glow});
     }
   }
+  weaponStrike(en, attack, ink);
+}
+
+// Recruited shadows use the same weapon geometry without the enemy AI, camera or hit stop.
+export function weaponStrike(en: Pick<Enemy, 'kind' | 'scale' | 'swings'>,
+  { origin, yaw, move }: Pick<EnemyAttack, 'origin' | 'yaw' | 'move'>, ink: ElementInk, ally = false) {
+  const height = Math.min(1.85, en.scale * .94);
+  const chest = origin.clone().setY(origin.y + height);
   if (move.shape === 'charge') {
     dashStrokes(origin, yaw, 1.6, ink.glow);
     shock(origin, 1.55, ink);
@@ -307,7 +313,7 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
       if (blunt || full) spiritImpact(hit,yaw,ink,Math.min(1.95,radius*.37));
     }
     // the heaviest blows hang for an instant where they land
-    if (move.power >= 1.3) {
+    if (!ally && move.power >= 1.3) {
       state.hitStop = Math.max(state.hitStop, .045);
       state.shake = Math.max(state.shake, .5);
       if (!blunt && !full) shidenGlint(point.copy(hit).setY(hit.y + .2), toneOf(ink), 2.2);
@@ -393,12 +399,12 @@ export function bossRushEnd(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   state.shake = Math.max(state.shake, 0.28);
 }
 
-export function bossZone(at: THREE.Vector3, move: Extract<EnemyAttack['move'], {shape:'zones'}>, ink: ElementInk, primary: boolean) {
+export function bossZone(at: THREE.Vector3, move: Extract<EnemyAttack['move'], {shape:'zones'}>, ink: ElementInk, primary: boolean, ally = false) {
   const { radius, effect } = move;
   const fire = effect === 'fire';
   if (effect === 'thunder') {
     spawnCinematicBolt(at, { coreColor: ink.edge, glowColor: ink.glow, outerColor: ink.glow,
-      radius: primary ? .12 : .075, branches: primary ? 3 : 1, skyPortal: primary, groundImpact: false });
+      radius: primary ? .12 : .075, branches: primary ? 3 : 1, skyPortal: primary && !ally, groundImpact: false });
   } else {
     const mat = makeEnergyPillarMat(ink.edge, ink.glow);
     const plume = markCombatFx(new THREE.Mesh(pillar, mat));
@@ -416,7 +422,7 @@ export function bossZone(at: THREE.Vector3, move: Extract<EnemyAttack['move'], {
     scatter(at, radius, 0, Math.PI, ink);
   }
   elementalImpact(at, true, ink);
-  if (primary) state.shake = Math.max(state.shake, effect === 'curse' || effect === 'web' ? .14 : .26);
+  if (primary && !ally) state.shake = Math.max(state.shake, effect === 'curse' || effect === 'web' ? .14 : .26);
 }
 
 // The leading edge, not the centre of the texture, travels on the hit line.

@@ -1,4 +1,4 @@
-// Shadow sword arts (C). Shiden and the Rōnin Maldito share the cast, hit and recovery phases.
+// Shared combat phases for boss shadows (C). boss-shadow-combat.ts handles sequences from the original bosses.
 // The choice of art and its numbers are in shadow-shiden-arts.ts; here, the wind-up, the light and
 // the blows. Every art gathers before it lands (a closing ring, motes drawn in, the glint on the edge),
 // so a special reads at a glance among the rest of the fight:
@@ -8,6 +8,8 @@
 //  - lluvia de filos: spirit blades over up to three foes, plunging together;
 //  - eclipse hueco: a ring of light that drags the crowd in, and the hollow collapsing on it;
 //  - contra: struck between its attacks, it draws straight back.
+import { shadowSchools, type ShadowSequence } from './boss-shadow-arts';
+import { guarding, linkSequence, openSequence, releaseSequence, type ShadowStep } from './boss-shadow-combat';
 import { announce } from './announce';
 import * as THREE from 'three';
 import { canTargetEnemy, enemies } from './enemies';
@@ -24,7 +26,7 @@ import {
   shidenWave, shidenWaveTrail, shidenWindupFx, type Palette
 } from './shiden-fx';
 import {
-  chooseArt, chooseRoninArt, IAI_RANGE, isRoninDash, COUNTER_CD, COUNTER_CHANCE, ECLIPSE_HOLLOW, ECLIPSE_RADIUS, FILOS_MARKS, FILOS_RADIUS, FILOS_RANGE,
+  chooseArt, chooseRoninArt, isShidenShadow, IAI_RANGE, isRoninDash, COUNTER_CD, COUNTER_CHANCE, ECLIPSE_HOLLOW, ECLIPSE_RADIUS, FILOS_MARKS, FILOS_RADIUS, FILOS_RANGE,
   LUNAS_COUNT, LUNAS_RANGE, LUNAS_SPEED, LUNAS_WIDTH, PASO_PAST, PASO_RANGE, SHADOW_ARTS, SPECIAL_CD, type ShadowArt
 } from './shadow-shiden-arts';
 import { rnd } from './utils';
@@ -40,11 +42,15 @@ export interface ArtBody {
   pos: THREE.Vector3;
   face: number;
   target: Enemy | null;
-  def: { shadow?: EnemyKind; scale: number; radius: number };
+  def: { shadow?: EnemyKind; short: string; scale: number; radius: number };
 }
 
 interface ArtState {
   art: ShadowArt | null;
+  step?: ShadowStep;
+  lastSequence?: ShadowSequence;
+  before?: ShadowSequence;
+  originalShidenNext?: boolean;
   /** plain cuts since the chain began; the last special and when the next one (and the next counter) is ready */
   chain: number;
   last?: ShadowArt;
@@ -74,13 +80,17 @@ const STORM_CRIMSON: Palette = { ...STORM, accent: 0xff7a24, accentSpark: 'plasm
 const toneOf = (c: ArtBody, hot = false) => c.def.shadow === 'roninMaldito' ? CURSED
   : c.def.shadow === 'shidenCarmesi' ? (hot ? STORM_CRIMSON : CRIMSON) : (hot ? STORM : NEON);
 
-export const currentArt = (c: ArtBody) => states.get(c)?.art ?? null;
+export function currentArt(c: ArtBody) {
+  const s = states.get(c);
+  return s?.step ?? s?.art ?? null;
+}
+export const shadowGuarding = (c: ArtBody) => guarding(states.get(c)?.step);
 
 const alive = (e: Enemy) => canTargetEnemy(e) && e.state !== 'return' && enemies.includes(e);
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The art the shadow reaches for against its target `dist` away, or nothing yet. */
-export function pickShadowArt(c: ArtBody, dist: number, reach: number): ShadowArt | null {
+export function pickShadowArt(c: ArtBody, dist: number, reach: number): ShadowArt | ShadowStep | null {
   const s = stateOf(c), t = c.target;
   if (!t) return null;
   if (c.def.shadow === 'roninMaldito') {
@@ -88,6 +98,14 @@ export function pickShadowArt(c: ArtBody, dist: number, reach: number): ShadowAr
     const mark = ready && dist <= IAI_RANGE && s.last !== 'juicio' ? judgmentTarget(c, t) : null;
     if (mark?.best) c.target = mark.best;
     return chooseRoninArt({ dist, reach, cluster: mark?.count ?? 1, ready, last: s.last });
+  }
+  const kind = c.def.shadow, book = kind && shadowSchools[kind];
+  const ready = state.time >= s.specialAt;
+  if (book && !isShidenShadow(kind)) return openSequence(c, book, ready, dist, s.lastSequence, s.before) ?? null;
+  // Both Shidens retain their original rotation and alternate it with their own new chains.
+  if (book && ready && !s.originalShidenNext) {
+    const first = openSequence(c, book, true, dist, s.lastSequence, s.before);
+    if (first?.sequence.title) return first;
   }
   let near = 0, cluster = 0;
   for (const e of enemies) {
@@ -100,7 +118,9 @@ export function pickShadowArt(c: ArtBody, dist: number, reach: number): ShadowAr
 
 /** How the body carries the art (hunter-model.ts picks its cut and lean from it). */
 export function artCarriage(c: ArtBody): { style: EnemyAnimStyle; move: { shape: string; power: number; angle?: number; fan?: number; parry?: boolean; effect?: string } } | undefined {
-  switch (currentArt(c)) {
+  const current = currentArt(c);
+  if (current && typeof current !== 'string') return current;
+  switch (current) {
     case 'luna':
     case 'reves':
     case 'corte': return { style: 'sweep', move: { shape: 'arc', power: 1, angle: 1.6 } };
@@ -141,8 +161,28 @@ const GATHER: Record<ShadowArt, { ring: number; motes: number; glintAt: number; 
  * The shadow starts gathering `art`; returns its wind-up in seconds. `going` stays true while the
  * wind-up runs (a fall or a dismissal ends the light at once), `progress` runs 0..1 through it.
  */
-export function beginShadowArt(c: ArtBody, art: ShadowArt, going: () => boolean, progress: () => number) {
-  const s = stateOf(c), def = SHADOW_ARTS[art], g = GATHER[art], sc = c.def.scale;
+export function beginShadowArt(c: ArtBody, art: ShadowArt | ShadowStep, going: () => boolean, progress: () => number) {
+  const s = stateOf(c), sc = c.def.scale;
+  if (typeof art !== 'string') {
+    s.step = art;
+    const { index, move, sequence, tone } = art;
+    const windup = Math.max(.14, move.windup * (!sequence.title ? .39 : index ? .26 : .48));
+    const opening = !!sequence.title && !index;
+    shidenWindupFx(tone, {
+      at: () => c.pos, yaw: () => c.face, scale: sc, progress, alive: () => going() && s.step === art,
+      ring: opening ? 2.2 : 0, motes: opening ? 56 : 16, glintAt: .7, glint: opening ? 1.7 : 1,
+      lane: move.shape === 'charge' ? Math.min(9, roninDistance(c)) : undefined
+    });
+    if (opening) {
+      s.before = s.lastSequence;
+      s.lastSequence = sequence;
+      s.originalShidenNext = isShidenShadow(c.def.shadow);
+      s.specialAt = state.time + SPECIAL_CD;
+      announce({ kind: 'ally', eyebrow: c.def.short, title: sequence.title, color: tone.mid, hold: windup + .45 });
+    }
+    return windup;
+  }
+  const def = SHADOW_ARTS[art], g = GATHER[art];
   s.art = art;
   s.dir = -s.dir;
   const tone = toneOf(c, art === 'eclipse' || art === 'lunas');
@@ -157,6 +197,7 @@ export function beginShadowArt(c: ArtBody, art: ShadowArt, going: () => boolean,
   if (def.special) {
     s.specialAt = state.time + SPECIAL_CD;
     s.last = art;
+    s.originalShidenNext = false;
     announce({ kind: 'ally', eyebrow: c.def.shadow === 'roninMaldito' ? 'Sombra del Rōnin Maldito' : 'Sombra', title: def.title!, color: tone.mid, hold: def.windup + .35 });
     sfx.warn(panOf(c.pos.x, c.pos.z));
   }
@@ -167,7 +208,7 @@ export function beginShadowArt(c: ArtBody, art: ShadowArt, going: () => boolean,
 export function shadowCounter(c: ArtBody, from?: THREE.Vector3) {
   const s = stateOf(c);
   const ronin = c.def.shadow === 'roninMaldito';
-  if (s.art || state.time < s.counterAt || (!ronin && Math.random() > COUNTER_CHANCE)) return false;
+  if (s.step || s.art || state.time < s.counterAt || (!ronin && Math.random() > COUNTER_CHANCE)) return false;
   let foe: Enemy | null = null, best = 4.2;
   for (const e of enemies) {
     if (!alive(e)) continue;
@@ -186,8 +227,14 @@ export function shadowCounter(c: ArtBody, from?: THREE.Vector3) {
 }
 
 /** The art lands. Returns how long the blow lasts, the recovery after it, and how fast the body travels meanwhile. */
-export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; recovery: number; lunge: number } {
-  const s = stateOf(c), art = s.art ?? 'corte', def = SHADOW_ARTS[art], sc = c.def.scale;
+export function releaseShadowArt(c: ArtBody, hit: ArtHit, rally: (radius: number) => void) {
+  const s = stateOf(c);
+  if (s.step) {
+    const blow = releaseSequence(c, s.step, hit, rally);
+    s.pass = blow.pass;
+    return blow;
+  }
+  const art = s.art ?? 'corte', def = SHADOW_ARTS[art], sc = c.def.scale;
   const tone = toneOf(c, art === 'eclipse' || art === 'lunas' || art === 'kesa');
   const origin = c.pos.clone(), yaw = c.face, fx = Math.sin(yaw), fz = Math.cos(yaw), dir = s.dir;
   const pan = panOf(origin.x, origin.z);
@@ -336,19 +383,22 @@ export function releaseShadowArt(c: ArtBody, hit: ArtHit): { strike: number; rec
   return { strike: def.strike, recovery: def.recovery, lunge };
 }
 
-export function advanceRoninDash(c: ArtBody, dt: number) {
+export function advanceShadowStrike(c: ArtBody, dt: number) {
   states.get(c)?.pass?.(dt);
 }
 
 /** Only link a fresh wind-up if the next blade can still reach a live foe. */
 export function endShadowArt(c: ArtBody) {
   const s = stateOf(c);
+  const prev = s.step;
+  s.step = undefined;
   const next = s.art && SHADOW_ARTS[s.art].next;
   if (s.art === 'corte' || s.art === 'contra') s.chain++;
   else s.chain = 0;
   s.art = null;
   s.pass = undefined;
   s.marks = [];
+  if (prev) return linkSequence(c, prev);
   if (next && c.target) {
     const range = isRoninDash(next) ? IAI_RANGE : next === 'mediaLuna' ? 5.5 : 4.4;
     if (roninDistance(c) <= range && clearCut(c.pos, c.target.g.position)) return next;

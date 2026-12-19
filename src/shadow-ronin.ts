@@ -14,7 +14,7 @@ export const CURSED: Palette = {
 };
 
 // Sample the same colliders as the companion, including thin walls and the world boundary.
-function freeLane(origin: THREE.Vector3, yaw: number, distance: number, radius: number) {
+export function freeLane(origin: THREE.Vector3, yaw: number, distance: number, radius: number) {
   const fx = Math.sin(yaw), fz = Math.cos(yaw), probe = { x: 0, z: 0 };
   let length = 0;
   while (length < distance) {
@@ -83,14 +83,15 @@ export function castJudgment(c: ArtBody, power: number, hit: ArtHit) {
 }
 
 // Each pass owns its hit list. Resolve contact during travel, independently of the lifetime of the FX.
-export function drawThrough(c: ArtBody, duration: number, power: number, hit: ArtHit) {
+export function drawThrough(c: ArtBody, duration: number, power: number, hit: ArtHit,
+  tone = CURSED, width = 1, past = 1.85) {
   const origin = c.pos.clone(), yaw = c.face, sc = c.def.scale;
-  const want = Math.min(IAI_RANGE, roninDistance(c)) + 1.85;
+  const want = Math.min(IAI_RANGE, roninDistance(c)) + past;
   const length = freeLane(origin, yaw, want, c.def.radius);
   const fx = Math.sin(yaw), fz = Math.cos(yaw), cut = new Set<Enemy>();
-  shidenDash('neon', origin, yaw, length, duration, sc, CURSED);
-  shidenAfterimage(origin, yaw, 1, CURSED.mid);
-  shidenDashCut(CURSED, origin, yaw, length, sc, duration * .68, false);
+  shidenDash('neon', origin, yaw, length, duration, sc, tone);
+  shidenAfterimage(origin, yaw, 1, tone.mid);
+  if (past > 0) shidenDashCut(tone, origin, yaw, length, sc, duration * .68, false);
   sfx.dash();
   const start = origin.clone();
   let traveled = 0;
@@ -107,9 +108,9 @@ export function drawThrough(c: ArtBody, duration: number, power: number, hit: Ar
       if (cut.has(e) || !canTargetEnemy(e) || e.state === 'return') continue;
       const dx = e.g.position.x - start.x, dz = e.g.position.z - start.z;
       const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-      if (along < -.4 || along > step + .35 || side > 1 + (shieldRadius(e) || .4 * e.scale)) continue;
+      if (along < -.4 || along > step + (past < 0 ? 1.2 : .35) || side > width + (shieldRadius(e) || .4 * e.scale)) continue;
       if (!clearCut(start, e.g.position)) continue;
-      if (hit(e, power, start, { knock: 1.4, stun: 1.1 })) { cut.add(e); n++; }
+      if (hit(e, power, start, { knock: past > 0 ? 1.4 : 4.8, stun: 1.1 })) { cut.add(e); n++; }
     }
     if (n) sfx.hit({ heavy: true, pan: panOf(c.pos.x, c.pos.z), count: n });
   };

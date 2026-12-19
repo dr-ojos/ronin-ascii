@@ -82,7 +82,7 @@ export function eligibleShadow(kind: EnemyKind, def: Candidate) {
 export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undefined {
   if (!def.look || !eligibleShadow(kind, def)) return;
   const w = def.look.weapon;
-  const short = kind === 'shidenNeon' ? 'Shiden de Neón' : def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
+  const short = kind === 'shidenNeon' ? 'Shiden de Neón' : kind === 'shidenCarmesi' ? 'Shiden Carmesí' : def.name.split(',')[0].replace(/^./, c => c.toUpperCase());
   const title = /^(Señor|Oni|Tengu|Capitán|Maestro|Daimyō|Shōgun|Rōnin) /.test(short);
   const common = {
     id: shadowId(kind), shadow: kind, name: (title ? 'Sombra del ' : 'Sombra de ') + short, short, kanji: 'S', color: shadowColor(kind),
@@ -103,11 +103,13 @@ export function shadowDef(kind: EnemyKind, def: Candidate): CompanionDef | undef
     hpRatio: SHADOW_HP_RATIO, dmg: 2.2, speed: 8.1, reach: 3.05, windup: .34, attackCd: 1.22, rechargeTime: 32,
     aoeRadius: 3.25, stagger: .5
   };
+  // All cuts, counters and projectiles read the ally's base once, before their own power.
+  const bonus = kind === 'shidenNeon' || kind === 'shidenCarmesi' || kind === 'roninMaldito';
   return {
     ...common, role: 'Duelista', desc: kind === 'roninMaldito'
       ? 'Atraviesa a su presa, encadena tres cortes y marca en cruz a los grupos. Contraataca al recibir un golpe entre ataques.'
       : 'Persigue a su presa y encadena cortes rápidos que alcanzan hasta a dos enemigos.',
-    hpRatio: SHADOW_HP_RATIO, dmg: 1.88, speed: 9.6, reach: 2.6, windup: .23, attackCd: .88, rechargeTime: 28,
+    hpRatio: SHADOW_HP_RATIO, dmg: 1.88 * (bonus ? 1.10 : 1), speed: 9.6, reach: 2.6, windup: .23, attackCd: .88, rechargeTime: 28,
     stagger: .36
   };
 }
