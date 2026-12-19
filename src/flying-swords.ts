@@ -5,7 +5,7 @@
 // outwards in three pairs and fade.
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { canTargetEnemy, enemies } from './enemies';
+import { canTargetHostile, enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { fragments } from './technique-art';
 import { impactRing } from './fx';
@@ -100,7 +100,7 @@ function placeInRing(s: Sword, k: number) {
 function whirlCut(k: number) {
   const turn = Math.min(TURNS - 1, Math.floor(whirlEase(k) * TURNS));
   for (const e of enemies) {
-    if (!canTargetEnemy(e) || e.state === 'return') continue;
+    if (!canTargetHostile(e) || e.state === 'return') continue;
     const p = e.g.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
     if (d > RING + WHIRL_REACH + 0.4 * e.scale) continue;
     const last = whirlCuts.get(e);
@@ -121,7 +121,7 @@ function whirlCut(k: number) {
 /** the whirl ends: the six swords break out of the ring towards the nearest onis (up to six, 15 m) */
 function release() {
   const targets = enemies
-    .filter(e => canTargetEnemy(e) && e.state !== 'return')
+    .filter(e => canTargetHostile(e) && e.state !== 'return')
     .map(e => ({ e, d: Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z) }))
     .filter(t => t.d < RANGE).sort((a, b) => a.d - b.d).slice(0, COUNT);
   for (const s of swords) {
@@ -200,7 +200,7 @@ export function updateFlyingSwords(dt: number) {
     }
     if (s.t >= duration + JADE_TAIL) { remove(i); continue; }
     if (!s.landed && s.target) {
-      if (!enemies.includes(s.target) || !canTargetEnemy(s.target) || s.target.state === 'return') s.target = undefined;
+      if (!enemies.includes(s.target) || !canTargetHostile(s.target) || s.target.state === 'return') s.target = undefined;
       else curve.v2.copy(s.target.g.position).setY(s.target.g.position.y + 1.1*s.target.scale);
     }
     ribbon.draw(curve, s.t, duration, whirlFace + s.slot * Math.PI * 2 / COUNT);

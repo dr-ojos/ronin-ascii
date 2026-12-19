@@ -2,7 +2,7 @@
 // blow meant for you (damage.ts asks absorbHit first) and bursts against the oni around you.
 import * as THREE from 'three';
 import { scene } from './renderer';
-import { enemies } from './enemies';
+import { canTargetHostile, enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { orbitWake } from './technique-shapes';
 import { preserveInk, strokeMaterial } from './technique-finish';
@@ -86,7 +86,7 @@ export function absorbHit() {
     spray('ember', at, 0xffd089, 30, 5, 0.07, { gravity: -1, life: 1.4, drag: 0.94, flutter: 0.8, color2: 0xff7a20 });
   }
   for (const en of enemies) {
-    if (en.hp <= 0) continue;
+    if (!canTargetHostile(en)) continue;
     const dx = en.g.position.x - player.pos.x, dz = en.g.position.z - player.pos.z, d = Math.hypot(dx, dz);
     if (d > BURST_R + 0.45 * en.scale) continue;
     specialDamage(en, 2.5 * dmgMult(), 'sutras'); en.flash = 1; provoke(en);

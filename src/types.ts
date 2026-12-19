@@ -84,7 +84,7 @@ export type EnemyKind = import('./northern-bosses').NorthernBoss | import('./rea
   | 'senorCripta'
   | 'kuroCapitan' | 'kuroOnmyoji' | 'kuroJuggernaut' | 'kuroSombra'
   | 'kensei' | 'tengu' | 'raijin'
-  | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon'
+  | 'xiakeMaldito' | 'roninMaldito' | 'hannya' | 'yamauba' | 'goriki' | 'shidenNeon'
   | 'guardiaSombra' | 'lanceroSombra' | 'iron' | 'ironMaldito' | 'shidenCarmesi' | 'shidenHielo' | 'shidenFuego';
 export type Affix = 'acorazado' | 'regenerador' | 'furioso' | 'gelido' | 'invocador' | 'errante' | 'espinoso';
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'charge' | 'recover' | 'return';
@@ -128,6 +128,7 @@ export interface EnemyModel {
 }
 
 interface EnemyBase {
+  errant?: 'approach' | 'mist' | 'passing' | 'duel' | 'vendetta';
   eventPower?: import('./event-balance').EventPower;
   fixedLevel?: number;
   kind: EnemyKind;

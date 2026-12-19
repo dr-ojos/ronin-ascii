@@ -305,7 +305,7 @@ export function showMastery(w: Weapon, level: number, damage: number, maxed: boo
   if (msgEl.dataset.kind === 'mastery') msgTimer = 0;
 }
 
-export function showMsg(t: string, d = 1.8, style?: 'portal' | 'mastery' | 'upgrade') {
+export function showMsg(t: string, d = 1.8, style?: 'portal' | 'mastery' | 'upgrade' | 'dialogue') {
   if (!t) {
     msgTimer = 0;
     msgEl.classList.remove('visible');
@@ -326,7 +326,7 @@ export function showMsg(t: string, d = 1.8, style?: 'portal' | 'mastery' | 'upgr
   }
   msgEl.classList.add('visible');
   // Preserve shorter combat cues. Allow a little more reading time for loot and instructions.
-  const limit = details.length >= 2 || t.length > 80 ? 2.35 : details.length || t.length > 40 ? 1.85 : 1.4;
+  const limit = style === 'dialogue' ? 2.5 : details.length >= 2 || t.length > 80 ? 2.35 : details.length || t.length > 40 ? 1.85 : 1.4;
   msgTimer = Math.min(d, limit);
   if (style === 'mastery') masteryReadTime = 0;
 }
@@ -633,7 +633,7 @@ function updateKillStreak(r: THudRefs) {
 
 let hudT = 0;
 // Every view (3D, ASCII…) shares the same card HUD for life, ki, techniques and progress.
-export function updateHud(dt: number) {
+export function updateHud(dt: number, force = false) {
   if (state.dead) {
     if (!document.body.hasAttribute('data-defeat')) document.body.setAttribute('data-defeat', '');
     if (state.deathTime >= DEFEAT_MENU_DELAY && !defeat.open) showDeathScreen();
@@ -641,7 +641,7 @@ export function updateHud(dt: number) {
   }
   if (tRefs) updateKillStreak(tRefs);
   hudT -= dt;
-  if (hudT > 0) return;
+  if (hudT > 0 && !force) return;
   hudT = 0.05;
   setText(promptEl, state.menu ? '' : state.prompt);
   updateTHud();

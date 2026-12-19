@@ -10,7 +10,7 @@ import { travelerRoutes } from './traveler-routes';
 import { battle } from './battle';
 import { damageTaken } from './boss-mechanics';
 import { clearLane } from './companion-path';
-import { canTargetEnemy, enemies, isBoss, isElite } from './enemies';
+import { canTargetHostile, enemies, isBoss, isElite } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { addPart, PARTS, partCount, type PartId } from './forge-parts';
 import { inNorth } from './frontier';
@@ -146,7 +146,7 @@ function animate(v: Traveler, art: ReturnType<typeof travelerArt>, speed: number
 }
 
 function eligible(v:Traveler, e:Enemy) {
-  return canTargetEnemy(e) && e.state!=='return' && !e.camp.worldEvent && !e.camp.eclipseGuard &&
+  return canTargetHostile(e) && e.state!=='return' && !e.camp.worldEvent && !e.camp.eclipseGuard &&
     !(e.state==='idle' && isBoss(e.kind)) && distance(e.g.position,player.pos)<=16 && distance(e.g.position,v.home)<=11;
 }
 

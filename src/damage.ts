@@ -16,6 +16,7 @@ import { kiFromHurt } from './ki';
 import { rules } from './difficulty';
 import { resonance } from './dawn-effects';
 import { heroMotion } from './body-motion';
+import { duelDamage } from './errant-duel';
 import { eclipseHit } from './eclipse-duel';
 import type { Enemy, XZ } from './types';
 
@@ -28,9 +29,10 @@ export function hurtPlayer(dmg: number, origin?: XZ, attacker?: Enemy) {
     return false;
   }
   const hit = eclipseHit(attacker, dmg * hurtMult(), player.maxHp);
-  const taken = resonance.absorb(state.time, hit * rules().damage);
+  const net = resonance.absorb(state.time, hit * rules().damage);
+  const taken = duelDamage(attacker, player.hp, player.maxHp, net);
   heroMotion.hurt(state.time, direction, taken / player.maxHp, taken === 0);
-  if (taken === 0) { player.invuln = .5; impactRing(player.pos, 0x79eaff, 1.5); return false; }
+  if (net === 0) { player.invuln = .5; impactRing(player.pos, 0x79eaff, 1.5); return false; }
   player.hp -= taken; kiFromHurt(taken); onPlayerHurt(); player.invuln = 0.5; state.lastHurt = state.time; breakStreak(); cellMat.uniforms.uHit.value = 1; state.shake = 0.5; sfx.hurt();
   if (player.hp <= 0 && secondWind()) {
     // Segundo aliento (level 25): the blow that should have killed you leaves you standing

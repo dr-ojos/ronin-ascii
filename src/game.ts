@@ -9,6 +9,8 @@ import { updateCompanions, repelCompanions } from './companions';
 import { solidWard } from './calamity-ward';
 import { enemies } from './enemies';
 import { clearEnemyAttack } from './enemy-moves';
+import { challenge } from './errant-duel';
+import { updateErrantMist } from './errant-mist';
 import { clearEnemyHazards, updateEnemies } from './enemy-ai';
 import { updateBattle, updateMusic } from './battle';
 import { nearEclipseAltar, updateEncounters } from './encounters';
@@ -56,6 +58,7 @@ function updateDeath(dt: number) {
     for (const en of enemies) en.model?.update(dt, { moving: 0, speed: 0, state: 'idle', phase: en.phase });
   }
   state.deathTime += dt;
+  updateErrantMist(dt);
   updateLevelFx(dt);
   updateFx(dt);
 }
@@ -84,9 +87,11 @@ export function update(dt: number, elapsed = dt) {
   updatePotion(dt);
   updateCompanions(dt);
   updateEnemies(dt);
+  if (challenge) return;
   if (state.dead) return updateDeath(dt);
   updateBattle(dt);
   updateEncounters(dt);
+  if (challenge) return;
   // Portal deadlines use active play time even during hit stop or slow frames.
   updateDungeon(dt, elapsed);
   if (!state.inDungeon) {

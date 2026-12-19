@@ -4,6 +4,8 @@ export const eclipseBosses = ['enma', 'yukiOnna'] as const;
 
 // After armour, before difficulty and barriers. The two guards can hit in succession.
 export function eclipseHit(attacker: Pick<Enemy, 'kind' | 'eclipseMaster'> | undefined, damage: number, maxHp: number) {
+  // His raw damage already includes the 10% advantage. Raise only the cap here.
+  if (attacker?.kind === 'xiakeMaldito') return Math.min(damage * .25, maxHp * .088);
   if (attacker?.kind === 'wezaemonOscuro') return Math.min(damage * .25, maxHp * .08);
   if (attacker?.eclipseMaster) return Math.min(damage * .25, maxHp * .05);
   return damage;

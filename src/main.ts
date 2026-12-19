@@ -8,7 +8,7 @@ import { renderWorld, worldSceneDepth } from './world-effects';
 import { cellMat, renderHybrid, resizeAscii, fitActorGrid, asciiSceneDepth } from './ascii';
 import { animSamurai, sam } from './avatar';
 import { renderWarriorStage } from './warrior-stage';
-import { renderEclipseAura, renderJinOutline } from './jin-outline';
+import { renderEclipseAura, renderErrantAura, renderJinOutline } from './jin-outline';
 import { jinFlamePalette, updateOutfit } from './outfit';
 import { updateSparks, updateWeaponJewels } from './katana-fx';
 import { clearInspection, frameDesign } from './dawn-stage';
@@ -28,7 +28,9 @@ import { cineTimeScale, updateCinematic } from './cinematic';
 import { state, player } from './state';
 import { setDetailedSurfaces } from './surfaces';
 import { fitGlyphs, setActorAscii } from './surface-glyphs';
-import './input';
+import { promptErrantDuel } from './input';
+import { challenge } from './errant-duel';
+import { hasErrantMist } from './errant-mist';
 import { connectAvatar, refreshSavedClasses, hasLocalSelection } from './class-select';
 import { outfitClass } from './class-outfit';
 import './level-menu';
@@ -63,6 +65,7 @@ renderer.domElement.addEventListener('webglcontextrestored', invalidateFrame);
 renderer.domElement.addEventListener('webglcontextrestored', restoreTextures);
 
 function simulate(dt: number, elapsed: number) {
+  if (challenge) return 0;
   // a technique's cinematic slows time (cinematic.ts), on its own clock
   updateCinematic(dt);
   if (!state.menu) dt *= cineTimeScale();
@@ -79,7 +82,12 @@ function frame() {
   // Keep the final full-quality image under the defeat dialog. Its buttons
   // and CSS animation remain live, without redrawing the entire battle.
   if (document.hidden || (defeatDrawn && state.dead && defeat?.open)) return;
-  defeatDrawn = state.dead && !!defeat?.open && state.deathTime >= DEFEAT_CAMERA_DURATION;
+  defeatDrawn = state.dead && !!defeat?.open && state.deathTime >= DEFEAT_CAMERA_DURATION && !hasErrantMist();
+  if (challenge) {
+    promptErrantDuel();
+    timing.suspend();
+    return;
+  }
   let elapsed = clock.getDelta();
   // The opaque cover and account form have no visible 3D scene.
   if (state.showcase && !state.menu && overlay.dataset.step !== 'pick' && overlay.style.display !== 'none') {
@@ -110,7 +118,7 @@ function frame() {
   if (weapon.design) frameDesign(camera, sam, state.menu === 'shop' && !state.photo);
   updateSky(camera.position);
   updateLightDir();
-  updateHud(dt);
+  updateHud(dt, !!challenge);
   updatePickupTags();
   updateInventoryButton(dt);
   updateInfoButton();
@@ -134,6 +142,7 @@ function frame() {
   if (state.playing && !state.menu && !state.dead) prepareCombat(hybrid);
   const depth = hybrid ? asciiSceneDepth : worldSceneDepth;
   renderEclipseAura(enemies, depth, state.time);
+  renderErrantAura(enemies, depth, state.time);
   if (state.cls === 'jinwoo' && !state.dead) renderJinOutline(sam, depth, state.time, jinFlamePalette());
   if (import.meta.env.DEV) devHooks.after();
 }

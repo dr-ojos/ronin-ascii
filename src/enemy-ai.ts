@@ -27,6 +27,7 @@ import { bossDeathBurst } from './boss-death-fx';
 import { dashStrokes, lairStrokes } from './combat-strokes';
 import { spiritCut, spiritImpact } from './eteru-combat';
 import { hurtPlayer } from './damage';
+import { breakTruce, peacefulErrant } from './errant-duel';
 import { getActiveCompanionTargets, hurtCompanion, recordBossDefeat, reviveFadedShadow } from './companions';
 import { burst, dashGhost, impactRing } from './fx';
 import { sfx, panOf } from './sfx';
@@ -71,7 +72,7 @@ const WILDLIFE_NAMES: Record<Wildlife, string> = {
 export function alertCamp(camp: Camp) {
   let alert: Enemy | undefined;
   for (const o of enemies) {
-    if (o.camp !== camp || (o.state !== 'idle' && o.state !== 'return')) continue;
+    if (o.camp !== camp || peacefulErrant(o) || (o.state !== 'idle' && o.state !== 'return')) continue;
     o.state = 'chase'; o.t = rnd(0, 0.4);
     if (isLycaon(o.kind)) o.cd = rnd(5, 8);
     alert ??= o;
@@ -100,6 +101,12 @@ export function alertCamp(camp: Camp) {
 }
 /** the player hit this oni: it fights back unless you are already out of its camp's reach */
 export function provoke(en: Enemy) {
+  if (breakTruce(en)) {
+    en.state = 'chase';
+    en.t = .15;
+    showMsg('Has roto la tregua. El duelo será a muerte.', 2.5, 'dialogue');
+    return;
+  }
   if ((en.state === 'idle' || en.state === 'return') && Math.hypot(player.pos.x - en.camp.x, player.pos.z - en.camp.z) < en.camp.leash) alertCamp(en.camp);
 }
 
@@ -789,14 +796,17 @@ export function updateEnemies(dt: number) {
     }
     if (en.hp <= 0) { kill(en, i, surfaceY(g.position.x, g.position.z) - wadeDepth(g.position.x, g.position.z) * WADE_SINK); continue; }
     if (en.killedByCompanion) en.killedByCompanion = false; // the ward absorbed the lethal hit
+    // Also catch delayed damage from techniques that don't call provoke directly.
+    if (peacefulErrant(en) && en.hp < en.maxHp - .0001) provoke(en);
+    const neutral = peacefulErrant(en), vendetta = en.errant === 'vendetta';
     const ranged = !!def.ranged;
-    const goal = chooseTargetPos(en, ranged);
+    const goal = neutral || vendetta ? player.pos : chooseTargetPos(en, ranged);
     tmp.subVectors(goal, g.position); tmp.y = 0;
     const d = tmp.length(), reach = ranged ? en.reach : en.reach * en.scale + 0.3;
     const fromHome = Math.hypot(g.position.x - camp.x, g.position.z - camp.z);
     const youFromHome = Math.hypot(player.pos.x - camp.x, player.pos.z - camp.z);
     let walk = 0, heading: number | null = null;   // speed this frame (for the walk cycle) and where it looks
-    const leaving = fromHome > camp.leash || youFromHome > camp.leash + 4 || state.dead;
+    const leaving = state.dead || (!vendetta && (fromHome > camp.leash || youFromHome > camp.leash + 4));
     const fight = en.kind === 'iron' && camp.massAttack?.boss === 'iron'
       ? dungeonFights.iron : dungeonFight(en.kind, camp.dungeonRoom, camp.boss, state.inKuroCastle);
     const curPhase = en.phase ?? (en.enraged ? 2 : 1);
@@ -877,7 +887,21 @@ export function updateEnemies(dt: number) {
     const thunder = en.kind === 'raijin' && en.swings % 3 === 1;   // calls lightning from afar
     const combo = en.kind === 'kensei' && en.swings % 3 !== 0;     // the 2nd and 3rd lunge of a combo
 
-    if (en.state === 'idle' || en.state === 'return') {
+    if (neutral) {
+      const passing = en.errant === 'passing';
+      const dest = passing ? en.wander : player.pos;
+      heading = Math.atan2(tmp.x, tmp.z);
+      if (passing || d > 4) {
+        navTarget(g.position.x, g.position.z, dest.x, dest.z, nav);
+        step.set(nav.x - g.position.x, 0, nav.z - g.position.z);
+        const left = step.length();
+        if (left > .1) {
+          walk = passing ? 2.8 : Math.min(speed, 4 + (d - 4) * 4);
+          g.position.addScaledVector(step.multiplyScalar(1 / left), Math.min(left, walk * dt));
+          heading = Math.atan2(step.x, step.z);
+        }
+      }
+    } else if (en.state === 'idle' || en.state === 'return') {
       const home = en.state === 'return';
       // going home finds its way round the plateaus (and down from them) like a chase does
       if (home) navTarget(g.position.x, g.position.z, camp.x, camp.z, nav);

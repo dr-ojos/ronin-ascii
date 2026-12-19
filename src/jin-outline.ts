@@ -17,6 +17,7 @@ const actorScene = new THREE.Scene();
 actorScene.matrixWorldAutoUpdate = false;
 const uniforms = {
   uScale: { value: 1 },
+  uWhite: { value: false },
   uGlow: { value: new THREE.Color() },
   uEdge: { value: new THREE.Color() },
   uTime: { value: 0 },
@@ -75,6 +76,7 @@ const ink = new THREE.ShaderMaterial({
     #else
     uniform vec3 uGlow, uEdge;
     uniform float uScale;
+    uniform bool uWhite;
     vec4 jinFlames(float limit) {
       vec2 px = uPixel * uScale;
       vec2 p = (vUv - uOrigin) / px;
@@ -85,6 +87,39 @@ const ink = new THREE.ShaderMaterial({
         rim += visibleBody(vUv + vec2(cos(a), sin(a)) * uPixel * (1. + .52*uScale), limit);
       }
       rim = min(1., rim * .52);
+
+      // The wandering swordsman has a white filament and a narrow, breathing halo.
+      // All the light comes from the visible pose, with no detached particles.
+      if (uWhite) {
+        float light = 0.;
+        for (int j = 1; j <= 3; j++) {
+          float coverage = 0.;
+          for (int i = 0; i < 8; i++) {
+            float a = (float(i) + .33 * float(j)) * .785398163;
+            coverage += visibleBody(vUv + vec2(cos(a), sin(a)) * px * (2. * float(j)), limit);
+          }
+          light += min(1., coverage * .28) * (4. - float(j));
+        }
+        float glow = light * (.085 + .015*sin(uTime*4. + p.y*.08));
+        // Two rising currents bend the white flames even at rest. Sample
+        // back towards the pose so the bright roots follow each sword cut.
+        vec2 flow = p * vec2(.112, .032) - vec2(0., uTime * 2.65);
+        float curl = noiseAt(flow * .55 + vec2(0., uTime * .52)) - .5;
+        flow.x += 1.6*curl + .32*sin(flow.y*1.9 + uTime);
+        float ripple = noiseAt(flow * 2.13 + 7.);
+        float heat = smoothstep(.23, .79, .69*noiseAt(flow) + .31*ripple);
+        float reach = mix(14., 47., heat) * (.94 + .09*sin(uTime*3.6));
+        float drift = 17.*curl + 2.8*sin(uTime*4.2 - p.y*.09);
+        float lift = 0.;
+        for (int i = 1; i <= 12; i++) {
+          float h = float(i) / 12.;
+          vec2 base = vUv + px * vec2(drift*h*h + (ripple-.5)*4.*h, -reach*h);
+          float root = visibleBody(base, limit);
+          lift = max(lift, root * (1. - .94*h));
+        }
+        glow += lift * (.26 + .61*heat) * (.8 + .4*ripple);
+        return vec4(vec3(1.), min(.98, .89*rim + glow));
+      }
 
       // Advect the noise upwards in actor space. Trace each tongue back down
       // to the current pose, curving sideways as it lifts off the silhouette.
@@ -139,28 +174,42 @@ const screenCamera = new THREE.Camera();
 export function renderJinOutline(avatar: Avatar, sceneDepth: THREE.DepthTexture | null, time: number,
                                  palette: AuraPalette, lens = camera) {
   if (!avatar.root.visible) return;
+  uniforms.uGlow.value.copy(palette.glow).convertLinearToSRGB();
+  uniforms.uEdge.value.copy(palette.edge).convertLinearToSRGB();
+  renderBody(avatar.root, 1, sceneDepth, time, lens, avatar);
+}
+
+export function renderErrantAura(enemies: readonly Enemy[], sceneDepth: THREE.DepthTexture, time: number) {
+  const foe = enemies.find(e => e.kind === 'xiakeMaldito' && e.hp > 0 && e.g.visible);
+  if (foe) renderBody(foe.g, foe.scale, sceneDepth, time, camera);
+}
+
+function renderBody(root: THREE.Object3D, scale: number, sceneDepth: THREE.DepthTexture | null,
+                    time: number, lens: THREE.PerspectiveCamera, avatar?: Avatar) {
+  uniforms.uWhite.value = !avatar;
   bounds.set(1, 1, 0, 0);
-  includeBody(avatar.root.position, 1, lens);
+  includeBody(root.position, scale, lens);
   if (bounds.x >= bounds.z || bounds.y >= bounds.w) return;
-  point.copy(avatar.root.position);
-  point.y += .95;
+  point.copy(root.position);
+  point.y += .95 * scale;
   point.applyMatrix4(lens.matrixWorldInverse);
   const height = innerHeight * .9 * lens.projectionMatrix.elements[5] / Math.max(lens.near, -point.z);
   uniforms.uScale.value = THREE.MathUtils.clamp(height / 195, .78, 2.);
   point.applyMatrix4(lens.projectionMatrix);
   uniforms.uOrigin.value.set(point.x*.5 + .5, point.y*.5 + .5);
   uniforms.uTime.value = time;
-  uniforms.uGlow.value.copy(palette.glow).convertLinearToSRGB();
-  uniforms.uEdge.value.copy(palette.edge).convertLinearToSRGB();
   function mark(part: THREE.Object3D) {
-    if (!part.visible || part === avatar.katana || part === avatar.offhand) return;
+    // A hunter's contact shadow is a transparent plane directly under the root.
+    if (!avatar && part.parent === root && (part as THREE.Mesh).isMesh) return;
+    if (!part.visible || part === avatar?.katana || part === avatar?.offhand) return;
     if ((part as THREE.Mesh).isMesh && (part.castShadow || part.layers.isEnabled(ACTOR_LAYER))) part.layers.enable(OUTLINE_LAYER);
     for (const child of part.children) mark(child);
   }
-  mark(avatar.root);
+  mark(root);
   // The isolated 3D picker has no foreground scenery or scene depth texture.
-  actorScene.children[0] = avatar.root;
+  actorScene.children[0] = root;
   drawOutline(OUTLINE_LAYER, sceneDepth ?? actorDepth, actorScene, lens);
+  actorScene.children.length = 0;
 }
 
 export function renderEclipseAura(enemies: readonly Enemy[], sceneDepth: THREE.DepthTexture, time: number) {

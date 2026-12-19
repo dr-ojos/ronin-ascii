@@ -1,5 +1,6 @@
 // Wandering sub-bosses use the player's skeleton, clothing, weapon grips and combat animation.
 // Enemy AI chooses the attack style and timing. Each hunter supplies its own costume and colours.
+import { errantFinish, errantGarb } from './errant-art';
 import { moves } from './combat-moves';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -31,6 +32,7 @@ export interface HumanLook {
   mask: number;
   steel: number;
   /** Shared helmet and armour, with separate aura and reflection finishes. */
+  xia?: boolean;
   shiden?: { ribbon: number; crimson?: boolean; ice?: boolean; ember?: boolean };
 }
 
@@ -63,6 +65,9 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     if (/^mixamorig/.test(o.name)) B[o.name.replace(/^mixamorig:?/, '')] = o;
     if ((o as THREE.SkinnedMesh).isSkinnedMesh && !skinned && o.visible) skinned = o as THREE.SkinnedMesh;
     const layer = o.userData.equipmentLayer;
+    if (look.xia) {
+      if (layer === 'waist' || layer === 'shoulder' || layer === 'sleeves' || o.userData.part === 'topknot') o.visible = false;
+    }
     if (HERO_PARTS.has(o.userData.part) || layer === 'chest' || (shiden && SHIDEN_LAYERS.has(layer))) o.visible = false;
     const m = (o as THREE.Mesh).material as THREE.Material | undefined;
     if (m && !Array.isArray(m) && m.userData.role === 'scarf') o.visible = false;
@@ -84,16 +89,17 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   const head = P('Head'), top = P('HeadTop_End'), neck = P('Neck'), hips = P('Hips');
   const sw = Math.abs(P('LeftArm').x - P('RightArm').x) / 2, headSize = top.y - head.y;
   const helmet = shiden && shidenHead(shiden.ribbon, aura, variant);
-  const costume = helmet ? undefined : oniCostume({ ...oni, big: true }, true);
-  const face = helmet ? helmet.group : costume!.head;
-  if (helmet) {
+  const errant = look.xia ? errantGarb(root, B) : undefined;
+  const costume = helmet || errant ? undefined : oniCostume({ ...oni, big: true }, true);
+  const face = helmet?.group ?? costume?.head;
+  if (helmet && face) {
     face.scale.setScalar(headSize / 0.215 * .622);
     face.position.set(head.x, head.y + headSize * .329, head.z + 0.01);
-  } else fitLordMask(face, head, headSize, sw * 2, 'hunter');
-  attach('Head', face);
+  } else if (face) fitLordMask(face, head, headSize, sw * 2, 'hunter');
+  if (face) attach('Head', face);
   if (shiden) {
     fitShidenArmor(P, attach, aura, mantleCloth!.mesh);
-  } else if (costume) {
+  } else if (costume && face) {
     face.name='lord-mask';
     costume.chest.name='lord-chest';
     costume.belt.name='lord-belt';
@@ -109,6 +115,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   // the player's own weapon models, with a cursed blade that glows in the hunter's colour
   const blade = new THREE.MeshStandardMaterial({ color: look.steel, metalness: 0.6, roughness: shiden ? 0.43 : 0.2,
     emissive: aura, emissiveIntensity: shiden ? 0.075 : 1.6 });
+  if (errant) blade.userData.whiteEdge = true;
   createWeaponModels(av, blade)(look.form, look.len, undefined, look.width ?? 1);
   if (shiden) shidenSword(av.katana, blade, aura).traverse(part => {
     const m = part as THREE.Mesh;
@@ -157,6 +164,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
   if (shiden) body.scale.set(1.105, 1.065, 1.09);
   mangaFinish(root);   // installs the painted body and the rim light (three.js does not clone shader patches)
 
+  if (errant) for (const m of copies.values()) errantFinish(m);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 28), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring);
 
@@ -231,7 +239,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       impact: shiden ? weight : undefined,
       time: t, moving: o.dazed ? 0 : o.moving, walk: t,
       dash: o.state === 'strike' && o.style === 'charge',
-      weaponForm: look.form,
+      weaponForm: look.form, style: errant ? 'xia' : undefined,
       jumpY: o.air?.y,
       vy: o.air?.vy,
       look: o.look ?? 0,
@@ -273,6 +281,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     // Body recoil also moves the attachment points of the helmet's cloth plume.
     if (o.dazed) { body.rotation.x += 0.32; body.rotation.z += Math.sin(t * 3.4) * 0.1; }
     if (o.hit) { body.rotation.x += o.hit.z * o.hit.weight * 0.22; body.rotation.z -= o.hit.x * o.hit.weight * 0.2; }
+    errant?.update(dt, t, o.moving, o.state === 'strike');
     if (helmet) {
       B.Neck.getWorldPosition(torsoCapsule.a);
       B.Hips.getWorldPosition(torsoCapsule.b);
@@ -290,6 +299,7 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
     }
   }
   const dispose = () => {
+    errant?.dispose();
     field?.dispose();
     skinned?.skeleton.dispose();
     for (const geo of costumeGeometries) geo.dispose();

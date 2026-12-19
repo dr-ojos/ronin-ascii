@@ -92,6 +92,7 @@ export const styles: Partial<Record<EnemyKind, Style>> = {
   kensei: design('royal','steel',gold,3,'knight'),
   tengu: design('grove','damask',jade,3,'oak'),
   raijin: design('tempest','gilt',brass,3,'lion'),
+  xiakeMaldito: design('astral','damask',0xffffff,6),
   roninMaldito: design('hunt','lamellar',bone,4,'jackal'),
   hannya: design('thorn','damask',gold,5,'porcelain'),
   yamauba: design('grove','fur',bone,6,'oak'),

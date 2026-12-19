@@ -10,7 +10,7 @@ export function isLycaon(kind: EnemyKind) {
 }
 
 export function eventRole(kind: EnemyKind, camp: Camp) {
-  if (isWezaemon(kind)) return 'wezaemon';
+  if (isWezaemon(kind) || kind === 'xiakeMaldito') return 'wezaemon';
   if (isLycaon(kind)) return 'lycaon';
   if (camp.boss !== kind) return;
   if (camp.northernWave) return 'northern';
@@ -52,6 +52,15 @@ export function eventPower(role: Role, lv: number, blade: number) {
 
 export type EventPower = ReturnType<typeof eventPower>;
 
+// The Errant uses the same rounded baseline as dark Wetzermon. Recover that
+// integer before each rescale to avoid accumulating rounding errors on swaps.
+export const ERRANT_POWER = 1.1;
+export function rescaleStat(kind: EnemyKind, value: number, factor: number, previous = 1) {
+  if (kind !== 'xiakeMaldito') return Math.round(value * factor / previous);
+  const reference = Math.round(value / ERRANT_POWER);
+  return Math.round(Math.round(reference * factor / previous) * ERRANT_POWER);
+}
+
 // Keep the strongest weapon seen since aggro. Swapping equipment cannot
 // erase damage, refill a stagger bar or multiply modifiers on every frame.
 export function refreshEventPower(en: Enemy, lv: number, blade: number) {
@@ -60,13 +69,13 @@ export function refreshEventPower(en: Enemy, lv: number, blade: number) {
   if (en.state !== 'idle') blade = Math.max(old.blade, blade);
   if (old.lv === lv && old.blade === blade) return;
   const next = eventPower(old.role, lv, blade);
-  const max = Math.round(en.maxHp * next.hp / old.hp);
+  const max = rescaleStat(en.kind, en.maxHp, next.hp, old.hp);
   const ratio = max / en.maxHp;
   en.hp *= ratio;
   en.maxHp = max;
   if (en.staggerNeed) en.staggerNeed *= ratio;
   if (en.stagger) en.stagger *= ratio;
-  en.dmg = Math.round(en.dmg * next.dmg / old.dmg);
+  en.dmg = rescaleStat(en.kind, en.dmg, next.dmg, old.dmg);
   en.speed *= next.speed / old.speed;
   en.tempo = (en.tempo ?? 1) * next.tempo / old.tempo;
   en.eventPower = next;

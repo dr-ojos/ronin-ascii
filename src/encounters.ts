@@ -23,6 +23,10 @@ import { shadowGuard } from './dungeon-waves';
 import { HORDE_LORDS, valleyLord, bossCall, nextWave, pickHordeBoss, planHorde, type HordeBoss, type HordeMember } from './hordes';
 import { lairPack, spreadSpawn } from './lair-packs';
 import { enemies, spawnEnemy, despawn, ELITES, HUNTERS, KINDS, WILD_BOSSES, isBoss, isElite } from './enemies';
+import { addVfxProp } from './vfx-art';
+import { clearEnemyAttack } from './enemy-moves';
+import { answerChallenge, inviteToDuel } from './errant-duel';
+import { clearErrantMist, updateErrantMist } from './errant-mist';
 import { burst, impactRing } from './fx';
 import { skyFlash } from './special';
 import { resetTravelers } from './travelers';
@@ -55,7 +59,7 @@ import { resetDungeon } from './dungeon';
 import { encounterTier, marketDistance, REFUGE, SOUTH, START_POINT } from './market-villages';
 import { player, state } from './state';
 import { rnd } from './utils';
-import type { Camp, EnemyKind } from './types';
+import type { Camp, Enemy, EnemyKind } from './types';
 
 const SPAWN_R = 85;       // oni appear when you come this close to their group...
 const DESPAWN_R = 130;    // ...and vanish beyond this (if they are not fighting you)
@@ -371,7 +375,7 @@ function activate(c: Camp) {
       return point;
     }, (x, z) => isFree(x, z, 1) && !inLake(x, z, 2));
     spawnEnemy(c, kind, p.x, p.z);
-    if (c.northernWave && kind===c.boss) syncEventBoss(enemies[enemies.length-1]);
+    if (kind === 'xiakeMaldito' || (c.northernWave && kind === c.boss)) syncEventBoss(enemies[enemies.length-1]);
     if (kind === 'grifo') {
       const guard=enemies[enemies.length-1];
       guard.g.rotation.y=.32;
@@ -399,6 +403,7 @@ export const placeCount = () => PLACES.length + POIS.length;
 export function reset() {
   resetTravelers();
   clearLordSites();
+  clearErrantMist();
   for (const e of enemies) despawn(e);
   enemies.length = 0; clearEnemyHazards();
   clearLunarChest();
@@ -707,15 +712,18 @@ function tryHunter() {
     if (inland(x, z) < 20 || inLake(x, z, 3) || lineDist(x, z, RIVER) < 6 || !isFree(x, z, 1.4)) continue;
     const tier = encounterTier(x, z, WORLD_R);
     const pool = HUNTERS.filter(([kind, t]) => tier >= t && kind !== lastHunter).map(([kind]) => kind);
+    // Only in the open world. The shared HUNTERS list also fills dungeon rooms.
+    if (lastHunter !== 'xiakeMaldito') pool.push('xiakeMaldito');
     const kind = pool[Math.floor(Math.random() * pool.length)] ?? HUNTERS[0][0];
     lastHunter = kind;
     // alone near the shrine; further out, with one or two of its followers
-    const escort = tier > 0.6 ? 2 : tier > 0.35 ? 1 : 0;
+    const escort = kind === 'xiakeMaldito' ? 0 : tier > 0.6 ? 2 : tier > 0.35 ? 1 : 0;
     const followers = kind === 'shidenNeon' ? shadowGuard(tier > .6 ? 6 : 4) : roster(escort, tier, false);
     if (escort && (kind === 'dargoth' || kind === 'ossyra')) followers[0] = kind === 'dargoth' ? 'golemBrasa' : 'golemAnima';
     const c = makeCamp(x, z, [kind, ...followers], 6, { temp: true, hunter: true });
     c.leash = 70;   // it hunts: it follows you much further than a camp would
     camps.push(c); activate(c);
+    if (kind === 'xiakeMaldito') return true;
     for (const e of enemies) if (e.camp === c) { e.state = 'chase'; e.t = rnd(0.6, 1.0); }
     const aura = KINDS[kind].elite?.aura ?? 0xff3020, at = new THREE.Vector3(x, surfaceY(x, z) + 1.2, z);
     burst(at, aura, 140, 9, 0.18); burst(at, 0x111111, 60, 5, 0.22);
@@ -727,6 +735,90 @@ function tryHunter() {
     return true;
   }
   return false;
+}
+
+function updateErrant(foe: Enemy) {
+  const at = foe.g.position;
+  const d = Math.hypot(player.pos.x - at.x, player.pos.z - at.z);
+  if (foe.errant === 'passing') {
+    if (d > 32) { deactivate(foe.camp); return; }
+    if (foe.t <= 0 || Math.hypot(foe.wander.x - at.x, foe.wander.z - at.z) < .5) {
+      const path = exitPath(at);
+      foe.wander.x = at.x + Math.sin(path.yaw) * path.distance;
+      foe.wander.z = at.z + Math.cos(path.yaw) * path.distance;
+      foe.t = 3.2;
+    }
+  } else if (foe.errant === 'approach' && d <= 5.5) {
+    foe.errant = 'mist';
+    foe.t = 1.6;
+  } else if (foe.errant === 'mist') {
+    if (d > 8) foe.errant = 'approach';
+    else if (foe.t <= 0 && !state.menu && !state.bigMap) inviteToDuel(foe);
+  }
+}
+
+export function resolveErrantDuel(continueFight: boolean) {
+  const foe = answerChallenge(continueFight);
+  if (!foe || !enemies.includes(foe)) return;
+  if (foe.errant === 'passing') {
+    foe.t = 0;
+    updateErrant(foe);
+    showMsg('El Errante sigue su camino. Si lo atacas, luchará a muerte.', 3.5, 'dialogue');
+    return;
+  }
+  // Give the player a beat to take control again, including mid-combo.
+  player.invuln = Math.max(player.invuln, .95);
+  if (continueFight) {
+    clearEnemyAttack(foe);
+    foe.state = 'recover';
+    foe.t = .85;
+    foe.strikeT = 0;
+    return;
+  }
+  // Only the animated body remains. The retreat grants no kill, loot or victory.
+  despawn(foe, true);
+  enemies.splice(enemies.indexOf(foe), 1);
+  foe.camp.active = false;
+  const index = camps.indexOf(foe.camp);
+  if (index >= 0) camps.splice(index, 1);
+  showMsg('Para la otra vez, te perdono por hoy.', 2.5, 'dialogue');
+  const root = foe.g, origin = root.position.clone();
+  const { distance, yaw } = exitPath(origin);
+  root.rotation.y = yaw;
+  foe.ring.visible = false;
+  const dx = Math.sin(yaw), dz = Math.cos(yaw);
+  sfx.dash();
+  const trace = addVfxProp(root, [], .48, (fx, dt) => {
+    const u = Math.min(1, fx.t / .43);
+    const x = origin.x + dx * distance * u, z = origin.z + dz * distance * u;
+    root.position.set(x, surfaceY(x, z), z);
+    foe.model?.update(dt, { state: 'idle', moving: 1, speed: 10 });
+    foe.model?.setFlash(THREE.MathUtils.smoothstep(u, .52, 1));
+    const at = root.position.clone();
+    at.y += 1.1;
+    if (u === 1 && root.visible) {
+      burst(at, 0xffffff, 36, 6, .055);
+      root.visible = false;
+    }
+  });
+  trace.cleanup = () => foe.model?.dispose?.();
+}
+
+// Fan out when a tree or a wall blocks the direct escape.
+function exitPath(origin: THREE.Vector3) {
+  const away = Math.atan2(origin.x - player.pos.x, origin.z - player.pos.z);
+  let distance = 0, yaw = away;
+  for (const angle of [away, away + .7, away - .7, away + 1.4, away - 1.4, away + 2, away - 2, away + Math.PI]) {
+    let clear = 0;
+    for (let d = .5; d <= 9; d += .5) {
+      const x = origin.x + Math.sin(angle) * d, z = origin.z + Math.cos(angle) * d;
+      if (!isFree(x, z, .45) || Math.abs(surfaceY(x, z) - origin.y) > 2) break;
+      clear = d;
+    }
+    if (clear > distance) { distance = clear; yaw = angle; }
+    if (distance >= 7) break;
+  }
+  return { distance, yaw };
 }
 
 /** out-of-combat healing: after REST_DELAY seconds unhurt and with nobody fighting you, heal REST_FRAC of your max
@@ -750,10 +842,14 @@ export function updateEncounters(dt: number) {
   updateScore(dt);
   updateLoot(dt);
   if (state.inDungeon) {
+    clearErrantMist();
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
     restRegen(fighting, dt);
     return;
   }
+  const errant = enemies.find(e => e.errant && e.hp > 0);
+  if (errant && !state.dead) updateErrant(errant);
+  updateErrantMist(dt, errant);
   // patrols walk their road while calm (their oni follow their moving home)
   for (const c of camps) if (c.route) {
     const calm = !c.active || enemies.every(e => e.camp !== c || e.state === 'idle');
@@ -816,7 +912,7 @@ export function updateEncounters(dt: number) {
       else if (c.active && d > DESPAWN_R && !busy && !c.worldEvent) deactivate(c);
     }
     const fighting = !!veiled || enemies.some(e => e.state !== 'idle' && e.state !== 'return');
-    if (!fighting && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || (c.boss && isLycaon(c.boss))) && c.active)) {
+    if (!fighting && !errant && !state.dead && !camps.some(c => (c.massAttack || c.boss === 'grifo' || (c.boss && isLycaon(c.boss))) && c.active)) {
       const { x, z } = player.pos;
       if (!state.indoors && player.moving >= .5 && state.time >= lycaonReadyAt
         && marketDistance(x,z) > SAFE_R + 72 && encounterTier(x,z,WORLD_R) >= LYCAON_OUTSKIRTS && (lycaonT -= elapsed) <= 0) {

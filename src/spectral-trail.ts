@@ -4,7 +4,7 @@ import { scene } from './renderer';
 
 // Two world-space edges per sample. Each clone owns one reusable stroke for its blade
 // and a softer, split wake that follows its shoulders during fast travel.
-export function spectralTrail(tint: number, wake = false) {
+export function spectralTrail(tint: number, wake = false, baseColor = new THREE.Color(.07, .08, .8)) {
   const life = wake ? .24 : .16;
   const capacity = 40;
   const samples = Array.from({ length: capacity }, () => ({
@@ -19,7 +19,7 @@ export function spectralTrail(tint: number, wake = false) {
   pos.setUsage(THREE.DynamicDrawUsage);
   uv.setUsage(THREE.DynamicDrawUsage);
   const mat = tagMat(new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color(tint) }, wake: { value: wake }, opacity: { value: 1 } },
+    uniforms: { baseColor: { value: baseColor }, tint: { value: new THREE.Color(tint) }, wake: { value: wake }, opacity: { value: 1 } },
     vertexShader: `
       varying vec2 st;
       void main(){
@@ -28,14 +28,14 @@ export function spectralTrail(tint: number, wake = false) {
       }`,
     fragmentShader: `
       varying vec2 st;
-      uniform vec3 tint;
+      uniform vec3 tint, baseColor;
       uniform bool wake;
       uniform float opacity;
       void main(){
         float age = st.y;
         float x = st.x;
         float fade = (1.-smoothstep(.05,1.,age)) * opacity;
-        vec3 ink = mix(vec3(.07,.08,.8), tint, x);
+        vec3 ink = mix(baseColor, tint, x);
         if(wake){
           float u = x + .065*sin(age*9.);
           float thread = exp(-abs(u-.8)*48.) + .62*exp(-abs(u-.42)*40.);
@@ -107,5 +107,6 @@ export function spectralTrail(tint: number, wake = false) {
     geometry.setDrawRange(0, segments*6);
     pos.needsUpdate = uv.needsUpdate = true;
   }
-  return { update, clear };
+  function dispose() { scene.remove(mesh); geometry.dispose(); mat.dispose(); }
+  return { update, clear, dispose };
 }

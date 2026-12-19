@@ -890,6 +890,12 @@
 <div id="combat-tools"></div>
 <button type="button" id="inventory-btn" aria-controls="menu" aria-expanded="false" aria-haspopup="dialog" aria-keyshortcuts="I" hidden><kbd aria-hidden="true">I</kbd> Inventario</button>
 <div id="hint">H / (i) movimientos y teclas · I inventario · U nivel · B tienda · N mapa</div>
+<dialog id="errant-duel" aria-labelledby="errant-question" aria-describedby="errant-name">
+  <div id="errant-name">Xiákè · El Errante Maldito</div>
+  <h2 id="errant-question" tabindex="-1" autofocus>¿Quieres seguir combatiendo?</h2>
+  <button type="button" value="yes"><kbd>1</kbd> <span>Sí, seguir</span></button>
+  <button type="button" value="no"><kbd>2</kbd> <span>No, terminar</span></button>
+</dialog>
 <dialog id="defeat" aria-labelledby="defeat-title">
   <header>
     <h2 id="defeat-title">Has caído</h2>

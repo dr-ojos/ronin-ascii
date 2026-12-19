@@ -1,6 +1,6 @@
 // The pact keeps the cursed swordsman's timing and reach, with cyan steel and a blood-red spark.
 import * as THREE from 'three';
-import { canTargetEnemy, enemies } from './enemies';
+import { canTargetHostile, enemies } from './enemies';
 import { shieldRadius } from './calamity-ward';
 import { collide } from './physics';
 import { panOf, sfx } from './sfx';
@@ -40,7 +40,7 @@ function underCross(e: Enemy, at: THREE.Vector3, fx: number, fz: number) {
 // Prefer the centre that catches the most enemies while keeping the original prey in the cross.
 // Only score a local group once per special, never during pursuit or recovery.
 export function judgmentTarget(c: ArtBody, prey: Enemy) {
-  const pool = enemies.filter(e => canTargetEnemy(e) && e.state !== 'return' &&
+  const pool = enemies.filter(e => canTargetHostile(e) && e.state !== 'return' &&
     e.g.position.distanceToSquared(prey.g.position) <= (CROSS_REACH * 2 + 2) ** 2);
   let best: Enemy | null = null, count = 1;
   for (const e of pool) {
@@ -58,7 +58,7 @@ export function judgmentTarget(c: ArtBody, prey: Enemy) {
 
 export function roninDistance(c: ArtBody) {
   const e = c.target;
-  if (!e || !canTargetEnemy(e) || e.state === 'return') return Infinity;
+  if (!e || !canTargetHostile(e) || e.state === 'return') return Infinity;
   const p = e.g.position;
   return Math.hypot(p.x - c.pos.x, p.z - c.pos.z);
 }
@@ -75,7 +75,7 @@ export function castJudgment(c: ArtBody, power: number, hit: ArtHit) {
   }
   shidenGlint(at.clone().setY(at.y + .9), CURSED, 2.3);
   for (const e of enemies) {
-    if (!canTargetEnemy(e) || e.state === 'return') continue;
+    if (!canTargetHostile(e) || e.state === 'return') continue;
     if (underCross(e, at, fx, fz) && clearCut(at, e.g.position))
       hit(e, power, at, { knock: -4, stun: 1.15 });
   }
@@ -105,7 +105,7 @@ export function drawThrough(c: ArtBody, duration: number, power: number, hit: Ar
     traveled += step;
     let n = 0;
     for (const e of enemies) {
-      if (cut.has(e) || !canTargetEnemy(e) || e.state === 'return') continue;
+      if (cut.has(e) || !canTargetHostile(e) || e.state === 'return') continue;
       const dx = e.g.position.x - start.x, dz = e.g.position.z - start.z;
       const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
       if (along < -.4 || along > step + (past < 0 ? 1.2 : .35) || side > width + (shieldRadius(e) || .4 * e.scale)) continue;

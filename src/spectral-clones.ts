@@ -5,7 +5,7 @@ import { rigGltf } from './assets';
 import { createRealSamurai } from './rig';
 import { BLADE_PROFILE, createSamurai } from './samurai';
 import { scene } from './renderer';
-import { canTargetEnemy, enemies } from './enemies';
+import { canTargetHostile, enemies } from './enemies';
 import { provoke, staggerEnemy } from './enemy-ai';
 import { fragments } from './technique-art';
 import { dashRing, impactRing } from './fx';
@@ -225,13 +225,13 @@ function buildPool(): CloneSlot[] {
   });
 }
 
-const alive = (e: Enemy | null): e is Enemy => !!e && canTargetEnemy(e) && enemies.includes(e);
+const alive = (e: Enemy | null): e is Enemy => !!e && canTargetHostile(e) && enemies.includes(e);
 
 // Split evenly when the pack outnumbers nearby enemies. Break ties by distance.
 function pickTarget(c: CloneSlot): Enemy | null {
   let chosen: Enemy | null = null, fewest = Infinity, closest = SEEK_RANGE ** 2;
   for (const e of enemies) {
-    if (!canTargetEnemy(e)) continue;
+    if (!canTargetHostile(e)) continue;
     const p = e.g.position;
     const d = (p.x - c.pos.x)**2 + (p.z - c.pos.z)**2;
     if (d >= SEEK_RANGE ** 2) continue;
@@ -264,7 +264,7 @@ function performCloneHit(c: CloneSlot) {
 
   let hits = 0;
   for (const e of enemies) {
-    if (!canTargetEnemy(e)) continue;
+    if (!canTargetHostile(e)) continue;
     const dx = e.g.position.x - c.pos.x, dz = e.g.position.z - c.pos.z;
     const d = Math.hypot(dx, dz);
     if (d > reach + 0.45 * e.scale) continue;

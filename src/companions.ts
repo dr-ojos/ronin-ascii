@@ -17,7 +17,7 @@ import {
   approach, createFollow, followGround, followPatrol, formationPoint, guardPoint, patrolRate,
   patrolPoint, separateFromHero, steerFlight, stepAside, SHADOW_SLOTS, type PackSlot
 } from './companion-movement';
-import { canTargetEnemy, enemies, KINDS } from './enemies';
+import { canTargetHostile, enemies, KINDS } from './enemies';
 import { BOSS_RELICS } from './loot';
 import {
   isShadowId, leavesShadow, limitShadows, shadowLimit, SHADOW_LEVELS, restoredBosses, shadowDef, shadowId, SHADOW_GUARD, SHADOW_HIT_GRACE, SHADOW_LIVES,
@@ -988,7 +988,7 @@ export function trySummonShadow() {
 }
 
 // ------------------------------------------------------------ Combat helpers
-const isAliveEnemy = (e: Enemy | null): e is Enemy => !!e && canTargetEnemy(e) && enemies.includes(e);
+const isAliveEnemy = (e: Enemy | null): e is Enemy => !!e && canTargetHostile(e) && enemies.includes(e);
 
 function pickEnemy(c: ActiveCompanion): Enemy | null {
   const maxR = c.def.flying ? FLY_SEEK_RANGE : SEEK_RANGE;
@@ -996,7 +996,7 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of enemies) {
-    if (!canTargetEnemy(e) || e.state === 'return') continue;
+    if (!canTargetHostile(e) || e.state === 'return') continue;
     if (c.outOfReach?.enemy === e && state.time < c.outOfReach.until) continue;
     const dComp = Math.hypot(e.g.position.x - c.pos.x, e.g.position.z - c.pos.z);
     const dPlayer = Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z);
@@ -1122,7 +1122,7 @@ function dealCompanionAttack(c: ActiveCompanion) {
 
   let hits = 0;
   for (const e of enemies) {
-    if (!canTargetEnemy(e)) continue;
+    if (!canTargetHostile(e)) continue;
     const dx = e.g.position.x - center.x, dz = e.g.position.z - center.z;
     const dist = Math.hypot(dx, dz);
     if (dist > hitRange + (shieldRadius(e) || .45 * e.scale)) continue;

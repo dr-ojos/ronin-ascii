@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { bossInk, bossWave, bossZone, projectileFlecks, weaponStrike } from './boss-attack-fx';
 import { chooseSequence, type ShadowSchool, type ShadowSequence } from './boss-shadow-arts';
 import { shieldRadius } from './calamity-ward';
-import { enemies, canTargetEnemy } from './enemies';
+import { enemies, canTargetHostile } from './enemies';
 import { moveDef, type Move, type EnemyMove } from './enemy-moves';
 import { markCombatFx, tagMat, CLS } from './materials';
 import type { ElementInk } from './melee-elements';
@@ -25,7 +25,7 @@ export interface ShadowStep {
   ink: ElementInk;
   tone: Palette;
 }
-const live = (e: Enemy) => canTargetEnemy(e) && e.state !== 'return';
+const live = (e: Enemy) => canTargetHostile(e) && e.state !== 'return';
 const pad = (e: Enemy) => shieldRadius(e) || .4 * e.scale;
 const distance = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
 const reach = (move: Move) => move.shape === 'charge' ? Math.min(9, move.range)

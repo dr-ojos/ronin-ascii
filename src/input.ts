@@ -4,7 +4,8 @@ import { canvas } from './renderer';
 import { changeDensity } from './ascii';
 import { toggleSurfaceGlyphs } from './surface-glyphs';
 import { clearAttackQueue, tryAttack, tryDash, tryJump, tryOrbAttack } from './player';
-import { nearEclipseAltar, openEclipseAltar, reset } from './encounters';
+import { challenge } from './errant-duel';
+import { resolveErrantDuel, nearEclipseAltar, openEclipseAltar, reset } from './encounters';
 import { snapCamera } from './camera';
 import { nearRelic, tryOpen } from './loot';
 import { tryUseDungeonPortal } from './dungeon';
@@ -72,6 +73,36 @@ function releaseKeys() {
   clearPendingAttack();
   for (const k in keys) keys[k] = false;
 }
+const duel = document.querySelector<HTMLDialogElement>('#errant-duel')!;
+export function promptErrantDuel() {
+  if (!challenge || duel.open) return;
+  releaseKeys();
+  state.kiCharging = false;
+  showMsg('');
+  const opening = challenge.errant === 'mist';
+  duel.querySelector('h2')!.textContent = opening ? '¿Aceptas el duelo?' : '¿Quieres seguir combatiendo?';
+  duel.querySelector('[value=yes] span')!.textContent = opening ? 'Sí, acepto' : 'Sí, seguir';
+  duel.querySelector('[value=no] span')!.textContent = opening ? 'No, gracias' : 'No, terminar';
+  duel.showModal();
+}
+function chooseDuel(fight: boolean) {
+  if (!duel.open) return;
+  duel.close();
+  resolveErrantDuel(fight);
+}
+duel.addEventListener('cancel', event => event.preventDefault());
+for (const button of duel.querySelectorAll('button')) {
+  button.addEventListener('click', () => chooseDuel(button.value === 'yes'));
+}
+addEventListener('keydown', event => {
+  if (!duel.open) return;
+  event.stopImmediatePropagation();
+  if (event.repeat) { event.preventDefault(); return; }
+  if (event.key === '1' || event.key === '2') {
+    event.preventDefault();
+    chooseDuel(event.key === '1');
+  }
+}, true);
 const isMeta = (e: KeyboardEvent) => e.key === 'Meta' || e.code === 'MetaLeft' || e.code === 'MetaRight' || e.code === 'OSLeft' || e.code === 'OSRight';
 // a key let go while the page has no focus (another window, the address bar, the find bar) never sends its keyup
 addEventListener('blur', releaseKeys);
@@ -190,7 +221,7 @@ canvas.addEventListener('mousedown', e => {
 });
 let mapWheel = 0;
 addEventListener('wheel', e => {
-  if (state.menu || state.dead) return;
+  if (state.menu || state.dead || duel.open) return;
   if (state.bigMap) {   // trackpads send many small steps: one zoom level per notch
     mapWheel += e.deltaY;
     if (Math.abs(mapWheel) > 60) { zoomBigMap(mapWheel < 0 ? 1 : -1); mapWheel = 0; }

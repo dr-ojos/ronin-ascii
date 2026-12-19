@@ -55,3 +55,46 @@ body[data-menu] #msg, body:has(#hud[data-map="1"]) #msg { display: none }
 @media (prefers-reduced-motion: reduce) {
   #msg, #msg.visible { translate: none }
 }
+
+#msg[data-kind="dialogue"] { --accent: #f1f6ff; }
+#errant-duel {
+  position: fixed;
+  inset: auto 0 16vh;
+  margin: auto;
+  padding: 1em 3em;
+  border: none;
+  background: transparent;
+  text-align: center;
+  color: white;
+  text-shadow: 0 2px 5px #000, 0 0 12px #000;
+}
+#errant-duel::backdrop {
+  background: linear-gradient(transparent 42%, #090c1375 64%, #090c13b0 84%, #090c1340);
+}
+#errant-name {
+  font: 600 13px system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .23em;
+  color: #e1ecff;
+}
+#errant-question {
+  outline: none;
+  margin: .24em 0 .6em;
+  font: 600 clamp(26px, 2.45vw, 44px)/1.2 Palatino, Georgia, serif;
+}
+#errant-duel button {
+  margin: 0 .35em;
+  min-width: 10em;
+  padding: .66em 1em;
+  background: #12161fca;
+  color: white;
+  border: 1px solid #e7f2ff99;
+  font: 600 16px system-ui, sans-serif;
+  cursor: pointer;
+}
+#errant-duel kbd { margin-right: .6em; opacity: .73; }
+#errant-duel button:is(:hover,:focus-visible) {
+  background: #f2f8ff;
+  color: #12161f;
+  box-shadow: 0 0 22px #e3f0ff73;
+}

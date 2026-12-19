@@ -2,8 +2,9 @@
 // Their behaviour is in enemy-ai.ts; where they stand and when they appear, in encounters.ts.
 import { isNorthernBoss, northernPalette, type NorthernBoss } from './northern-bosses';
 import { createNorthernBoss } from './northern-model';
+import { peacefulErrant } from './errant-duel';
 import { rules } from './difficulty';
-import { eventPower, eventRole, isLycaon, isWezaemon } from './event-balance';
+import { ERRANT_POWER, eventPower, eventRole, isLycaon, isWezaemon } from './event-balance';
 import { dressLord } from './dungeon-regalia';
 import type { Lord } from './dungeon-metal';
 import { dungeonFight } from './dungeon-bosses';
@@ -95,6 +96,10 @@ const ironFrame = {
   scale: 1.59, speed: [4.15, 4.65] as [number, number], reach: 3.85, windup: .86,
   heavy: true, glyph: 'I', robe: 0x080c1b, maskC: 0x162241
 };
+// The two duelists share a level and base rolls. Apply the Errant's advantage
+// after the boss, region and difficulty multipliers, without granting a boss roster.
+const darkDuel = { fixedLevel: 130, hp: 216, speed: [6.4, 6.8] as [number, number], dmg: 43.52 };
+
 export const KINDS: Record<EnemyKind, KindDef> = {
   ...localKinds,
   veyrak: { name:'Veyrak, Dragón de la Tormenta', creature:'veyrak', scale:1.73, hp:89, speed:[4.1,4.8], dmg:27, reach:4.7, windup:1.1, heavy:true, points:3150, glyph:'V',
@@ -368,7 +373,7 @@ export const KINDS: Record<EnemyKind, KindDef> = {
       phase3: ['wezaJudgment', 'wezaFan', 'wezaDouble', 'wezaSky', 'wezaHalo'] }
   },
   wezaemonOscuro: {
-    name: 'Wetzermon Oscuro, Señor del Eclipse', fixedLevel: 130, scale: 2.412, hp: 216, speed: [6.4, 6.8], dmg: 43.52, tempo: .72,
+    name: 'Wetzermon Oscuro, Señor del Eclipse', ...darkDuel, scale: 2.412, tempo: .72,
     reach: 5.1, windup: .68, heavy: true, points: 12500, glyph: 'W',
     look: { tint: 0x080610, mask: 0x181222, eye: 0xde89ff, weapon: 'sword', plated: true, colossal: true },
     robe: 0x090710, maskC: 0x181222,
@@ -453,6 +458,15 @@ export const KINDS: Record<EnemyKind, KindDef> = {
     boss: { aura: 0xff4812, enraged: ['cursedGuard', 'cursedCharge', 'cursedSweep', 'cursedChop'],
       phase3: ['cursedCharge', 'cursedSweep', 'cursedChop', 'cursedGuard', 'cursedChop'] } },
   // --- the wandering sub-bosses (encounters.ts HUNTERS): they come looking for you on their own ---
+  xiakeMaldito: {
+    name: 'Xiákè, el Errante Maldito', ...darkDuel, scale: 1.19,
+    reach: 3.5, windup: .48, tempo: .78, heavy: true, points: 2100, glyph: 'X',
+    look: { tint: 0x07080b, mask: 0x09090a, eye: 0xffffff, weapon: 'sword' }, robe: 0x08090c, maskC: 0x08090c,
+    moves: ['pasoBlanco', 'filoErrante', 'lunaBlanca', 'filoErrante'],
+    elite: { aura: 0xffffff, enraged: ['pasoBlanco', 'lunaBlanca', 'filoErrante', 'pasoBlanco'] },
+    human: { xia: true, form: 'katana', len: 1.32, cloth: 0x0b0c10, trim: 0x737983, armor: 0x121319,
+      hakama: 0x08090c, skin: 0x08090a, mask: 0x08090a, steel: 0x454750 }
+  },
   // a cursed masterless swordsman who duels (ronin-maldito.ts): measures your power, reads and turns aside
   // your cuts, answers when struck; his own chained techniques (ronin-techniques.ts) in three phases
   roninMaldito: { name: 'Rōnin Maldito', scale: 1.3, hp: 55, speed: [5.4, 5.8], dmg: 30, reach: 3.2, windup: 0.42, heavy: true, points: 1500, glyph: 'X', tempo: 0.84,
@@ -541,6 +555,8 @@ const hornMat = M(0xdccca2), bladeMat = M(0xdbe4ed, { metalness: 0.7 }), bootMat
 export const enemies: Enemy[] = [];
 /** A bound shield can only be removed by defeating its keepers. */
 export const canTargetEnemy = (en: Enemy) => en.hp > 0 && !en.eclipseGuards;
+/** Allies and automatic retaliation must never start a duel for the player. */
+export const canTargetHostile = (en: Enemy) => canTargetEnemy(en) && !peacefulErrant(en);
 
 /** every enemy is tougher, hits harder and strikes sooner than its table numbers; temple guards even more.
  *  Bosses are long fights, not deadly ones: lots of life, readable wind-ups and blows that hurt without
@@ -552,22 +568,26 @@ const TEMPLE_HP = 1.65, TEMPLE_DMG = 1.45, TEMPLE_WINDUP = 0.82, TEMPLE_SPEED = 
 /** Only event leaders also respond to the equipped blade. */
 function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   const k = KINDS[kind], t = camp.tier, tg = !!camp.templeGuard;
-  const cg = !k.boss && (!!k.elite || camp.chest?.kind === 'guardian');
+  const boss = !!k.boss || kind === 'xiakeMaldito';
+  const strength = kind === 'xiakeMaldito' ? ERRANT_POWER : 1;
+  const cg = !boss && (!!k.elite || camp.chest?.kind === 'guardian');
   const dungeonScorpion = kind === 'escorpion' && !!camp.dungeonRoom;
-  const bh = HP_MULT * (k.boss ? BOSS_HP : 1) * (cg ? GUARDIAN_HP : 1) * (tg ? TEMPLE_HP : 1) * (dungeonScorpion ? 1.35 : 1);
-  const bd = DMG_MULT * (k.boss ? BOSS_DMG : 1) * (cg ? GUARDIAN_DMG : 1) * (tg ? TEMPLE_DMG : 1) * (dungeonScorpion ? 1.25 : 1);
+  const bh = HP_MULT * (boss ? BOSS_HP : 1) * (cg ? GUARDIAN_HP : 1) * (tg ? TEMPLE_HP : 1) * (dungeonScorpion ? 1.35 : 1);
+  const bd = DMG_MULT * (boss ? BOSS_DMG : 1) * (cg ? GUARDIAN_DMG : 1) * (tg ? TEMPLE_DMG : 1) * (dungeonScorpion ? 1.25 : 1);
   // the common oni follow your level closely; elites, guardians and bosses keep their own curve (progression.ts)
-  const elite = !!k.boss || cg, lv = k.fixedLevel ?? level();
+  const elite = boss || cg, lv = k.fixedLevel ?? level();
   const role = eventRole(kind, camp);
   const power = role && eventPower(role, level(), 1);
   const baseHp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHpAt(lv, elite) * (camp.combatScale?.hp ?? 1) * (power?.hp ?? 1));
-  const hp = k.boss ? Math.max(1, Math.round(baseHp * rules().bossHp)) : baseHp;
-  const dmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmgAt(lv, elite) * (camp.combatScale?.damage ?? 1) * (power?.dmg ?? 1));
-  const bw = (k.boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
-  const bs = (k.boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);
+  const referenceHp = boss ? Math.max(1, Math.round(baseHp * rules().bossHp)) : baseHp;
+  const referenceDmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmgAt(lv, elite) * (camp.combatScale?.damage ?? 1) * (power?.dmg ?? 1));
+  const hp = Math.round(referenceHp * strength), dmg = Math.round(referenceDmg * strength);
+  const bw = (boss ? BOSS_WINDUP : 1) * (cg ? GUARDIAN_WINDUP : 1);
+  const bs = (boss ? BOSS_SPEED : 1) * (cg ? GUARDIAN_SPEED : 1) * (dungeonScorpion ? 1.12 : 1);
   return {
+    errant: kind === 'xiakeMaldito' && camp.hunter ? 'approach' as const : undefined,
     kind, eventPower: power, fixedLevel: k.fixedLevel, hp, maxHp: hp, dmg, reach: k.reach, windup: k.windup * WINDUP_MULT * bw * (tg ? TEMPLE_WINDUP : 1) * foeWindupAt(lv), swings: 0, strikeT: 0, cd: 0,
-    big: k.heavy || !!k.elite || !!k.boss, tempo: (k.tempo ?? 1) * (power?.tempo ?? 1), enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeedAt(lv) * (power?.speed ?? 1), camp, wander: { x, z }
+    big: k.heavy || !!k.elite || boss, tempo: (k.tempo ?? 1) * (power?.tempo ?? 1), enraged: false, phase: 1, speed: rnd(k.speed[0], k.speed[1]) * SPEED_MULT * bs * (tg ? TEMPLE_SPEED : 1) * foeSpeedAt(lv) * (power?.speed ?? 1) * strength, camp, wander: { x, z }
   };
 }
 /** a common oni (not a boss, an elite or a chest's guardian): the ones that follow the steeper level curve */
@@ -719,7 +739,7 @@ function spawnAnimated(model: EnemyModel, camp: Camp, kind: EnemyKind, x: number
   }
   const heraldry = KINDS[kind].boss ?? KINDS[kind].elite;
   // Iron has a complete animated mask and cuirass, with his own engraved finish.
-  if (heraldry && !isIron(kind) && !isNorthernBoss(kind)) dressLordArt(model, kind, heraldry.aura);
+  if (heraldry && kind !== 'xiakeMaldito' && !isIron(kind) && !isNorthernBoss(kind)) dressLordArt(model, kind, heraldry.aura);
   if (kind === 'lycaonSupremo') cutawayBody(model.root);
   const { root: g, ring } = model, k = KINDS[kind].scale * (isWezaemon(kind) || isLycaon(kind) ? 1 : rnd(0.97, 1.03));
   g.scale.setScalar(k);

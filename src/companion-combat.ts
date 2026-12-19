@@ -4,7 +4,7 @@ import { shieldRadius } from './calamity-ward';
 import { chooseCompanionArt, companionArts, inCompanionBlow, type CompanionArt, type CompanionBlow } from './companion-arts';
 import type { CompanionKind } from './companion-models';
 import type { CompanionDef } from './companions';
-import { canTargetEnemy, enemies } from './enemies';
+import { canTargetHostile, enemies } from './enemies';
 import { spiritCut } from './eteru-combat';
 import { flare } from './flare';
 import { burst, impactRing } from './fx';
@@ -44,7 +44,7 @@ export function beginTechnique(c: Fighter, prey: Enemy, distance: number, leader
   const gap = distance - (shieldRadius(prey) || .35 * prey.scale);
   if (gap > 9.2) return false;
   const far = gap > (d.flying ? 4.8 : d.reach + .5);
-  const group = !far && enemies.some(e => e !== prey && canTargetEnemy(e) && e.state !== 'return' &&
+  const group = !far && enemies.some(e => e !== prey && canTargetHostile(e) && e.state !== 'return' &&
     e.g.position.distanceToSquared(prey.g.position) < 3.6 ** 2);
   // One wolf calls the hunt. Its pack mates close from the flanks while the call holds the prey.
   const flank = d.id === 'lobo' && !leader && group && !(t.used & 1);
@@ -140,7 +140,7 @@ export function releaseBlow(c: Fighter, prey: Enemy, hit: ArtHit) {
   const fx = Math.sin(c.face), fz = Math.cos(c.face);
   let hits = 0;
   function strike(e: Enemy) {
-    if (e.state === 'return' || !canTargetEnemy(e)) return;
+    if (e.state === 'return' || !canTargetHostile(e)) return;
     const dx = e.g.position.x - c.pos.x, dz = e.g.position.z - c.pos.z;
     if (!inCompanionBlow(b, dx * fx + dz * fz, dx * fz - dz * fx, shieldRadius(e) || .45 * e.scale)) return;
     if (!clearCut(c.pos, e.g.position)) return;

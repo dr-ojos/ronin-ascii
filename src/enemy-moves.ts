@@ -74,6 +74,14 @@ const MOVES = {
   ...wezaemonMoves,
   ...shidenTechniques,
   ...roninTechniques,
+  pasoBlanco: { title: 'Paso espectral', shape: 'charge', range: 9, length: 10, width: 1.25, duration: .21,
+    windup: .78, minWindup: .51, recovery: 1, power: .82, color: 0xffffff,
+    next: { shape: 'arc', range: 4, radius: 4.6, angle: 1.85, windup: .61, minWindup: .44,
+      recovery: 1.35, power: 1.08, color: 0xffffff } },
+  filoErrante: { shape: 'arc', range: 3.3, radius: 4, angle: 1.28, windup: .55, minWindup: .37,
+    recovery: .86, power: .87, color: 0xffffff },
+  lunaBlanca: { title: 'Luna blanca', shape: 'arc', range: 4.4, radius: 5, angle: Math.PI,
+    windup: .94, minWindup: .6, recovery: 1.48, power: 1.28, color: 0xffffff },
   ...hordeMoves,
   ...scorpionMoves,
   ...spiderMoves,
@@ -243,7 +251,7 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     // The end of the telegraph marks claw contact, not the hips.
     const length = Math.min(move.length, Math.hypot(target.x-origin.x,target.z-origin.z)+.5);
     lanes = attackLanes({ ...move, length }, yaw, blocked);
-  } else if (move.shape === 'charge' && (isAmbush(move) || en.kind === 'wezaemonOscuro')) {
+  } else if (move.shape === 'charge' && (isAmbush(move) || en.kind === 'xiakeMaldito' || en.kind === 'wezaemonOscuro')) {
     // Stop just beyond the locked target, in reach of the follow-up even at close range.
     const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
     const length = Math.min(move.length, Math.max(4, distance + 2.5));

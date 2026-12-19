@@ -3,7 +3,7 @@
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
 import { isIron } from './iron';
-import { isLycaon, isWezaemon } from './event-balance';
+import { isLycaon, isWezaemon, rescaleStat } from './event-balance';
 import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
 import * as THREE from 'three';
 import { enemies, KINDS, spawnEnemy } from './enemies';
@@ -46,7 +46,7 @@ const ALL = Object.keys(AFFIXES) as Affix[];
 const MINIONS: EnemyKind[] = ['oni', 'ashigaru', 'acechador', 'escudero'];
 
 const isShiden = (en: Enemy) => en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi';
-const strong = (en: Enemy) => KINDS[en.kind].boss ? 'boss' : KINDS[en.kind].elite ? 'elite' : null;
+const strong = (en: Enemy) => KINDS[en.kind].boss || en.kind === 'xiakeMaldito' ? 'boss' : KINDS[en.kind].elite ? 'elite' : null;
 const lastStagger = new WeakMap<Enemy, number>();
 const summoned = new WeakMap<Enemy, number>();
 const reflectT = new WeakMap<Enemy, number>();
@@ -66,8 +66,9 @@ export function affixesOf(en: Enemy): Affix[] {
   // Solo predators have their own mobility and phase breaks.
   const pool = isNorthernBoss(en.kind) || isLycaon(en.kind) || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
     : en.eclipseMaster ? ALL.filter(a => a !== 'invocador') : ALL.slice();
-  // Wetzermon's own chains use a fixed set of traits.
-  const out: Affix[] = isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
+  // Fixed traits keep solo duels free of summons, lingering frost and reflected damage.
+  const out: Affix[] = en.kind === 'xiakeMaldito' ? ['furioso', 'acorazado', 'errante']
+    : isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
   // Iron always wears armour. Count it as one of his rolled traits, never twice.
   if (isIron(en.kind)) out.push(...pool.splice(pool.indexOf('acorazado'), 1));
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
@@ -75,7 +76,7 @@ export function affixesOf(en: Enemy): Affix[] {
   en.stagger = 0; en.staggerNeed = en.maxHp * NEED[rank] * (colossal ? 0.85 : temple || rank === 'elite' ? 1.15 : 1) * (isIron(en.kind) ? 1.45 : isShiden(en) ? 1.35 : isRonin(en) ? RONIN_STAGGER : 1); en.dazedT = 0;
   if (en.eventPower) en.staggerNeed *= en.eventPower.duel ? 1.45 : 1.2;
   en.affixT = state.time + (colossal || temple || rank === 'elite' ? rnd(3.6, 5.6) : rnd(4.6, 7.2)) * foeRecoveryAt(lv);
-  if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = Math.round(en.dmg * 1.12); }
+  if (out.includes('furioso')) { en.speed *= 1.22; en.windup *= 0.88; en.dmg = rescaleStat(en.kind, en.dmg, 1.12); }
   return out;
 }
 export const affixLabel = (en: Enemy) => affixesOf(en).map(a => AFFIXES[a].name).join(' · ');

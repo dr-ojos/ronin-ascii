@@ -2,6 +2,7 @@
 // No random gameplay rolls, new colliders or changes to the navigation mesh.
 import * as T from 'three';
 import { hordeFog } from './horde-fog';
+import { peacefulErrant } from './errant-duel';
 import { Carving, type Point } from './realm-craft';
 import { styles, type Style, type Site, type Finish } from './lord-styles';
 import { engrave, swatch } from './lord-materials';
@@ -389,7 +390,7 @@ export function updateLordSites(scene:T.Scene,camps:Camp[],foes:Enemy[],hero:T.V
     if(score<(nearby.get(c)?.score??Infinity))nearby.set(c,{kind,score,compact});
   }
   if(!inside)for(const c of camps)if(!c.temp&&!c.route&&!c.wildlife&&c.name)offer(c,c.boss??c.elite,false);
-  for(const e of foes)if(e.hp>0)offer(e.camp,e.kind,true);
+  for(const e of foes)if(e.hp>0&&!peacefulErrant(e))offer(e.camp,e.kind,true);
   // Keep the horde in one of the three terrain slots through the last
   // wisp, even if a patrol moves closer while the arena is dissolving.
   for(const [c,art] of loaded){

@@ -13,7 +13,7 @@ import { guarding, linkSequence, openSequence, releaseSequence, type ShadowStep 
 import { shidenShadowTone } from './shadow-shiden-palette';
 import { announce } from './announce';
 import * as THREE from 'three';
-import { canTargetEnemy, enemies } from './enemies';
+import { canTargetHostile, enemies } from './enemies';
 import { impactRing } from './fx';
 import { spray } from './particles';
 import { isFree } from './physics';
@@ -80,7 +80,7 @@ export function currentArt(c: ArtBody) {
 }
 export const shadowGuarding = (c: ArtBody) => guarding(states.get(c)?.step);
 
-const alive = (e: Enemy) => canTargetEnemy(e) && e.state !== 'return' && enemies.includes(e);
+const alive = (e: Enemy) => canTargetHostile(e) && e.state !== 'return' && enemies.includes(e);
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The art the shadow reaches for against its target `dist` away, or nothing yet. */
