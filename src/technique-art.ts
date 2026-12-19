@@ -4,7 +4,8 @@ import { spray, type ParticleKind } from './particles';
 import { TECHNIQUES, type TechniqueId } from './techniques';
 import { castThreads, type CastPattern } from './eteru-magic';
 import { techniqueFlash } from './technique-flash';
-import { isFusion } from './fusion-techniques';
+import { ribbons } from './special-ribbons';
+import { JADE_ORBIT } from './jade-flight';
 import { spiritImpact } from './eteru-combat';
 import type { ElementInk } from './melee-elements';
 
@@ -46,7 +47,15 @@ function techniqueInk(id: TechniqueId): ElementInk {
 export function releaseFlourish(id: TechniqueId, at: THREE.Vector3, yaw: number) {
   const [pattern,,size]=releases[id];
   castThreads(at,yaw,techniqueInk(id),pattern,size);
-  if (isFusion(id)) techniqueFlash(at.clone().setY(at.y+1.35), TECHNIQUES[id].color, size*1.42);
+  techniqueFlash(at.clone().setY(at.y+1.35), TECHNIQUES[id].color, size*1.42);
+  if (id === 'espectros' || id === 'feijian' || id === 'sutras') {
+    ribbons(id,at,id === 'feijian' ? JADE_ORBIT : 1.22,(mesh,t) => {
+      if (id !== 'espectros') mesh.position.copy(at);
+      mesh.rotation.y = yaw + (id === 'feijian' ? 4*Math.PI*t*(.35+.65*t) : id === 'sutras' ? 2*t : 0);
+      const k = Math.min(1,t*6);
+      mesh.scale.set(k,k*(1+.23*Math.sin(t*7)),k);
+    });
+  }
 }
 
 // A fast core that follows the blow and lighter particles that linger in its wake.

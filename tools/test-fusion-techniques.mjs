@@ -25,7 +25,7 @@ test('unique pairs and one triple, learned once with exact inventory costs', () 
 });
 
 test('new contours are finite and shared between casts', () => {
-  for (const id of fusionIds) {
+  for (const id of [...fusionIds,'viento','feijian','espectros','iai','sutras']) {
     const g = specialGeometry(id);
     assert.equal(g,specialGeometry(id));
     assert.ok(g.boundingSphere.radius>0);

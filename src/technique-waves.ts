@@ -15,7 +15,7 @@ import { surfaceY } from './structures';
 import { TECHNIQUES, type WaveTechniqueId } from './techniques';
 import type { Enemy } from './types';
 import { dmgMult } from './upgrades';
-import { makeRibbon, paintRibbon } from './special-ribbons';
+import { makeRibbon, releaseRibbon, paintRibbon } from './special-ribbons';
 import { specialDamage } from './special-damage';
 import { flare } from './flare';
 import { impactFlash } from './cinematic';
@@ -769,6 +769,11 @@ function drawWave(wave: Wave, radius: number, fade = 1) {
     mesh.scale.set(radius, scale*Math.min(1,radius*.54)*fade, radius);
     mesh.rotation.y = id === 'agua' ? Math.atan2(forward.x,forward.z)
       : time*spin*(id === 'petalos' ? 1.94 : id === 'fuego' ? .64 : .25);
+    if (id === 'viento') {
+      mesh.rotation.y = Math.atan2(forward.x,forward.z);
+      mesh.position.addScaledVector(forward,radius);
+      mesh.scale.set(galeWidth(radius,scale),scale*fade,2.35+.55*wave.index);
+    }
     paintRibbon(mesh, time, fade*scale);
   }
   if (wave.fire) { drawFireRing(wave, radius, fade); return; }
@@ -797,7 +802,7 @@ function addWave(id: WaveTechniqueId, o: WaveOpts = {}): Wave {
   group.traverse(child => {
     if (child instanceof THREE.Mesh) preserveInk(child.material, id === 'viento' ? .1 : 0);
   });
-  if (id !== 'viento' && (!wave.echo || id === 'agua')) {
+  if (!wave.echo || id === 'agua') {
     wave.trim = makeRibbon(id);
     group.add(wave.trim);
   }
@@ -1080,7 +1085,7 @@ function hitEnemies(wave: Wave, before: number, radius: number) {
 }
 
 function removeWave(wave: Wave) {
-  wave.trim?.material.dispose();
+  if (wave.trim) releaseRibbon(wave.trim);
   if (wave.fire) {
     scene.remove(wave.fire.group);
     wave.fire.outerGeo.dispose();

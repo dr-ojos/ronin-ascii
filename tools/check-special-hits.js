@@ -26,7 +26,7 @@ export default async function checkSpecialHits() {
     spawnEnemy({x,z,r:8,leash:40,size:1,kinds:['jefe'],roster:['jefe'],tier:0,active:true,clearedAt:-1,temp:true},'jefe',x,z);
     const e = enemies.at(-1);
     e.affixes = [];
-    e.staggerNeed = Infinity;
+    e.staggerNeed = 1e9;
     result.hp = e.maxHp;
     state[i%2 ? 'technique2' : 'technique'] = id;
     state.special = state.special2 = 1;

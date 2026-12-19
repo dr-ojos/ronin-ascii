@@ -69,6 +69,19 @@ Cada elemento raro se funde con el arma equipada en la pestaña **Fusión** de l
 
 Los sueltan los grandes jefes (30 %), los subjefes (5 %), los tesoros de jefe y guardián (12 %) y los demás cofres (3 %). Se gasta uno por fusión. Código: `rare-elements.ts` (datos y probabilidades) y `fusion.ts`.
 
+### Técnicas de fusión
+
+En **Herrería → Técnicas**, con Masa o en la Fragua del Alba, elige una receta y confirma con **E**. Gastas una unidad de cada ingrediente al aprender la técnica. La conservas con esa clase. Puedes equiparla en **Inventario → Técnicas** o alternar las aprendidas con **Mayús + O** y **Mayús + P**.
+
+| Técnica | Materiales | Efecto |
+| --- | --- | --- |
+| Fénix de Ceniza | Corazón de meteorito y pluma de tengu | Recorre 18 m, regresa y estalla en el punto de partida. |
+| Fauces del Volcán | Corazón de meteorito y escama de dragón | Cinco erupciones buscan al enemigo más cercano. La última alcanza 6 m. |
+| Corona de la Tempestad | Pluma de tengu y escama de dragón | Seis descargas en 5 s sobre hasta seis enemigos a tu alrededor. |
+| Sol Negro | Los tres materiales | Atrae enemigos en 9 m durante 5 s y remata con una supernova. |
+
+[Créditos de los efectos](public/textures/techniques/CREDITS.md)
+
 ## Golpes de cada arma
 
 **K** encadena tres golpes y **L** lanza el golpe fuerte propio del arma, que no se repite en el combo.
@@ -84,9 +97,9 @@ Los saltos (torbellino y parte-montañas) te hacen intocable mientras estás en 
 
 ## Técnicas de los templos
 
-Empiezas con la **Danza de los Mil Tajos**: al pulsar **P** con la carga llena, el ronin cruza el campo en destellos y atraviesa con la espada hasta a seis onis a 13 m, hiriendo también a quien esté en su camino. Al envainar, todos los cortados reciben un último golpe.
+El ronin empieza con la **Danza de los Mil Tajos** en **O**. Al usarla con la carga llena, el ronin cruza el campo en destellos y atraviesa con la espada hasta a seis onis a 13 m, hiriendo también a quien esté en su camino. Al envainar, todos los cortados reciben un último golpe.
 
-Los templos aparecen con un ◆ verde en el mapa. Cada cofre da al menos un sello de jade. Lleva los sellos al maestro correspondiente y pulsa **E** para aprender su técnica durante la partida. Todas las técnicas comparten la misma carga.
+Los templos aparecen con un ◆ verde en el mapa. Cada cofre da al menos un sello de jade. Lleva los sellos al maestro correspondiente y pulsa **E** para aprender su técnica durante la partida. O y P tienen cargas independientes.
 
 El **Rayo de Raijin** no se compra: se gana en el **Templo del Rayo**, al noreste de la Aldea de Kiri. Ikazuchi, su guardián, espera en el patio. Al vencerlo, el rayo queda aprendido y equipado, y el guardián no vuelve durante esa partida.
 
@@ -95,8 +108,8 @@ El **Rayo de Raijin** no se compra: se gana en el **Templo del Rayo**, al norest
 | Viento | Haru | Corte del Vendaval, un tajo que atraviesa onis en línea recta | 2 |
 | Brasas | Enji | Anillo de Brasas, que aturde y empuja a los enemigos cercanos | 3 |
 | Brasas | Enji | Cuatro Llamas, cuatro golpes simultáneos que queman. Si hay tres o más onis al alcance, las llamas se reparten entre los más cercanos | 5 |
-| Marea | Nami | Marea Lunar, una ola en abanico que recupera vida al acertar | 4 |
-| Rayo | Shiden | Rayo de Raijin, hasta ocho rayos sobre los onis cercanos | vencer a Ikazuchi |
+| Marea | Nami | Marea Lunar, dos olas en abanico. La primera recupera vida al acertar | 4 |
+| Rayo | Shiden | Rayo de Raijin, tres descargas y un rayo doble sobre los onis cercanos | vencer a Ikazuchi |
 
 ## Créditos
 

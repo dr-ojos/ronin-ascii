@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { CLS, markCombatFx, tagMat } from './materials';
 import { state } from './state';
+import { strikeMaterials } from './strike-materials';
 import flowNoise from './shaders/psrdnoise2.glsl?raw';
-import { isFusion } from './fusion-techniques';
-import { surfaceNoise } from './surfaces';
 import { specialGeometry, type RibbonId } from './special-geometry';
 import { addVfxProp } from './vfx-art';
 
@@ -12,6 +11,11 @@ const palette: Record<RibbonId, [number, number, number]> = {
   caldera: [0x540016,0xff3008,0xffdc50],
   corona: [0x1247b8,0x12d3c7,0xe1fffd],
   solNegro: [0x23006c,0xaf41ff,0xffdbaf],
+  espectros: [0x180578,0x229aff,0x90fff9],
+  feijian: [0x035451,0x0de89b,0xeaffee],
+  sutras: [0xac4208,0xffac30,0xfffccc],
+  iai: [0x4434b0,0x51a6ff,0xfff8b7],
+  viento: [0x116553,0x4ae78a,0xeaffc7],
   fuego: [0xa10d21, 0xff640e, 0xfff397],
   agua: [0x0756c5, 0x28d7ed, 0xecfffc],
   campana: [0xb7521c, 0xffad37, 0xfff7bc],
@@ -30,38 +34,19 @@ const palette: Record<RibbonId, [number, number, number]> = {
 
 const vertexShader = `
   attribute float phase;
+  uniform float age, wing;
   varying vec2 path;
   varying float seed;
   void main() {
     path = uv;
     seed = phase;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    vec3 p = position;
+    // Flex the outer flight feathers later than the shoulders.
+    p.y += wing * .44 * abs(p.x) * sin(age*9. - abs(p.x)*.46);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
   }`;
 
 const fragmentShader = `
-  varying vec2 path;
-  varying float seed;
-  uniform vec3 shade, body, light;
-  uniform float age, opacity;
-  uniform sampler2D grain;
-  void main() {
-    float t = path.x, side = path.y, flow = t - age * (.85 + .56 * seed);
-    vec2 ink = vec2(flow, side * .06 + seed);
-    float noise = texture2D(grain, ink).r;
-    float streak = texture2D(grain, ink * vec2(1.7, 4.1) + noise * .09).g;
-    float spine = abs(side + .12 * sin(t * 15. + seed * 22. - age * 6.) + (noise - .5)*.28);
-    float spark = pow(.5 + .5*cos(flow*9. + seed*24.), 6.);
-    float rim = 1. - smoothstep(.015, .11, abs(spine - .69));
-    float glow = 1. - smoothstep(.02, .18 + .2 * spark, spine);
-    vec3 color = mix(shade, body, clamp(1. - spine + streak * .55 - .19, 0., 1.));
-    color = mix(color, light, max(glow, rim * (.4 + .6 * spark)));
-    float alpha = (1. - smoothstep(.62,1.,abs(side) + .23*(.5-noise))) *
-      (.62 + .33*streak + .28*glow) * smoothstep(0., .07, min(t,1.-t));
-    gl_FragColor = vec4(color, clamp(alpha * opacity, 0., 1.));
-    #include <colorspace_fragment>
-  }`;
-
-const fusionShader = `
   varying vec2 path;
   varying float seed;
   uniform vec3 shade, body, light;
@@ -87,13 +72,15 @@ const fusionShader = `
     #include <colorspace_fragment>
   }`;
 
+const pool = strikeMaterials(10);
 export function makeRibbon(id: RibbonId) {
   const [shade, body, light] = palette[id].map(c => ({ value: new THREE.Color(c) }));
-  const material = tagMat(new THREE.ShaderMaterial({
-    vertexShader, fragmentShader: isFusion(id) ? fusionShader : fragmentShader, transparent: true, depthWrite: false,
+  const uniforms = { age: { value: 0 }, opacity: { value: 0 }, wing: { value: Number(id === 'fenix') }, shade, body, light };
+  const material = pool.take(uniforms, () => tagMat(new THREE.ShaderMaterial({
+    vertexShader, fragmentShader, transparent: true, depthWrite: false,
     side: THREE.DoubleSide, forceSinglePass: true,
-    uniforms: { age: { value: 0 }, opacity: { value: 0 }, grain: { value: surfaceNoise() }, shade, body, light },
-  }), CLS.fx);
+    uniforms,
+  }), CLS.fx));
   const mesh = new THREE.Mesh(specialGeometry(id), material);
   mesh.name = 'art-' + id;
   mesh.renderOrder = 4;
@@ -101,6 +88,7 @@ export function makeRibbon(id: RibbonId) {
 }
 
 type Ribbon = ReturnType<typeof makeRibbon>;
+export const releaseRibbon = (mesh: Ribbon) => pool.release(mesh.material);
 export function paintRibbon(mesh: Ribbon, age: number, strength: number) {
   const u = mesh.material.uniforms;
   u.age.value = age;
@@ -117,5 +105,5 @@ export function ribbons(id: RibbonId, at: THREE.Vector3, life: number,
     move(mesh, t, age);
   }
   draw(0);
-  addVfxProp(mesh, [mesh.material], life, p => draw(p.t));
+  addVfxProp(mesh, [], life, p => draw(p.t)).cleanup = () => releaseRibbon(mesh);
 }

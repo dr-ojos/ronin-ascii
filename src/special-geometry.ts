@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { TechniqueId } from './techniques';
 
-export type RibbonId = Exclude<TechniqueId, 'viento'|'iai'|'espectros'|'feijian'|'sutras'>;
+export type RibbonId = TechniqueId;
 type Point = [number, number, number];
 const { sin, cos, PI } = Math, tau = PI * 2;
 const polar = (angle: number, radius: number, height: number): Point =>
@@ -71,6 +71,28 @@ export function specialGeometry(id: RibbonId) {
       }));
       for (const sign of [-1,1]) around(4,a => stroke(38,(t,s) =>
         polar(a+5*t,.21+.74*(1-t)**3+.18*s, sign*(.94+4.6*t))));
+      break;
+    case 'espectros':
+      around(8,a => {
+        for (const sign of [-1,1]) stroke(32,(t,s) =>
+          polar(a+PI/8+sign*(.28*sin(t*PI)+.06*s),1.1+2.1*t+.12*s,.1+sin(t*PI)*2.65+.24*s));
+      });
+      break;
+    case 'feijian':
+      around(6,a => stroke(40,(t,s) =>
+        polar(a-2.2*(1-t),1.85+(1-t)*2.2+.18*s,.42+1.66*t+.27*s+.42*sin(a+5*t))));
+      break;
+    case 'sutras':
+      around(6,a => stroke(36,(t,s) =>
+        polar(a+.66*cos(t*PI)+s*.084,2.04+s*.16,.14+2.6*sin(t*PI)+s*.1)));
+      break;
+    case 'iai':
+      for (const sign of [-1,1]) around(4,(a,v) => stroke(32,(t,s) =>
+        [sign*((t-.5)*4.7+.4*cos(a)),.14+t*(2.4+v)+s*.21,.27*sin(t*5+a)+s*.2]));
+      break;
+    case 'viento':
+      for (const sign of [-1,1]) around(6,(a,v) => stroke(36,(t,s) =>
+        [sign*t, .94+.82*sin(a+t*4)+.18*s, -t*t-(1-t)*v*1.2+s*.26]));
       break;
     case 'fuego': // separated tongues with a folded tip, rising from the front
       around(43, (a,v,i) => stroke(21, (t,s) =>

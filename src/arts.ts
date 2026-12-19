@@ -471,6 +471,10 @@ function sheath(a: V3, b: V3, victims: Enemy[]) {
           mark.scale.setScalar(Math.min(e.scale, 1.6)*(.5+.66*(1-(1-u)**5)));
           ink.opacity = (1-u)**1.65;
         });
+        ribbons('iai',p,.72,(mesh,t) => {
+          mesh.rotation.y = yaw;
+          mesh.scale.setScalar((1-(1-t)**8)*Math.min(e.scale,1.6));
+        });
         spiritImpact(at, yaw, IAI_INK, 1.42);
       }
       fragments('iai', at, 0xffffff, 17, 6, .14);

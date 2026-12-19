@@ -1,6 +1,7 @@
 import { state } from './state';
 import { techMult } from './progression';
 import { addStagger, damageTaken } from './boss-mechanics';
+import { isFusion } from './fusion-techniques';
 import { techniqueDamage } from './technique-damage';
 import { weapon } from './weapons';
 import { weaponDmg } from './weapon-upgrades';
@@ -22,7 +23,7 @@ export function specialDamage(e: Enemy, amount: number, id: TechniqueId) {
   // clones already land many independent cuts, so retain their partial scaling.
   const blade = weaponDmg(weapon());
   const power = id === 'espectros' ? .7 + .3 * blade : Math.max(1, blade);
-  const dmg = techniqueDamage(e, id, amount * potency[id] * power * techMult(id) * damageTaken(e), state.time);
+  const dmg = techniqueDamage(e, id, amount * potency[id] * power * techMult(id) * damageTaken(e), state.time, isFusion(id));
   if (dmg > 0) {
     e.hp -= dmg;
     addStagger(e, dmg * 1.5);

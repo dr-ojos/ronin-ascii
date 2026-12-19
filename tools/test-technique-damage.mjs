@@ -60,3 +60,12 @@ test('all fourteen silhouettes reuse finite indexed geometry with distinct conto
   }
   assert.equal(shapes.size,14);
 });
+
+test('fusion boosts repeated damage without lifting the single-hit limit', () => {
+  const boss = foe(true);
+  assert.equal(techniqueDamage(boss,'solNegro',100,0,true),5);
+  const extra = [1,2,3].map(time => techniqueDamage(boss,'solNegro',100,time,true));
+  assert.ok(extra[0] > .5);
+  assert.ok(Math.abs(extra.reduce((a,b)=>a+b) - (1.5+.09*boss.maxHp)) < 1e-8);
+  assert.equal(techniqueDamage(boss,'solNegro',100,4,true),5);
+});
