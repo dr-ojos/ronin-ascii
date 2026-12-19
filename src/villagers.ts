@@ -5,7 +5,9 @@ import { MARKETS, REFUGE } from './market-villages';
 import { marketRings, place } from './map';
 import { player, state } from './state';
 import { enemies } from './enemies';
+import { camps, villageRaidPending } from './encounters';
 import { marketStalls } from './settlements';
+import { marketHomes } from './roadside-layout';
 import { villageDoors } from './structures';
 import { groundY } from './terrain';
 import { collide, collidersAt } from './physics';
@@ -18,7 +20,7 @@ type Route = (distance: number, p: XZ) => number;
 type Refuge = {path: XZ[]; step: number; inside: boolean; quiet: number; returning: boolean};
 type Resident = ReturnType<typeof villagerArt> & Local & {
   walk: number; travel: number; stride: number; bundle?: ReturnType<typeof marketParcel>;
-  route?: Route; refuge?: Refuge; town: ReturnType<typeof place>;
+  route?: Route; refuge?: Refuge; fleeFrom?: XZ; town: ReturnType<typeof place>;
 };
 const residents: Resident[] = [];
 const groups = new Map<ReturnType<typeof place>, Resident[]>();
@@ -29,6 +31,10 @@ const distance = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function populate() {
   for (const [x, z] of villageDoors) doors.add(key(Math.round(x), Math.round(z)));
+  // The market homes face the pedestrian ring and have their own doorsteps.
+  for (const row of marketHomes) for (const {x, z, yaw} of row) {
+    doors.add(key(Math.round(x + 4.3 * Math.sin(yaw)), Math.round(z + 4.3 * Math.cos(yaw))));
+  }
   for (const town of towns) {
     const locals: Resident[] = [];
     groups.set(town, locals);
@@ -137,19 +143,34 @@ function clear(x: number, z: number) {
   return free.get(id)!;
 }
 const steps = [[1,0], [0,1], [-1,0], [0,-1], [1,1], [-1,1], [-1,-1], [1,-1]];
-function escapeRoute(from: XZ, danger: XZ, phase: number): Refuge {
+function escapeRoute(from: XZ, danger: XZ, phase: number, stallFacing?: number): Refuge {
   const queue = [{x: Math.round(from.x), z: Math.round(from.z), prev: -1}];
   const seen = new Set([key(queue[0].x, queue[0].z)]);
+  // A vendor stands inside the stall's circular collider. Step out sideways
+  // behind the counter, even when a fence blocks the entire back of the stall.
+  if (stallFacing !== undefined) {
+    for (const side of [-1, 1]) {
+      const x = Math.round(from.x + side * 2 * Math.cos(stallFacing));
+      const z = Math.round(from.z - side * 2 * Math.sin(stallFacing));
+      if (clear(x,z)) {
+        seen.add(key(x,z));
+        queue.push({x,z,prev:0});
+      }
+    }
+  }
   let best = 0, score = -Infinity, inside = false;
-  const minDist = Math.min(7, distance(from, danger) * 0.7);
+  const startDistance = distance(from, danger);
+  const minDist = Math.min(7, startDistance * 0.7);
+  const limit = Math.max(31, startDistance + 10);
   for (let i = 0; i < queue.length && i < 3200; i++) {
+    if (!i && queue.length > 1) continue;
     const p = queue[i], safe = distance(p, danger);
     if (i > 0 && safe > 19 && doors.has(key(p.x, p.z))) {
       best = i; inside = true; break;
     }
     const merit = safe + 0.35 * ((p.x - from.x) * Math.cos(phase) + (p.z - from.z) * Math.sin(phase));
     if (merit > score) { best = i; score = merit; }
-    if (safe > 31 || distance(p, from) > 32) continue;
+    if (safe > limit || distance(p, from) > 32) continue;
     for (const [dx, dz] of steps) {
       const x = p.x + dx, z = p.z + dz, id = key(x, z);
       if (seen.has(id)) continue;
@@ -164,7 +185,10 @@ function escapeRoute(from: XZ, danger: XZ, phase: number): Refuge {
   return {path: path.reverse(), step: 1, inside, returning: false, quiet: 0};
 }
 
-function move(v: Resident, dt: number, threats: XZ[]) {
+// Spread simultaneous path searches over a few frames, without losing a
+// short attack or letting people finish their purchases during the alarm.
+let searchesLeft = 0;
+function move(v: Resident, dt: number, threats: XZ[], alarm?: XZ) {
   const p = v.root.position;
   let trip = v.refuge;
   let danger: XZ | undefined, closest = 16;
@@ -172,8 +196,17 @@ function move(v: Resident, dt: number, threats: XZ[]) {
     const d = distance(a, p);
     if (d < closest) { closest = d; danger = a; }
   }
-  updateVisit(v, dt, !!danger);
-  if (danger && !trip) trip = v.refuge = escapeRoute(p, danger, v.phase);
+  const source = danger ?? alarm ?? v.fleeFrom;
+  updateVisit(v, dt, !!source);
+  if (source && !trip) {
+    if (searchesLeft <= 0) {
+      v.fleeFrom ??= {x: source.x, z: source.z};
+      return 0;
+    }
+    searchesLeft--;
+    v.fleeFrom = undefined;
+    trip = v.refuge = escapeRoute(p, source, v.phase, v.role === 'seller' ? v.facing : undefined);
+  }
   if (!trip) {
     const visit = visitSpeed(v, dt);
     if (visit !== undefined) return visit;
@@ -203,14 +236,15 @@ function move(v: Resident, dt: number, threats: XZ[]) {
     return v.pace;
   }
   const route = trip.path;
-  const alarm = danger || threats.some(a => distance(a, route[0]) < 19);
-  if (alarm) trip.quiet = 0;
+  const unsafe = alarm || danger || threats.some(a => distance(a, route[0]) < 19);
+  if (unsafe) trip.quiet = 0;
   else trip.quiet += dt;
-  if (trip.returning && alarm) {
+  if (trip.returning && unsafe) {
     trip.returning = false; trip.step++;
   }
-  if (trip.step >= route.length && danger && !trip.inside) {
+  if (trip.step >= route.length && danger && !trip.inside && searchesLeft > 0) {
     // A fight can move to an open refuge. Keep the way home and run farther.
+    searchesLeft--;
     const next = escapeRoute(p, danger, v.phase);
     if (next.path.length > 1) {
       route.push(...next.path.slice(1));
@@ -300,6 +334,7 @@ function clearApproach(from: XZ, to: XZ) {
   return true;
 }
 
+const alarms = new Map<Resident['town'], XZ>();
 let lastCharges = 0, nextVisit = 0;
 export function updateVillagers(dt: number) {
   const near = !state.inDungeon && towns.some(town => distance(player.pos, town) < town.r + 72);
@@ -315,24 +350,32 @@ export function updateVillagers(dt: number) {
   for (const e of enemies) {
     if (e.hp > 0 && (e.camp.villageRaid || e.state === 'windup' || e.state === 'charge' || e.state === 'recover')) threats.push(e.g.position);
   }
-  if (dt && (nextVisit -= dt) <= 0) {
-    nextVisit = .2;
-    for (const [town, locals] of groups) {
-      if (distance(town, player.pos) < town.r + 72) planVisits(locals, clearApproach);
-    }
+  // A raid camp enters the world when the countdown ends and stays in it
+  // between waves, even when there are no live attackers for a few seconds.
+  const raid = villageRaidPending() ? camps.find(c => c.villageRaid && c.roster.length) : undefined;
+  alarms.clear();
+  const plan = dt > 0 && (nextVisit -= dt) <= 0;
+  if (plan) nextVisit = .2;
+  for (const [town, locals] of groups) {
+    if (distance(town, player.pos) >= town.r + 72) continue;
+    const source = raid?.villageRaid?.id === town.id ? raid : threats.find(a => distance(a, town) < town.r);
+    if (source) alarms.set(town, source);
+    else if (plan && !locals.some(v => v.fleeFrom)) planVisits(locals, clearApproach);
   }
   free.clear();
+  searchesLeft = 5;
   for (const v of residents) {
     const p = v.root.position, dist = distance(p, player.pos);
     v.root.visible = dist < 68;
     // Off-screen walkers still advance around their loop. Freezing at the
     // visibility boundary would drain the avenues of people over time.
-    if (!v.root.visible && !v.refuge && !v.meeting && (!v.route || distance(v.town, player.pos) > v.town.r + 72)) continue;
+    const alarm = alarms.get(v.town);
+    if (!v.root.visible && !alarm && !v.refuge && !v.meeting && !v.fleeFrom && (!v.route || distance(v.town, player.pos) > v.town.r + 72)) continue;
     if (!dt) {
       if (v.refuge?.inside && v.refuge.step >= v.refuge.path.length) v.root.visible = false;
       continue;
     }
-    const speed = move(v, dt, threats);
+    const speed = move(v, dt, threats, alarm);
     if (!v.root.visible) continue;
     const x = Math.abs(v.town.x - p.x), z = Math.abs(v.town.z - p.z);
     const town = v.town.id === 'pueblo';
