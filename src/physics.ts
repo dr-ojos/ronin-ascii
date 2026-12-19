@@ -129,14 +129,45 @@ export function collide(p: XZ, r: number, feet = -Infinity) {
       if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
     }
   }
-  if (!state.inDungeon) {
-    if(p.z < -1238 && p.z > -1338 && Math.abs(p.x)<=120)worldEdge(p,WORLD_R,state.eclipseOpen);
-    else constrainFrontier(p);
-    if(!state.eclipseOpen && inNorth(p.x,p.z)){
-      p.x=0;p.z=-1249.18;
-    }
-  }
+  if (!state.inDungeon) stayInWorld(p);
   return floor;
+}
+function stayInWorld(p: XZ) {
+  if(p.z < -1238 && p.z > -1338 && Math.abs(p.x)<=120)worldEdge(p,WORLD_R,state.eclipseOpen);
+  else constrainFrontier(p);
+  if(!state.eclipseOpen && inNorth(p.x,p.z)){
+    p.x=0;p.z=-1249.18;
+  }
+}
+
+const SLACK = .02;   // collide() leaves a body exactly on the edge: that still counts as free
+const edgeProbe = { x: 0, z: 0 };
+/** Height of whatever a body of radius r would touch at (x, z): -Infinity when free, Infinity when
+ *  it has no top to clear. Nothing is moved. `barriers` skips slim trunks and posts; anything
+ *  already below `feet` is ignored. Used to plan routes (companion-path.ts). */
+export function obstacleTop(x: number, z: number, r: number, barriers = false, feet = -Infinity) {
+  let highest = -Infinity;
+  for (const c of collidersAt(x, z)) {
+    if (c.rect) {
+      const [x0, x1, z0, z1] = c.rect, m = r - SLACK;
+      if (x <= x0 - m || x >= x1 + m || z <= z0 - m || z >= z1 + m) continue;
+    } else if (c.seg) {
+      const [x0, z0, x1, z1] = c.seg, dx = x1 - x0, dz = z1 - z0, l2 = dx * dx + dz * dz;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / l2)) : 0;
+      if (Math.hypot(x - x0 - dx * t, z - z0 - dz * t) >= c.r + r - SLACK) continue;
+    } else if (c.lake) {
+      const l = c.lake, ex = x - l.x, ez = z - l.z;
+      if (Math.hypot(ex, ez) >= lakeRadius(l, Math.atan2(ez, ex)) - 0.6 + r - SLACK) continue;
+    } else if ((barriers && c.r < 1.2) || Math.hypot(x - c.x, z - c.z) >= c.r + r - SLACK) continue;
+    const top = c.top === undefined ? Infinity : typeof c.top === 'number' ? c.top : c.top(x, z);
+    if (top > feet + 1e-5) highest = Math.max(highest, top);
+  }
+  if (highest < Infinity && !state.inDungeon) {
+    edgeProbe.x = x; edgeProbe.z = z;
+    stayInWorld(edgeProbe);
+    if (Math.abs(edgeProbe.x - x) + Math.abs(edgeProbe.z - z) > .05) return Infinity;
+  }
+  return highest;
 }
 
 for (const l of LAKES) addCollider({ lake: l });

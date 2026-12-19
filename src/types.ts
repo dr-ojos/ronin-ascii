@@ -110,6 +110,8 @@ export interface EnemyModel {
     move?: { shape: string; power: number; angle?: number; pull?: number; fan?: number; parry?: boolean; effect?: string; innerRadius?: number; next?: object };
     phase?: number;
     dazed?: boolean;
+    /** off the ground, vaulting an obstacle: height of the arc and vertical speed */
+    air?: { y: number; vy: number };
     look?: number;
     /** engaged with the player: stands in a combat stance between moves */
     fighting?: boolean;

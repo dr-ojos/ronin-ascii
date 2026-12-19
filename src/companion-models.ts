@@ -27,6 +27,8 @@ export interface CompanionAnimInput {
   attackStyle?: number;
   guardAction?: 'block' | 'thrust';
   predator?: 'howl' | 'leap';
+  /** vaulting a fence: height of the arc over the ground and vertical speed */
+  air?: { y: number; vy: number };
   attackProg?: number;
   /** 0 = walking, 1 = full sprint (matched to player sprint / catch-up speed) */
   sprinting?: number;

@@ -39,7 +39,11 @@ import { advanceShadowStrike, shadowGuarding, artCarriage, beginShadowArt, curre
 import { hasShadowArts, isShidenShadow } from './shadow-shiden-arts';
 import { flare } from './flare';
 import { sparkBurst } from './katana-fx';
-import { collide } from './physics';
+import { collide, obstacleTop } from './physics';
+import { navTarget } from './navigation';
+import {
+  advanceLeap, createGuide, createLeap, createNav, forgetRoute, settle, swing, type Leap, type Leg, type Nav
+} from './companion-path';
 import { panOf, sfx } from './sfx';
 import { showMsg } from './hud';
 import { keys, player, state } from './state';
@@ -189,6 +193,11 @@ interface ActiveCompanion {
   knock: THREE.Vector3;
   target: Enemy | null;
   follow: ReturnType<typeof createFollow>;
+  nav: Nav;
+  /** in the air over a fence or a low wall */
+  leap?: Leap;
+  /** prey with no way to reach it, left alone for a while */
+  outOfReach?: { enemy: Enemy; until: number };
   orbitAngle: number;
   flight: XZ;
   altitude: number;
@@ -208,6 +217,19 @@ const memberMaxHp = (d: CompanionDef) => Math.max(5, Math.round(scaledMaxHp(d) *
 const keyOf = (c: ActiveCompanion) => c.member * packs.length + c.slot;
 const allActive = () => packs.flat();
 const previousHero = new THREE.Vector3();
+
+// Shared sense of direction. Plateaus and their ramps come from the same map the enemies use.
+const viaPoint = { x: 0, z: 0 };
+const terrain = {
+  top: obstacleTop,
+  ground: surfaceY,
+  via: (from: XZ, to: XZ) => state.inDungeon ? to : navTarget(from.x, from.z, to.x, to.z, viaPoint),
+};
+const guide = createGuide(terrain);
+const PLAN_MS = .8;       // route planning per frame, for everybody together
+const GIVE_UP = 2.5;      // seconds without a way to its prey before choosing another
+const LOST_TIME = 5;      // and without a way to you before it rises again at your side
+const LOST_DIST = 12;
 const heroSpeed = new THREE.Vector3();
 
 const getSlotId = (slot: PackSlot) => (slot === 0 ? state.companion : slot === 1 ? state.companion2 : bonds[slot]?.id ?? null);
@@ -616,6 +638,7 @@ export function repelCompanions(center: THREE.Vector3, radius: number, boss?: En
     const ground = surfaceY(p.x, p.z);
     if (flying) c.altitude = Math.max(0, p.y - ground);
     else p.y = ground - wadeDepth(p.x, p.z) * WADE_SINK;
+    endLeap(c);
     const root = c.model.root;
     root.position.set(p.x, c.state === 'rise' ? root.position.y : p.y, p.z);
   }
@@ -665,7 +688,7 @@ export function hurtCompanion(key: number, dmg: number, fromPos?: THREE.Vector3)
   }
 
   // A swordsman struck between attacks can answer with a quick draw.
-  if (c.hp > 0 && hasShadowArts(c.def.shadow) && (c.state === 'chase' || c.state === 'follow') && shadowCounter(c, fromPos)) {
+  if (c.hp > 0 && hasShadowArts(c.def.shadow) && (c.state === 'chase' || c.state === 'follow') && !c.leap && shadowCounter(c, fromPos)) {
     startArt(c, 'contra');
     c.knock.multiplyScalar(0.3);
   }
@@ -797,8 +820,12 @@ function rallyPoint(slot: PackSlot, d: CompanionDef, member: number) {
 }
 
 function placeMember(p: THREE.Vector3, slot: PackSlot, d: CompanionDef, member: number, phase: number) {
-  const goal = d.flying ? patrolPoint(player.pos, state.yaw, slot, phase)
+  let goal: XZ = d.flying ? patrolPoint(player.pos, state.yaw, slot, phase)
     : rallyPoint(slot, d, member);
+  if (!d.flying) {
+    const { turn, reach } = settle(terrain, player.pos, goal, d.radius, player.pos.y);
+    goal = swing(player.pos, goal, turn, reach);
+  }
   p.set(goal.x, 0, goal.z);
   if (!d.flying) collide(p, d.radius);
 }
@@ -842,6 +869,7 @@ function spawnMember(slot: PackSlot, d: CompanionDef, member: number, n: number,
     knock: new THREE.Vector3(),
     target: null,
     follow: createFollow(slot, member, player.face),
+    nav: createNav((member * .618 + slot * .279) % 1),
     orbitAngle: phase,
     flight: { x: 0, z: 0 },
     altitude,
@@ -967,6 +995,7 @@ function pickEnemy(c: ActiveCompanion): Enemy | null {
   let bestScore = Infinity;
   for (const e of enemies) {
     if (!canTargetEnemy(e) || e.state === 'return') continue;
+    if (c.outOfReach?.enemy === e && state.time < c.outOfReach.until) continue;
     const dComp = Math.hypot(e.g.position.x - c.pos.x, e.g.position.z - c.pos.z);
     const dPlayer = Math.hypot(e.g.position.x - player.pos.x, e.g.position.z - player.pos.z);
     if (dComp > maxR && dPlayer > maxR * 0.85) continue;
@@ -1233,8 +1262,76 @@ function startBlow(c: ActiveCompanion, target: Enemy) {
   c.t = c.phaseDur = prepareBlow(c, target);
 }
 
+// ------------------------------------------------------------ Finding the way and vaulting
+const isPredator = (id: CompanionId) => id === 'lobo' || id === 'leon';
+let vaultSound = 0;
+function startLeap(c: ActiveCompanion, leg: Leg, speed: number) {
+  c.nav.legs!.shift();
+  c.nav.waiting = null;
+  c.knock.set(0, 0, 0);
+  c.model.root.rotation.order = 'YXZ';
+  c.leap = createLeap(c.pos, leg, surfaceY(leg.x, leg.z) - wadeDepth(leg.x, leg.z) * WADE_SINK, speed);
+  // A whole pack clears the fence together: one rustle is enough.
+  if (state.time - vaultSound > .25 || state.time < vaultSound) { vaultSound = state.time; sfx.jump(); }
+}
+
+const SEAL_Y = .06;   // the glowing ring stays on the ground under a jumper (companion-models.ts)
+function endLeap(c: ActiveCompanion) {
+  if (!c.leap) return;
+  c.leap = undefined;
+  c.model.root.rotation.x = 0;
+  c.model.ring.position.y = SEAL_Y;
+}
+
+function updateLeap(c: ActiveCompanion, l: Leap, dt: number) {
+  const d = c.def, u = advanceLeap(l, c.pos, dt), root = c.model.root;
+  const before = c.face, heading = Math.atan2(l.to.x - l.from.x, l.to.z - l.from.z);
+  c.face += angDiff(heading, c.face) * (1 - Math.exp(-20 * dt));
+  const ground = surfaceY(c.pos.x, c.pos.z);
+  const air = { y: Math.max(.01, c.pos.y - ground), vy: 4 * l.height * (1 - 2 * u) / l.duration };
+  root.position.copy(c.pos);
+  root.rotation.y = c.face;
+  // Lean into the take-off and settle back before touching the ground.
+  const predator = isPredator(d.id);
+  if (!predator) root.rotation.x = .2 * Math.sin(Math.PI * u) * (1 - u);
+  c.model.ring.position.y = (ground - c.pos.y) / root.scale.y + SEAL_Y;
+  c.model.update(dt, {
+    moving: 1, speed: .25 * l.length / l.duration, state: predator ? 'windup' : 'idle', air,
+    turnRate: dt > 1e-4 ? angDiff(c.face, before) / dt : 0,
+    predator: predator ? 'leap' : undefined, attackStyle: c.comboStep, attackProg: predator ? .2 + .8 * u : 0,
+  });
+  if (u < 1) return;
+  endLeap(c);
+  c.follow.bearing = c.face;
+  c.nav.check = 0;
+  const heavy = d.id === 'golem';
+  burst(new THREE.Vector3(c.pos.x, c.pos.y + .1, c.pos.z), d.color, heavy ? 22 : 7, heavy ? 4 : 2.2, .1);
+  if (heavy) {
+    impactRing(c.pos, d.color, 2.4);
+    state.shake = Math.max(state.shake, .12);
+  }
+}
+
+/** Take the next stretch of a route: walk it, or jump if that is what comes next. */
+function takeLeg(c: ActiveCompanion, leg: Leg, speed: number, dt: number) {
+  const dx = leg.x - c.pos.x, dz = leg.z - c.pos.z, gap = Math.hypot(dx, dz);
+  if (leg.jump !== undefined) {
+    if (gap < 6) startLeap(c, leg, speed);
+    else forgetRoute(c.nav);   // swept away from the take-off: think again
+    return;
+  }
+  approach(c.pos, leg, player.pos, state.yaw, passing(c.def), speed * dt);
+}
+/** On a route a companion may brush past you: keeping its usual distance could leave it stuck behind you. */
+const passing = (d: CompanionDef) => .55 + d.radius;
+
 function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   const d = c.def;
+  if (c.leap) {
+    c.attackCd = Math.max(0, c.attackCd - dt);
+    updateLeap(c, c.leap, dt);
+    return;
+  }
   c.attackCd = Math.max(0, c.attackCd - dt);
 
   const trained = hasShadowArts(d.shadow) || !!(d.shadow && shadowSchools[d.shadow]);
@@ -1251,7 +1348,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
   const startX = c.pos.x, startZ = c.pos.z;
   // Leave room for the silhouette, but still reach an enemy standing on the player.
   const clearance = c.target && !d.ranged ? Math.min(d.reach - .2, 1.15 + 1.55 * d.radius) : 2.35 + 1.5 * d.radius;
-  let sprinting = 0;
+  let sprinting = 0, onRoute = false;
   const playerRunning = (keys.ShiftLeft || keys.ShiftRight) && player.moving > 0.25;
   const run = runMult();
   const sprintSpeed = Math.max(d.speed * 1.55, 10.2 * run);
@@ -1339,6 +1436,7 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
     const heading = Math.atan2(dx, dz);
     c.face += angDiff(heading, c.face) * Math.min(1, dt * 12);
 
+    const leg = guide.next(c.nav, c.pos, c.target.g.position, d.radius, reach * .7, dt);
     const art = trained && c.attackCd <= 0 ? pickShadowArt(c, dist, reach) : null;
     if (art) startArt(c, art);
     else if (!d.shadow && c.attackCd <= 0 && beginTechnique(c, c.target, dist, packs[c.slot][0] === c)) {
@@ -1352,39 +1450,60 @@ function updateGroundCompanion(c: ActiveCompanion, dt: number) {
       const style = c.comboStep % 4;
       c.phaseDur = d.id === 'golem' ? (style === 3 ? d.windup * 1.25 : style === 2 ? d.windup * 0.95 : d.windup * 0.78) : d.windup;
       c.t = c.phaseDur;
-    } else if (dist > reach * 0.85) {
+    } else if (c.nav.lost > GIVE_UP) {
+      c.outOfReach = { enemy: c.target, until: state.time + 8 };
+      c.target = null;
+      forgetRoute(c.nav);
+    } else if (leg || dist > reach * 0.85) {
       const chaseSprint = dist > 7.5 || playerRunning;
       const baseSpd = chaseSprint ? Math.max(d.speed * 1.35, sprintSpeed * 0.92) : d.speed;
       const actualSpeed = baseSpd * (1 - 0.35 * wadeDepth(c.pos.x, c.pos.z));
       sprinting = chaseSprint ? 1 : 0;
       const step = Math.min(dist - reach * 0.7, actualSpeed * dt);
-      approach(c.pos, c.target.g.position, player.pos, state.yaw, clearance, step);
+      onRoute = !!leg;
+      if (leg) takeLeg(c, leg, actualSpeed, dt);
+      else approach(c.pos, c.target.g.position, player.pos, state.yaw, clearance, step);
     } else {
       stepAside(c.pos, player.pos, state.yaw, c.slot, d.radius, Math.min(4 * dt, reach * .85 - dist));
     }
   } else {
     c.state = 'follow';
-    const terrain = 1 - .35 * wadeDepth(c.pos.x, c.pos.z);
-    followGround(follow, c.pos, rallyPoint(c.slot, d, c.member), player.pos, state.yaw, clearance,
-      Math.hypot(heroSpeed.x, heroSpeed.z), Math.max(d.speed, 6.2 * run) * terrain, Math.max(sprintSpeed, 12 * run) * terrain, dt);
+    const wade = 1 - .35 * wadeDepth(c.pos.x, c.pos.z);
+    const walk = Math.max(d.speed, 6.2 * run) * wade, sprint = Math.max(sprintSpeed, 12 * run) * wade;
+    const { nav } = c, place = rallyPoint(c.slot, d, c.member);
+    // Its place may fall across a fence from you. Look again whenever your feet are on the ground.
+    if (nav.check <= dt && player.jumpY < .05) Object.assign(nav, settle(terrain, player.pos, place, d.radius, player.pos.y));
+    const anchor = swing(player.pos, place, nav.turn, nav.reach);
+    const leg = guide.next(nav, c.pos, anchor, d.radius, 0, dt);
+    if (leg) {
+      onRoute = true;
+      follow.resting = false;
+      follow.speed += (Math.min(sprint, walk * 1.25) - follow.speed) * (1 - Math.exp(-9 * dt));
+      takeLeg(c, leg, follow.speed, dt);
+    } else followGround(follow, c.pos, anchor, player.pos, state.yaw, clearance,
+      Math.hypot(heroSpeed.x, heroSpeed.z), walk, sprint, dt);
   }
+
+  if (c.leap) return updateLeap(c, c.leap, dt);
 
   c.pos.addScaledVector(c.knock, dt);
   c.knock.multiplyScalar(Math.exp(-8 * dt));
 
   // Soft separation from every other ground companion (pack mates included)
   for (const other of allActive()) {
-    if (other === c || other.def.flying) continue;
+    if (other === c || other.def.flying || other.leap) continue;
     const ox = c.pos.x - other.pos.x, oz = c.pos.z - other.pos.z;
     const od = Math.hypot(ox, oz);
     const minOther = d.radius + other.def.radius + 0.35;
     if (od < minOther && od > 1e-4) {
-      c.pos.x += (ox / od) * (minOther - od) * 0.5;
-      c.pos.z += (oz / od) * (minOther - od) * 0.5;
+      // Two that land side by side part in a few steps, not in a single frame.
+      const push = Math.min((minOther - od) * 0.5, 8 * dt);
+      c.pos.x += (ox / od) * push;
+      c.pos.z += (oz / od) * push;
     }
   }
 
-  separateFromHero(c.pos, player.pos, state.yaw, c.slot, clearance, 18 * dt);
+  separateFromHero(c.pos, player.pos, state.yaw, c.slot, onRoute ? Math.min(clearance, passing(d)) : clearance, 18 * dt);
   collide(c.pos, d.radius);
   const dx = c.pos.x - startX, dz = c.pos.z - startZ;
   const actualSpeed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
@@ -1428,6 +1547,7 @@ export function updateCompanions(dt: number) {
   heroSpeed.subVectors(player.pos, previousHero).multiplyScalar(dt > 0 ? 1 / dt : 0);
   if (Math.hypot(heroSpeed.x, heroSpeed.z) > 30) heroSpeed.set(0, 0, 0);
   previousHero.copy(player.pos);
+  guide.think(PLAN_MS);
   const slots = maxCompanionSlots();
   // Auto-fill Slot 2 when the player reaches Level 50 mid-run and already owns 2+ companions
   const bought = boughtCompanions();
@@ -1478,7 +1598,10 @@ function updateMember(c: ActiveCompanion, slot: PackSlot, dt: number) {
     }
 
     const distPlayer = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z);
-    if (distPlayer > TELEPORT_DIST) {
+    const stranded = c.nav.lost > LOST_TIME && !c.target && distPlayer > LOST_DIST && player.jumpY < .05;
+    if (distPlayer > TELEPORT_DIST || stranded) {
+      endLeap(c);
+      forgetRoute(c.nav);
       placeMember(c.pos, slot, c.def, c.member, c.orbitAngle);
       c.follow = createFollow(slot, c.member, player.face);
       c.flight.x = c.flight.z = 0;

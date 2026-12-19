@@ -254,6 +254,8 @@ export function createHunterModel(gltf: GLTF, look: HumanLook, oni: Omit<OniLook
       time: t, moving: o.dazed ? 0 : o.moving, walk: t,
       dash: o.state === 'strike' && o.style === 'charge',
       weaponForm: look.form,
+      jumpY: o.air?.y,
+      vy: o.air?.vy,
       look: o.look ?? 0,
       attack: attacking ? { combo, p } : null
     });
