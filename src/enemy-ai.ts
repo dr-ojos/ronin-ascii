@@ -14,6 +14,7 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
+import { advancedThunder, thunderTurn } from './wezaemon-moves';
 import { opensEclipseGate } from './eclipse-valley';
 import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
 import { isLegion, legion } from './legion';
@@ -878,7 +879,7 @@ export function updateEnemies(dt: number) {
     }
     // Open the new phase with its signature attack, even if a previous
     // wind-up still has to land. Counters and follow-ups never consume a turn.
-    if (en.phase && en.phase !== curPhase && (trial || isNorthernBoss(en.kind) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
+    if (en.phase && en.phase !== curPhase && (trial || isNorthernBoss(en.kind) || advancedThunder(en) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
       en.swings = 0;
       if (en.attack) en.attack.skipTurn = true;
     }
@@ -947,6 +948,7 @@ export function updateEnemies(dt: number) {
         // telegraph silk at once, leaving space to read the queen's warning.
         const brood = en.kind === 'arana' && (camp.massAttack || camp.dungeonHorde || camp.boss === 'morveth' || camp.boss === 'nayra');
         const turnMove = brood ? (en.swings + Math.floor(en.seed)) % 3 ? 'bite' : 'web'
+          : advancedThunder(en) ? thunderTurn(en.phase ?? 1, en.swings, d)
           : cycle[en.swings % cycle.length];
         const planned = typeof turnMove === 'string' ? moveDef(turnMove) : turnMove;
         // A short arc must reach beyond the dome, or the titan will keep

@@ -13,7 +13,7 @@ import { eclipseMoves } from './eclipse-foes';
 import { golemMoves } from './golem-moves';
 import { wolfMoves } from './wolf-moves';
 import { isAmbush, lycaonMoves } from './lycaon-moves';
-import { wezaemonMoves } from './wezaemon-moves';
+import { advancedThunder, wezaemonMoves } from './wezaemon-moves';
 import { foeWindupAt, level } from './progression';
 import type { Enemy, XZ } from './types';
 import { hordeMoves, lunarRing, specialLane } from './horde-moves';
@@ -251,7 +251,7 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     // The end of the telegraph marks claw contact, not the hips.
     const length = Math.min(move.length, Math.hypot(target.x-origin.x,target.z-origin.z)+.5);
     lanes = attackLanes({ ...move, length }, yaw, blocked);
-  } else if (move.shape === 'charge' && (isAmbush(move) || en.kind === 'xiakeMaldito' || en.kind === 'wezaemonOscuro')) {
+  } else if (move.shape === 'charge' && (isAmbush(move) || en.kind === 'xiakeMaldito' || en.kind === 'wezaemonOscuro' || advancedThunder(en))) {
     // Stop just beyond the locked target, in reach of the follow-up even at close range.
     const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
     const length = Math.min(move.length, Math.max(4, distance + 2.5));

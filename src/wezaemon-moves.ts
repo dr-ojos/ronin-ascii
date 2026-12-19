@@ -1,5 +1,6 @@
 // Every link has its own locked target, warning and dodge window.
 import type { Move } from './enemy-moves';
+import type { Enemy } from './types';
 
 const ice = 0x74efff,
   hot = 0xff5344;
@@ -107,3 +108,53 @@ export const wezaemonMoves = {
     next: { ...draw, color: hot, range: 14, length: 13, duration: 0.4, next: halo },
   },
 } satisfies Record<string, Move>;
+
+// The guardian is always level 105. Event power follows the player's level,
+// including level-ups during a visit. The dark duel has its own choreography.
+export function advancedThunder(en: Pick<Enemy, 'kind' | 'eventPower'>) {
+  return en.kind === 'wezaemon' && (en.eventPower?.lv ?? 0) > 70;
+}
+
+const chase: Move = {
+  ...draw, title: 'Relámpago rasante', range: 15, length: 17.5, duration: .39,
+  minWindup: .62, next: { ...returnCut, title: 'Revés del guardián', minWindup: .55 },
+};
+const riposte: Move = {
+  ...returnCut, title: 'Guardia del trueno', angle: 1.68,
+  next: { ...sky, title: 'Relámpago partido', layout: 'line', radius: 1.8, minWindup: .68 },
+};
+const moons: Move = {
+  ...wezaemonMoves.wezaFan, title: 'Siete lunas', fan: 7, spread: .32, minWindup: .72,
+};
+const moonStorm: Move = { ...moons, next: sky };
+const hunt: Move = { ...sky, title: 'Caza de la tormenta', minWindup: .79, next: chase };
+
+// The second set cuts through the gaps of the first, even if the target
+// has moved. In the final phase the safe centre closes, then opens again.
+const spokes: Move = {
+  shape: 'arc', title: 'Seis relámpagos', spokes: 6, angle: .29, innerRadius: 2.1,
+  range: 10, radius: 11, color: ice, windup: 1.2, minWindup: .85, recovery: 1.4, power: 1.17,
+};
+const turn: Move = {
+  ...spokes, title: 'Contracorriente', turn: Math.PI / 6, minWindup: .72, recovery: 1.65,
+};
+const wheel: Move = { ...spokes, next: turn };
+const finale: Move = {
+  ...spokes, title: 'Rueda carmesí', color: hot,
+  next: { ...turn, color: hot, next: {
+    ...halo, title: 'Estallido · sal del centro', innerRadius: 0, radius: 4.6,
+    minWindup: .74, power: 1.24,
+    next: { ...halo, title: 'Calma · vuelve al centro', innerRadius: 3.1, radius: 11,
+      minWindup: .92, exhaustion: 1.35 },
+  } },
+};
+
+// Decide only while chasing. Once a warning appears every link is committed.
+export function thunderTurn(phase: number, swings: number, distance: number): Move {
+  const response = distance <= riposte.range ? riposte : chase;
+  const slot = swings % 4;
+  if (slot === 0) return phase === 3 ? finale : phase === 2 ? wheel : hunt;
+  if (slot === 1) return response;
+  if (slot === 2) return phase === 1 ? moons : moonStorm;
+  return phase === 1 ? wezaemonMoves.wezaDouble : phase === 2 ? hunt : wezaemonMoves.wezaJudgment;
+}
