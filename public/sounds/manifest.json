@@ -2,6 +2,8 @@
   "swing":      { "files": ["sword/swing-1.wav", "sword/swing-2.wav", "sword/swing-3.wav"], "gain": 0.93 },
   "swingHeavy": { "files": ["sword/swing-heavy-1.wav", "sword/swing-heavy-2.wav", "sword/swing-heavy-3.wav"], "gain": 1.2 },
   "dash": [],
+  "puddle": ["water/puddle-1.wav", "water/puddle-2.wav", "water/puddle-3.wav", "water/puddle-4.wav"],
+  "wade": ["water/wade-1.wav", "water/wade-2.wav", "water/wade-3.wav", "water/wade-4.wav", "water/wade-5.wav"],
   "hit":        { "files": ["sword/hit-1.wav", "sword/hit-2.wav", "sword/hit-3.wav", "sword/hit-4.wav"], "gain": 0.87, "layer": 0 },
   "hitHeavy":   { "files": ["sword/heavy-1.wav", "sword/heavy-2.wav", "sword/heavy-3.wav"], "gain": 0.86, "layer": 0 },
   "hurt":       { "files": ["body/hurt-1.wav", "body/hurt-2.wav", "body/hurt-3.wav"], "gain": 1.84, "layer": 0 },

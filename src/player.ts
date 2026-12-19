@@ -28,8 +28,9 @@ import { hitChests, chestInReach } from './loot';
 import { burst, dashGhost, dashRing, impactRing } from './fx';
 import { sfx, panOf } from './sfx';
 import { collide, meetsEave, roofBelow } from './physics';
-import { surfaceY, wadeDepth } from './structures';
-import { ripple, splash, wader, WADE_SINK } from './water';
+import { groundY } from './terrain';
+import { roadPuddleAt, surfaceY, wadeDepth } from './structures';
+import { ripple, splash, playerWake, WADE_SINK } from './water';
 import { rimLight } from './world';
 import { player, state, keys } from './state';
 import { angDiff } from './utils';
@@ -234,7 +235,6 @@ export function moveInput() {
 
 const tmp = new THREE.Vector3();
 let ghostGap = 0, depth = 0;
-const wade = wader();
 export function repelPlayer(center: THREE.Vector3, radius: number) {
   const p = player.pos, x = p.x, z = p.z, feet = p.y;
   if (!repelFromDome(p, center, radius, .45, -Math.PI / 2 - player.face, collide, feet)) return;
@@ -325,7 +325,14 @@ export function updatePlayer(dt: number) {
   // in the river the feet sink into the bed, so the water comes up to the knees
   const want = wadeDepth(player.pos.x, player.pos.z);
   depth += (want - depth) * Math.min(1, dt * 8);
-  const groundBase = Math.max(surfaceY(player.pos.x, player.pos.z) - depth * WADE_SINK, obstacle, roof);
+  const surface = surfaceY(player.pos.x, player.pos.z);
+  const groundBase = Math.max(surface - depth * WADE_SINK, obstacle, roof);
+  // Puddles are only a film over the road. They must never slow movement or lower the feet.
+  const outside = !state.indoors && !state.inDungeon && groundBase <= surface;
+  const puddle = outside && want <= .02 && roadPuddleAt(player.pos.x, player.pos.z)
+    && surface <= groundY(player.pos.x, player.pos.z) + .06;
+  const waterContact = puddle ? .01 : outside && want > .02 ? want : 0;
+  let landed = false;
   // Keep the airborne trajectory in world space. Walking off an edge starts
   // a fall, but walking down a sloped roof or an ordinary step stays grounded.
   const stepDown = roof === groundBase ? Math.max(.4, 1.35 * Math.hypot(player.pos.x - fromX, player.pos.z - fromZ)) : .4;
@@ -347,8 +354,11 @@ export function updatePlayer(dt: number) {
       secondUntil = -Infinity;
       const impact = THREE.MathUtils.clamp(-player.vy / 12, 0, 1);
       player.jumpY = 0; player.vy = 0; player.airDashUsed = false; player.landT = 0.16;
+      landed = true;
       sfx.land(impact);
-      if (depth > 0.1) {
+      if (puddle) {
+        splash(player.pos.x, surface, player.pos.z, .38 + impact * .22, waterContact);
+      } else if (waterContact) {
         splash(player.pos.x, groundBase + depth * WADE_SINK, player.pos.z, 0.65 + impact * 0.45);
         ripple(player.pos.x, player.pos.z, 0.9 + impact * 0.4);
       } else {
@@ -371,11 +381,9 @@ export function updatePlayer(dt: number) {
     } else player.rushing = false;
   }
   player.moving += ((mv.lengthSq() > 0 ? 1 : 0) - player.moving) * Math.min(1, dt * 10);
-  if (player.jumpY <= 0.05) {
-    const dashing = player.dashT > 0 || player.rushing;
-    wade(dt, player.pos.x + mv.x * 0.35, player.pos.y + depth * WADE_SINK, player.pos.z + mv.z * 0.35, want, dashing ? 1 : player.moving, keys.ShiftLeft || keys.ShiftRight || dashing);
-    player.walk += dt * 10 * player.moving;
-  }
+  if (player.jumpY <= 0.05) player.walk += dt * 10 * player.moving;
+  const contact = player.jumpY === 0 && player.vy <= 0 ? waterContact : 0;
+  playerWake(dt, player.pos.x - fromX, player.pos.z - fromZ, surface + (puddle ? .05 : .09), contact, landed);
   sam.root.position.copy(player.pos);
   sam.root.rotation.y = player.face;
   if (player.stunT > 0) sam.root.rotation.z = Math.sin(state.time * 7) * 0.07 * Math.min(1, player.stunT);   // reeling

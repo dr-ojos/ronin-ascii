@@ -33,6 +33,8 @@ const SLOTS = {
   swing:      { wet: 0.2,  gain: 0.9 },
   swingHeavy: { wet: 0.22, gain: 1 },
   dash:       { wet: 0.15, gain: 0.7 },
+  puddle:     { wet: 0.08, gain: 1.05, pitch: 0.08 },
+  wade:       { wet: 0.16, gain: 0.92, pitch: 0.075 },
   hit:        { wet: 0.3,  gain: 1 },
   hitHeavy:   { wet: 0.35, gain: 1 },
   hurt:       { wet: 0.15, gain: 1 },
@@ -500,8 +502,12 @@ export function createAudio() {
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.1);
     const og = ctx.createGain(); env(og, t, 0.003, 0.22 * p, 0.12); o.connect(og); out(og, { wet: 0.08 }); o.start(t); o.stop(t + 0.15);
   }
-  function splash({ power = 1, pan = 0 }: { power?: number; pan?: number } = {}) { // stepping into the river
-    if (!ok()) return; const t = ctx.currentTime, len = 0.28 + power * 0.18;
+  function splash({ power = 1, pan = 0, depth = 1 }: { power?: number; pan?: number; depth?: number } = {}) {
+    if (!ok()) return;
+    // Brief slap on the road, longer and lower as more water is displaced.
+    const rate = 1.08 - .2 * depth - .09 * power;
+    if (playSample(depth <= .15 ? 'puddle' : 'wade', { gain: power, rate, pan })) return;
+    const t = ctx.currentTime, len = .22 + depth * .09 + power * .15;
     // the slosh: band-passed noise falling in pitch, then a hiss of droplets
     const n = noiseSrc(t, len), bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4;
     bp.frequency.setValueAtTime(1800, t); bp.frequency.exponentialRampToValueAtTime(420, t + len);

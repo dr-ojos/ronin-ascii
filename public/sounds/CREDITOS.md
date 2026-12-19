@@ -6,6 +6,7 @@ dar crédito, pero se agradece. La música tiene su propia sección más abajo. 
 
 | Archivos | Origen | Autor |
 |---|---|---|
+| `water/puddle-1…4`, `water/wade-1…5` | Freesound CC0 · [Splashing Stomps Impacts Shallow Water](https://freesound.org/people/ChristopherJngs/sounds/861370/) y [Splashing Footsteps Shallow Water](https://freesound.org/people/ChristopherJngs/sounds/861369/). Fragmentos filtrados y nivelados | ChristopherJngs |
 | `sword/hit-1…4` (capas) | Freesound: [stabs.wav](https://freesound.org/s/259542/), [Sword stab 1](https://freesound.org/s/395370/) y [2](https://freesound.org/s/395373/), [Punches/hits](https://freesound.org/s/853588/) | nicktermer, ihitokage, Wigglesworth |
 | `sword/heavy-1…3` (capas) | Freesound: stabs.wav, [Power Kick, Body Impact 7x](https://freesound.org/s/586841/), [Sword_Clash (7)](https://freesound.org/s/326868/), [Sword clash 1](https://freesound.org/s/471095/) | nicktermer, Kinoton, JohnBuhr, spycrah |
 | `body/hurt-1…3` (capas) | Freesound: Power Kick, Body Impact 7x + Punches/hits | Kinoton, Wigglesworth |

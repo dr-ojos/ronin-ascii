@@ -5,6 +5,8 @@
 // uniforms the shader reads, so every water surface (and every road puddle) shows them for free.
 // Also: the leaves and petals that drift down the river and across the lake.
 import * as THREE from 'three';
+import { wakePath, WAKE_GLSL, kickWater, traceWater, updateDrops } from './water-trail';
+import { waterSteps } from './water-steps';
 import { RIVER, LAKES, lakeRadius, inLake, lineDist } from './map';
 import { wind } from './nature';
 import { burst } from './fx';
@@ -16,7 +18,7 @@ import { player, state } from './state';
 
 export const RIPPLES = 24;
 /** x, z, start time (wind.uTime), strength */
-export const rippleUniforms = { uRip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) } };
+export const rippleUniforms = { uWake: wakePath, uRip: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) } };
 let next = 0;
 /** a ring of waves spreading from (x, z) */
 export function ripple(x: number, z: number, strength = 1) {
@@ -28,6 +30,7 @@ export function ripple(x: number, z: number, strength = 1) {
 export const weatherUniforms = { uRain: { value: 0 }, uWet: { value: 0 } };
 let soaked = false;
 export function updateWaterWeather(dt: number, rain: number) {
+  updateDrops(dt);
   weatherUniforms.uRain.value = rain;
   const w = weatherUniforms.uWet;
   if (!soaked) { w.value = rain; soaked = true; }
@@ -45,10 +48,27 @@ export const WADE_SINK = 0.5;
 export const RIVER_FLOW = 0.85;
 
 /** spray of droplets, a big ring and a splash sound */
-export function splash(x: number, y: number, z: number, power = 1) {
+export function splash(x: number, y: number, z: number, power = 1, depth = 1) {
   ripple(x, z, 1.4 * power);
   burst(new THREE.Vector3(x, y + 0.15, z), 0x9fd2ff, Math.round(26 * power), 3.2 + power * 1.6, 0.11);
-  sfx.splash({ power, pan: panOf(x, z) });
+  sfx.splash({ power, depth, pan: panOf(x, z) });
+}
+
+const footfall = waterSteps();
+export function playerWake(dt: number, dx: number, dz: number, level: number, depth: number, landing: boolean) {
+  if (dt <= 0) return;
+  const { x, z } = player.pos, distance = Math.hypot(dx, dz);
+  const side = footfall(dt, distance, depth > 0, landing);
+  const moving = distance > .15 * dt;
+  const speed = distance / (dt * (1 - .4 * depth)); // compensate for the slower pace in deep water
+  const power = (depth < .02 ? .38 : .58 + .24 * depth) + .22 * THREE.MathUtils.smoothstep(speed, 5.6, 10);
+  traceWater(x, z, state.time, depth && moving ? power : 0);
+  if (!side) return;
+  dx /= distance; dz /= distance;
+  const fx = x + dz * side * .135, fz = z - dx * side * .135;
+  ripple(fx, fz, power * .78);
+  kickWater(scene, fx, level, fz, dx, dz, power);
+  sfx.splash({ depth, power, pan: panOf(fx, fz) * 5 });
 }
 
 /** per-walker bookkeeping: emits ripples while it wades, a splash when it steps in */
@@ -112,9 +132,10 @@ vec3 rainRings(vec2 p, float t, float amt) {
   }
   return r * amt;
 }
+${WAKE_GLSL}
 // rings where a foot, a blade or a body touched the water: a few crests behind a front at ~2 m/s
 vec3 touchRipples(vec2 p, float t) {
-  vec3 r = vec3(0.0);
+  vec3 r = footWake(p, t);
   for (int i = 0; i < ${RIPPLES}; i++) {
     vec4 R = uRip[i]; float age = t - R.z;
     if (age < 0.0 || age > 2.4) continue;
@@ -150,7 +171,7 @@ export interface WaterLook {
 export function waterMaterial(o: WaterLook) {
   const m = new THREE.MeshStandardMaterial({ color: o.colour ?? 0x050f1c, metalness: 0.1, roughness: 0.1, envMapIntensity: 1.25 });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uWTime: wind.uTime, uRip: rippleUniforms.uRip, uHeight: terrainUniforms.uHeight }, weatherUniforms);
+    Object.assign(sh.uniforms, { uWTime: wind.uTime, ...rippleUniforms, uHeight: terrainUniforms.uHeight }, weatherUniforms);
     sh.vertexShader = 'varying vec3 vWp; varying vec2 vWUv;\n' + sh.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWUv = uv;');
     sh.fragmentShader = `varying vec3 vWp; varying vec2 vWUv;\n${WATER_GLSL}\n${TERRAIN_GLSL}\n${o.head ?? ''}\n` + sh.fragmentShader

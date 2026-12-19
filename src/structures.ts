@@ -16,6 +16,7 @@ import { campfire } from './campfire';
 import { tent } from './tents';
 import { banner, bannerMat } from './banner';
 import { groundY, lakeLevel } from './terrain';
+import { roadPuddles } from './road-puddles';
 import { riverDepth, lakeWater, ribbonWater, RIVER_FLOW, WATER_GLSL, rippleUniforms, weatherUniforms } from './water';
 import { ALL_ROADS, ROADS, RIVER, RIVER_BANK_PAD, riverBankOffset, LAKES, BRIDGES, TORII_PATH, TEMPLE_PATHS, PAVILION, FOOTPRINTS, lakeRadius, lineDist, place, seeded, pavedDisc, pavedRect, type P2, type Line } from './map';
 import { dungeonFloorY, state } from './state';
@@ -90,7 +91,7 @@ function roadMaterial() {
     `);
     // rain soaks the road dark and glossy, then puddles gather in the low spots and the cart ruts,
     // pocked by raindrops and reflecting the moon; they shrink again as it dries (weatherUniforms.uWet)
-    Object.assign(sh.uniforms, { uWTime: wind.uTime, uRip: rippleUniforms.uRip }, weatherUniforms);
+    Object.assign(sh.uniforms, { uWTime: wind.uTime, ...rippleUniforms }, weatherUniforms);
     sh.vertexShader = 'attribute float aPaving; varying float vPaving; varying vec3 vRoadWp;\n' + sh.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nvPaving = aPaving; vRoadWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = `#define PIXEL_CLS\nfloat pixelCls = 0.0;\nvarying float vPaving; varying vec3 vRoadWp;\n${WATER_GLSL}\n` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -284,10 +285,15 @@ export function ribbon(line: Line, width: number, mat: THREE.Material, lift: num
   const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; scene.add(m);
   return m;
 }
+const puddles = roadPuddles();
+export function roadPuddleAt(x: number, z: number) {
+  return puddles.at(x, z, weatherUniforms.uWet.value);
+}
 function buildRoads() {
   const c = new THREE.Color();
   const approaches = ['claro', 'aldea', 'castillo', 'pueblo', 'pagoda', 'inari'].map(place);
   for (const [i, road] of ALL_ROADS.entries()) {
+    puddles.add(road);
     // A slight separation prevents two road surfaces flickering at a fork.
     const columns = 3;
     const mesh = ribbon(road, road.width, MT.road, 0.038 + (i % 11) * 0.0014, (x, z) => {
