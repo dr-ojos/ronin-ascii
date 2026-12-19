@@ -116,7 +116,7 @@ let hpTrail = 1, hpTrailHold = 0, hpTrailAt = 0;
 type Skill = { el: HTMLElement; glyph: HTMLElement; val: HTMLElement; name: HTMLElement };
 type THudRefs = {
   rank: HTMLElement; rankL: HTMLElement; rankP: HTMLElement;
-  crest: HTMLElement; name: HTMLElement; lv: HTMLElement; pts: HTMLElement;
+  crest: HTMLElement; name: HTMLElement; lv: HTMLElement; lvNum: HTMLElement; pts: HTMLElement;
   vital: HTMLElement; hpNum: HTMLElement; hpBar: HTMLProgressElement; hpTrail: HTMLElement;
   kiRow: HTMLElement; kiBar: HTMLProgressElement; kiVal: HTMLElement;
   snare: HTMLElement; stun: HTMLElement; mute: HTMLElement;
@@ -152,9 +152,10 @@ function mountTHud(): THudRefs {
       `<span class="th-rank-tag">RANGO</span>` +
       `</div>` +
       VITALS_FRAME +
+      `<div class="th-lv" data-r="lv" role="img"><b data-r="lvNum"></b><span class="th-lv-tag">NIVEL</span></div>` +
       `<div class="th-id">` +
         `<div class="th-crest" data-r="crest"></div>` +
-        `<span class="th-name">${BRUSH}<span data-r="name"></span></span><span class="th-lv" data-r="lv"></span>` +
+        `<span class="th-name">${BRUSH}<span data-r="name"></span></span>` +
         `<span class="th-pts-badge" data-r="pts" hidden></span>` +
       `</div>` +
       `<div class="th-hp-wrap" data-r="vital">` +
@@ -241,7 +242,7 @@ function mountTHud(): THudRefs {
   return {
     rank: q('rank'), rankL: q('rankL'), rankP: q('rankP'),
     streak: q('streak'), streakNum: q('streakNum'), streakUnit: q('streakUnit'), streakGrade: q('streakGrade'), streakBar: q('streakBar'),
-    crest: q('crest'), name: q('name'), lv: q('lv'), pts: q('pts'),
+    crest: q('crest'), name: q('name'), lv: q('lv'), lvNum: q('lvNum'), pts: q('pts'),
     vital: q('vital'), hpNum: q('hpNum'), hpBar: q('hpBar'), hpTrail: q('hpTrail'),
     kiRow: q('kiRow'), kiBar: q('kiBar'), kiVal: q('kiVal'),
     snare: q('snare'), stun: q('stun'), mute: q('mute'),
@@ -390,8 +391,11 @@ function updateTHud() {
   // ---- vitals (top left)
   setText(r.crest, cls().kanji);
   setText(r.name, (look.name || cls().name).toUpperCase());
-  setText(r.lv, `${lv}`);
-  if (r.lv.getAttribute('aria-label') !== `Nivel ${lv}`) r.lv.setAttribute('aria-label', `Nivel ${lv}`);
+  if (r.lv.getAttribute('aria-label') !== `Nivel ${lv}`) {
+    r.lvNum.textContent = `${lv}`;
+    r.lv.dataset.digits = `${`${lv}`.length}`;
+    r.lv.setAttribute('aria-label', `Nivel ${lv}`);
+  }
   r.pts.hidden = !free;
   if (free) r.pts.textContent = `+${free} U`;
 

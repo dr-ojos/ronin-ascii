@@ -50,7 +50,7 @@
     -webkit-text-stroke:2px #07070c;paint-order:stroke fill;text-shadow:2px 2px 0 #07070c}
   #hud[data-mode="t"] .th-rank-tag{position:absolute;left:50%;bottom:-3px;transform:translateX(-50%) skewX(-14deg) rotate(-4deg);
     padding:1px 7px 1px 8px;background:#07070c;border-left:3px solid var(--rk);box-shadow:2px 2px 0 var(--rk-dk);
-    font:900 8.5px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.26em;color:#fff;white-space:nowrap}
+    font:900 10px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.2em;color:#fff;white-space:nowrap}
   /* the top ranks: rays spin behind, S+ burns, S++ shifts through every colour */
   #hud[data-mode="t"] .th-rank:is([data-rank="A"],[data-rank^="S"]) .th-rank-rays{opacity:.7;animation:rk-spin 14s linear infinite}
   #hud[data-mode="t"] .th-rank[data-rank^="S"] .th-rank-l{text-shadow:3px 3px 0 #07070c,4px 4px 0 var(--rk-dk),0 0 14px var(--rk)}
@@ -68,7 +68,7 @@
     35%{transform:scale(.88) rotate(4deg);opacity:1;filter:brightness(2.2) drop-shadow(0 0 18px var(--rk))}
     60%{transform:scale(1.12) rotate(-2deg)}100%{transform:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.55))}}
   /* vitals · top left: a slanted manga panel (black ink, screentone, a brush stroke) with Diablo's iron, bronze and blood */
-  #hud[data-mode="t"] .th-vitals{left:98px;top:10px;width:356px;display:flex;flex-direction:column;gap:8px;padding:11px 32px 12px 17px;box-sizing:border-box;
+  #hud[data-mode="t"] .th-vitals{left:98px;top:10px;width:430px;display:flex;flex-direction:column;gap:8px;padding:11px 32px 12px 94px;box-sizing:border-box;
     filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}
   #hud[data-mode="t"] .th-vitals::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
     clip-path:polygon(0 0,100% 0,calc(100% - 19px) 100%,0 100%);
@@ -83,7 +83,7 @@
   #hud[data-mode="t"] .th-vframe .brz{stroke:#8a6436;stroke-width:1;opacity:.85}
   #hud[data-mode="t"] .th-rivet{position:absolute;width:6px;height:6px;transform:rotate(45deg);z-index:0;pointer-events:none;
     background:linear-gradient(135deg,#f3d39a,#8a6436 60%,#3b2614);box-shadow:0 0 0 1px #050407}
-  #hud[data-mode="t"] .th-id{display:flex;align-items:center;gap:10px;min-width:0;margin-bottom:1px}
+  #hud[data-mode="t"] .th-id{display:flex;align-items:center;gap:10px;min-width:0;margin:0 0 1px 7px}
   #hud[data-mode="t"] .th-crest{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
     font:700 12px/1 Georgia,"Times New Roman",serif;color:#ffe9c4;
     background:radial-gradient(circle at 35% 30%,#d8423a,#6e0d12 62%,#1c0507);
@@ -95,11 +95,18 @@
   #hud[data-mode="t"] .th-brush{position:absolute;inset:-2px -6px -3px -4px;width:calc(100% + 10px);height:calc(100% + 5px);z-index:-1}
   #hud[data-mode="t"] .th-brush path{fill:#a3121a}
   #hud[data-mode="t"] .th-brush .dry{fill:none;stroke:#e0473c;stroke-width:1.2;opacity:.55;vector-effect:non-scaling-stroke}
-  #hud[data-mode="t"] .th-lv{flex:none;position:relative;display:grid;place-items:center;width:22px;height:22px;margin-left:auto;
-    font:900 11px/1 Impact,"Arial Black",sans-serif;letter-spacing:0;color:#fff2d0;-webkit-text-stroke:2px #050407;paint-order:stroke fill;isolation:isolate}
-  #hud[data-mode="t"] .th-lv::before{content:"";position:absolute;inset:2px;z-index:-1;transform:rotate(45deg);
-    background:radial-gradient(circle at 40% 30%,#5b2a8c,#1d0c33 70%);box-shadow:0 0 0 1.5px #050407,0 0 0 2.8px #c99a55,0 0 0 4px #050407,0 0 10px rgba(169,139,255,.45)}
-  #hud[data-mode="t"] .th-pts-badge{flex:none;font:italic 900 10.5px/1 Impact,"Arial Black",sans-serif;letter-spacing:.04em;padding:3px 6px 2px;border-radius:0;
+  /* the level: as big as the rank letter and right beside it, behind its own slanted bronze edge */
+  #hud[data-mode="t"] .th-lv{position:absolute;left:0;top:0;bottom:0;width:88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding-right:8px;box-sizing:border-box}
+  #hud[data-mode="t"] .th-lv::before{content:"";position:absolute;inset:4px 0 4px 4px;z-index:-1;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%);
+    background:radial-gradient(80% 60% at 42% 42%,rgba(139,92,246,.5),transparent 75%),linear-gradient(#e2b56a,#7a5628)}
+  #hud[data-mode="t"] .th-lv::after{content:"";position:absolute;inset:4px 2px 4px 4px;z-index:-1;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%);
+    background:radial-gradient(80% 60% at 42% 42%,rgba(124,77,230,.62),transparent 78%),#0f0916}
+  #hud[data-mode="t"] .th-lv b{font:italic 900 52px/.95 Impact,"Haettenschweiler","Arial Black","Franklin Gothic Heavy",sans-serif;font-variant-numeric:tabular-nums;color:#fff4d6;
+    -webkit-text-stroke:5px #050407;paint-order:stroke fill;text-shadow:3px 3px 0 #050407;transform:skewX(-4deg)}
+  #hud[data-mode="t"] .th-lv[data-digits="3"] b{font-size:40px}
+  #hud[data-mode="t"] .th-lv-tag{padding:1px 6px 1px 8px;background:#050407;border-left:3px solid #e2b56a;transform:skewX(-14deg) rotate(-4deg);
+    font:900 10px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.2em;color:#fff;white-space:nowrap}
+  #hud[data-mode="t"] .th-pts-badge{flex:none;margin-left:auto;font:italic 900 10.5px/1 Impact,"Arial Black",sans-serif;letter-spacing:.04em;padding:3px 6px 2px;border-radius:0;
     color:#050407;background:#ffd27a;box-shadow:0 0 0 1.5px #050407,2px 2px 0 #050407;transform:skewX(-12deg) rotate(-3deg);animation:pts 1.2s ease-in-out infinite}
   /* life: a slanted blood vial in an iron frame; the blow you just took lingers in white, then drains */
   #hud[data-mode="t"] .th-hp-wrap{position:relative;height:20px;margin:1px 0 0 2px;transform:skewX(-14deg);background:#1a0507;
@@ -247,7 +254,7 @@
   #hud[data-mode="t"] .th-binfo{font-size:10px;color:#a5b2c9;font-variant-numeric:tabular-nums}
 
   /* boss · top centre, between the vitals and the minimap */
-  #hud[data-mode="t"] .th-boss{top:14px;left:max(474px,calc(50% - 260px));right:max(262px,calc(50% - 260px));text-align:center;text-shadow:0 1px 3px #000,0 0 8px #000}
+  #hud[data-mode="t"] .th-boss{top:14px;left:max(548px,calc(50% - 260px));right:max(262px,calc(50% - 260px));text-align:center;text-shadow:0 1px 3px #000,0 0 8px #000}
   #hud[data-mode="t"] .th-boss-head{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:4px}
   #hud[data-mode="t"] .th-boss-name{font-size:12px;font-weight:800;letter-spacing:.16em;color:#ffd6cf;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #hud[data-mode="t"] .th-boss-phase{flex:none;font-size:9px;font-weight:800;letter-spacing:.1em;padding:1px 5px;border-radius:3px;color:#ff7b6b;
@@ -291,7 +298,7 @@
   #hud[data-mode="t"] .th-hotbar[data-lift="1"]{bottom:178px}
   body:has(#hud .th-hotbar[data-lift="1"]) #prompt{bottom:262px!important}
   /* no width left between the vitals and the minimap: the boss bar goes under the vitals */
-  @media(max-width:1060px){
+  @media(max-width:1180px){
     #hud[data-mode="t"] .th-boss{top:172px;left:24px;right:270px}
   }
   @media(max-width:680px){
