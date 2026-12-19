@@ -13,7 +13,7 @@ import { eclipseMoves } from './eclipse-foes';
 import { golemMoves } from './golem-moves';
 import { wolfMoves } from './wolf-moves';
 import { isAmbush, lycaonMoves } from './lycaon-moves';
-import { advancedThunder, wezaemonMoves } from './wezaemon-moves';
+import { advancedThunder, eclipseWake, wezaemonMoves } from './wezaemon-moves';
 import { foeWindupAt, level } from './progression';
 import type { Enemy, XZ } from './types';
 import { hordeMoves, lunarRing, specialLane } from './horde-moves';
@@ -40,7 +40,7 @@ export type Move = {
   | { shape: 'charge'; length: number; width: number; duration?: number }
   /** Waves thrown at once, spread radians apart, each with its own ground mark. */
   | { shape: 'wave'; length: number; width: number; fan?: number; spread?: number }
-  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross' | 'ring' | 'pincers' | 'silk' | 'rift'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
+  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross' | 'ring' | 'pincers' | 'silk' | 'rift' | 'wake'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
   | { shape: 'volley'; arrows: number; angle: number }
 );
 
@@ -274,7 +274,8 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     if (!lanes.length) lanes = attackLanes(move, yaw, blocked);
     length = Math.max(...lanes.map(lane => lane.length));
   } else if (move.shape === 'zones') {
-    if (move.layout === 'rift') zones.push(...forgeRift(target,yaw,move.radius));
+    if (move.layout === 'wake') zones.push(...eclipseWake(origin, target, move.radius));
+    else if (move.layout === 'rift') zones.push(...forgeRift(target,yaw,move.radius));
     else if (move.layout === 'silk') zones.push(...silkKnots(target, yaw, move.radius));
     else if (move.layout === 'pincers') zones.push(...pincerRows(target, yaw, move.radius));
     else if (move.layout === 'ring') zones.push(...lunarRing(target, yaw, move.radius));

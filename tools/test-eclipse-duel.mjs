@@ -4,12 +4,26 @@ import { eclipseAction, eclipseBosses, eclipseHit, guardSpot } from '../src/ecli
 
 const duel = () => ({kind: 'wezaemonOscuro', state: 'chase', phase: 1, hp: 51, maxHp: 100});
 
-test('the dark duel quarters smaller hits and caps heavy ones in both phases', () => {
-  for (const phase of [1, 2]) {
-    const boss = { ...duel(), phase };
+test('through level 70 every phase retains the original damage limits', () => {
+  for (const phase of [1, 2, 3]) {
+    const boss = { ...duel(), phase, eventPower: {lv: 70} };
     assert.equal(eclipseHit(boss, 20, 500), 5);
     assert.equal(eclipseHit(boss, 1200, 500), 40);
     assert.equal(eclipseHit(boss, 1200, 100), 8);
+  }
+});
+
+test('dark damage grows with player level and phase, then stops at 105', () => {
+  for (const phase of [1, 2, 3]) {
+    const hit = (lv, damage) => eclipseHit({ ...duel(), phase, fixedLevel: 130, eventPower: {lv} }, damage, 500);
+    for (const damage of [20, 1200]) {
+      assert.ok(hit(71, damage) > hit(70, damage));
+      assert.ok(hit(90, damage) > hit(71, damage));
+      assert.ok(hit(105, damage) > hit(90, damage));
+      assert.equal(hit(150, damage), hit(105, damage));
+    }
+    assert.ok(Math.abs(hit(105, 1200) - [0, 100, 110, 120][phase]) < 1e-6);
+    assert.ok(Math.abs(hit(105, 20) - [0, 16, 17, 18][phase]) < 1e-6);
   }
 });
 

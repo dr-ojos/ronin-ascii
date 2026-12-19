@@ -3,11 +3,21 @@ import type { Enemy, XZ } from './types';
 export const eclipseBosses = ['enma', 'yukiOnna'] as const;
 
 // After armour, before difficulty and barriers. The two guards can hit in succession.
-export function eclipseHit(attacker: Pick<Enemy, 'kind' | 'eclipseMaster'> | undefined, damage: number, maxHp: number) {
+export function eclipseHit(attacker: Pick<Enemy, 'kind' | 'eclipseMaster' | 'eventPower' | 'phase'> | undefined, damage: number, maxHp: number) {
   // The Errant fights alone. Both light and capped hits should threaten the player
   // without changing his shared health and speed scaling or the gate encounter.
   if (attacker?.kind === 'xiakeMaldito') return Math.min(damage * .56, maxHp * .20);
-  if (attacker?.kind === 'wezaemonOscuro') return Math.min(damage * .25, maxHp * .08);
+  if (attacker?.kind === 'wezaemonOscuro') {
+    // Keep early encounters forgiving. Scale with the player up to level 105,
+    // independently of the boss's fixed level, weapon and summoned pair.
+    const level = attacker.eventPower?.lv ?? 0;
+    if (level <= 70) return Math.min(damage * .25, maxHp * .08);
+    const mastery = Math.min(1, (level - 71) / 34);
+    const phase = (attacker.phase ?? 1) - 1;
+    const power = .6 + mastery * .2 + phase * .05;
+    const cap = .14 + mastery * .06 + phase * .02;
+    return Math.min(damage * power, maxHp * cap);
+  }
   if (attacker?.eclipseMaster) return Math.min(damage * .25, maxHp * .05);
   return damage;
 }

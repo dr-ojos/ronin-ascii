@@ -380,8 +380,10 @@ export const KINDS: Record<EnemyKind, KindDef> = {
     reach: 5.1, windup: .68, heavy: true, points: 12500, glyph: 'W',
     look: { tint: 0x080610, mask: 0x181222, eye: 0xde89ff, weapon: 'sword', plated: true, colossal: true },
     robe: 0x090710, maskC: 0x181222,
-    moves: ['umbraHunt', 'umbraFan', 'umbraCross', 'umbraCut'],
-    boss: { aura: ECLIPSE_AURA, enraged: ['umbraReturn', 'umbraEclipse', 'umbraHunt', 'umbraFan', 'umbraSentence'] }
+    moves: ['umbraScar', 'umbraFan', 'umbraHunt', 'umbraScissors'],
+    boss: { aura: ECLIPSE_AURA,
+      enraged: ['umbraVortex', 'umbraReturn', 'umbraScissors', 'umbraScar', 'umbraSentence'],
+      phase3: ['umbraTotality', 'umbraFan', 'umbraReturn', 'umbraVortex', 'umbraScar', 'umbraSentence'] }
   },
   // --- colossal calamity event bosses (world-events.ts): towering 3-phase mythic titans with bespoke 3D regalia ---
   gashadokuro: { name: 'Gashadokuro, Soberano del Eclipse', scale: 2.45, hp: 60, speed: [3.3, 3.6], dmg: 36, reach: 4.6, windup: 0.74, heavy: true, points: 3200, glyph: 'Ω',

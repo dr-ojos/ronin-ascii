@@ -18,7 +18,7 @@ import { spray } from './particles';
 import { surfaceY } from './structures';
 import { quality } from './quality';
 import { addVfxProp, bellSealTex, fireSealTex, frostTex, mandalaTex, sakuraSealTex, tideSealTex,
-  makeCrescentSlashMat, makeEnergyPillarMat, makeShockRingMat, spawnCinematicBolt, spawnGroundSeal } from './vfx-art';
+  makeCrescentSlashMat, makeEnergyPillarMat, makeShockRingMat, spawnCinematicBolt, spawnGroundSeal, spawnMiniArc } from './vfx-art';
 import type { EnemyAttack } from './enemy-moves';
 import { shidenGlint, shidenWindupFx, type Palette } from './shiden-fx';
 import { state } from './state';
@@ -348,6 +348,20 @@ export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   if (def.human?.shiden) return;
   if (isWezaemon(en.kind)) chargeStorm(en.g, attack.windup, en.phase === 3, en.kind === 'wezaemonOscuro');
   const { move } = attack;
+  if (move.shape === 'zones' && move.layout === 'wake') {
+    // Trace the scar backwards during the warning. No delayed strikes survive a stun.
+    const sites = attack.zones.map(({x,z}) => new THREE.Vector3(x, surfaceY(x,z) + .24, z));
+    let lit = 0;
+    attack.animateWarning = progress => {
+      while (lit < sites.length && progress >= .06 + .72 * lit / sites.length) {
+        const site = sites[lit];
+        if (lit) spawnMiniArc(sites[lit-1], site, 0xffdded, move.color,
+          { radius: .047, spread: .25, life: .22 });
+        spray('streak', site, move.color, 9, 1.4, .12, { lift: 2.6, gravity: 3, life: .32, color2: 0xe095ff });
+        lit++;
+      }
+    };
+  }
   if (move.shape === 'zones' && (en.kind === 'karvax' || en.kind === 'selyth' || move.layout === 'silk')) {
     // Emit from the animated sockets towards the same locked sites that deal damage.
     const sockets = move.layout === 'silk' ? ['silk-fang', 'silk-fang-right']

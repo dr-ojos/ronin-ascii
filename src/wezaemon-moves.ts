@@ -1,6 +1,6 @@
 // Every link has its own locked target, warning and dodge window.
 import type { Move } from './enemy-moves';
-import type { Enemy } from './types';
+import type { Enemy, XZ } from './types';
 
 const ice = 0x74efff,
   hot = 0xff5344;
@@ -70,7 +70,53 @@ const eclipse: Move = { ...halo, title: 'Eclipse negro', range: 8.5, radius: 9,
   next: { ...cut, title: 'Núcleo del eclipse', radius: 3.8, angle: Math.PI,
     minWindup: .65, parry: false, recovery: 1.7 } };
 const pursuit: Move = { ...lunge, next: cut };
+
+// The scar runs back along the distance actually travelled. Even a charge
+// stopped by a wall only lights up the stretch on this side of it.
+export function eclipseWake(from: XZ, to: XZ, radius: number): XZ[] {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  // Centre each blast inside its segment so the end caps stay close to the blade.
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (1.5 * radius)));
+  return Array.from({ length: steps }, (_, i) => ({
+    x: from.x + dx * (i + .5) / steps, z: from.z + dz * (i + .5) / steps,
+  }));
+}
+
+const scarlet = 0xff365c;
+const reaper: Move = { ...lunge, title: 'Segador del vacío', range: 17, length: 19.5,
+  duration: .38, minWindup: .58 };
+const wake: Move = { ...cross, title: 'Cicatriz · sal de la estela', layout: 'wake',
+  radius: 1.85, range: 20, color: scarlet, minWindup: .64 };
+const pursuitWave: Move = { title: 'Colmillos del vacío', shape: 'wave', range: 19,
+  length: 21, width: .64, fan: 5, spread: .22, color: violet,
+  windup: .93, minWindup: .55, recovery: 1.42, power: 1.08 };
+const orbit: Move = { ...pursuitWave, title: 'Doce lunas', fan: 12, spread: Math.PI / 6,
+  length: 15, width: .58, minWindup: .69 };
+const sever: Move = { ...cut, title: 'Decapitación · a su espalda', angle: 2.35,
+  radius: 8, range: 7, color: scarlet, parry: false, power: 1.45, minWindup: .86,
+  recovery: 1.9, exhaustion: 1.15 };
+
+// The first scar punishes a retreat with projectiles. Totality instead
+// commits to a second pass, even if its target stayed close.
+export function wakeFinisher(next: Move, distance: number) {
+  return next.shape === 'arc' && distance >= next.radius ? pursuitWave : next;
+}
+
 export const wezaemonMoves = {
+  umbraScar: { ...reaper, next: { ...wake, next: cut } },
+  umbraScissors: { ...cut, title: 'Tijeras de sombra', angle: 1.65, minWindup: .56,
+    next: { ...cut, title: 'Tajo inverso', turn: Math.PI, angle: 1.65, parry: false,
+      color: scarlet, minWindup: .54, next: cross } },
+  umbraVortex: { ...orbit, range: 11, next: {
+    ...halo, title: 'Vórtice · entra al centro', radius: 12, innerRadius: 3, pull: 4,
+    minWindup: .81, power: 1.05, color: violet, next: {
+      ...cut, title: 'Colapso · sal del centro', angle: Math.PI, radius: 4.7,
+      parry: false, color: scarlet, minWindup: .76, recovery: 2.2,
+    },
+  } },
+  umbraTotality: { ...reaper, title: 'Eclipse total', color: scarlet, next: {
+    ...wake, next: { ...reaper, title: 'Retorno del segador', next: { ...orbit, next: sever } },
+  } },
   umbraCut: cut,
   umbraHunt: pursuit,
   umbraCross: cross,

@@ -14,7 +14,7 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
-import { advancedThunder, thunderTurn } from './wezaemon-moves';
+import { advancedThunder, thunderTurn, wakeFinisher } from './wezaemon-moves';
 import { opensEclipseGate } from './eclipse-valley';
 import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
 import { isLegion, legion } from './legion';
@@ -433,10 +433,14 @@ function pullPlayer(dx: number, dz: number, distance: number, strength: number) 
 function finishMove(en: Enemy, attack: EnemyAttack) {
   clearEnemyAttack(en);
   roninOpening(en, attack);
-  const next = attack.move.next;
+  let next = attack.move.next;
   if (next && !state.dead && en.hp > 0 && (en.dazedT ?? 0) <= 0) {
-    const target = chooseTargetPos(en, false), p = en.g.position;
-    if (next.shape === 'arc' || Math.hypot(p.x - target.x, p.z - target.z) <= next.range) {
+    const trace = next.shape === 'zones' && next.layout === 'wake';
+    const target = trace ? attack.origin : chooseTargetPos(en, false);
+    const distance = Math.hypot(en.g.position.x - target.x, en.g.position.z - target.z);
+    if (attack.move.shape === 'zones' && attack.move.layout === 'wake') next = wakeFinisher(next, distance);
+    // Pinning the dash against a wall before it clears the blade cancels the scar.
+    if (next.shape === 'arc' || (distance <= next.range && (!trace || distance >= 2))) {
       const yaw = next.shape === 'arc' && next.turn ? attack.yaw + next.turn : undefined;
       beginMove(en, next, target, yaw).followUp = true;
       return;
@@ -837,6 +841,16 @@ export function updateEnemies(dt: number) {
           announce({ kind: 'foe', eyebrow: `Fase ${phaseNumbers[phase - 1]}`,
             title: phase === 4 ? 'Último aliento' : def.name.split(',')[0], color: aura, hold: 1 });
         }
+      } else if (en.kind === 'wezaemonOscuro') {
+        // The sentries own the 50% transition. Only the unshielded duel can reach totality.
+        if (curPhase === 2 && en.hp <= en.maxHp * .25) {
+          en.phase = 3;
+          en.swings = 0;
+          if (en.attack) en.attack.skipTurn = true;
+          burst(g.position.clone().add(new THREE.Vector3(0, 2.7, 0)), def.boss.aura, 100, 8, .18);
+          sfx.foe(en.kind, 'alert', panOf(g.position.x, g.position.z), true);
+          showMsg('FASE III · ECLIPSE TOTAL', 1.6);
+        }
       } else if (trial || def.boss.phase3) {
         // 3-phase colossal boss: Phase II at 66% HP, Phase III at 33% HP (each summons a bigger common-enemy wave)
         if (curPhase < 2 && en.hp <= en.maxHp * 0.66) {
@@ -855,7 +869,7 @@ export function updateEnemies(dt: number) {
           if (camp.worldEvent) onWorldEventBossPhase(en, 3);
           else { onEnrage(en); showMsg(`¡ ${def.name.toUpperCase()} · FASE III !`, 2.2); phaseBreak(en); }
         }
-      } else if (en.kind !== 'wezaemonOscuro' && !en.enraged && en.hp <= en.maxHp * 0.5) {
+      } else if (!en.enraged && en.hp <= en.maxHp * 0.5) {
         en.phase = 2; en.enraged = true;
         burst(g.position.clone().add(new THREE.Vector3(0, 1.25 * en.scale, 0)), def.boss.aura, 90, 7, 0.16);
         if (en.aura) en.aura.intensity = def.look?.colossal ? 7.2 : 4;
