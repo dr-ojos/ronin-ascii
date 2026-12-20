@@ -579,6 +579,7 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
       staggerEnemy(en, 0.9);
       showMsg('¡ GUARDIA ROTA !', 0.9);
     } else if (parrying && blocked) {
+      attack.parried = true;
       if (en.t > 0.24) showMsg(`¡ ${en.kind === 'duelista' ? 'EL DUELISTA' : KINDS[en.kind].name.split(',')[0].toUpperCase()} CONTRAATACA !`, 0.7);
       en.t = Math.min(en.t, 0.24);
     } else if ((strike.daze || ((w.sigil === 'kite' || w.sigil === 'seraph') && heavy)) && !blocked && en.state !== 'return') {

@@ -360,11 +360,13 @@ export const KINDS: Record<EnemyKind, KindDef> = {
   lycaonSupremo: {
     name: 'Lycaon Supremo, rey del eclipse', fixedLevel: SUPREME_LEVEL, scale: LYCAON_SCALE * SUPREME_SIZE,
     hp: 45 * SUPREME_HP * foeHpAt(LYCAON_LEVEL, true) / foeHpAt(SUPREME_LEVEL, true), speed: [5.3, 5.6],
-    dmg: 21.6 * SUPREME_DMG * foeDmgAt(LYCAON_LEVEL, true) / foeDmgAt(SUPREME_LEVEL, true), tempo: 1,
+    dmg: 21.6 * SUPREME_DMG * foeDmgAt(LYCAON_LEVEL, true) / foeDmgAt(SUPREME_LEVEL, true), tempo: .86,
     reach: 2.45, windup: .78, heavy: true, points: 3240, glyph: 'L',
     beast: { species: 'wolf', alpha: true, coat: 0x222435, trim: 0x838cb0, eye: 0x00faff },
-    moves: ['supremoHunt', 'supremoHowl', 'supremoFang', 'supremoClaw', 'supremoEclipse'],
-    boss: { aura: 0xff2547, enraged: ['supremoReturn', 'supremoMoon', 'supremoClaw', 'supremoFang', 'supremoHunt', 'supremoEclipse'] }
+    moves: ['supremoJaws', 'supremoFlank', 'supremoReturn', 'supremoClaw'],
+    boss: { aura: 0xff2547,
+      enraged: ['supremoQuake', 'supremoPack', 'supremoJaws', 'supremoMoon'],
+      phase3: ['supremoFinale', 'supremoPack', 'supremoQuake', 'supremoFlank'] }
   },
   wezaemon: {
     name: 'Wetzermon, Guardián del Trueno', fixedLevel: 105, scale: 2.01, hp: 112, speed: [5, 5.4], dmg: 36, tempo: 1.1,
@@ -582,7 +584,7 @@ function stats(camp: Camp, kind: EnemyKind, x: number, z: number) {
   // the common oni follow your level closely; elites, guardians and bosses keep their own curve (progression.ts)
   const elite = boss || cg, lv = k.fixedLevel ?? level();
   const role = eventRole(kind, camp);
-  const power = role && eventPower(role, level(), 1);
+  const power = role && eventPower(role, level(), 1, kind);
   const baseHp = Math.round(k.hp * bh * (1 + t * 0.8) * foeHpAt(lv, elite) * (camp.combatScale?.hp ?? 1) * (power?.hp ?? 1));
   const referenceHp = boss ? Math.max(1, Math.round(baseHp * rules().bossHp)) : baseHp;
   const referenceDmg = Math.round(k.dmg * bd * (1 + t * 0.3) * foeDmgAt(lv, elite) * (camp.combatScale?.damage ?? 1) * (power?.dmg ?? 1));

@@ -12,7 +12,7 @@ import { legionMoves } from './legion';
 import { eclipseMoves } from './eclipse-foes';
 import { golemMoves } from './golem-moves';
 import { wolfMoves } from './wolf-moves';
-import { isAmbush, lycaonMoves } from './lycaon-moves';
+import { frozenJaws, isAmbush, lycaonMoves } from './lycaon-moves';
 import { advancedThunder, eclipseWake, wezaemonMoves } from './wezaemon-moves';
 import { foeWindupAt, level } from './progression';
 import type { Enemy, XZ } from './types';
@@ -40,7 +40,7 @@ export type Move = {
   | { shape: 'charge'; length: number; width: number; duration?: number }
   /** Waves thrown at once, spread radians apart, each with its own ground mark. */
   | { shape: 'wave'; length: number; width: number; fan?: number; spread?: number }
-  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross' | 'ring' | 'pincers' | 'silk' | 'rift' | 'wake'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
+  | { shape: 'zones'; radius: number; layout: 'single' | 'line' | 'cross' | 'ring' | 'pincers' | 'silk' | 'rift' | 'wake' | 'jaws'; effect: 'curse' | 'wind' | 'thunder' | 'fire' | 'web' | 'blades' }
   | { shape: 'volley'; arrows: number; angle: number }
 );
 
@@ -147,6 +147,7 @@ export interface EnemyAttack {
   warning: WarningMesh;
   animateWarning?: (progress: number) => void;
   followUp?: boolean;
+  parried?: boolean;
   skipTurn?: boolean;
 }
 
@@ -251,7 +252,7 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     // The end of the telegraph marks claw contact, not the hips.
     const length = Math.min(move.length, Math.hypot(target.x-origin.x,target.z-origin.z)+.5);
     lanes = attackLanes({ ...move, length }, yaw, blocked);
-  } else if (move.shape === 'charge' && (isAmbush(move) || en.kind === 'xiakeMaldito' || en.kind === 'wezaemonOscuro' || advancedThunder(en))) {
+  } else if (move.shape === 'charge' && (isAmbush(move) || (en.kind === 'lycaonSupremo' && move.motion !== 'flank') || en.kind === 'xiakeMaldito' || en.kind === 'wezaemonOscuro' || advancedThunder(en))) {
     // Stop just beyond the locked target, in reach of the follow-up even at close range.
     const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
     const length = Math.min(move.length, Math.max(4, distance + 2.5));
@@ -274,7 +275,8 @@ export function prepareEnemyAttack(en: Enemy, move: Move, target: THREE.Vector3,
     if (!lanes.length) lanes = attackLanes(move, yaw, blocked);
     length = Math.max(...lanes.map(lane => lane.length));
   } else if (move.shape === 'zones') {
-    if (move.layout === 'wake') zones.push(...eclipseWake(origin, target, move.radius));
+    if (move.layout === 'jaws') zones.push(...frozenJaws(target, yaw, move.radius));
+    else if (move.layout === 'wake') zones.push(...eclipseWake(origin, target, move.radius));
     else if (move.layout === 'rift') zones.push(...forgeRift(target,yaw,move.radius));
     else if (move.layout === 'silk') zones.push(...silkKnots(target, yaw, move.radius));
     else if (move.layout === 'pincers') zones.push(...pincerRows(target, yaw, move.radius));

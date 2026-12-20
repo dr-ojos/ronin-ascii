@@ -124,12 +124,12 @@ function pawImpact(paw: T.Group, scale: number, rage: boolean, landing: boolean)
 export const LYCAON_LEVEL = 105;
 export const LYCAON_BODY_SCALE = 1.18;
 export const LYCAON_SCALE = 2.73;
-// Supreme Lycaon: twice the size and the life, with 20 % more damage.
+// Size and duel strength scale independently.
 // Rank S++ (progression.ts). The table undoes what those extra levels would add on top.
 export const SUPREME_LEVEL = 130;
 export const SUPREME_SIZE = 2;
-export const SUPREME_HP = 2;
-export const SUPREME_DMG = 1.2;
+export const SUPREME_HP = 3.2;
+export const SUPREME_DMG = 2.28;
 
 export function createLycaon(): EnemyModel {
   return createWolfModel();
@@ -199,10 +199,10 @@ export function predatorMotion(rig: ReturnType<typeof packRig> | ReturnType<type
     if (!dead) rage = (o.phase ?? 1) > 1;
     if (wind && o.move) {
       shape = o.move.shape;
-      full = !!o.move.innerRadius;
+      full = o.move.innerRadius !== undefined;
       claw = !!o.move.parry;
     }
-    const ambush = look ? o.move?.shape === 'charge' : isAmbush(o.move);
+    const ambush = look ? o.move?.shape === 'charge' : isAmbush(o.move) || o.motion === 'vault';
     const previousJump = jump;
     // The normal and alpha pounces have different windup and flight times.
     const { windup, duration } = look ? (look.alpha ? wolfMoves.alphaPounce : wolfMoves.wolfPounce) : lycaonMoves.lycaonAmbush;
@@ -244,7 +244,7 @@ export function predatorMotion(rig: ReturnType<typeof packRig> | ReturnType<type
     const breath = sin(t * 2.9),
       weight = wind ? smooth(u, 0, 0.52) : strike ? 1 - smooth(u, 0.18, 1) : 0;
     const release = wind ? smooth(u, 0.7, 1) : strike ? 1 : 0;
-    const howl = shape === 'wave' ? weight : storm && shape === 'zones' ? .65 * weight : 0,
+    const howl = shape === 'wave' ? weight : (storm || !look) && shape === 'zones' ? .65 * weight : 0,
       arc = shape === 'arc' ? weight : 0;
     const bite = !full && !claw ? arc : 0,
       rake = claw ? arc : 0,

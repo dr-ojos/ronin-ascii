@@ -29,7 +29,7 @@ export function calamityPowerAt(lv: number) {
   };
 }
 
-export function eventPower(role: Role, lv: number, blade: number) {
+export function eventPower(role: Role, lv: number, blade: number, kind?: EnemyKind) {
   const n = lv - 1;
   // Both village commanders and roaming horde lords harden after level 60.
   // Keep this in the rescalable power so a mid-fight level-up applies it once.
@@ -51,7 +51,7 @@ export function eventPower(role: Role, lv: number, blade: number) {
   const pace = Math.min(1, n / 210 + edge / 36);
   return {
     role, lv, blade, duel,
-    hp: base.hp * (1 + .085 * edge),
+    hp: base.hp * (1 + .085 * edge) * (kind === 'wezaemon' && lv > 70 ? 1.25 : 1),
     dmg: base.dmg * (1 + Math.min(.12, .007 * edge)),
     speed: (duel ? 1.15 : veteran ? 1.22 : horde ? 1.17 : 1.12) + .1 * pace,
     tempo: (duel ? .8 : veteran ? .79 : horde ? .84 : .88) - .08 * pace,
@@ -76,7 +76,7 @@ export function refreshEventPower(en: Enemy, lv: number, blade: number) {
   if (!old || en.hp <= 0) return;
   if (en.state !== 'idle') blade = Math.max(old.blade, blade);
   if (old.lv === lv && old.blade === blade) return;
-  const next = eventPower(old.role, lv, blade);
+  const next = eventPower(old.role, lv, blade, en.kind);
   const max = rescaleStat(en.kind, en.maxHp, next.hp, old.hp);
   const ratio = max / en.maxHp;
   en.hp *= ratio;

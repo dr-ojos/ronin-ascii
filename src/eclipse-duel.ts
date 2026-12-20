@@ -7,10 +7,16 @@ export function eclipseHit(attacker: Pick<Enemy, 'kind' | 'eclipseMaster' | 'eve
   // The Errant fights alone. Both light and capped hits should threaten the player
   // without changing his shared health and speed scaling or the gate encounter.
   if (attacker?.kind === 'xiakeMaldito') return Math.min(damage * .56, maxHp * .20);
+  if (attacker?.kind === 'lycaonSupremo') return Math.min(damage, maxHp * .26);
+  const level = attacker?.eventPower?.lv ?? 0;
+  if (attacker?.kind === 'wezaemon' && level > 70) {
+    // Pressure through late armour without adding a lethal spike to unarmoured hits.
+    const mastery = Math.min(1, (level - 71) / 34);
+    return damage + Math.min(damage * (.25 + .3 * mastery), maxHp * .06);
+  }
   if (attacker?.kind === 'wezaemonOscuro') {
     // Keep early encounters forgiving. Scale with the player up to level 105,
     // independently of the boss's fixed level, weapon and summoned pair.
-    const level = attacker.eventPower?.lv ?? 0;
     if (level <= 70) return Math.min(damage * .25, maxHp * .08);
     const mastery = Math.min(1, (level - 71) / 34);
     const phase = (attacker.phase ?? 1) - 1;

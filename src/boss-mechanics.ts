@@ -2,6 +2,7 @@
 //  - the stagger bar: heavy cuts and techniques fill it; full, the foe is stunned for a few seconds and
 //    takes +50 % damage (each stun makes the next one need more)
 //  - affixes: one to three random modifiers per boss (one per guardian) that change how the fight goes
+import { advancedThunder } from './wezaemon-moves';
 import { isIron } from './iron';
 import { isLycaon, isWezaemon, rescaleStat } from './event-balance';
 import { isLegionLord, legionCall, broodOf, golemCall, isHordeBoss, SCORPION_ESCORT_CAP } from './hordes';
@@ -66,8 +67,9 @@ export function affixesOf(en: Enemy): Affix[] {
   // Solo predators have their own mobility and phase breaks.
   const pool = en.camp.trial || isNorthernBoss(en.kind) || isLycaon(en.kind) || en.kind === 'grifo' ? ALL.filter(a => a !== 'errante' && a !== 'invocador' && a !== 'regenerador')
     : en.eclipseMaster ? ALL.filter(a => a !== 'invocador') : ALL.slice();
-  // Fixed traits keep solo duels free of summons, lingering frost and reflected damage.
+  // No summons or reflected damage in scripted duels. Only the wolf adds frost.
   const out: Affix[] = en.kind === 'xiakeMaldito' ? ['furioso', 'acorazado', 'errante']
+    : en.kind === 'lycaonSupremo' ? ['acorazado', 'furioso', 'gelido']
     : isWezaemon(en.kind) ? ['acorazado', 'furioso', 'errante'] : [];
   // Iron always wears armour. Count it as one of his rolled traits, never twice.
   if (isIron(en.kind) || en.camp.trial) out.push(...pool.splice(pool.indexOf('acorazado'), 1));
@@ -129,7 +131,10 @@ export function phaseBreak(en: Enemy) {
 /** a katana cut landed on this foe (after its damage): stagger, and the thorns of a spiny one */
 export function bossHit(en: Enemy, dealt: number, heavy: boolean) {
   if (!strong(en)) return;
-  addStagger(en, dealt * (heavy ? 2 : 1));
+  // The guardian braces while preparing a strike. Heavy cuts and hits
+  // during recovery still build the full stagger bar.
+  const braced = en.state === 'windup' && advancedThunder(en);
+  addStagger(en, dealt * (heavy ? 2 : braced ? .3 : 1));
   shidenStruck(en);
   roninStruck(en);
   if (affixesOf(en).includes('espinoso') && (en.dazedT ?? 0) <= 0 && state.time > (reflectT.get(en) ?? 0)) {

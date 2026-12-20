@@ -14,7 +14,7 @@ import { conjureReflections, shatterReflection, shatterReflections, shidenElemen
 import { shidenWave, shidenWaveTrail, type ShidenElement } from './shiden-fx';
 import { clearVeil, updateVeil, veilLycaon } from './lycaon-veil';
 import { stormMoon } from './wezaemon-storm';
-import { advancedThunder, thunderTurn, wakeFinisher } from './wezaemon-moves';
+import { advancedThunder, thunderReprisal, thunderTurn, wakeFinisher } from './wezaemon-moves';
 import { opensEclipseGate } from './eclipse-valley';
 import { TITAN_LEAP_HEIGHT } from './mordrath-motion';
 import { isLegion, legion } from './legion';
@@ -433,7 +433,7 @@ function pullPlayer(dx: number, dz: number, distance: number, strength: number) 
 function finishMove(en: Enemy, attack: EnemyAttack) {
   clearEnemyAttack(en);
   roninOpening(en, attack);
-  let next = attack.move.next;
+  let next = attack.parried && advancedThunder(en) ? thunderReprisal : attack.move.next;
   if (next && !state.dead && en.hp > 0 && (en.dazedT ?? 0) <= 0) {
     const trace = next.shape === 'zones' && next.layout === 'wake';
     const target = trace ? attack.origin : chooseTargetPos(en, false);
@@ -631,7 +631,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
       const trail=p.clone().setY(surfaceY(x,z)+(flying?.53+2.14*t*(1-t):.27)*en.scale);
       spray(flying?'vapor':'ember',trail,move.color,3,1.18,flying?.23:.083,
         {life:.32,lift:.54,gravity:1,jitter:.18,color2:flying?0xddaaff:0xffbd71});
-    } else if (!isLegion(en.kind) && move.motion && Math.floor(prev * 3) !== Math.floor(distance * 3)) {
+    } else if (!isLegion(en.kind) && en.kind !== 'lycaonSupremo' && move.motion && Math.floor(prev * 3) !== Math.floor(distance * 3)) {
       const jump = move.motion === 'vault', t = distance / length;
       const lift = jump ? (en.kind==='mordrath' ? TITAN_LEAP_HEIGHT : 1.47) * 4 * t * (1 - t) : .56 * Math.sin(Math.PI * t);
       const trail = p.clone().setY(surfaceY(x, z) + (.86 + lift) * en.scale);
@@ -672,7 +672,7 @@ function advanceCharge(en: Enemy, attack: EnemyAttack) {
     } else if (isLegion(en.kind) && !KINDS[en.kind].boss) {
       legionImpact(p,en.kind,move.width*1.28,yaw);
       sfx.hit({heavy:false,pan:panOf(p.x,p.z)});
-    } else if (move.motion === 'vault' || move.motion === 'flank') {
+    } else if (en.kind !== 'lycaonSupremo' && (move.motion === 'vault' || move.motion === 'flank')) {
       const heavy = move.motion === 'vault';
       const at = p.clone().setY(surfaceY(p.x, p.z) + .12);
       impactRing(at, move.color, heavy ? 3.8 : 2.5);
@@ -768,7 +768,11 @@ function resetEclipse(en: Enemy) {
 export function updateEnemies(dt: number) {
   const revealed = updateVeil(dt);
   // The ambush always targets the player, without consuming the next move in the phase.
-  if (revealed) beginMove(revealed, moveDef(revealed.kind === 'lycaonSupremo' ? 'supremoAmbush' : 'lycaonAmbush'), player.pos).skipTurn = true;
+  if (revealed) {
+    const ambush = revealed.kind !== 'lycaonSupremo' ? 'lycaonAmbush'
+      : revealed.phase === 3 ? 'supremoVeilEclipse' : revealed.enraged ? 'supremoVeilHunt' : 'supremoAmbush';
+    beginMove(revealed, moveDef(ambush), player.pos).skipTurn = true;
+  }
   updateOniFalls(dt);
   // Cancel even airborne cuts before resolving their collisions this tick.
   for (const en of enemies) {
@@ -893,7 +897,7 @@ export function updateEnemies(dt: number) {
     }
     // Open the new phase with its signature attack, even if a previous
     // wind-up still has to land. Counters and follow-ups never consume a turn.
-    if (en.phase && en.phase !== curPhase && (trial || isNorthernBoss(en.kind) || advancedThunder(en) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
+    if (en.phase && en.phase !== curPhase && (trial || isNorthernBoss(en.kind) || en.kind === 'lycaonSupremo' || advancedThunder(en) || en.kind === 'shidenNeon' || en.kind === 'shidenCarmesi')) {
       en.swings = 0;
       if (en.attack) en.attack.skipTurn = true;
     }

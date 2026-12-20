@@ -256,7 +256,7 @@ export function bossStrike(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   if (isWezaemon(en.kind)) stormRelease(en.g, move.shape, en.phase === 3, move.shape === 'arc' && move.angle === Math.PI, move.shape === 'charge' ? move.duration : undefined, en.kind === 'wezaemonOscuro');
   if (isLycaon(en.kind)) {
     if (move.shape === 'charge') frozenTrack(en,attack,move.width,ink);
-    if (move.shape === 'wave' || (move.shape === 'arc' && !move.innerRadius)) {
+    if (move.shape === 'wave' || (move.shape === 'arc' && move.innerRadius === undefined)) {
       const socket = en.g.getObjectByName(move.shape === 'arc' && move.parry ? 'raking-paw' : 'jaw')!;
       socket.getWorldPosition(point);
       const drift = new THREE.Vector3(Math.sin(yaw),-.28,Math.cos(yaw)).multiplyScalar(6);
@@ -348,6 +348,18 @@ export function bossWindup(en: Enemy, attack: EnemyAttack, ink: ElementInk) {
   if (def.human?.shiden) return;
   if (isWezaemon(en.kind)) chargeStorm(en.g, attack.windup, en.phase === 3, en.kind === 'wezaemonOscuro');
   const { move } = attack;
+  if (move.shape === 'zones' && move.layout === 'jaws') {
+    const teeth = attack.zones.map(({x,z}) => new THREE.Vector3(x, surfaceY(x,z) + .12, z));
+    let pair = 0;
+    attack.animateWarning = progress => {
+      while (pair * 2 < teeth.length && progress >= .08 + pair * .2) {
+        for (const at of teeth.slice(pair * 2, pair * 2 + 2)) {
+          spray('streak', at, move.color, 12, 1.3, .15, { lift: 4, gravity: 4, life: .4, color2: 0xf0ffff });
+        }
+        pair++;
+      }
+    };
+  }
   if (move.shape === 'zones' && move.layout === 'wake') {
     // Trace the scar backwards during the warning. No delayed strikes survive a stun.
     const sites = attack.zones.map(({x,z}) => new THREE.Vector3(x, surfaceY(x,z) + .24, z));

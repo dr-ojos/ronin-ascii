@@ -169,6 +169,12 @@ const riposte: Move = {
   ...returnCut, title: 'Guardia del trueno', angle: 1.68,
   next: { ...sky, title: 'Relámpago partido', layout: 'line', radius: 1.8, minWindup: .68 },
 };
+// A real deflection changes the follow-up. Neither link can parry again.
+export const thunderReprisal: Move = {
+  ...halo, title: 'Represalia · rompe el cerco', radius: 5.3, innerRadius: 0,
+  windup: .91, minWindup: .62, power: 1.45,
+  next: { ...sky, title: 'Trueno perseguidor', layout: 'cross', minWindup: .73, power: 1.25 },
+};
 const moons: Move = {
   ...wezaemonMoves.wezaFan, title: 'Siete lunas', fan: 7, spread: .32, minWindup: .72,
 };
