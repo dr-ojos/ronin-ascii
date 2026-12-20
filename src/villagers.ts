@@ -2,7 +2,7 @@
 // they never become targets, mission enemies or obstacles for the player.
 import { scene } from './renderer';
 import { MARKETS, REFUGE } from './market-villages';
-import { marketRings, place, roadVillages } from './map';
+import { marketRings, place, roadVillages, northernVillages } from './map';
 import { player, state } from './state';
 import { enemies } from './enemies';
 import { camps, villageRaidPending } from './encounters';
@@ -24,7 +24,7 @@ type Resident = ReturnType<typeof villagerArt> & Local & {
 };
 const residents: Resident[] = [];
 const groups = new Map<ReturnType<typeof place>, Resident[]>();
-const towns = [place('aldea'), place('pueblo'), ...MARKETS.map(m=>place(m.id)), ...roadVillages];
+const towns = [place('aldea'), place('pueblo'), ...MARKETS.map(m=>place(m.id)), ...roadVillages, ...northernVillages];
 const doors = new Set<number>();
 const key = (x: number, z: number) => x * 8192 + z;
 const distance = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);

@@ -21,12 +21,12 @@ import {prepareSanctums,updateSanctums} from './realm-art';
 import { aerie, streamAerie } from './aerie';
 import { updateChunks, chunkBlockers } from './chunks';
 import { buildMasks, place, roadVillages, SIZE } from './map';
-import { buildWaysides, dressGate, buildTravelGates } from './waysides';
+import { buildWaysides, dressGate, buildTravelGates, syncVillageGates } from './waysides';
 import { eclipseWeight } from './eclipse-valley';
 import { updateEclipse } from './eclipse-art';
 import { buildLandmarks } from './landmarks';
 import { buildRoadVillage, buildSettlements } from './settlements';
-import { buildRoadsideHouses } from './roadside-houses';
+import { buildRoadsideHouses, buildNorthernVillages } from './roadside-houses';
 import { buildCanyons } from './canyons';
 import { buildMesas } from './mesas';
 import { buildTemples, templeDusk } from './temple-grounds';
@@ -469,6 +469,7 @@ for (const town of roadVillages) {
   await yieldToMenu();
   buildRoadVillage(town);
 }
+await buildNorthernVillages();
 prepareSanctums();
 await yieldToMenu();
 scene.add(court);
@@ -717,6 +718,7 @@ export function updateWorld() {
     }
     streamAerie(scene,player.pos.x,player.pos.z);
     updateChunks(player.pos.x, player.pos.z, 1);
+    syncVillageGates();
     updateStructures(player.pos.x, player.pos.z);
     updateSanctums(player.pos.x,player.pos.z,state.time);
   }

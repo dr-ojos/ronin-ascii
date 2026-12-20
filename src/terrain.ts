@@ -7,7 +7,7 @@ import { menuSlice } from './loading';
 import { alpine, inland, coastDistance, TOP,DEPTH, provinceAt } from './frontier';
 import { localPoint,mountain } from './highland';
 import { realms } from './realms';
-import { sanctums,HALF, SIZE, PLACES, roadVillages, originalClearings, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
+import { sanctums,HALF, SIZE, PLACES, roadVillages, northernVillages, originalClearings, LAKES, lakeRadius, fbm, vnoise, place, rockZone, rockyGround, hillsAt, mesaHeight } from './map';
 import { cutRoad, GATE_Z, northHeight, trackDistance } from './eclipse-valley';
 import { surfaceMaterial } from './surfaces';
 
@@ -75,7 +75,7 @@ export const lakeLevel = LAKES.map(() => place('lago').level!);
 // Preserve the original slope checks for seeded landmark placement. A
 // single changed roll would move unrelated camps and renumber saved chests.
 const beforeGrading=new Map<number,number>();
-const villageSites = new Set(roadVillages.map(p => p.id));
+const villageSites = new Set([...roadVillages, ...northernVillages].map(p => p.id));
 function height(x: number, z: number, nearby: typeof PLACES) {
   let h = rawHeight(x, z);
   for (const p of nearby) {

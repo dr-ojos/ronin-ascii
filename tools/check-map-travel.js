@@ -10,7 +10,7 @@
   const { updateMinimap, zoomBigMap } = await live('minimap');
   const check = (ok, message) => { if (!ok) throw Error(message); };
   const layer = document.querySelector('#map-travel');
-  const pins = [...layer.querySelectorAll('.travel-pin')];
+  const pins = MAP_DESTINATIONS.map(d=>layer.querySelector('[aria-label="Viajar a '+d.name+'"]'));
   const open = async (key='KeyN') => {
     await cap.press(key);
     updateMinimap(.1);

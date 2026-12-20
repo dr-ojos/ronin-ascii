@@ -40,7 +40,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ['Hablar · abrir cofres · comerciar · usar el altar', 'E'],
     ['Ir a la tienda más cercana o volver al punto de partida', 'B'],
     ['Mapa grande', 'N'],
-    ['Elegir destino en el mapa', 'N o E junto al torii'],
+    ['Viajar a aldeas descubiertas', 'N o E junto al torii'],
     ['Zoom del mapa', '+ / −'],
     ['Mover el mapa con zoom', 'Flechas']
   ]],

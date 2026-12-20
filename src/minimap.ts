@@ -24,6 +24,7 @@ import { activeDungeonPortal, dungeonMapData, dungeonZoneName } from './dungeon'
 import { POIS } from './landmarks';
 import { chests } from './loot';
 import { saveVault } from './vault';
+import { discoverGate, gateOpen, villageGates } from './village-gates';
 import { MARKETS, REFUGE, SOUTH } from './market-villages';
 import { smithPos, eiraPos } from './shop-stage';
 import type { Camp, Wildlife } from './types';
@@ -756,10 +757,6 @@ function renderBig(V: BigView) {
       continue;
     }
     if (V.zoom===1) {
-      if (p.glyph === '⌂' && been && !V.second) {
-        ctx.font = 'bold '+fs+'px Georgia,serif';
-        mapLabel(p.name.replace(/^ALDEA (DE LA |DEL |DE )/, ''),px,py+15);
-      }
       // Names on the outer capes sit just beyond the island, away from
       // the regional labels. Unexplored temples stay under the fog of war.
       if (temple && been && !V.second) {
@@ -772,6 +769,8 @@ function renderBig(V: BigView) {
       }
       continue;
     }
+    // The interactive torii already carries the name of a discovered village.
+    if (p.glyph === '⌂' && been) continue;
     const label = p.id === REFUGE.id ? 'Refugio de Sama · Forja' : been ? p.name.toLowerCase() + (townFree ? ' ✓' : '') : '?';
     ctx.font = `bold ${fs}px ${FONT}`;
     const width = ctx.measureText(label).width+fs*1.3;
@@ -844,6 +843,8 @@ const seen = new Set<Camp>();
 /** a new run: the camps are new, but the land you have mapped stays mapped */
 export function resetMinimap() {
   hideTravelerMap();
+  lastPlace = null;
+  for (const gate of villageGates) if (gateOpen(gate)) discovered.add(gate.id);
   seen.clear();
 }
 
@@ -919,14 +920,14 @@ export function updateMinimap(dt: number) {
     const isTown = !!here && (here.id === 'aldea' || here.id === 'pueblo');
     const townFree = isTown && isTownLiberated(here!.id as TownId);
     if (here && state.playing && !state.dead && !discovered.has(here.id)) {
-      if (here.id === REFUGE.id && state.eclipseOpen) {
-        state.refugeFound = true;
+      const unlocked = discoverGate(here.id);
+      if (unlocked) {
         cacheFogV = -1;
         saveVault();
       }
       discovered.add(here.id); addPoints(POINTS.place, 'lugar descubierto');
       const note = here.id === REFUGE.id ? '\nTienda y forja · Viaje con B desbloqueado' : here.id === 'eclipse' && !state.eclipseOpen ? '\nDerrota a Wetzermon Oscuro junto a la reja para abrir el paso' : isTown && !townFree ? '\nmisión: libera el pueblo de los oni' : '';
-      showMsg(`— ${here.name} —\n+${POINTS.place} lugar descubierto${note}`, 3.0);
+      showMsg(`— ${here.name} —\n+${POINTS.place} lugar descubierto${unlocked ? ' · Torii activado [N]' : ''}${note}`, 3.0);
     } else if (here && placeT <= 0 && state.playing) {
       if (!(isTown && !townFree && !isTownMissionStarted(here.id as TownId))) {
         showMsg(`— ${here.name}${townFree ? ' (LIBERADO)' : ''} —`, 2.4);

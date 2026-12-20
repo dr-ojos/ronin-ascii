@@ -4,19 +4,19 @@ import { finish, stoneUV } from './courtyard-art';
 import { addLight } from './lights';
 import { menuSlice } from './loading';
 import { villageRemains } from './lost-villages';
-import { FOOTPRINTS, lostVillages, pavedRect, seeded } from './map';
+import { FOOTPRINTS, lostVillages, northernVillages, pavedRect, seeded } from './map';
 import { addRoof } from './physics';
 import { hamlets, marketHomes, type RoadsideLot } from './roadside-layout';
 import { MARKETS } from './market-villages';
 import { cottageShell, townShell, marketStall } from './settlements';
-import { floors, hangingLantern, site, solidBox, toWorld } from './structures';
+import { floors, hangingLantern, site, solidBox, toWorld, villageDoors } from './structures';
 import { groundY } from './terrain';
-import { village } from './village-art';
+import { village, villagePlaza } from './village-art';
 
 const { stone, oak, cedar, iron, slate, ash } = village;
 const burnt = finish(0x302621, 'crossbeam'), rubble = finish(0x817b69, 'ruinStone');
 
-function buildLot(group: T.Group, lot: RoadsideLot) {
+function buildLot(group: T.Group, lot: RoadsideLot, inhabited = false) {
   const { x, z, yaw, gap, kind } = lot;
   const random = seeded(Math.round(x*947 + z*37));
   const world = (u: number, v: number) => toWorld(x,z,yaw,u,v);
@@ -52,6 +52,7 @@ function buildLot(group: T.Group, lot: RoadsideLot) {
 
   if (kind === 'hall' || kind === 'cottage') {
     const tall = kind === 'hall', lit = tall || random() < .74;
+    if (inhabited) villageDoors.push(world(tall ? side*.52 : 0,front+1.48));
     masonry(0,0,-1,w+.24,d+.24,.93);
     if (tall) {
       townShell(g,w,d,side*.52,lit,random()<.55,x,z,yaw,base);
@@ -195,6 +196,27 @@ export async function buildRoadsideHouses() {
   for (const [i,place] of lostVillages.entries()) {
     const group = new T.Group();
     buildRow(group,villageRemains(group,i),place.id);
+    const wait = pause(); if (wait) await wait;
+  }
+}
+
+// Added after the original settlements so their doors, market signs and
+// random streams remain stable. All buildings face the through road.
+export async function buildNorthernVillages() {
+  const pause = menuSlice();
+  for (const [i,town] of northernVillages.entries()) {
+    const { x,z,yaw,id } = town, y = groundY(x,z);
+    const square = new T.Group(), buildings = new T.Group();
+    villagePlaza(square,x,y,z);
+    const lots = villageRemains(buildings,lostVillages.length+i,town);
+    for (const lot of lots) buildLot(buildings,lot,true);
+    for (const s of [-1,1]) for (const t of [-1,1]) {
+      const [u,v] = toWorld(x,z,yaw,s*9.7,t*5.3);
+      marketStall(buildings,u,y+.06,v,yaw-s*Math.PI/2,u,v,(i+2*s+t+7)%7,true);
+    }
+    square.name = id;
+    square.add(bake(buildings));
+    site(square,x,z,town.r);
     const wait = pause(); if (wait) await wait;
   }
 }

@@ -16,8 +16,8 @@ const moss = finish(0x61603e, 'ruinStone');
 const bronze = finish(0xb88b49, 'agedMetal');
 const { oak, iron } = village;
 
-export function villageRemains(group: Group, index: number) {
-  const { id, x, z, yaw } = lostVillages[index];
+export function villageRemains(group: Group, index: number, settlement?: typeof lostVillages[number]) {
+  const { id, x, z, yaw } = settlement ?? lostVillages[index];
   const y = groundY(x,z), random = seeded(8072 + index);
   const local = new Group();
   local.position.set(x,y,z); local.rotation.y = yaw;
@@ -28,17 +28,23 @@ export function villageRemains(group: Group, index: number) {
   const side = index % 2 ? -1 : 1;
   const lots: RoadsideLot[] = [];
   for (const s of [-1,1]) {
-    for (const row of [-2,-1,1,2]) {
-      if (row === -2 && s === side && index % 2) continue;
-      const u = s*(9+random()*3), v = row*10 + (random()-.5)*1.4;
+    const rows = settlement ? [-3,-2,-1,1,2,3] : [-2,-1,1,2];
+    for (const row of rows) {
+      if (!settlement && row === -2 && s === side && index % 2) continue;
+      const u = s*((settlement ? 13 : 9)+random()*3);
+      const v = (settlement ? row*11 + Math.sign(row)*2.2 : row*10) + (random()-.5)*1.4;
       const [hx,hz] = world(u,v);
+      // Three roofs are still open to the sky. The remaining families
+      // have rebuilt around the old stone chimneys.
+      const ruined = !settlement || (lots.length + index) % 4 === 0;
       lots.push({ x:hx, z:hz, yaw:yaw-s*Math.PI/2+(random()-.5)*.19,
-        gap:Math.abs(u), kind:random() < .4 ? 'shell' : 'ruin' });
+        gap:Math.abs(u), kind:ruined ? (random() < .4 ? 'shell' : 'ruin') : (random() < .35 ? 'hall' : 'cottage') });
     }
   }
 
   // A row of dressed arch stones. The outer moulding follows the same curve.
-  const gate = index === 2 ? -15 : 15, height = 3.5 + .32*index;
+  const variant = index % 4;
+  const gate = settlement ? 19 : index === 2 ? -15 : 15, height = 3.5 + .32*variant;
   for (const s of [-1,1]) {
     ruinPillar(local,s*3.8,0,gate,height,.65,false,index+2);
     block(s*3.8,gate,1.68,height);
@@ -46,7 +52,7 @@ export function villageRemains(group: Group, index: number) {
     ruinPillar(local,s*5.7,0,gate,h,.43,true,index);
     block(s*5.7,gate,1.08,h);
   }
-  if (id === 'salobre') {
+  if (id === 'salobre' || (settlement && variant === 2)) {
     // The old harbour bell hangs from the last truss of the toll house.
     box(local,10,.48,.61,oak,0,height,gate);
     for (const s of [-1,1]) {
@@ -60,15 +66,16 @@ export function villageRemains(group: Group, index: number) {
       .map(([r,h])=>new Vector2(r,h)),24);
     add(local,bell,bronze,0,height-1.6,gate,1,1,1);
     post(local,.14,.38,iron,0,height-1.78,gate);
-  } else if (id === 'bruma') {
+  } else if (id === 'bruma' || (settlement && variant === 3)) {
     // Two rows of broken columns continue up the pilgrim road.
-    for (const s of [-1,1]) for (const v of [9,4,-4,-9,-15]) {
+    const colonnade = settlement ? [34,29,24,-18,-25,-32] : [9,4,-4,-9,-15];
+    for (const s of [-1,1]) for (const v of colonnade) {
       const h=1.3+random()*3.6;
       ruinPillar(local,s*3.8,0,v,h,.46,h<4,index);
       block(s*3.8,v,1.16,h);
     }
   } else for (let i=0;i<23;i++) {
-    if (id === 'umbria' && i>6 && i<17) continue;
+    if ((id === 'umbria' || (settlement && variant === 1)) && i>6 && i<17) continue;
     const angle = Math.PI*(i+.5)/23;
     const key = i===11, c = Math.cos(angle), s = Math.sin(angle);
     const arch = new Group();
@@ -83,7 +90,7 @@ export function villageRemains(group: Group, index: number) {
   }
 
   // The well has a dark shaft, a snapped winch and an uneven coping.
-  const well = -side*(id==='bruma'?8.5:6.8);
+  const well = -side*(settlement ? 10.6 : id==='bruma'?8.5:6.8);
   block(well,0,2.37,1.02);
   pavedDisc(...world(well,0),2.7,2.8);
   post(local,1.08,.1,basalt,well,0,0);
@@ -100,7 +107,7 @@ export function villageRemains(group: Group, index: number) {
 
   // The tower's entrance has fallen away. Stagger each course of masonry
   // around an open interior and leave narrow slits in the surviving wall.
-  const tower=side*(index===1?15:11), courses=[14,21,9,17][index];
+  const tower=side*(settlement || index===1 ? 15 : 11), courses=[14,21,9,17][variant];
   for(let i=0;i<18;i++) {
     const a=i*Math.PI/9, h=Math.round(courses*(.66+.34*Math.sin(a+index))+random()*2);
     const u=tower+2.65*Math.sin(a), v=2.65*Math.cos(a);

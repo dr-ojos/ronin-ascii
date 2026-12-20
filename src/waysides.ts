@@ -3,13 +3,14 @@ import { REFUGE, SOUTH, START_POINT } from './market-villages';
 import * as THREE from 'three';
 import { finish } from './courtyard-art';
 import { CLS, M, tagMat } from './materials';
-import { addCollider } from './physics';
+import { addCollider, removeColliders } from './physics';
 import { place, seeded, pavedRect, pavedDisc, TRAVEL_GATES, FOOTPRINTS } from './map';
 import { bake } from './building-parts';
 import { laneBed } from './village-art';
 import { groundY } from './terrain';
-import { addLight } from './lights';
-import { MT, G, add, hangingLantern, post, site } from './structures';
+import { addLight, removeLights } from './lights';
+import { gateOpen, villageGates, type Destination } from './village-gates';
+import { MT, G, add, hangingLantern, post, site, toWorld } from './structures';
 
 const straw = tagMat(M(0xb08a4a, { roughness: 1 }), CLS.wood);
 const paper = tagMat(M(0xfff5db, { side: THREE.DoubleSide, roughness: 1 }), CLS.wood);
@@ -48,6 +49,32 @@ export function dressGate(g: THREE.Group) {
 // The travel torii share the sanctuary's lacquer, cast fittings and rope.
 // Bake in local space so both arches use the same geometry and materials.
 const travelArches: THREE.Group[] = [];
+const villageArches: { destination: Destination; site: THREE.Group; arch: THREE.Group }[] = [];
+
+// A locked arch has no geometry in the scene, light sources or collisions.
+// The site stays registered for distance culling across character switches.
+export function syncVillageGates() {
+  for (const { destination, site, arch } of villageArches) {
+    const open = gateOpen(destination);
+    if (open === !!arch.parent) continue;
+    if (!open) {
+      arch.removeFromParent();
+      removeColliders(arch);
+      removeLights(arch);
+      continue;
+    }
+    site.add(arch);
+    arch.updateWorldMatrix(true,true);
+    const { x,z,yaw = 0 } = destination;
+    for (const s of [-1,1]) {
+      const [px,pz] = toWorld(x,z,yaw,s*2.3*arch.scale.x,0);
+      addCollider({x:px,z:pz,r:.49},arch);
+      const [lx,lz] = toWorld(x,z,yaw,s*1.85*arch.scale.x,0);
+      addLight({ x:lx, y:site.position.y+2.61*arch.scale.x, z:lz, color:0xff993d,
+        intensity:9,distance:10,decay:1.45,flicker:.32,owner:arch });
+    }
+  }
+}
 export function buildTravelGates(sanctuary: THREE.Group, postWood: THREE.Material, beamWood: THREE.Material) {
   const model = sanctuary.clone();
   model.position.set(0,0,0);
@@ -63,14 +90,37 @@ export function buildTravelGates(sanctuary: THREE.Group, postWood: THREE.Materia
     mat.emissive.setHex(0xff2606);
     mat.emissiveIntensity = .23;
   }
-  for (const { id, x, z } of TRAVEL_GATES) {
-    const root = new THREE.Group(), gate = arch.clone();
-    const elevation = groundY(x,z);
-    if (id==='start') for (const mesh of gate.children) {
-      if (!(mesh instanceof THREE.Mesh)) continue;
-      if (mesh.material===postWood) mesh.material=red;
-      if (mesh.material===beamWood) mesh.material=lintel;
+  // Smaller arches fit between the well and the traders. Reuse the baked
+  // sanctuary meshes and the starting gate's cinnabar lacquer.
+  const villageModel = arch.clone();
+  for (const mesh of villageModel.children) {
+    if (!(mesh instanceof THREE.Mesh)) continue;
+    if (mesh.material===postWood) mesh.material=red;
+    if (mesh.material===beamWood) mesh.material=lintel;
+  }
+  const villageScale = 1.16;
+  for (const destination of villageGates) {
+    const {id,x,z,yaw = 0} = destination;
+    const root = new THREE.Group(), gate = villageModel.clone();
+    root.position.set(x,groundY(x,z),z);
+    root.rotation.y = yaw;
+    gate.name = 'torii-'+id;
+    gate.scale.setScalar(villageScale);
+    for (const s of [-1,1]) {
+      post(gate,.42,.28,MT.foundation,s*2.3,-.08,0);
+      post(gate,.36,.2,MT.stoneD,s*2.3,.17,0);
     }
+    // Apply the same shadow and lantern rules as the permanent arches.
+    root.add(gate);
+    site(root,x,z,6,false);
+    root.remove(gate);
+    villageArches.push({ destination, site:root, arch:gate });
+    travelArches.push(gate);
+  }
+  syncVillageGates();
+  for (const { id, x, z } of TRAVEL_GATES) {
+    const root = new THREE.Group(), gate = (id==='start' ? villageModel : arch).clone();
+    const elevation = groundY(x,z);
     root.name = 'torii-'+id;
     root.position.set(x,elevation,z);
     gate.scale.setScalar(scale);
@@ -91,12 +141,18 @@ export function buildTravelGates(sanctuary: THREE.Group, postWood: THREE.Materia
 
 export function updateTravelGateView(camera: THREE.Vector3, target: THREE.Vector3) {
   for (const gate of travelArches) {
-    const { x,y,z } = gate.parent!.position;
-    const t = THREE.MathUtils.clamp((z-target.z)/(camera.z-target.z || .001),0,1);
+    if (!gate.parent?.visible) continue;
+    const { x,y,z } = gate.parent.position;
+    const yaw = gate.parent.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
+    const from = (target.x-x)*s + (target.z-z)*c;
+    const to = (camera.x-x)*s + (camera.z-z)*c;
+    const t = THREE.MathUtils.clamp(-from/(to-from || .001),0,1);
     const height = THREE.MathUtils.lerp(target.y,camera.y,t)-y;
-    const dx = Math.abs(THREE.MathUtils.lerp(target.x,camera.x,t)-x);
-    gate.visible = !(Math.abs(THREE.MathUtils.lerp(target.z,camera.z,t)-z)<.6 &&
-      dx < 5.5 && height < 8 && (height>3.4 || Math.abs(dx-3.68)<.64));
+    const dx = Math.abs((THREE.MathUtils.lerp(target.x,camera.x,t)-x)*c -
+      (THREE.MathUtils.lerp(target.z,camera.z,t)-z)*s);
+    const k = gate.scale.x;
+    gate.visible = !(Math.abs(THREE.MathUtils.lerp(from,to,t))<.6 &&
+      dx < 3.44*k && height < 5*k && (height>2.125*k || Math.abs(dx-2.3*k)<.4*k));
   }
 }
 

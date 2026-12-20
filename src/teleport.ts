@@ -7,7 +7,7 @@ import { showMsg } from './hud';
 import { sfx } from './sfx';
 import { skyFlash } from './special';
 import { player, state } from './state';
-import { MAP_DESTINATIONS } from './map';
+import { destinations, gateOpen, type Destination } from './village-gates';
 import { inNorth } from './frontier';
 import { nearestMarket, REFUGE, SANCTUARY, smithName } from './market-villages';
 import { surfaceY } from './structures';
@@ -98,8 +98,10 @@ export function tryShopTravel(): boolean {
 export function nearTravelGate() {
   if (!state.playing || state.dead || state.inDungeon || state.menu || state.photo || state.indoors) return;
   const p = player.pos;
-  return MAP_DESTINATIONS.find(({x,z})=>Math.abs(p.x-x)<3.2 && Math.abs(p.z-z)<3.6
-    && Math.abs(p.y-surfaceY(x,z))<2.5);
+  return destinations.find(d => (d.village
+    ? Math.hypot(p.x-d.x,p.z-d.z) < 3
+    : Math.abs(p.x-d.x)<3.2 && Math.abs(p.z-d.z)<3.6)
+    && gateOpen(d) && Math.abs(p.y-surfaceY(d.x,d.z))<2.5);
 }
 
 export function mapTravelBlock() {
@@ -110,12 +112,13 @@ export function mapTravelBlock() {
   return cooldown > 0 ? `Teletransporte disponible en ${Math.ceil(cooldown)} s` : '';
 }
 
-export function tryMapTravel(destination: { name: string; landing: readonly [number, number] }) {
-  if (mapTravelBlock()) return false;
+export function tryMapTravel(destination: Destination | Pick<Destination, 'name' | 'landing'>) {
+  if (mapTravelBlock() || ('id' in destination && !gateOpen(destination))) return false;
   const [x,z] = destination.landing;
   clearOrigin();
   state.bigMap = false;
-  travel(new THREE.Vector3(x,surfaceY(x,z),z),Math.PI,0);
+  const yaw = 'yaw' in destination ? destination.yaw ?? 0 : 0;
+  travel(new THREE.Vector3(x,surfaceY(x,z),z),Math.PI+yaw,yaw);
   showMsg(destination.name,1.6);
   return true;
 }

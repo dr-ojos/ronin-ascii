@@ -273,6 +273,27 @@ const roadsNorth:P2[][]=[
 ];
 export const TRAILS:Line[]=trails.concat(roadsNorth).map(points=>({pts:smoothLine(points,2),width:3}));
 export const northTrails=TRAILS.slice(trails.length);
+
+// Build along the existing trails. The street, gate and houses share the
+// tangent at a straight section clear of the shrines and their climbs.
+function northernVillage(id: string, title: string, trail: number, sample: number) {
+  const road = northTrails[trail], [x,z] = road.pts[sample];
+  const [a,b] = road.pts[sample-5], [u,v] = road.pts[sample+5];
+  return { id, title, name:'ALDEA DE '+title.toUpperCase(), x,z, yaw:Math.atan2(u-a,v-b),
+    r:43, flat:46, blend:34, glyph:'⌂', road };
+}
+export const northernVillages = [
+  northernVillage('cantorisco','Cantorisco',3,1539),
+  northernVillage('juncal','Juncal',7,255),
+  northernVillage('hierrogris','Hierrogris',5,327),
+  northernVillage('salmuera','Salmuera',5,1443),
+  northernVillage('velanoche','Velanoche',4,141),
+  northernVillage('valdeluna','Valdeluna',6,1155),
+  northernVillage('ambaralto','Ámbar Alto',15,153),
+  northernVillage('nieveralta','Nieve Alta',4,831),
+  northernVillage('piedrahonda','Piedrahonda',8,381),
+  northernVillage('vado-azul','Vado Azul',9,153)
+];
 export const sanctums:Ridge[]=provinces.map(([, ,px,pz],i)=>{
   const levels=[5,4,3,3,4,2,5,4][i],rise=[11,12,8,10,11,8,10,9][i],width=[37,30,33,27,34,29,32,39][i];
   const foot=START+levels*RUN,d=foot+120;
@@ -512,7 +533,7 @@ const flats = layoutFlats.concat(TEMPLES);
 for (const {kind:id,name,x,z} of northernSites) {
   PLACES.push({id,name:name.toUpperCase(),x,z,r:29,flat:31,blend:17,glyph:'♛'});
 }
-PLACES.push(...roadVillages);
+PLACES.push(...roadVillages, ...northernVillages);
 /** 0..1: how rocky the land is here (the three rocky regions, plus scattered stony patches everywhere) */
 export function rockZone(x: number, z: number, clearings = flats) {
   let v = 0;

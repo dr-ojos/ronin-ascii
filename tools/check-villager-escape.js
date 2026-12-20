@@ -8,7 +8,7 @@
   const { villageRaidStatus, updateEncounters } = await live('encounters');
   const { enemies } = await live('enemies');
   const { updateEnemies } = await live('enemy-ai');
-  const { place, PLACES, roadVillages = [] } = await live('map');
+  const { place, PLACES, roadVillages = [], northernVillages } = await live('map');
   const { marketStalls } = await live('settlements');
   const { MARKETS } = await live('market-villages');
   const { townCampsOf } = await live('liberation');
@@ -67,7 +67,7 @@
   check(vendors.every(atStall), 'Vendors did not return');
   const totals = {};
   state.eclipseOpen = true;
-  for (const id of ['alba','claro','refugio-eclipse','pueblo','aldea',...roadVillages.map(t=>t.id)]) {
+  for (const id of ['alba','claro','refugio-eclipse','pueblo','aldea',...[...roadVillages,...northernVillages].map(t=>t.id)]) {
     const town = place(id), m = MARKETS.find(m=>m.id===id);
     // Remove occupation patrols so that only the single strike triggers flight.
     for (const c of townCampsOf(id)) { c.roster = []; c.clearedAt = state.time; }

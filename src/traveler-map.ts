@@ -1,5 +1,5 @@
 import { player, state } from './state';
-import { MAP_DESTINATIONS } from './map';
+import { destinations, gateOpen } from './village-gates';
 import { forEachTraveler, travelerOffer } from './travelers';
 import { travelerIcon } from './traveler-icons';
 import { placeCoin, travelerMarker, type Barrier, type Point } from './traveler-pins';
@@ -78,7 +78,7 @@ export function drawTravelerMap(ctx:CanvasRenderingContext2D, project:Project, w
   const left=rect ? rect.left+canvas.clientLeft : (innerWidth-width)/2;
   const top=rect ? rect.top+canvas.clientTop : (innerHeight-height)/2;
   const blocked:Barrier[]=[...labels];
-  for (const pos of [player.pos, ...MAP_DESTINATIONS]) {
+  for (const pos of [player.pos, ...destinations.filter(gateOpen)]) {
     const [cx,cy]=project(pos.x,pos.z), r=big ? 13 : 9;
     blocked.push({left:cx-r,right:cx+r,top:cy-r,bottom:cy+r});
   }

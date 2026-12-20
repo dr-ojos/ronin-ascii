@@ -13,7 +13,7 @@
   const { updateTeleport } = await live('teleport');
   const { triggerWorldEvent } = await live('world-events');
   const { raidTargets, raidApproaches } = await live('village-raids');
-  const { place, roadVillages, TRAILS, inLake, RIVER, lineDist } = await live('map');
+  const { place, roadVillages, northernVillages, TRAILS, inLake, RIVER, lineDist } = await live('map');
   const { villageDoors } = await live('structures');
   const { marketStalls } = await live('settlements');
   const { updateVillagers } = await live('villagers');
@@ -45,18 +45,24 @@
   check(raidTargets().map(t=>t.id).sort().join() === initial.sort().join(), 'Locked or occupied village');
   const origin = player.pos.clone();
   const villages = [];
-  for (const site of roadVillages) {
+  state.eclipseOpen = true;
+  for (const site of [...roadVillages,...northernVillages]) {
     const {id,x,z,roads} = site;
     const near = (u,v) => Math.hypot(x-u,z-v)<site.r;
     const houses = villageDoors.filter(([u,v])=>near(u,v)).length;
     const stalls = marketStalls.filter(s=>near(s.x,s.z)).length;
-    check(houses>=10 && stalls>=4, 'Empty village '+id+' '+houses+'/'+stalls);
+    check(houses>=(site.road ? 9 : 10) && stalls>=4, 'Empty village '+id+' '+houses+'/'+stalls);
     player.pos.set(x,surfaceY(x,z+4),z+4);
     updateVillagers(.016);
     const locals = window.__ronin.scene.getObjectsByProperty('name','villager').filter(v=>v.visible);
     check(locals.length>=10 && obstacleTop(x,z+4,1)===-Infinity,'Missing locals or blocked landing '+id);
-    check(roads.length===2,'Missing village fork');
-    for (const road of roads) {
+    if (site.road) {
+      check(TRAILS.includes(site.road) && lineDist(x,z,site.road)<.01,'Disconnected northern village '+id);
+      for (const [u,v] of site.road.pts) if (near(u,v)) {
+        check(!inLake(u,v,2) && obstacleTop(u,v,1)===-Infinity, 'Blocked street '+id);
+      }
+    } else check(roads.length===2,'Missing village fork');
+    for (const road of roads ?? []) {
       check(TRAILS.some(t=>lineDist(...road.pts.at(-1),t)<.01) && Math.hypot(road.pts[0][0]-x,road.pts[0][1]-z)<15, 'Disconnected road '+id);
       for (const [u,v] of road.pts) {
         check(!inLake(u,v,2) && lineDist(u,v,RIVER)>10 && obstacleTop(u,v,.55)===-Infinity, 'Blocked road '+id+' '+[u,v]);
@@ -68,7 +74,7 @@
   updateVillagers(.016);
   state.eclipseOpen = state.refugeFound = true;
   const sites = [...raidTargets(), ...['aldea','pueblo'].map(id=>({...place(id),z:place(id).z+4}))];
-  check(sites.length === 5+roadVillages.length, 'Northern refuge');
+  check(sites.length === 5+roadVillages.length+northernVillages.length, 'Northern refuge');
   for (const site of sites) for (let i=0;i<5;i++) {
     check(raidApproaches(site,27).length === 27, 'Blocked approaches at '+site.id);
   }
