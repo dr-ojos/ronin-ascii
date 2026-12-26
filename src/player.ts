@@ -43,6 +43,7 @@ import { cameraKick, cameraPunch, hitShake } from './hit-feel';
 import { spawnJinCircularTrail } from './vfx-art';
 import { spawnElementalCut } from './elemental-cut';
 import { jinRift } from './jin-rift';
+import { moonSever, roninMoon } from './ronin-moon';
 import { spiritImpact } from './eteru-combat';
 import { spray } from './particles';
 import { flare } from './flare';
@@ -458,6 +459,10 @@ export function updatePlayer(dt: number) {
             });
           }
         }
+        if (player.melee && state.cls === 'ronin') {
+          roninMoon(player.pos, player.face, reach, strike, cutElement,
+            { combo: player.combo, index: i, last, compact: compactEffects, combined, sweep });
+        }
         if (combined) {
           const at = player.pos.clone().addScaledVector(tmp.set(Math.sin(player.face), 0, Math.cos(player.face)), 1.65);
           at.y = surfaceY(at.x, at.z);
@@ -620,6 +625,8 @@ function strikeWith(w: Weapon, strike: Strike, reach: number, heavy: boolean, la
     }
     if (bonus > 1 || (w.legend === 'void' && !heavy && (guarding || parrying))) burst(contact, w.glow, 9, 2.8, 0.09);
     if (!blocked && hits <= 3) signatureImpact(contact, heading, state.cls, heavy);
+    // the ronin's finishers open once the blade has gone by (ronin-moon.ts)
+    if (!blocked && heavy && last && hits <= 4 && state.cls === 'ronin') moonSever(en, contact, heading, slope, cutElement, hits - 1);
     if (crit) impactRing(en.g.position, 0xffc23a, 2.2);
     sparkBurst(contact, crit ? 14 : heavy ? 9 : 5, heavy ? 5.5 : 4.5);
   }

@@ -107,6 +107,8 @@ Los saltos (torbellino y parte-montañas) te hacen intocable mientras estás en 
 
 ## Técnicas de los templos
 
+Los golpes del ronin dejan una **luna de tinta** (`ronin-moon.ts`): un trazo negro con filo de plata sobre el corte elemental. El remate de **K** y el golpe **L** sueltan la media luna hacia delante y la herida se abre un instante después de pasar la hoja; **K+L** parte en dos una luna llena. Es solo efecto visual y sonoro: no cambia el daño, el alcance ni los tiempos.
+
 El ronin empieza con la **Danza de los Mil Tajos** en **O**. Al usarla con la carga llena, el ronin cruza el campo en destellos y atraviesa con la espada hasta a seis onis a 13 m, hiriendo también a quien esté en su camino. Al envainar, todos los cortados reciben un último golpe.
 
 Los templos aparecen con un ◆ verde en el mapa. Cada cofre da al menos un sello de jade. Lleva los sellos al maestro correspondiente y pulsa **E** para aprender su técnica durante la partida. O y P tienen cargas independientes.

@@ -118,6 +118,17 @@ export function signatureImpact(at: THREE.Vector3, yaw: number, hero: string, he
       axis.set(Math.cos(a), rnd(.2,2.6), Math.sin(a));
       stroke(at,i%2 ? 0xff4424 : 0xffab39, rnd(.08,.18), .018, rnd(.32,.54), scale*rnd(.65,1.46), 4, .23);
     }
+  } else if(hero === 'ronin') {
+    // Steel on steel: a silver cross and a few slivers thrown along the cut.
+    for(const k of [-1,1]) {
+      axis.set(x*k, .82*k, z*k);
+      stroke(at,0xe6f1ff,scale*.86,.031,.17,.26,0,1.5);
+    }
+    for(let i=0;i<(heavy ? 9 : 5);i++){
+      const side=i%2 ? 1 : -1;
+      axis.set(x*side, rnd(-.2,.9), z*side);
+      stroke(at,0x9cc4ff,rnd(.2,.46),.016,rnd(.24,.42),scale*rnd(.8,1.7),5,.6);
+    }
   } else if(hero === 'lumen') {
     for(const k of [-1,1]) {
       axis.set(x*k, -.58*k, z*k);

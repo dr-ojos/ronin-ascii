@@ -4,6 +4,7 @@ import { compileWorld } from './world-effects';
 import { cutPrograms } from './elemental-cut';
 import { residueProgram } from './melee-fx';
 import { spiritPrograms } from './eteru-combat';
+import { moonPrograms } from './ronin-moon';
 import { flourishPrograms } from './weapon-flourish';
 import { hitParticles } from './particles';
 import { impactPrograms } from './fx';
@@ -41,6 +42,7 @@ const combat = [
   () => [...bladePrograms(), ...cutPrograms()],
   () => [residueProgram(), ...spiritPrograms()],
   flourishPrograms,
+  moonPrograms,
   hitParticles,
   () => [strokeMesh, ...impactPrograms()],
   kiPrograms
